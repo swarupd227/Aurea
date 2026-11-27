@@ -123,6 +123,40 @@ flooring (with B-24); planning sold unbundled; projections for prospects (B-23);
 position, which is law, not software; equity-comp tax and AMT, left to the CPA; state law, recorded from the statute when
 a client needs it; L300 estate machinery and Medicaid planning.
 
+From an analysis on 28 Nov of `L200-3_India_Portfolio_Construction.docx` against the code. The India tax, licence,
+consent and ticket-gate layers hold; portfolio construction is mostly absent. Where the document conflicts with a rule
+the product enforces (an accepted IPS outranks a model, no rebuy is called safe, first-in first-out per taxpayer, no
+household netting, no forward tracking error, no indicative figure as a default), the product rule stays.
+
+| ID | Item | L200-3 | Where it stands | Size |
+|---|---|---|---|---|
+| B-425 | **Demo.** India rebalance defects: fund units are floored to whole units; setting a model's targets wipes the scheme each line buys; a gain budget nobody recorded (15,000, or 10,000 from onboarding) reads as rupees | 5, 6 | Not started. Found in code on 28 Nov. India-only default for the budget change unless the owner says otherwise | S |
+| B-426 | **Demo.** Scheme master and facts: add a scheme by AMFI code; cap segment, debt kind, credit, exit load, inflow status, size, manager, benchmark and option recorded from documents | 3, 5, 6, 8, 11 | Not started. Scheme data feed: vendor | M |
+| B-427 | Asset mix across the whole balance sheet, the financial slice apart, unclassified said | 3, 10 | Not started. After B-426 | M |
+| B-428 | Capital-market assumptions with Indian numbers: components, valuation sensitivity, dated vintage, methodology, cross-checks | 2, 10 | Not started. Calibrated figures and house sets: licensed source (B-401) | M |
+| B-429 | IPS terms for Indian construction: per-class bands, sleeve ceilings, credit floor | 2, 3 | Not started. After B-426 | M |
+| B-430 | Household allocation policy with goal portfolios and a liquidity base | 3, 10 | Not started. After B-427, B-429. Takes the glide-path part of B-408 | L |
+| B-431 | **Demo.** Models as versioned, second-person-approved products with change classes, review and retirement | 4, 5, 9, 10 | Not started. Default: portfolio team or research proposes, another of them approves; the owner confirms | L |
+| B-432 | Rebalance to the model's scheme lines, with substitutions | 5, 7 | Not started. After B-431, B-433 | M |
+| B-433 | Annual gain budget per taxpayer: used, pending, left, exemption used | 6, 9, 10 | Not started. Default: a direct order over budget is refused, as a proposal is capped; the owner confirms | M |
+| B-434 | Rebalancing frictions on cards: exit load, STT, 12-month boundary, what waiting changes | 5, 6, 9, 10 | Not started. After B-426, B-432. Rates unreviewed until counsel | M |
+| B-435 | New money first: free cash and SIP flow before any sale, with a suggested redirection | 5, 6, 10 | Not started. After B-432, B-434 | M |
+| B-436 | **Demo.** Transition glidepath across financial years inside each taxpayer's budget and load calendar | 6, 8, 10 | Not started. After B-426, B-431, B-433 | L |
+| B-437 | Consented model propagation as a campaign with completion tracking | 5, 9 | Not started. After B-431, B-432. Exchange rails: membership and vendor | M |
+| B-438 | After-tax view completed: equity savings, real return, growth option, switch is taxable | 2, 3, 6 | Not started | S |
+| B-439 | Systematic transfer from a liquid fund on the client's signed instruction | 3, 10 | Not started. Paper venue only. Closes the STP part of B-330 and B-408 | M |
+| B-440 | **Demo.** Program-selection file with rejections and refresh on a crossed gate | 4, 9, 10, 11 | Not started | M |
+| B-441 | All-in yearly cost by program, every line sourced | 4, 5, 10 | Not started. After B-440, B-431 | M |
+| B-442 | Values overlays: recorded screens, Shariah allow-list, substitutes, tilts | 7 | Not started. After B-426, B-429. Index and score data: licences | M |
+| B-443 | Measured tracking difference of a restriction on real history | 6, 7 | Not started. After B-442, B-444. Index series: licence | S |
+| B-444 | Price and reference history from a supplied file | 8 | Not started. Automated AMFI history: owner decision on its terms | S |
+| B-445 | Scheme screen: rolling returns, drawdown, downside capture, capacity, tenure, drift | 5, 8 | Not started. After B-426, B-444. Holdings feed and index benchmarks: vendor and licence | L |
+| B-446 | Research file, watch triggers, exit protocol, active or passive with its evidence | 8, 9, 10 | Not started. After B-445 | M |
+| B-447 | PMS and AIF diligence, liquidity budget, fund-level tax statement | 4, 8, 11 | Not started. After B-440. Performance feeds: vendor; tax readings: counsel | M |
+| B-448 | **Demo.** Construction scoreboard: the eight metrics of section 9, with numerators and names | 9 | Not started. First three metrics now, the rest as their items land | M |
+| B-449 | **Demo.** The Mehta construction case end to end | 10 | Held: the owner decides how it meets the L200-2 Mehta story (see Waiting on a decision) | M |
+| B-450 | L200-3 legal figures and anchor map | 11 | Not started. Only texts actually read; confirmation: counsel | S |
+
 A new product and who to offer it to: raised 22 Nov by a prospective client. The design is `docs/03_Architecture/product-distribution.md`; five decisions in it are the firm's (outside the target market, who records it, what approving a list gives, a contact limit, India).
 
 | ID | Item | Where it stands | Size |
@@ -212,6 +246,7 @@ B-26 waits for a real custodian statement.
 
 | ID | Decision | Why it is stuck |
 |---|---|---|
+| B-449 | How the L200-3 Mehta construction case meets the demonstration's L200-2 story: replace or extend it, how the household policy splits between the spouses, and which real schemes to name | The two documents differ (L200-3: nine folios kept or re-mapped, five exits over two years inside Rs 12 lakh; the seed: eleven code changes, one exit, two kept, Rs 1.5 lakh a mandate). Gains and loads must be computed from prices, never typed in |
 | B-419 | Replace the live model key: on 27 Nov the live conversation and worker were refused with `401 invalid x-api-key`, so no answer or agent narrative reaches the model | The India firm is done: its key was saved on the Admin page on 27 Nov and its conversation answered. Whether the server key was replaced, which every other firm uses, is not checked. Only the owner holds a key: replace the `anthropic-key` secret on `aurea-backend` and `aurea-worker` and restart both, or, once B-418 is deployed, save the firm's key under Admin, Firm & agents, Models |
 | B-201 | Where external network links may come from | The CTOs asked for LinkedIn. Its terms bar scraping, so a link comes only through its official product (Sales Navigator through a licensed integration) or connections an RM exports and imports themselves. Needs the client's choice and licence before B-200 reads anything external. Built 21 Nov, the internal part, not deployed: the network map (`aurea_core/network_map.py`, `read_network_map` and its card, a Network view on each prospect in the Ways in panel), two links out over the ways-in graph in plain SVG, a recorded link solid with its evidence, a fact the platform holds dashed, a LinkedIn link marked; and an RM's own `Connections.csv` import (`aurea_core/linkedin_import.py`, `import_linkedin_connections` behind a Confirm card naming how many will be linked, matched and skipped; an upload on the Growth pipeline page, previewed then confirmed), matching rows becoming "knows" links with "LinkedIn connection since <date>, from <RM>'s own export", unmatched rows counted and listed, never contacts, and no email, URL or company kept. `tests.verify_network_map`, 26 checks. Still open: whether anything beyond the RM's own export (Sales Navigator) is licensed |
 | B-206 | Which markets the client needs | If any of its firms is South African, Astra has no ZA market: such a firm resolves to `NO_REGIME`, no rules and no tax report (`aurea_core/markets.py`). A ZA market (FSCA and FAIS, FICA, POPIA, the SARS tax year) is a build of its own. The UK is covered |
