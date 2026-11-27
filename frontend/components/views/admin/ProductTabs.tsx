@@ -427,7 +427,15 @@ export function MandatesTab() {
 
 // ── Model portfolios ──────────────────────────────────────────────────────────
 
-const ASSET_CLASSES = ["equity", "fixed_income", "alternatives", "cash", "property", "infrastructure", "commodities"];
+const ASSET_CLASSES = ["equity", "fixed_income", "alternatives", "cash", "property", "commodity", "multi_asset"];
+
+// One line of a model: a class, the instrument it buys (blank keeps what the class already buys) and its weight in percent.
+type TargetLine = { asset_class: string; symbol: string; weight: string };
+
+const linesOf = (mp: any): TargetLine[] => {
+  const held: TargetLine[] = (mp.targets || []).map((t: any) => ({ asset_class: t.asset_class, symbol: t.symbol || "", weight: String(Math.round(t.target_weight * 10000) / 100) }));
+  return [...held, ...ASSET_CLASSES.filter((c) => !held.some((l) => l.asset_class === c)).map((c) => ({ asset_class: c, symbol: "", weight: "" }))];
+};
 
 export function ModelPortfoliosTab() {
   const ask = useAsk();
@@ -435,7 +443,8 @@ export function ModelPortfoliosTab() {
   const [creating, setCreating] = useState(false);
   const [newForm, setNewForm] = useState({ name: "", description: "", drift_band: "5", benchmark_symbol: "" });
   const [editing, setEditing] = useState<any | null>(null);
-  const [weights, setWeights] = useState<Record<string, string>>({});
+  const [lines, setLines] = useState<TargetLine[]>([]);
+  const setLine = (i: number, change: Partial<TargetLine>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...change } : l)));
   const [busy, setBusy] = useState(false);
 
   async function create() {
@@ -454,17 +463,17 @@ export function ModelPortfoliosTab() {
   }
 
   async function saveTargets(mp: any) {
-    const entries = Object.entries(weights).filter(([, v]) => v && Number(v) > 0);
+    const entries = lines.filter((l) => Number(l.weight) > 0);
     if (ask) {
-      ask(`Set the targets of the model portfolio ${q(mp.name)} to ${entries.map(([ac, v]) => `${titleCase(ac).toLowerCase()} ${Number(v)}%`).join(", ")}`);
-      setEditing(null); setWeights({});
+      ask(`Set the targets of the model portfolio ${q(mp.name)} to ${entries.map((l) => `${titleCase(l.asset_class).toLowerCase()}${l.symbol.trim() ? ` ${l.symbol.trim()}` : ""} ${Number(l.weight)}%`).join(", ")}`);
+      setEditing(null); setLines([]);
       return;
     }
-    const targets = entries.map(([asset_class, v]) => ({ asset_class, target_weight: Number(v) / 100 }));
+    const targets = entries.map((l) => ({ asset_class: l.asset_class, target_weight: Number(l.weight) / 100, symbol: l.symbol.trim() || null }));
     setBusy(true);
     try {
       await api(`/api/admin/model-portfolios/${mp.id}/targets`, { method: "PUT", body: targets });
-      setEditing(null); setWeights({}); refetch();
+      setEditing(null); setLines([]); refetch();
     } catch (e: any) { alert(e.message); } finally { setBusy(false); }
   }
 
@@ -474,7 +483,7 @@ export function ModelPortfoliosTab() {
     refetch();
   }
 
-  const total = Object.values(weights).reduce((s, v) => s + (Number(v) || 0), 0);
+  const total = lines.reduce((s, l) => s + (Number(l.weight) || 0), 0);
   const balanced = Math.abs(total - 100) < 0.5;
 
   return (
@@ -520,7 +529,7 @@ export function ModelPortfoliosTab() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button className="btn-outline px-2 py-1 text-xs" onClick={() => { setEditing(mp.id); const w: Record<string, string> = {}; (mp.targets || []).forEach((t: any) => { w[t.asset_class] = String(Math.round(t.target_weight * 100)); }); setWeights(w); }}>
+                  <button className="btn-outline px-2 py-1 text-xs" onClick={() => { setEditing(mp.id); setLines(linesOf(mp)); }}>
                     <Pencil size={12} /> Edit weights
                   </button>
                   {ask
@@ -531,9 +540,10 @@ export function ModelPortfoliosTab() {
 
               {editing !== mp.id && mp.targets?.length > 0 && (
                 <div className="mt-2 grid grid-cols-2 gap-1.5 cq-sm:grid-cols-4">
-                  {mp.targets.map((t: any) => (
-                    <div key={t.asset_class} className="rounded-lg border border-border-soft p-2 text-center">
+                  {mp.targets.map((t: any, i: number) => (
+                    <div key={`${t.asset_class}-${t.symbol ?? i}`} className="rounded-lg border border-border-soft p-2 text-center" data-testid="admin-model-target">
                       <div className="text-[11px] text-ink-muted">{titleCase(t.asset_class)}</div>
+                      {t.symbol && <div className="truncate font-mono text-[11px] text-ink-soft" title={t.instrument ?? undefined}>{t.symbol}</div>}
                       <div className="font-mono text-sm font-semibold tabular-nums text-ink">{(t.target_weight * 100).toFixed(0)}%</div>
                     </div>
                   ))}
@@ -542,20 +552,26 @@ export function ModelPortfoliosTab() {
 
               {editing === mp.id && (
                 <div className="mt-3 space-y-3 border-t border-border-soft pt-3">
-                  <div className="grid grid-cols-2 gap-2 cq-sm:grid-cols-4">
-                    {ASSET_CLASSES.map((ac) => (
-                      <div key={ac}>
-                        <label className="label text-[11px]">{titleCase(ac)} %</label>
-                        <input className="input text-sm" type="number" min="0" max="100" value={weights[ac] || ""} onChange={(e) => setWeights({ ...weights, [ac]: e.target.value })} placeholder="0" />
+                  <div className="space-y-1.5">
+                    {lines.map((l, i) => (
+                      <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_5rem] gap-2" data-testid="admin-model-line">
+                        <select className="input text-sm" aria-label={`Asset class of line ${i + 1}`} value={l.asset_class} onChange={(e) => setLine(i, { asset_class: e.target.value })}>
+                          {ASSET_CLASSES.map((c) => <option key={c} value={c}>{titleCase(c)}</option>)}
+                        </select>
+                        <input className="input font-mono text-sm" aria-label={`Symbol of line ${i + 1}`} value={l.symbol} onChange={(e) => setLine(i, { symbol: e.target.value })} placeholder="Symbol" />
+                        <input className="input text-sm" type="number" min="0" max="100" aria-label={`Weight percent of line ${i + 1}`} value={l.weight} onChange={(e) => setLine(i, { weight: e.target.value })} placeholder="0 %" />
                       </div>
                     ))}
+                    <button className="btn-ghost text-xs" onClick={() => setLines([...lines, { asset_class: ASSET_CLASSES[0], symbol: "", weight: "" }])} data-testid="admin-model-line-add">
+                      <Plus size={12} /> Add line
+                    </button>
                   </div>
                   <span className={`chip tabular-nums ${balanced ? "bg-ok-bg text-ok" : "bg-warn-bg text-warn"}`}>
                     Total {total.toFixed(0)}% / 100%
                   </span>
                   <div className="flex flex-wrap gap-2">
                     <button className="btn-primary text-sm" disabled={busy || !balanced} onClick={() => saveTargets(mp)} data-testid="admin-model-targets-save">{busy ? "Saving…" : ask ? "Ask Astra" : "Save weights"}</button>
-                    <button className="btn-ghost text-sm" onClick={() => { setEditing(null); setWeights({}); }}>Cancel</button>
+                    <button className="btn-ghost text-sm" onClick={() => { setEditing(null); setLines([]); }}>Cancel</button>
                   </div>
                 </div>
               )}

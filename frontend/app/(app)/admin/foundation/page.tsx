@@ -5,7 +5,7 @@ import PageHeader from "@/components/PageHeader";
 import { Card, Spinner } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { api, getUser } from "@/lib/api";
-import { firmLocale } from "@/lib/format";
+import { firmCurrency, firmLocale } from "@/lib/format";
 
 const ICONS: Record<string, any> = {
   governance: ShieldCheck, grounding: BookOpen, eval: CheckCircle2,
@@ -121,7 +121,7 @@ export default function Foundation() {
 
           <Group title="Governance & guardrails" icon={ShieldCheck}>
             <Toggle label="Require human approval everywhere" v={cfg.require_approval_everywhere} on={(b) => set("require_approval_everywhere", b)} locked={lock("require_approval_everywhere")} />
-            <Num label="Default CGT budget (USD)" v={cfg.default_cgt_budget} on={(n) => set("default_cgt_budget", n)} step={1000} locked={lock("default_cgt_budget")} />
+            <Num label={`Default CGT budget (${firmCurrency()})`} v={cfg.default_cgt_budget} on={(n) => set("default_cgt_budget", n)} step={1000} locked={lock("default_cgt_budget")} blank="None on file" />
             <Num label="Max turnover (%, 0 = none)" v={Math.round((cfg.max_turnover_pct || 0) * 100)} on={(n) => set("max_turnover_pct", n / 100)} step={5} locked={lock("max_turnover_pct")} />
           </Group>
 
@@ -453,11 +453,13 @@ function Toggle({ label, v, on, locked }: { label: string; v: boolean; on: (b: b
     </div>
   );
 }
-function Num({ label, v, on, step = 1, locked }: { label: string; v: number; on: (n: number) => void; step?: number; locked?: string }) {
+/** `blank`: what an unrecorded figure reads, for a setting that may have none. Left empty it stays unrecorded, not zero. */
+function Num({ label, v, on, step = 1, locked, blank }: { label: string; v: number | null; on: (n: any) => void; step?: number; locked?: string; blank?: string }) {
   return (
     <div>
       <label className="label">{label} <Owner who={locked} /></label>
-      <input type="number" className="input disabled:opacity-50" step={step} value={v ?? 0} disabled={!!locked} onChange={(e) => on(Number(e.target.value))} />
+      <input type="number" className="input disabled:opacity-50" step={step} value={v ?? (blank ? "" : 0)} placeholder={blank} disabled={!!locked}
+        onChange={(e) => on(blank && e.target.value === "" ? null : Number(e.target.value))} />
     </div>
   );
 }

@@ -1137,7 +1137,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         except consent.ConsentError as exc:
             raise ExecutorError(str(exc))
         say = markets.money_for(firm)
-        lines = [f"{str(o['side']).title()} {float(o['quantity'] or 0):g} {o['symbol']} ({say(float(o['est_value'] or 0))})"
+        lines = [f"{str(o['side']).title()} {float(o['quantity'] or 0):.12g} {o['symbol']} ({say(float(o['est_value'] or 0))})"
                  for o in r["consent"].orders or []]
         given = bool(inputs.get("given"))
         return [("Proposal", rec.title), ("Mandate", rec.subject_label),
@@ -3294,7 +3294,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             if kind == "share":
                 return f"{float(v or 0):.0%}"
             if kind == "money":
-                return say(float(v or 0))
+                return "None on file" if v is None else say(float(v))
             if kind == "list":
                 return ", ".join(v or []) or "Nothing"
             if kind == "text":
@@ -5548,9 +5548,11 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         venue = venue_for_firm(firm)
         if getattr(venue, "refusal", None) and action in ("approve", "modify"):   # B-165: the book's owner takes no orders
             raise ExecutorError(venue.refusal)
+        # An Indian proposal with no budget says so, rather than reading as inside one (B-425).
+        unbudgeted = ", no budget on file" if (rec.modified_payload or rec.payload or {}).get("india_tax") else ""
         return [*rows, ("Cash, before fees", f"{say(cash)} becomes {say(cash + moved)}"),
                 ("Realised gain", f"{say(float(gain))} of a {say(float(budget))} budget" if gain is not None and budget is not None
-                 else say(float(gain)) if gain is not None else None),
+                 else say(float(gain)) + unbudgeted if gain is not None else None),
                 ("Venue", getattr(venue, "label", None) or (venue.key if venue.reaches_market else "Paper: real prices and book entries, no market reached")),
                 ("Note", (note or "").strip() or None)]
 
@@ -6738,7 +6740,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                   if o["symbol"] not in a["unpriced"] else "no real price")
             gain = o.get("est_realised_gain")
             result = f", {'loss' if gain < 0 else 'gain'} about {say(abs(gain))}" if gain is not None else ""
-            rows.append((f"Order {n}", f"{o['side'].title()} {float(o['quantity']):g} {o['symbol']} {at}{result}"))
+            rows.append((f"Order {n}", f"{o['side'].title()} {float(o['quantity']):.12g} {o['symbol']} {at}{result}"))
         filling = [o for o in orders if o["symbol"] not in a["unpriced"]]
         buys = sum(o["est_value"] for o in filling if o["side"] == "buy")
         sells = sum(o["est_value"] for o in filling if o["side"] == "sell")

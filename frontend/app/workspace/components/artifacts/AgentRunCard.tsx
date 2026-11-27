@@ -78,7 +78,7 @@ function RebalanceFigures({ r }: { r: Rebalance }) {
       )}
       <div className="flex flex-wrap gap-1">
         <span className="chip">drift {pct(r.max_drift)} / band {pct(r.band)} · {r.measured_against}</span>
-        <span className={`chip ${over ? "text-crit" : ""}`}>gain {say(r.gain)}{r.budget != null ? ` / budget ${say(r.budget)}` : " · no budget"}</span>
+        <span className={`chip ${over ? "text-crit" : ""}`}>gain {say(r.gain)}{r.budget != null ? ` / budget ${say(r.budget)}` : " · no budget on file"}</span>
         {atBudget && <span className="chip text-warn">at the tax budget</span>}
         {r.harvested > 0 && <span className="chip text-ok">harvested {say(r.harvested)}</span>}
         <span className="chip">cash {say(r.cash.now)} → {say(r.cash.after)}</span>

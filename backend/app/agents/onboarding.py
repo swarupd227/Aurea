@@ -158,6 +158,12 @@ class OnboardingAgent(BaseAgent):
             )
         ).scalars().first()
 
+        # An Indian mandate takes the gain budget the intake gave and no other (B-425); elsewhere, as before.
+        constraints = {"cgt_budget": intake.get("cgt_budget", 10000),
+                       "values_exclusions": intake.get("values_exclusions", [])}
+        if markets.code(ctx.firm.jurisdiction) == "IN" and intake.get("cgt_budget") in (None, ""):
+            del constraints["cgt_budget"]
+
         proposal = {
             "suitability": {
                 "risk_profile": risk_profile,
@@ -174,8 +180,7 @@ class OnboardingAgent(BaseAgent):
                 "mandate_type": mandate_type.value,
                 "model_portfolio": model.name if model else model_name,
                 "model_portfolio_id": str(model.id) if model else None,
-                "constraints": {"cgt_budget": intake.get("cgt_budget", 10000),
-                                "values_exclusions": intake.get("values_exclusions", [])},
+                "constraints": constraints,
             },
             "segment": case["segment"],
         }

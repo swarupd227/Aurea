@@ -34,6 +34,26 @@ def _floor_qty(qty: float) -> float:
     return math.floor(qty * (10 ** _QTY_DP)) / (10 ** _QTY_DP)
 
 
+# An Indian demat holds whole securities; a mutual fund scheme's units are carried to three decimals (B-425).
+FUND_UNIT_DP = 3
+_EXCHANGE_SUFFIXES = (".NS", ".BO")
+
+
+def floor_units(qty: float, dp: int, tolerance: float = 1e-6) -> float:
+    """`qty` rounded down to `dp` decimals. The tolerance absorbs floating-point noise, so 12.345 held as
+    12.344999999 stays 12.345."""
+    scale = 10 ** dp
+    return math.floor(qty * scale + tolerance) / scale
+
+
+def indian_unit_dp(symbol: str | None, market_symbol: str | None, values_tags: dict | None) -> int:
+    """The decimals an Indian book trades an instrument in. A mutual fund scheme (an AMFI code or a plan on file) is
+    three; anything listed on an exchange, an ETF with a scheme code included, is whole."""
+    tags = values_tags or {}
+    listed = any(str(s or "").upper().endswith(_EXCHANGE_SUFFIXES) for s in (symbol, market_symbol))
+    return FUND_UNIT_DP if (tags.get("amfi_code") or tags.get("fund_plan")) and not listed else 0
+
+
 def _dollars(value: float) -> str:
     return f"${value:,.0f}"
 
@@ -66,6 +86,8 @@ class Position:
     tradeable: bool = True
     excluded: bool = False  # values-aligned exclusion (e.g. fails ESG screen) → divest
     protected: bool = False  # adviser asked not to sell this holding → never trim
+    # The decimals its units trade in, where that differs from the run's own (whole, or four decimals).
+    unit_dp: int | None = None
 
 
 @dataclass
@@ -120,7 +142,7 @@ class RebalanceResult:
 
 def _sell_with_lots(
     pos: Position, target_value: float, cgt_remaining: float, *, no_loss: bool = False,
-    fifo: bool = False, whole_units: bool = False, gains: dict[str, float] | None = None,
+    fifo: bool = False, unit_dp: int | None = None, gains: dict[str, float] | None = None,
     bucket_left: dict[str, float] | None = None, used: dict[int, float] | None = None,
 ) -> tuple[float, float, float]:
     """Sell up to target_value from a position using tax-optimal lots.
@@ -164,8 +186,8 @@ def _sell_with_lots(
             allowable_gain = max(0.0, room)
             if gain_per_unit > 0:
                 qty = min(qty, allowable_gain / gain_per_unit)
-                if whole_units:
-                    qty = math.floor(qty + 1e-9)
+                if unit_dp is not None:
+                    qty = floor_units(qty, unit_dp, 1e-9)
                 lot_gain = gain_per_unit * qty
             if qty <= 1e-9:
                 if fifo:
@@ -200,11 +222,11 @@ def _hold_loss_lots(pos: Position, want: float, window: dict, held: list[dict], 
         qty, loss, left = qty + take, loss + take * per_unit, left - take
     if qty <= 1e-9:
         return
-    qty = _floor_qty(qty)
+    qty = _floor_qty(qty) if pos.unit_dp is None else floor_units(qty, pos.unit_dp)
     held.append({"side": "sell", "symbol": pos.symbol, "instrument_id": pos.instrument_id,
                  "asset_class": pos.asset_class, "quantity": qty, "loss": round(loss, 2), **window})
     limitations.append(window.get("say") or (
-        f"{qty:g} {pos.symbol} at a loss held back: it was bought on {window['on']} in "
+        f"{qty:.12g} {pos.symbol} at a loss held back: it was bought on {window['on']} in "
         f"{window['account']}, so selling now would disallow about {say_money(loss)} of loss. "
         f"Sellable at a loss from {window['clear_on']}."
     ))
@@ -226,7 +248,8 @@ def optimise(
     fee_minimum: float = 5.0,
     wash: WashSaleGuard | None = None,
     # What the market fixes. `fifo`: the law picks the lot, so the estimate has to pick the same one.
-    # `whole_units`: a demat holds whole shares. `bucket_budgets`: a gain budget per tax bucket.
+    # `whole_units`: a demat holds whole shares, unless a position states its own `unit_dp` (a fund's units).
+    # `bucket_budgets`: a gain budget per tax bucket.
     fifo: bool = False,
     whole_units: bool = False,
     bucket_budgets: dict[str, float] | None = None,
@@ -253,8 +276,13 @@ def optimise(
     bucket_left = dict(bucket_budgets) if bucket_budgets else None
     gains_by_bucket: dict[str, float] = {}
 
-    def _carried(qty: float) -> float:
-        return math.floor(qty + 1e-6) if whole_units else _floor_qty(qty)
+    def _unit_dp(pos: Position) -> int | None:
+        """The decimals this position trades in, or None for the platform's four."""
+        return pos.unit_dp if pos.unit_dp is not None else (0 if whole_units else None)
+
+    def _carried(qty: float, pos: Position) -> float:
+        dp = _unit_dp(pos)
+        return _floor_qty(qty) if dp is None else floor_units(qty, dp)
 
     # Current weights by asset class (cash counted as its own class).
     by_class_value: dict[str, float] = {}
@@ -324,12 +352,16 @@ def optimise(
                          "asset_class": pos.asset_class, "value": round(want, 2), **barred})
             limitations.append(barred.get("say") or f"{pos.symbol} cannot be sold today.")
             return 0.0
-        if whole_units and pos.price > 0:
-            want = math.floor(want / pos.price + 1e-9) * pos.price
+        dp = _unit_dp(pos)
+        if dp is not None and pos.price > 0:
+            # A value is carried to the paisa, so a whole fund holding can read a fraction of a thousandth short of
+            # its units; a paisa's tolerance keeps the last thousandth from being left behind.
+            tolerance = max(1e-6, 0.01 / pos.price * 10 ** dp) if dp else 1e-9
+            want = floor_units(want / pos.price, dp, tolerance) * pos.price
         window = wash.no_loss_sale.get(pos.instrument_id)
         sale_gains: dict[str, float] = {}
         value_sold, lot_gain, qty = _sell_with_lots(
-            pos, want, cgt_remaining, no_loss=bool(window), fifo=fifo, whole_units=whole_units,
+            pos, want, cgt_remaining, no_loss=bool(window), fifo=fifo, unit_dp=dp,
             gains=sale_gains, bucket_left=bucket_left, used=used_lots)
         if window:
             _hold_loss_lots(pos, want, window, held, limitations, say_money)
@@ -347,7 +379,7 @@ def optimise(
         # Value the order the way settlement will — from the quantity actually
         # carried, not the pre-rounding figure. Otherwise the card shows one number
         # and the book moves by another.
-        sell_qty = _carried(qty)
+        sell_qty = _carried(qty, pos)
         if sell_qty <= 0:
             return value_sold
         for bucket, gain in sale_gains.items():
@@ -491,10 +523,11 @@ def optimise(
             # tick if the rounded quantity does not fit. Checking the value alone is not
             # enough: the order carries the quantity, and that is what gets valued.
             price = target_pos.price
-            qty = _carried(buy_value / price)
-            tick = 1 if whole_units else 1 / (10 ** _QTY_DP)
+            qty = _carried(buy_value / price, target_pos)
+            dp = _unit_dp(target_pos)
+            tick = 1 / (10 ** (_QTY_DP if dp is None else dp))
             while qty > 0 and (qty * price) + _fee(qty * price) > available + 1e-9:
-                qty = _carried(qty - tick)
+                qty = _carried(qty - tick, target_pos)
             if qty <= 0:
                 if not capped:
                     underfunded.append((cls, wanted, 0.0))

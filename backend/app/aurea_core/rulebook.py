@@ -87,7 +87,7 @@ async def for_firm(session: AsyncSession, firm: Firm) -> dict:
         "rules": [{"id": r.id, "code": r.code, "citation": r.citation, "title": r.title, "category": r.category,
                    "severity": sev.get(r.id, r.severity), "default_severity": r.severity, "enabled": r.id not in disabled,
                    "applies_to": list(r.applies_to), "fired_90d": fired.get(r.id, 0)} for r in fw.rules],
-        "settings": [{"key": k, "label": label, "kind": kind, "value": pol.get(k), "default": foundation.DEFAULTS.get(k),
+        "settings": [{"key": k, "label": label, "kind": kind, "value": pol.get(k), "default": foundation.defaults(firm).get(k),
                       "set_by_firm": k in stored, "owner": owner_word(who)} for k, (label, kind, who) in SETTINGS.items()],
         "impact_days": IMPACT_DAYS,
     }

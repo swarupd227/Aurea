@@ -197,7 +197,7 @@ async def _write(session: AsyncSession, firm: Firm, ready: list[dict], *, tax_ye
     say = markets.money_for(firm)
     made = []
     for q in ready:
-        lots = "; ".join(f"{l['symbol']} {l['quantity']:g} in {l['account']}, gain {say(l['gain'])}" for l in q["lots"])
+        lots = "; ".join(f"{l['symbol']} {l['quantity']:.12g} in {l['account']}, gain {say(l['gain'])}" for l in q["lots"])
         detail = (f"As at {firm_time.spoken(today)}, tax year {tax_year}: {say(q['exemption_left'])} of the long-term equity exemption is unused. "
                   f"Lots at the front of their queue that would use it: {lots}. An estimate for a qualified person to check. {TASK_NOTE} "
                   "Record the review when it is held (record_tax_review)."

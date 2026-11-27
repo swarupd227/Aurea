@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aurea_core import firm_time, law_figures, markets, tax_india
 from app.aurea_core import tax_india_full as full
+from app.aurea_core.rebalancing import indian_unit_dp
 from app.aurea_core.valuation import latest_prices
 from app.core.db import utcnow
 from app.models.graph import Account, Household, Mandate, Person
@@ -105,6 +106,7 @@ async def _rows(session: AsyncSession, firm: Firm, accounts: list[Account]) -> l
         px = float(prices[h.instrument_id].close) if h.instrument_id in prices else 0.0
         klass = tax_india.tax_class_of(inst)
         out.append({"symbol": inst.symbol if inst else "?", "name": inst.name if inst else "", "tax_class": klass, "account": names[h.account_id].name, "account_id": str(h.account_id),
+                    "unit_dp": indian_unit_dp(inst.symbol, inst.market_symbol, inst.values_tags) if inst else 0,
                     "price": px, "lots": [{"quantity": float(l.quantity), "acquired_on": l.acquired_on, "raw_cost": float(l.cost_per_unit),
                                            "cost": tax_india.grandfathered_cost(klass, l.acquired_on, float(l.cost_per_unit), px, fmv.get(h.instrument_id))}
                                           for l in sorted(lots.get(h.id, []), key=lambda l: l.acquired_on)]})

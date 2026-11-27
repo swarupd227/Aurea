@@ -18,7 +18,6 @@ travels with every report, and a figure it cannot work out is reported missing, 
 from __future__ import annotations
 
 import calendar
-import math
 import uuid
 from datetime import date
 
@@ -27,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aurea_core import firm_time, law_figures, markets
 from app.aurea_core.pan import mask as pan_mask
+from app.aurea_core.rebalancing import floor_units, indian_unit_dp
 from app.aurea_core.valuation import latest_prices
 from app.models.graph import Account, LegalEntity, Mandate, Person
 from app.models.portfolio import Holding, Instrument, TaxLot, Transaction
@@ -333,8 +333,9 @@ def _exemption_harvest(rows: list[dict], exempt_left: float, today: date, rate: 
             per_unit = row["price"] - lot["cost"]
             if per_unit <= 0 or bucket(row["tax_class"], lot["acquired_on"], today) != LT_EQUITY:
                 break
-            units = min(lot["quantity"], math.floor(left / per_unit))
-            qty, gain = qty + units, gain + units * per_unit
+            # A fund's units to three decimals, a demat security whole (B-425).
+            units = min(lot["quantity"], floor_units(left / per_unit, row.get("unit_dp", 0), 0.0))
+            qty, gain = round(qty + units, 6), gain + units * per_unit
             left -= units * per_unit
             if units < lot["quantity"]:
                 break
@@ -388,6 +389,7 @@ async def report(session: AsyncSession, brain: dict, *, firm, today: date | None
             "symbol": inst.symbol if inst else "?", "name": inst.name if inst else "",
             "tax_class": klass, "account": acc.name, "account_id": str(acc.id), "price": price,
             "instrument_id": h.instrument_id, "fmv": fmv.get(h.instrument_id),
+            "unit_dp": indian_unit_dp(inst.symbol, inst.market_symbol, inst.values_tags) if inst else 0,
             # A pre-2018 equity lot is valued at the higher of its cost and the lower of its 2018 value and today's price.
             "lots": [{"quantity": float(l.quantity), "acquired_on": l.acquired_on, "raw_cost": float(l.cost_per_unit),
                       "cost": grandfathered_cost(klass, l.acquired_on, float(l.cost_per_unit), price, fmv.get(h.instrument_id))}

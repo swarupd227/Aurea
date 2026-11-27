@@ -70,7 +70,7 @@ function DriftAnalysis({ payload, ev, orders }: { payload: any; ev: any; orders:
         <div className={panel}>
           <div className="flex items-center gap-1.5 text-xs text-ink-muted mb-1"><Landmark size={13} /> Realised gain</div>
           <div className={`text-lg font-semibold tabular-nums ${overBudget ? "text-crit" : "text-ink"}`}>{money(realised)}</div>
-          <div className="text-xs text-ink-muted">{budget != null ? <>budget {money(budget)}</> : "no budget set"}</div>
+          <div className="text-xs text-ink-muted" data-testid="rec-gain-budget">{budget != null ? <>budget {money(budget)}</> : "no budget on file"}</div>
           {budget != null && budget > 0 && (
             <div className="mt-1.5 h-1.5 rounded-full bg-border overflow-hidden">
               <div className={`h-full ${overBudget ? "bg-crit" : "bg-ok"}`} style={{ width: `${budgetUse * 100}%` }} />

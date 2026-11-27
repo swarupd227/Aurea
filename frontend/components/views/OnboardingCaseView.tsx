@@ -294,7 +294,7 @@ export function OnboardingCaseView({ id }: { id: string }) {
                   <div className="tile-label mb-1">Mandate (operational constraints)</div>
                   <Row k="Mandate type" v={titleCase(proposal.mandate?.mandate_type || "—")} />
                   <Row k="Model portfolio" v={proposal.mandate?.model_portfolio || "—"} />
-                  <Row k="CGT budget" v={money(proposal.mandate?.constraints?.cgt_budget)} />
+                  <Row k="CGT budget" v={proposal.mandate?.constraints?.cgt_budget != null ? money(proposal.mandate.constraints.cgt_budget) : "No budget on file"} />
                 </div>
               </div>
             </Card>

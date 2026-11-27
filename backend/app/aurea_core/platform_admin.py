@@ -24,13 +24,13 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import delete as sql_delete, func, select
+from sqlalchemy import delete as sql_delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aurea_core import agent_controls, licences
 from app.core.config import settings as app_settings
 from app.core.db import utcnow
-from app.models.enums import AgentKey, AutonomyTier, ConnectorStatus, UserRole
+from app.models.enums import AgentKey, AssetClass, AutonomyTier, ConnectorStatus, UserRole
 from app.models.graph import Household, LegalEntity, Mandate, Person
 from app.models.identity import AuditEvent, User, UserInviteToken
 from app.models.knowledge import ResearchChunk, ResearchDocument
@@ -1163,11 +1163,26 @@ async def update_research(session: AsyncSession, firm: Firm, actor: User, doc_id
 
 # ── Model portfolios ──────────────────────────────────────────────────────────────────────────────
 
-def model_out(mp, targets: list | None = None) -> dict:
+def model_out(mp, targets: list | None = None, instruments: dict | None = None) -> dict:
+    named = instruments or {}
     return {"id": str(mp.id), "name": mp.name, "description": mp.description, "drift_band": float(mp.drift_band),
             "benchmark_symbol": getattr(mp, "benchmark_symbol", None),
-            "targets": [{"asset_class": t.asset_class, "target_weight": float(t.target_weight)} for t in (targets or [])],
+            "targets": [{"asset_class": t.asset_class, "target_weight": float(t.target_weight),
+                         "symbol": getattr(named.get(t.instrument_id), "symbol", None),
+                         "instrument": getattr(named.get(t.instrument_id), "name", None)}
+                        for t in sorted(targets or [], key=lambda t: (str(t.asset_class), -float(t.target_weight)))],
             "created_at": mp.created_at.isoformat() if mp.created_at else None}
+
+
+async def nominated_instruments(session: AsyncSession, firm_id: uuid.UUID, targets: list) -> dict:
+    """The instruments a model's lines name, by id."""
+    from app.models.portfolio import Instrument
+
+    ids = {t.instrument_id for t in targets if t.instrument_id}
+    if not ids:
+        return {}
+    return {i.id: i for i in (await session.execute(select(Instrument).where(
+        Instrument.firm_id == firm_id, Instrument.id.in_(ids)))).scalars().all()}
 
 
 async def list_model_portfolios(session: AsyncSession, firm: Firm) -> list[dict]:
@@ -1180,7 +1195,8 @@ async def list_model_portfolios(session: AsyncSession, firm: Firm) -> list[dict]
         for t in (await session.execute(select(TargetAllocation).where(
                 TargetAllocation.model_id.in_([mp.id for mp in rows])))).scalars().all():
             by_model.setdefault(t.model_id, []).append(t)
-    return [model_out(mp, by_model.get(mp.id, [])) for mp in rows]
+    instruments = await nominated_instruments(session, firm.id, [t for ts in by_model.values() for t in ts])
+    return [model_out(mp, by_model.get(mp.id, []), instruments) for mp in rows]
 
 
 async def mandates_following(session: AsyncSession, firm_id: uuid.UUID, model_id: uuid.UUID) -> list[Mandate]:
@@ -1253,6 +1269,66 @@ async def save_model_portfolio(session: AsyncSession, firm: Firm, actor: User, *
     return _done(plan)
 
 
+def _buys(lines: list[dict], symbols: dict) -> str | None:
+    """What a model's lines nominate, in words a card can show. None where no line names an instrument."""
+    named = sorted((l for l in lines if l["instrument_id"]),
+                   key=lambda l: (l["asset_class"], -l["target_weight"], symbols.get(l["instrument_id"], "")))
+    return ", ".join(f"{l['asset_class'].replace('_', ' ')} {symbols.get(l['instrument_id'], '?')} {l['target_weight']:.1%}"
+                     for l in named) or None
+
+
+async def _target_lines(session: AsyncSession, firm: Firm, now: list[dict], targets: list[dict]) -> tuple[list[dict], dict]:
+    """The lines a model would hold: each {asset_class, target_weight, instrument_id}, and the symbols behind the ids.
+
+    A line with a symbol nominates that instrument, which must be of the line's class: an equity fund under fixed income
+    would be hidden from the capacity ceiling. A line with none keeps the class's nomination where there is exactly one
+    it could be; where there are several it is refused, because dropping one or splitting the weight would be a guess."""
+    from app.models.portfolio import Instrument
+
+    lines: list[dict] = []
+    classes = {a.value for a in AssetClass}
+    wanted = {str(t.get("symbol") or "").strip().upper() for t in targets} - {""}
+    held = {l["instrument_id"] for l in now if l["instrument_id"]}
+    instruments = (await session.execute(select(Instrument).where(
+        Instrument.firm_id == firm.id, or_(Instrument.id.in_(held), func.upper(Instrument.symbol).in_(wanted))
+    ))).scalars().all() if held or wanted else []
+    by_symbol = {i.symbol.upper(): i for i in instruments}
+    symbols = {i.id: i.symbol for i in instruments}
+    seen: set = set()
+    for t in targets:
+        cls = str(t.get("asset_class") or "").strip().lower()
+        if cls not in classes:
+            raise AdminError(f"'{cls}' is not an asset class. Classes: {', '.join(sorted(classes))}.", 400)
+        weight = float(t["target_weight"])
+        if not 0 <= weight <= 1:
+            raise AdminError("A target weight is a fraction between 0 and 1 (0.6 for 60%).", 400)
+        symbol = str(t.get("symbol") or "").strip()
+        instrument = by_symbol.get(symbol.upper()) if symbol else None
+        if symbol and instrument is None:
+            raise AdminError(f"No instrument with the symbol {symbol} is on this firm's books.", 400)
+        if instrument is not None and str(instrument.asset_class) != cls:
+            raise AdminError(f"{instrument.symbol} is {str(instrument.asset_class).replace('_', ' ')} on file, not "
+                             f"{cls.replace('_', ' ')}.", 400)
+        key = (cls, instrument.id if instrument is not None else None)
+        if key in seen:
+            raise AdminError(f"{cls} is given twice" + (f" for {instrument.symbol}." if instrument is not None
+                                                        else " with no symbol. Give each line of a class its symbol."), 400)
+        seen.add(key)
+        lines.append({"asset_class": cls, "target_weight": weight, "instrument_id": instrument.id if instrument is not None else None})
+    for line in [l for l in lines if l["instrument_id"] is None]:
+        cls = line["asset_class"]
+        named = {l["instrument_id"] for l in lines if l["asset_class"] == cls}
+        left = list(dict.fromkeys(l["instrument_id"] for l in sorted(now, key=lambda l: -l["target_weight"])
+                                  if l["asset_class"] == cls and l["instrument_id"] and l["instrument_id"] not in named))
+        if len(left) == 1:
+            line["instrument_id"] = left[0]
+        elif left:
+            raise AdminError(f"The {cls.replace('_', ' ')} line names no instrument, and the model buys "
+                             f"{', '.join(sorted(symbols.get(i, '?') for i in left))} in that class. Give one line per "
+                             "instrument with its symbol.", 400)
+    return lines, symbols
+
+
 async def prepare_model_targets(session: AsyncSession, firm: Firm, model_id: Any, targets: list[dict]) -> Plan:
     from app.aurea_core.risk_profile import CAPACITY_EQUITY_MAX, on_file
     from app.models.portfolio import ModelPortfolio, TargetAllocation
@@ -1261,12 +1337,15 @@ async def prepare_model_targets(session: AsyncSession, firm: Firm, model_id: Any
     total = sum(float(t["target_weight"]) for t in targets)
     if targets and not (0.995 <= total <= 1.005):
         raise AdminError(f"Weights must sum to 1.0 (got {total:.4f}).", 400)
+    held = [{"asset_class": str(t.asset_class), "target_weight": float(t.target_weight), "instrument_id": t.instrument_id}
+            for t in (await session.execute(select(TargetAllocation).where(TargetAllocation.model_id == mp.id))).scalars().all()]
+    lines, symbols = await _target_lines(session, firm, held, targets)
     now: dict[str, float] = {}
-    for t in (await session.execute(select(TargetAllocation).where(TargetAllocation.model_id == mp.id))).scalars().all():
-        now[str(t.asset_class)] = now.get(str(t.asset_class), 0.0) + float(t.target_weight)
+    for t in held:
+        now[t["asset_class"]] = now.get(t["asset_class"], 0.0) + t["target_weight"]
     after: dict[str, float] = {}
-    for t in targets:
-        after[str(t["asset_class"])] = after.get(str(t["asset_class"]), 0.0) + float(t["target_weight"])
+    for t in lines:
+        after[t["asset_class"]] = after.get(t["asset_class"], 0.0) + t["target_weight"]
     changes = [{"field": cls, "from": now.get(cls), "to": after.get(cls)}
                for cls in dict.fromkeys([*now, *after]) if round(now.get(cls, 0.0), 6) != round(after.get(cls, 0.0), 6)]
     following = await mandates_following(session, firm.id, mp.id)
@@ -1279,20 +1358,26 @@ async def prepare_model_targets(session: AsyncSession, firm: Firm, model_id: Any
         raise AdminError(f"{len(over)} mandate(s) following this model would hold more equity than their client's capacity "
                          f"allows ({', '.join(m.name for m in over[:3])}). Move them to another model first.", 422)
     notes = [("Mandates following", str(len(following)))]
-    return Plan("model_portfolios", mp, mp.name, changes, notes, values={"total": total})
+    # What the model buys is on the card whether it changes or not: as a change where it does.
+    nominated = lambda rows: {(l["asset_class"], l["instrument_id"], round(l["target_weight"], 6)) for l in rows if l["instrument_id"]}
+    if nominated(held) != nominated(lines):
+        changes.append({"field": "buys", "from": _buys(held, symbols), "to": _buys(lines, symbols)})
+    elif _buys(lines, symbols):
+        notes.append(("Buys, unchanged", _buys(lines, symbols)))
+    return Plan("model_portfolios", mp, mp.name, changes, notes, values={"total": total, "lines": lines})
 
 
 async def set_model_targets(session: AsyncSession, firm: Firm, actor: User, model_id: Any, targets: list[dict]) -> Outcome:
-    """Replace a model's target weights (PUT /api/admin/model-portfolios/{id}/targets); they sum to 1 ± 0.005."""
+    """Replace a model's lines (PUT /api/admin/model-portfolios/{id}/targets); the weights sum to 1 ± 0.005. A class may
+    have several lines, and a line given with no symbol keeps the class's nomination (_target_lines)."""
     from app.models.portfolio import TargetAllocation
 
     plan = await prepare_model_targets(session, firm, model_id, targets)
     mp = plan.record
     for ta in (await session.execute(select(TargetAllocation).where(TargetAllocation.model_id == mp.id))).scalars().all():
         await session.delete(ta)
-    for t in targets:
-        session.add(TargetAllocation(firm_id=firm.id, model_id=mp.id, asset_class=t["asset_class"],
-                                     target_weight=float(t["target_weight"])))
+    for line in plan.values["lines"]:
+        session.add(TargetAllocation(firm_id=firm.id, model_id=mp.id, **line))
     audit(session, firm.id, actor, "model_portfolio.targets_set", subject=mp.name,
           detail={"targets": {c["field"]: c["to"] for c in plan.changes}})
     await session.flush()
@@ -1726,14 +1811,18 @@ async def read_section(session: AsyncSession, firm: Firm, section: str) -> dict:
     if section == "model_portfolios":
         rows = []
         for mp in await list_model_portfolios(session, firm):
-            weights = {t["asset_class"]: t["target_weight"] for t in mp["targets"]}
+            weights: dict[str, float] = {}
+            for t in mp["targets"]:
+                weights[t["asset_class"]] = weights.get(t["asset_class"], 0.0) + t["target_weight"]
+            buys = ", ".join(f"{t['symbol']} {t['target_weight']:.1%}" for t in mp["targets"] if t["symbol"])
             rows.append({"id": mp["id"], "name": mp["name"], "drift_band": mp["drift_band"], "benchmark": mp["benchmark_symbol"],
                          "equity": weights.get("equity"), "fixed_income": weights.get("fixed_income"), "cash": weights.get("cash"),
+                         "buys": buys or None,
                          "following": len(await mandates_following(session, firm.id, uuid.UUID(mp["id"])))})
         return {"section": section, "title": "Model portfolios", "rows": rows,
                 "columns": [_col("name", "Model"), _col("drift_band", "Drift band", "pct"), _col("benchmark", "Benchmark"),
                             _col("equity", "Equity", "pct"), _col("fixed_income", "Fixed income", "pct"), _col("cash", "Cash", "pct"),
-                            _col("following", "Mandates following")]}
+                            _col("buys", "Buys"), _col("following", "Mandates following")]}
     if section == "connectors":
         rows = [{"id": str(c.id), "provider": c.provider_key, "name": c.display_name, "live": not c.use_mock,
                  "status": str(c.status), "last_sync": c.last_synced_at.isoformat()[:10] if c.last_synced_at else None,

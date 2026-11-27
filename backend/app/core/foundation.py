@@ -16,7 +16,7 @@ DEFAULTS: dict = {
     "min_confidence": 0.5,           # actions below this are flagged/held by surveillance
     # Governance & guardrails
     "require_approval_everywhere": False,  # cap every agent at a human checkpoint (no auto-act)
-    "default_cgt_budget": 15000,     # fallback CGT budget when a mandate doesn't set one
+    "default_cgt_budget": 15000,     # fallback CGT budget when a mandate doesn't set one; never on an Indian book (defaults)
     "max_turnover_pct": 0.0,         # 0 = no cap; rebalances above this raise a surveillance flag
     # Eval & quality gates
     "enforce_eval_gate": True,       # block a model/config change unless the golden gates are green
@@ -39,10 +39,32 @@ OVERRIDABLE = [
 ]
 
 
+def defaults(firm) -> dict:
+    """The platform's defaults as they apply to this firm. The default gain budget is a figure nobody recorded and would
+    read as rupees on an Indian book, so there is none there until the firm saves its own (B-425)."""
+    from app.aurea_core import markets
+
+    out = dict(DEFAULTS)
+    if firm is not None and markets.code(getattr(firm, "jurisdiction", None)) == "IN":
+        out["default_cgt_budget"] = None
+    return out
+
+
+async def default_gain_budget(session, firm, agent_key, pol: dict, *, indian_household: bool):
+    """The gain budget where a mandate records none: the effective policy's (`pol`). A household taxed in India takes
+    only a figure the firm itself saved, on the agent or firm-wide, whatever the firm's own market."""
+    if not indian_household:
+        return pol.get("default_cgt_budget")
+    own = (await agent_overrides(session, firm.id, agent_key)).get("default_cgt_budget")
+    if own is not None:
+        return own
+    return ((getattr(firm, "settings", None) or {}).get("foundation") or {}).get("default_cgt_budget")
+
+
 def policy(firm) -> dict:
     """The effective foundation policy for a firm (defaults ← stored overrides)."""
     settings = (getattr(firm, "settings", None) or {})
-    out = dict(DEFAULTS)
+    out = defaults(firm)
     # "sources" beside the policy is which system owns each data domain (app/foundation/owners.py), not a control.
     out.update({k: v for k, v in (settings.get("foundation") or {}).items() if k != "sources"})
     only_sources = set(settings.get("foundation") or {}) == {"sources"}

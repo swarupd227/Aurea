@@ -40,10 +40,11 @@ class ModelPortfolioIn(BaseModel):
 class TargetWeightIn(BaseModel):
     asset_class: str
     target_weight: float  # fraction (0.0–1.0)
+    symbol: str | None = None  # the instrument the line buys; left out, the class keeps its nomination
 
 
-def _mp_dict(mp: ModelPortfolio, targets: list[TargetAllocation] | None = None) -> dict:
-    return platform_admin.model_out(mp, targets)
+def _mp_dict(mp: ModelPortfolio, targets: list[TargetAllocation] | None = None, instruments: dict | None = None) -> dict:
+    return platform_admin.model_out(mp, targets, instruments)
 
 
 def _refused(exc: AdminError) -> HTTPException:
@@ -84,7 +85,7 @@ async def get_model_portfolio(
             select(TargetAllocation).where(TargetAllocation.model_id == model_id)
         )
     ).scalars().all()
-    return _mp_dict(mp, list(targets))
+    return _mp_dict(mp, list(targets), await platform_admin.nominated_instruments(db, firm.id, list(targets)))
 
 
 @router.patch("/{model_id}")

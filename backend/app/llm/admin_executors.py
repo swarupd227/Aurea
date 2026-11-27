@@ -357,22 +357,23 @@ class AdminToolExecutors:
                 try:
                     raw = json.loads(raw)
                 except ValueError:
-                    raise _refuse("targets is a list of {asset_class, target_weight}.")
+                    raise _refuse("targets is a list of {asset_class, target_weight, symbol}.")
             if not isinstance(raw, list) or not raw:
-                raise _refuse("Give the targets: one {asset_class, target_weight} per class.")
+                raise _refuse("Give the targets: one {asset_class, target_weight} per line, with the symbol it buys where there is one.")
             classes = {a.value for a in AssetClass}
             targets, seen = [], set()
             for t in raw:
                 cls = str((t or {}).get("asset_class") or "").strip().lower() if isinstance(t, dict) else ""
                 if cls not in classes:
                     raise _refuse(f"'{cls}' is not an asset class. Classes: {', '.join(sorted(classes))}.")
-                if cls in seen:
-                    raise _refuse(f"{cls} is given twice.")
-                seen.add(cls)
+                symbol = _text(t.get("symbol"))
+                if (cls, (symbol or "").upper()) in seen:
+                    raise _refuse(f"{cls} is given twice" + (f" for {symbol}." if symbol else "."))
+                seen.add((cls, (symbol or "").upper()))
                 weight = _number(t.get("target_weight"), "target_weight")
                 if weight is None or not 0 <= weight <= 1:
                     raise _refuse("A target weight is a fraction between 0 and 1 (0.6 for 60%).")
-                targets.append({"asset_class": cls, "target_weight": weight})
+                targets.append({"asset_class": cls, "target_weight": weight, "symbol": symbol})
             return {"model_id": self._admin_id(g("model_id"), "model_id"), "targets": targets}
         if tool_key == "delete_model_portfolio":
             return {"model_id": self._admin_id(g("model_id"), "model_id")}

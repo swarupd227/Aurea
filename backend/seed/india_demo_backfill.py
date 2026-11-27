@@ -40,6 +40,9 @@ household, PMS, AIF, demat, e-stamp and scheme-document records and two onboardi
 drawdown's date is moved ahead. Called from this backfill only, not from `seed.india_demo`, so a freshly built firm has it
 after one run of this.
 
+A gain budget of 10,000 on a mandate, which onboarding used to write when none was given, is reported on every run and
+never changed (B-425, `seed/india_b425.py`).
+
 Every run also moves the dated demonstration scenarios back to their distance from today (`seed/india_redate.py`) and rewrites the
 description of an open reminder task still in the older wording.
 
@@ -226,6 +229,9 @@ async def main() -> None:
 
         redated = await india_redate.refresh(s, firm)
         reworded = await india_reminders.correct_open_details(s, firm.id)
+        from seed import india_b425
+
+        old_budgets = await india_b425.report(s, firm)    # B-425: reports, writes nothing
         await s.commit()
         from app.conduit.service import sync_market_data
         priced = await sync_market_data(s, firm.id)
@@ -245,6 +251,8 @@ async def main() -> None:
           f"Demonstration figures: {figure_rows} record(s). Mehta risk profile confirmation and advice bases: {mehta_confirmed}. Consent labels put right: {relabelled}. Anjali Mehta's slab put right: {slab_put_right}. Mehta family: {mehta_homes} household(s) added. "
           f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated. Program selections: {program_rows} added.\n"
           + "".join(f"SKIPPED. {line}\n" for line in (*mehta_skipped, *agreement_skipped, *program_skipped)))
+    for line in old_budgets:
+        print(f"REPORT. {line}")
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ from app.agents._common import firm_voice, narrate
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
 from app.aurea_core import cash_movement, consent, firm_time, harvest_guard, india_onboarding, ips, knowledge, licences, markets, shelf, tax_india, wash_sale
 from app.aurea_core.risk_profile import CAPACITY_EQUITY_MAX as _CAPACITY_EQUITY_MAX, model_fit, on_file
-from app.aurea_core.rebalancing import Lot, Position, WashSaleGuard, optimise
+from app.aurea_core.rebalancing import Lot, Position, WashSaleGuard, indian_unit_dp, optimise
 from app.aurea_core.valuation import latest_prices
 import uuid
 
@@ -59,6 +59,7 @@ class DriftRebalancingAgent(BaseAgent):
         targets = (
             await s.execute(
                 select(TargetAllocation).where(TargetAllocation.model_id == model.id)
+                .order_by(TargetAllocation.target_weight.desc(), TargetAllocation.instrument_id)
             )
         ).scalars().all()
         ov = (ctx.config or {}).get("overrides") or {}
@@ -83,6 +84,7 @@ class DriftRebalancingAgent(BaseAgent):
                         "instrument_id": str(inst.id), "symbol": inst.symbol,
                         "name": inst.name, "asset_class": inst.asset_class,
                         "market_type": inst.market_type,
+                        "unit_dp": indian_unit_dp(inst.symbol, inst.market_symbol, inst.values_tags) if india else None,
                     }
         if policy:
             target_weights = {c: float(w) for c, w in (policy.targets or {}).items()}
@@ -148,6 +150,7 @@ class DriftRebalancingAgent(BaseAgent):
                     "ips_restricted": bool(policy and inst and ips.restricted_by(inst, policy.restricted or []) and f"restricted:{inst.symbol}" not in accepted),
                     "over_limit_accepted": bool(inst and f"position:{inst.symbol}" in accepted), "diversified": h.instrument_id in funds,
                     "tradeable": bool(inst and inst.market_type == MarketType.PUBLIC),
+                    "unit_dp": indian_unit_dp(inst.symbol, inst.market_symbol, inst.values_tags) if india and inst else None,
                     "confidence": float(h.confidence or 1.0),
                     "lots": lot_rows, "pledged": pledged.get((acc.id, h.instrument_id), 0.0),
                 })
@@ -157,8 +160,8 @@ class DriftRebalancingAgent(BaseAgent):
         drift_band = (float(ov["drift_band"]) if ov.get("drift_band") is not None
                       else float(policy.drift_band if policy else model.drift_band))
         cgt_budget = ov["cgt_budget"] if ov.get("cgt_budget") is not None else (mandate.constraints or {}).get("cgt_budget")
-        if cgt_budget is None:  # firm-wide default guardrail when the mandate sets none
-            cgt_budget = pol.get("default_cgt_budget")
+        if cgt_budget is None:  # the firm-wide default where the mandate sets none; on an Indian book only one the firm saved
+            cgt_budget = await foundation.default_gain_budget(ctx.session, ctx.firm, self.key, pol, indian_household=india)
         # Risk capacity (financial ability to absorb loss) from suitability — used in
         # think() to apply an equity ceiling. Deliberately NOT defaulted here: "nobody
         # assessed this" and "assessed as medium" are different facts, and collapsing
@@ -203,7 +206,7 @@ class DriftRebalancingAgent(BaseAgent):
                 name=p["name"], asset_class=p["asset_class"], market_value=p["market_value"],
                 price=p["price"], cost_basis=p["cost_basis"], account_id=p["account_id"],
                 custodian=p["custodian"], excluded=p["excluded"], protected=p.get("protected", False),
-                tradeable=p.get("tradeable", True),
+                tradeable=p.get("tradeable", True), unit_dp=p.get("unit_dp"),
                 lots=[Lot(l["quantity"], l["cost_per_unit"],
                           acquired_on=date.fromisoformat(l["acquired_on"]) if l.get("acquired_on") else None,
                           bucket=l.get("bucket")) for l in p["lots"]],
@@ -219,7 +222,7 @@ class DriftRebalancingAgent(BaseAgent):
                 holding_id="", instrument_id=pick["instrument_id"], symbol=pick["symbol"],
                 name=pick["name"], asset_class=pick["asset_class"], market_value=0.0,
                 price=float(pick.get("price") or 0.0), cost_basis=0.0, account_id="",
-                custodian="", tradeable=(pick.get("market_type") == MarketType.PUBLIC),
+                custodian="", tradeable=(pick.get("market_type") == MarketType.PUBLIC), unit_dp=pick.get("unit_dp"),
             )
         for p in positions:
             if not p.excluded:
@@ -407,7 +410,7 @@ class DriftRebalancingAgent(BaseAgent):
         say = markets.money_for(ctx.firm)
         india = sensed.get("india")
         order_lines = "\n".join(
-            f"  - {o.side.upper()} {o.quantity:g} {o.symbol} (~{say(o.est_value)}; "
+            f"  - {o.side.upper()} {o.quantity:.12g} {o.symbol} (~{say(o.est_value)}; "
             f"gain {say(o.est_realised_gain)}; {o.reason})"
             for o in result.orders
         )
@@ -448,7 +451,7 @@ class DriftRebalancingAgent(BaseAgent):
             f"Proposed orders:\n{order_lines}\n\n"
             f"Estimated realised gain: {say(result.estimated_realised_gain)}; "
             f"harvested losses: {say(result.harvested_losses)}; "
-            f"CGT budget: {sensed.get('cgt_budget')}\n\n"
+            f"CGT budget: {_budget_words(sensed.get('cgt_budget'))}\n\n"
             f"Firm research excerpts:\n{research}\n"
         )
         return await narrate(ctx, task="advice", system=firm_voice(ctx), prompt=prompt, fallback=fallback)
@@ -553,6 +556,11 @@ class DriftRebalancingAgent(BaseAgent):
                      f"reversed.")
         return {"reversed": cancelled > 0, "orders_recalled": cancelled,
                 "already_filled": already_filled, "note": note}
+
+
+def _budget_words(budget):
+    """What the rationale's prompt is told. With none on file the model must not name or assume one."""
+    return "none on file; do not name or assume one" if budget is None else budget
 
 
 def _order_dict(o) -> dict:
