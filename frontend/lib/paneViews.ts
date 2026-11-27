@@ -462,6 +462,10 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "record_recommendation":
     case "record_advice_outcome":
       return onClient("/studio/advice-file");
+    // The program-selection file is a tab of the advice file (B-440).
+    case "read_program_selection":
+    case "record_program_selection":
+      return typeof r.household_id === "string" ? `/studio/advice-file?tab=programs&household=${r.household_id}` : "/studio/advice-file?tab=programs";
     // The operating model and the sample audit are the firm's (B-399).
     case "read_advice_audit":
     case "draw_advice_audit":

@@ -5,7 +5,8 @@ import { useSearchParams } from "next/navigation";
 import { AdviceFileView } from "@/components/views/AdviceFileView";
 
 function One() {
-  return <AdviceFileView household={useSearchParams().get("household")} />;
+  const params = useSearchParams();
+  return <AdviceFileView household={params.get("household")} tab={params.get("tab")} />;
 }
 
 export default function AdviceFile() {

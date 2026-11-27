@@ -25,6 +25,7 @@ from app.llm.pmla_executors import PmlaExecutors
 from app.llm.retirement_stack_executors import RetirementStackExecutors
 from app.llm.planning_measures_executors import PlanningMeasureExecutors
 from app.llm.advice_file_executors import AdviceFileExecutors
+from app.llm.program_selection_executors import ProgramSelectionExecutors
 from app.llm.advice_practice_executors import AdvicePracticeExecutors
 from app.llm.india_agreements_executors import IndiaAgreementsExecutors
 from app.llm.estate_nri_executors import EstateNriExecutors
@@ -105,7 +106,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -386,6 +387,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._estate_care_map(),
             # The advice file (B-175): app/llm/advice_file_executors.py.
             **self._advice_file_map(),
+            # India's program-selection file (B-440): app/llm/program_selection_executors.py.
+            **self._program_selection_map(),
             # India's adviser operating model and the sample audit of advice files (B-399): app/llm/advice_practice_executors.py.
             **self._advice_practice_map(),
             # India's agreements, disclosures and the NRI checklist (B-391): app/llm/india_agreements_executors.py.
@@ -4875,6 +4878,15 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             if tab not in ADMIN_TABS:
                 raise ExecutorError(f"The admin view has no '{tab}' tab. Tabs: {', '.join(ADMIN_TABS)}.")
             return {"view": f"{route}?tab={tab}", "kind": view, "message": f"The {label} view is open beside the conversation, on its {tab} tab."}
+        elif view == "advice_file" and str(inputs.get("tab") or "").strip().lower() == "programs":
+            # The program-selection file is a tab of the advice file (B-440), on one client or all of them.
+            from app.aurea_core import program_selection
+
+            if not program_selection.applies(await self._firm()):
+                raise ExecutorError(program_selection.NOT_INDIA)
+            household = await self.session.get(Household, await grounded("household_id", Household)) if inputs.get("household_id") else None
+            return {"view": f"{route}?tab=programs" + (f"&household={household.id}" if household else ""), "kind": view,
+                    "message": "The program-selection file is open beside the conversation" + (f", on {household.name} alone." if household else ".")}
         elif view in ONE_CLIENT_VIEWS and inputs.get("household_id"):
             household = await self.session.get(Household, await grounded("household_id", Household))
             route = f"{route}?household={household.id}"
@@ -5704,6 +5716,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._estate_care_preview(tool_key, inputs))
         if tool_key in ("record_recommendation", "record_advice_outcome"):
             return rows(*await self._advice_preview(tool_key, inputs))
+        if tool_key == "record_program_selection":
+            return rows(*await self._program_selection_preview(inputs))
         if tool_key in ("record_fund_acceptance", "record_order_euin", "record_scheme_document", "record_distribution_disclosure",
                         "record_agreement_item", "record_aif_commitment", "record_aif_drawdown", "record_aif_payment", "record_estamp",
                         "record_trust_owners"):

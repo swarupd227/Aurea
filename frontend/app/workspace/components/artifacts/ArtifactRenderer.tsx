@@ -30,6 +30,7 @@ import { ReconciliationCard } from "./ReconciliationCard";
 import { CareFundingChips, ProtectionCard } from "./ProtectionCard";
 import { HealthCoverCard, PolicyValuesCard } from "./HealthCoverCard";
 import { AdviceFileCard } from "./AdviceFileCard";
+import { ProgramSelectionCard } from "./ProgramSelectionCard";
 import { AdviceAuditCard } from "./AdvicePracticeCard";
 import { EstateRegisterCard } from "./EstateRegisterCard";
 import { NriPlanningCard } from "./NriPlanningCard";
@@ -447,6 +448,11 @@ export function artifactCard(artifact: Artifact) {
       case "record_advice_outcome":
         if (!Array.isArray(artifact.result?.recommendations) && typeof artifact.result?.status !== "string") return null;
         return <AdviceFileCard result={artifact.result as any} />;
+      case "read_program_selection":
+      case "record_program_selection":
+        // India's program-selection file (B-440): one household's ladder, or every household's version in force.
+        if (typeof artifact.result?.applies !== "boolean") return null;
+        return <ProgramSelectionCard result={artifact.result as any} />;
       case "read_advice_audit":
       case "draw_advice_audit":
       case "record_advice_audit":

@@ -201,6 +201,23 @@ async def _raise_harvest_tasks() -> None:
                 log.warning("gain_harvest_tasks_failed", firm=firm.slug, error=str(exc))
 
 
+async def _raise_program_refresh() -> None:
+    """One task for the household's recorded adviser for each ticket-size gate crossed since its program-selection file was
+    recorded, once per version (B-440). It changes no file, mandate or order."""
+    from app.aurea_core import program_selection
+
+    async with SessionLocal() as s:
+        for firm in (await s.execute(select(Firm))).scalars().all():
+            try:
+                done = await program_selection.raise_due(s, firm)
+                await s.commit()
+                if done.get("raised"):
+                    log.info("program_refresh_tasks_raised", firm=firm.slug, raised=done["raised"])
+            except Exception as exc:  # pragma: no cover
+                await s.rollback()
+                log.warning("program_refresh_failed", firm=firm.slug, error=str(exc))
+
+
 async def _run_evaluation() -> None:
     from app.provenance.evaluation import evaluate_firm
 
@@ -491,6 +508,8 @@ async def main() -> None:
     scheduler.add_job(_run_rate_card, "interval", hours=6, id="rate_card")
     # India's year-end gain-harvest task (B-396): January to March, once per taxpayer and tax year.
     scheduler.add_job(_raise_harvest_tasks, "interval", hours=6, id="gain_harvest_tasks")
+    # The program-selection file (B-440): a crossed ticket-size gate asks the adviser to refresh it.
+    scheduler.add_job(_raise_program_refresh, "interval", hours=6, id="program_refresh")
     # The Foundation layer: what a connected product owns, pulled every six hours (native firms are skipped).
     scheduler.add_job(_sync_foundation_sources, "interval", hours=6, id="foundation_sync")
     # Pick up cadence changes made in Admin without needing a worker restart.

@@ -480,6 +480,10 @@ async def build(s, *, quotes: dict | None = None) -> Firm:
 
     await india_figures.add(s, firm)
     await india_mehta.add(s, firm)
+    # The Mehtas' program selection, with what was rejected (B-440).
+    from seed import india_programs
+
+    await india_programs.add(s, firm)
     return firm
 
 

@@ -105,3 +105,7 @@ from app.api import india_agreements as india_agreements_api  # noqa: E402
 
 api_router.include_router(estate_nri_api.router)
 api_router.include_router(india_agreements_api.router)
+# The program-selection file: every program considered for a household, with what was rejected (B-440).
+from app.api import program_selection as program_selection_api  # noqa: E402
+
+api_router.include_router(program_selection_api.router)

@@ -228,6 +228,7 @@ export function pageSuggestions(pathname: string, role: string, ctx: SuggestionC
         { label: "Overdue advice", prompt: "Which recommendations on the advice file are overdue or due a revisit?" },
         h1 ? { label: `${short(h1)}'s advice`, prompt: `What have we recommended to ${the(h1)}, and what became of it?` } : { label: "Implementation rate", prompt: "What is our advice implementation rate this year, by type?" },
         ...(firmMarket() === "IN" ? [
+          { label: "Program selection", prompt: h1 ? `Show the program selection on file for ${the(h1)}.` : "Which households need a program selection recorded or refreshed?" },
           { label: "Advice audit", prompt: "Show the advice file audit: the findings, retention and our client count against the registration line." },
           ...(role === "compliance" ? [{ label: "Draw a sample", prompt: "Draw a sample of advice files for audit." }] : []),
         ] : []),

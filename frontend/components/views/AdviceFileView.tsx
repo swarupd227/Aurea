@@ -1,12 +1,15 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Card, Empty, ErrorState, SkeletonList } from "@/components/ui";
+import { firmMarket } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { withRef } from "@/lib/refs";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 import { ADVICE_CATEGORY, AdviceStatusChip, ImplementationChips, adviceRate } from "@/app/workspace/components/artifacts/AdviceFileCard";
 import { AdviceHoldChips, HeldHouseholdChips, RetentionChip, RiskBasisChips } from "@/app/workspace/components/artifacts/AdvicePracticeCard";
 import { AdviceAuditSection } from "./AdviceAuditSection";
+import { ProgramSelectionView } from "./ProgramSelectionView";
 import { ViewLink, useViewNav } from "./ViewNav";
 import { AllClients, ViewHeader } from "./ViewHeader";
 
@@ -17,10 +20,29 @@ function Tile({ label, value, tone = "text-ink" }: { label: string; value: strin
   return <Card><div className="tile-label">{label}</div><div className={`font-mono text-2xl tabular-nums ${tone}`}>{value}</div></Card>;
 }
 
+/** The advice file's tabs: the recommendations, and for an Indian firm the program-selection file (B-440). */
+export function AdviceFileView({ household = null, tab = null }: { household?: string | null; tab?: string | null }) {
+  if (firmMarket() !== "IN") return <Recommendations household={household} />;
+  const programs = tab === "programs";
+  const to = (name: string | null) => {
+    const query = [name ? `tab=${name}` : "", household ? `household=${household}` : ""].filter(Boolean).join("&");
+    return query ? `/studio/advice-file?${query}` : "/studio/advice-file";
+  };
+  const tabClass = (on: boolean) => `whitespace-nowrap rounded-md px-2.5 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+    on ? "bg-border-soft font-medium text-ink" : "text-ink-muted hover:bg-border-soft hover:text-ink"}`;
+  const tabs = (
+    <div className="mb-4 flex flex-wrap gap-1" data-testid="advice-tabs">
+      <ViewLink href={to(null)} className={tabClass(!programs)} aria-current={programs ? undefined : "page"} data-testid="advice-tab-recommendations">Recommendations</ViewLink>
+      <ViewLink href={to("programs")} className={tabClass(programs)} aria-current={programs ? "page" : undefined} data-testid="advice-tab-programs">Program selection</ViewLink>
+    </div>
+  );
+  return programs ? <ProgramSelectionView household={household} tabs={tabs} /> : <Recommendations household={household} tabs={tabs} />;
+}
+
 /** The recommendations advisers made to clients and what became of each, with the implementation rate. Everything on
  * it is recorded through the conversation, from the adviser's words and the evidence: in the pane its buttons are
  * sentences handed to the conversation, so each goes through its tool and Confirm card. A client never sees it. */
-export function AdviceFileView({ household = null }: { household?: string | null }) {
+function Recommendations({ household = null, tabs }: { household?: string | null; tabs?: ReactNode }) {
   const nav = useViewNav();
   const { data, loading, error, refetch } = useApi<any>(household ? `/api/advice-file?household=${household}` : "/api/advice-file", [household]);
   if (error) return <div className="view-container"><Card><ErrorState what="the advice file" message={error} onRetry={refetch} /></Card></div>;
@@ -49,6 +71,7 @@ export function AdviceFileView({ household = null }: { household?: string | null
     return (
       <div className="view-container">
         <ViewHeader title="Advice file" />
+        {tabs}
         <div className="mb-4 grid grid-cols-2 gap-3 cq-md:grid-cols-4" data-testid="advice-summary">
           <Tile label="Made" value={s.made} />
           <Tile label="Implemented" value={adviceRate(o.rate)} tone={o.rate === null ? "text-ink-muted" : "text-ink"} />
@@ -95,6 +118,7 @@ export function AdviceFileView({ household = null }: { household?: string | null
         )}
         <AllClients href="/studio/advice-file" />
       </>} />
+      {tabs}
       <div className="mb-4 grid grid-cols-2 gap-3 cq-md:grid-cols-4" data-testid="advice-summary">
         <Tile label="On file" value={o.made} />
         <Tile label="Implemented" value={adviceRate(o.rate)} tone={o.rate === null ? "text-ink-muted" : "text-ink"} />

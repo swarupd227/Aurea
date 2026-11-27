@@ -43,6 +43,8 @@ after one run of this.
 Every run also moves the dated demonstration scenarios back to their distance from today (`seed/india_redate.py`) and rewrites the
 description of an open reminder task still in the older wording.
 
+The Mehtas' program selection (B-440, `seed/india_programs.py`) is added once, only where the household has none on file.
+
 Run: python -m seed.india_demo_backfill
 """
 from __future__ import annotations
@@ -212,6 +214,11 @@ async def main() -> None:
 
         agreement_skipped: list[str] = []
         agreement_rows = await india_agreements.add(s, firm, agreement_skipped)
+        # B-440, after the Mehtas, their paperwork and their accounts: their program selection, once.
+        from seed import india_programs
+
+        program_skipped: list[str] = []
+        program_rows = await india_programs.add(s, firm, program_skipped)
         # Last, so what the steps above added is read too: the dated scenarios back to their distance from today (B-374), and the
         # open reminder tasks raised in the older wording (B-372).
         from app.aurea_core import india_reminders
@@ -236,8 +243,8 @@ async def main() -> None:
           f"Onboarding measures: {measure_rows} record(s) added or re-dated. "
           f"Tax planning facts, stated returns and reviews: {tax_planning_rows} added. "
           f"Demonstration figures: {figure_rows} record(s). Mehta risk profile confirmation and advice bases: {mehta_confirmed}. Consent labels put right: {relabelled}. Anjali Mehta's slab put right: {slab_put_right}. Mehta family: {mehta_homes} household(s) added. "
-          f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated.\n"
-          + "".join(f"SKIPPED. {line}\n" for line in (*mehta_skipped, *agreement_skipped)))
+          f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated. Program selections: {program_rows} added.\n"
+          + "".join(f"SKIPPED. {line}\n" for line in (*mehta_skipped, *agreement_skipped, *program_skipped)))
 
 
 if __name__ == "__main__":
