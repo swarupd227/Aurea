@@ -1,10 +1,10 @@
 """Prove the household allocation policy (B-430): recorded by an adviser from a document as a version that is never
 edited; a portfolio per goal and a liquidity base against total financial assets; refused where an account would be over
 its capacity ceiling or outside its IPS, where money due within three years would hold equity, or where an account is in
-two portfolios without shares; it moves no money and changes no mandate, IPS or order; a household with no policy is
-projected exactly as before, one with a policy projects each goal on its portfolio, and every reader of a likelihood
-agrees; actual against policy is worked from what is on file; no client reads it; and the demonstration policy adds to
-the Mehtas' story without changing it.
+two portfolios without shares; it moves no money and changes no mandate, IPS, order or likelihood, anywhere, the client's
+reads included; a goal's likelihood stays worked from current holdings, and the second figure "on policy targets" sits
+beside it, for staff only, with what it assumes; actual against policy is worked from what is on file; no client reads
+it; and the demonstration policy adds to the Mehtas' story without changing it.
 
 Runs against a throwaway SQLite database, with no network.
 
@@ -13,6 +13,7 @@ Runs against a throwaway SQLite database, with no network.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import sys
 import uuid
@@ -26,6 +27,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import app.models  # noqa: F401  - registers every table on Base.metadata
 from app.agents.glide_path import _NO_EQUITY_YEARS
+from app.api import canvas
 from app.api import household_policy as api
 from app.aurea_core import asset_mix, balance_sheet, consolidation, financial_plan, firm_time, goal_sizing, goal_tradeoff
 from app.aurea_core import held_away, household_policy as hp, ips, plan_record, planning, scenarios
@@ -105,10 +107,6 @@ def pure() -> None:
     check("retirement and legacy are not read that way, nor a goal with no date",
           [hp.no_equity_from(g, today) for g in ({"kind": "retirement", "target_date": "2027-01-01"}, {"kind": "legacy", "target_date": "2027-01-01"},
                                                  {"kind": "education", "assumptions": {}})], [None, None, None])
-    cma = planning.CMA
-    flat = hp.compound([(1, {"fixed_income": 1.0})], 5, None)
-    check("a flat portfolio compounds at its mean less half its variance", round(flat, 6), round(cma["fixed_income"][0] - cma["fixed_income"][1] ** 2 / 2, 6))
-
     terms = {"targets": {"equity": 0.7, "fixed_income": 0.28, "cash": 0.02}, "drift_band": 0.05, "bands": {}, "sleeve_limits": {}, "credit_floor": None,
              "min_cash": 0.02, "max_position": 0.1, "profile": {}}
     check("exactly at a band's edge is inside the IPS", hp._against_ips(terms, {"equity": 0.7, "international_equity": 0.05, "debt": 0.23, "cash": 0.02})[0], [])
@@ -121,7 +119,7 @@ def pure() -> None:
     check("a gold limit is read, a cap segment a class mix cannot show is not read", (len(breaches), "gold" in breaches[0], unread),
           (1, True, ["Mid cap"]))
 
-    print("\n=== A household with no policy is projected as before ===")
+    print("\n=== The engine answers as before ===")
     goals = [{"id": "a", "name": "A", "kind": "education", "priority": 1, "years": 4, "target_amount": 700000, "share": 0.3, "contribution": 10000.0},
              {"id": "b", "name": "B", "kind": "retirement", "priority": 2, "years": 12, "target_amount": 3000000, "share": 0.5, "contribution": 60000.0},
              {"id": "c", "name": "C", "kind": "other", "priority": 3, "years": 8, "target_amount": 500000, "share": None, "contribution": 0.0}]
@@ -130,15 +128,34 @@ def pure() -> None:
     check("the figures are those the engine gave before this item",
           [[g["id"], g["success_probability"], g["projected_median"], g["projected_p10"]] for g in out["goals"]],
           [["a", 0.123, 589239.5, 481519.52], ["b", 0.101, 2243749.45, 1716803.05], ["c", 0.277, 434688.19, 328621.03]])
-    same = [{**g, "mix": [(1, held)]} if g["share"] else g for g in goals]
-    again = goal_tradeoff.run_tradeoff(goals=same, total_portfolio=1500000, allocation=held)
-    check("a portfolio holding the household's own mix gives the same answer",
+    mine = goal_tradeoff.run_tradeoff(goals=goals, total_portfolio=1500000, allocation=held, mixes={"a": [(1, held)], "b": [(1, held)]})
+    check("another mix equal to the one held gives the same answer",
           [abs(a["success_probability"] - b["success_probability"]) <= 0.001 and abs(a["projected_median"] / b["projected_median"] - 1) < 1e-9
-           for a, b in zip(out["goals"], again["goals"])], [True, True, True])
-    cautious = goal_tradeoff.run_tradeoff(goals=[{**goals[0], "mix": [(1, {"cash": 1})]}, *goals[1:]], total_portfolio=1500000, allocation=held)
-    check("another mix changes that goal alone among the earmarked",
+           for a, b in zip(out["goals"], mine["goals"])], [True, True, True])
+    cautious = goal_tradeoff.run_tradeoff(goals=goals, total_portfolio=1500000, allocation=held, mixes={"a": [(1, {"cash": 1})]})
+    check("a different mix moves that goal's own money alone",
           (cautious["goals"][0]["projected_median"] != out["goals"][0]["projected_median"],
            cautious["goals"][1]["projected_median"] == out["goals"][1]["projected_median"]), (True, True))
+
+    brain = {"persons": [], "goals": [{"id": "a", "name": "A", "kind": "education", "priority": 1, "target_amount": 700000, "target_date": None,
+                                       "assumptions": {"years": 4, "funding_share": 0.3, "annual_contribution": 10000}},
+                                      {"id": "n", "name": "N", "kind": "other", "priority": 2, "target_amount": 100000, "target_date": None,
+                                       "assumptions": {"years": 6}}],
+             "totals": {"total_value": 1500000, "by_asset_class": held}}
+    likely = {g["id"]: g["success_probability"] for g in goal_tradeoff.likelihoods(brain, today)["goals"]}
+
+    def portfolio(gid, targets, glide=()):
+        return {"kind": "goal", "goal_id": gid, "targets": targets, "glide": list(glide)}
+
+    as_held = hp.on_targets(brain, today, [portfolio("a", {"equity": 0.4, "debt": 0.5, "cash": 0.1}), portfolio("n", {"debt": 1.0})])
+    check("the second figure on the mix held now is the likelihood, and a goal with no share has none",
+          (sorted(as_held), abs(as_held["a"]["success_probability"] - likely["a"]) <= 0.001), (["a"], True))
+    in_cash = hp.on_targets(brain, today, [portfolio("a", {"cash": 1.0}, [{"from": "2027-03-01", "targets": {"debt": 1.0}}])])["a"]
+    check("on other targets it differs, and says what it assumes",
+          (in_cash["success_probability"] != likely["a"], any("from today, whatever is held now" in a for a in in_cash["assumes"]),
+           "1 later glide step(s) followed" in in_cash["assumes"], "30% of the managed book, the share recorded for it" in in_cash["assumes"]),
+          (True, True, True, True))
+    check("working it leaves the likelihood as it was", {g["id"]: g["success_probability"] for g in goal_tradeoff.likelihoods(brain, today)["goals"]}, likely)
 
 
 # ── The household ─────────────────────────────────────────────────────────────
@@ -250,10 +267,25 @@ async def household(s) -> None:
         brain = await household_brain(s, hid, firm_id=firm.id)
         return {g["name"]: g for g in goal_tradeoff.likelihoods(brain, today)["goals"]}
 
-    before, plain_before = await likely(home.id), await likely(plain.id)
-    brain = await household_brain(s, home.id, firm_id=firm.id)
-    check("with no policy the brain carries none, and no goal says what it is projected on",
-          ("allocation_policy" in brain, any("projected_on" in g for g in before.values())), (False, False))
+    client_user = users[R.CLIENT]
+    client_user.person_id = asha.id
+    await s.flush()
+    client = ex(R.CLIENT)
+
+    async def client_reads() -> dict:
+        return {"the client's goals tool": await client.execute("read_my_goals", {}),
+                "the client's wealth tool": await client.execute("read_my_wealth", {}),
+                "the client's goals page": await canvas.canvas_goals(body=None, household_id=None, user=client_user, firm=firm, db=s)}
+
+    async def readings() -> dict:
+        brain = await household_brain(s, home.id, firm_id=firm.id)
+        return {"the client brain": brain, "the likelihoods": goal_tradeoff.likelihoods(brain, today),
+                "the goals page": await goal_tradeoff.for_household(s, home.id, firm_id=firm.id),
+                "the goal sizing card": await goal_sizing.for_household(s, home.id, firm_id=firm.id),
+                "the financial plan": await financial_plan.for_household(s, home.id, firm_id=firm.id),
+                "what a plan baseline freezes": await plan_record.figures_of(s, home.id, firm_id=firm.id),
+                "a scenario": await scenarios.run(s, firm, home.id, {"extra_contribution": 1000}),
+                "another household's goals": await likely(plain.id), **await client_reads()}
     empty = await hp.for_household(s, home.id, firm_id=firm.id)
     check("the read says none is on file, with what could be assigned",
           (empty["current"], empty["portfolios"], deposit in by_key(empty["assignable"]), flat in by_key(empty["assignable"])), (None, [], True, False))
@@ -333,17 +365,18 @@ async def household(s) -> None:
     check("nothing was written by any of that", (await count(HouseholdPolicy), await count(GoalPortfolio)), (0, 0))
 
     print("\n=== The card, and recording ===")
-    held_before = await book()
+    held_before, reads_before = await book(), await readings()
     shown = {r["label"]: r["value"] for r in (await preview(good))["rows"]}
     check("the card names the targets with equity counted", "equity counted 60%" in shown["Household targets"], True)
     check("each portfolio with its accounts and their owners", ("Bala Test: 60% of" in shown["Retirement"], "from " in shown["Second home"]), (True, True))
     check("capacity beside the stated preference", ("capacity high" in shown["Capacity · Asha Test"], "prefers 75% equity" in shown["Capacity · Asha Test"]),
           (True, True))
     check("each account against its ceiling and IPS", "45% equity · within the 70% ceiling · within IPS v1" in shown["Check · Bala Test demat · CDSL"], True)
-    check("what the likelihoods become, and which stays on the household's mix",
-          ("College" in shown["Goal likelihoods"], "A long trip" in shown["Goal likelihoods"], "no share recorded" in shown["Goal likelihoods"]),
-          (True, True, True))
-    check("and that it changes nothing else", shown["Changes"].startswith("Moves no money and changes no mandate, IPS or order"), True)
+    figures = shown["Likelihood, and on policy targets"]
+    check("each goal's likelihood with the second figure beside it, or why there is none",
+          ("College: likelihood" in figures, "on policy targets" in figures, "A long trip: likelihood" in figures, "no share recorded" in figures),
+          (True, True, True, True))
+    check("and that it changes nothing else", shown["Changes"].startswith("Moves no money and changes no mandate, IPS, order or likelihood"), True)
     check("showing it writes nothing", await count(HouseholdPolicy), 0)
 
     result = await adviser.execute("record_household_policy", good)
@@ -351,7 +384,7 @@ async def household(s) -> None:
           (result["current"]["version"], await count(HouseholdPolicy), await count(GoalPortfolio)), (1, 1, 5))
     check("it goes on the ledger", await count(LedgerEntry, LedgerEntry.event_type == "household_policy_recorded"), 1)
     check("no account, holding, mandate, IPS, line or goal changed", await book() == held_before, True)
-    check("the message says so", "No money moved and no mandate, IPS or order changed" in result["message"], True)
+    check("the message says so", "No money moved and no mandate, IPS, order or likelihood changed" in result["message"], True)
 
     print("\n=== Actual against policy ===")
     view = await hp.for_household(s, home.id, firm_id=firm.id)
@@ -396,50 +429,41 @@ async def household(s) -> None:
     check("what is in no portfolio", (view["unassigned_total"], [r["key"] for r in view["unassigned"]]), (100_000.0, [loose_line]))
     check("it names no goal as missing and no assignment as gone", ([p["goal_missing"] for p in view["portfolios"]].count(True), view["missing"]), (0, []))
 
-    print("\n=== One goal, one likelihood ===")
-    after = await likely(home.id)
-    check("each goal with a share is projected on its portfolio",
-          {n: g["projected_on"]["basis"] for n, g in after.items()},
-          {"College": "goal_portfolio", "Second home": "goal_portfolio", "Retirement": "goal_portfolio", "A long trip": "household_mix"})
-    check("a goal with no share stays on the household's mix and says why", after["A long trip"]["projected_on"]["why"], "no_share_recorded")
-    check("the college figure moved with its debt portfolio", after["College"]["projected_median"] != before["College"]["projected_median"], True)
-    check("a stand-in figure is named", "International equity on the equity figure" in after["Retirement"]["projected_on"]["stand_ins"], True)
-    check("another household is projected exactly as before", await likely(plain.id), plain_before)
-    truth = {n: g["success_probability"] for n, g in after.items()}
-    brain = await household_brain(s, home.id, firm_id=firm.id)
-    check("the policy read", {p["name"]: p["likelihood"]["success_probability"] for p in view["portfolios"] if p["likelihood"]}, truth)
-    page = await goal_tradeoff.for_household(s, home.id, firm_id=firm.id)
-    check("the goals page", {g["name"]: g["success_probability"] for g in page["goals"]}, truth)
-    sizing = await goal_sizing.for_household(s, home.id, firm_id=firm.id)
-    check("the goal sizing card", {g["name"]: g["likelihood"] for g in sizing["goals"]}, truth)
-    plan = await financial_plan.for_household(s, home.id, firm_id=firm.id)
-    check("the financial plan's education", [e["likelihood"] for e in plan["education"]], [truth["College"]])
-    frozen = await plan_record.figures_of(s, home.id, firm_id=firm.id)
-    check("what a plan baseline freezes", {g["name"]: g["success_probability"] for g in frozen["goals"]}, truth)
-    what_if = await scenarios.run(s, firm, home.id, {"extra_contribution": 1000})
-    check("a scenario's starting figures", {g["name"]: g["success"] for g in what_if["before"]["goals"]}, truth)
-    sized = {g["name"]: g for g in sizing["goals"]}
-    check("a goal on a portfolio is sized on that portfolio's return", sized["College"]["sized_on_return"],
-          round(hp.compound([(1, {"fixed_income": 1.0})], 2, planning.cma_of(brain)), 5))
-    check("and one on the household's mix on the household's", sized["A long trip"]["sized_on_return"], sizing["expected"]["compound"])
-    from app.api import canvas
-
-    seen = await canvas.canvas_goals(body=None, household_id=home.id, user=users[R.ADVISER], firm=firm, db=s)
-    client = users[R.CLIENT]
-    client.person_id = asha.id
-    await s.flush()
-    theirs = await canvas.canvas_goals(body=None, household_id=None, user=client, firm=firm, db=s)
-    check("a client reads the same likelihoods, and nothing of the policy behind them",
-          ({g["name"]: g["success_probability"] for g in theirs["goals"]}, any("projected_on" in g for g in theirs["goals"]),
-           any("projected_on" in g for g in seen["goals"])), (truth, False, True))
-    glide = goal_tradeoff.prepare(brain, today)["goals"]
-    steps = next(g for g in glide if g["name"] == "Second home")["mix"]
-    check("the projection follows the glide step", [sorted(m) for _, m in steps], [["equity", "fixed_income"], ["fixed_income"]])
+    print("\n=== One goal, one likelihood: the policy changes none ===")
+    reads_after = await readings()
+    check("recording it changed no reading anywhere, the client's included",
+          [name for name in reads_before if reads_before[name] != reads_after[name]], [])
+    truth = {g["name"]: g["success_probability"] for g in reads_after["the likelihoods"]["goals"]}
+    check("the policy read gives the same likelihoods",
+          {p["name"]: p["likelihood"]["success_probability"] for p in view["portfolios"] if p["likelihood"]}, truth)
+    second = {p["name"]: p["on_policy_targets"] for p in view["portfolios"]}
+    check("the second figure sits beside each goal with a portfolio and a share, and nowhere else",
+          {n: x is not None for n, x in second.items()},
+          {"Retirement": True, "College": True, "Second home": True, "A long trip": False, "Liquidity base": False})
+    check("a goal with no share says why it has none", {p["name"]: p["no_second_figure"] for p in view["portfolios"] if p["no_second_figure"]},
+          {"A long trip": "No share of the wealth recorded for it"})
+    check("it is another figure from the likelihood", any(x["success_probability"] != truth[n] for n, x in second.items() if x), True)
+    check("with what it assumes: the stand-in figures and the glide step",
+          ("International equity on the equity figure" in second["Retirement"]["assumes"],
+           "1 later glide step(s) followed" in second["Second home"]["assumes"]), (True, True))
+    theirs = json.dumps(await client_reads(), default=str).lower()
+    check("a client's reads carry neither the second figure nor the policy",
+          [word for word in ("on_policy_targets", "on policy targets", "allocation_policy", "projected_on", "portfolio_id\": \"policy") if word in theirs], [])
+    check("no staff reading but the policy's carries it", "on_policy_targets" in json.dumps(
+        {k: v for k, v in reads_after.items()}, default=str), False)
+    try:
+        await api.ReaderDep.dependency(user=client_user)
+        check("and the one route that does refuses a client", "read", "refused")
+    except HTTPException as exc:
+        check("and the one route that does refuses a client", exc.status_code, 403)
 
     print("\n=== The tool, the page and the pane ===")
     said = await adviser.execute("read_household_policy", {"household_id": str(home.id)})
-    check("the model is told actual against target and each likelihood",
-          ("Actual against target" in said["message"], f"{truth['College']:.0%} likely, projected on its portfolio" in said["message"]), (True, True))
+    college_second = second["College"]["success_probability"]
+    check("the model is told actual against target, each likelihood, and the second figure as a second figure",
+          ("Actual against target" in said["message"],
+           f"likelihood {truth['College']:.0%} from current holdings; on policy targets {college_second:.0%} (a second figure, not the likelihood)"
+           in said["message"], "change no likelihood" in said["message"]), (True, True, True))
     await refused("research reads no client's policy", ex(R.RESEARCH_CIO).read_household_policy({"household_id": str(home.id)}), "role")
     await refused("nor another firm", ex(R.ADVISER, other.id).execute("read_household_policy", {"household_id": str(home.id)}), "not found")
     check("the route only reads", sorted({m for r in api.router.routes for m in r.methods}), ["GET"])
@@ -473,9 +497,10 @@ async def household(s) -> None:
     check("version 2 stands, and version 1 stays as recorded",
           (result["current"]["version"], [h["version"] for h in result["history"]], result["history"][1]["targets"]["gold"], await count(GoalPortfolio)),
           (2, [2, 1], 0.1, 10))
-    newer = await likely(home.id)
-    check("the goal is projected on the version in force",
-          (newer["Second home"]["projected_on"]["policy_version"], newer["Second home"]["projected_on"]["targets"]), (2, {"equity": 0.3, "debt": 0.7}))
+    newer = {p["name"]: p for p in result["portfolios"]}
+    check("the second figure is read on the version in force, and the likelihoods are still the same",
+          (newer["Second home"]["on_policy_targets"]["targets"], {n: g["success_probability"] for n, g in (await likely(home.id)).items()}),
+          ({"equity": 0.3, "debt": 0.7}, truth))
     standing = await hp.standing(s, home.id, firm_id=firm.id)
     check("the read API gives the policy in force", (standing["version"], len(standing["portfolios"])), (2, 5))
     held = await hp.assigned_positions(s, home.id, firm_id=firm.id)
@@ -573,15 +598,17 @@ async def demonstration(s) -> None:
           [(india_household_policy.RHEA_GOAL, False, 0.0), (india_household_policy.DEV_GOAL, False, 0.0)])
     check("every assignment is on file", view["missing"], [])
     now_likely = await likely()
-    print(f"    likelihoods before: {was}")
-    print(f"    likelihoods after:  {now_likely}")
+    second = {p["name"]: p["on_policy_targets"]["success_probability"] for p in view["portfolios"] if p["on_policy_targets"]}
+    print(f"    likelihoods, before and after: {was}")
+    print(f"    on policy targets:             {second}")
     print(f"    equity: household target {now['equity_counted']:.0%}, portfolios together {view['aggregate']['equity_counted']:.1%}, "
           f"actual {next(r['share'] for r in view['classes'] if r['key'] == 'equity'):.1%} of financial {view['financial_total']:,.0f}")
     for p in view["people"]:
         print(f"    {p['person']:<18} assigned {p['assigned']:>14,.0f}  equity {p['equity']}  debt {p['debt']}")
     print(f"    unassigned: {[(r['label'], r['value']) for r in view['unassigned']]}")
-    check("the education goals stay likelier than not, as the story has them",
-          all(now_likely[n] >= 0.5 for n in now_likely if n.startswith("Education")), True)
+    check("every likelihood in the story is what it was", now_likely, was)
+    check("each of the three goals has the second figure beside it", sorted(second),
+          sorted([india_household_policy.RETIREMENT, india_household_policy.RHEA_GOAL, india_household_policy.DEV_GOAL]))
     check("the goal with no portfolio has no part in it", "Rhea's wedding" in now_likely and "Rhea's wedding" not in [p["name"] for p in view["portfolios"]], True)
     source = Path(india_demo_backfill.__file__).read_text(encoding="utf-8")
     check("the backfill runs the step and prints what it skipped", ("india_household_policy.add" in source, "*policy_skipped" in source), (True, True))
@@ -616,6 +643,10 @@ def screens() -> None:
     renderer = (FRONTEND / "app" / "workspace" / "components" / "artifacts" / "ArtifactRenderer.tsx").read_text(encoding="utf-8")
     check("both tools have a pane and a card",
           all(f'case "{k}"' in text for k in ("read_household_policy", "record_household_policy") for text in (panes, renderer)), True)
+    card = (FRONTEND / "app" / "workspace" / "components" / "artifacts" / "HouseholdPolicyCard.tsx").read_text(encoding="utf-8")
+    check("the card shows the two figures apart and labelled",
+          all(x in card for x in ('data-testid="household-policy-likelihood"', 'data-testid="household-policy-on-targets"', "current holdings",
+                                  "on policy targets", "not the goal")), True)
     page = (FRONTEND / "components" / "views" / "FinancialPlanView.tsx").read_text(encoding="utf-8")
     check("the plan page has the tab", all(x in page for x in ('data-testid="plan-tab-plan"', 'data-testid="plan-tab-allocation"', "HouseholdPolicyView")), True)
     check("and passes it from the address", 'get("tab")' in (FRONTEND / "app" / "(app)" / "studio" / "plan" / "page.tsx").read_text(encoding="utf-8"), True)

@@ -10,11 +10,6 @@ What is saved for a goal is the contribution recorded on it, level. Where SIP re
 goal (B-394), their schedule is counted instead, instalment by instalment with each registered step-up, until each ends or
 the goal's date, as if every instalment is bought: the recorded figure is not added to it, so nothing counts twice.
 
-Where the household's allocation policy gives a goal a portfolio (`household_policy.py`, B-430) and a share of the
-wealth is recorded for it, that goal's money is projected on the portfolio's targets, year by year along any glide
-schedule the policy states, on the same paths. With no share recorded it draws on the shared pool, which stays on the
-household's mix, and says so. A household with no policy is projected exactly as before.
-
 Returns are the firm's capital market assumptions when it has set them (the brain carries them, B-167). A goal
 whose target is in today's money grows with its own index (CPI, education, healthcare) to its date; an education
 goal recorded with a yearly cost, a start and a length is today's money by construction, and grows with education
@@ -80,6 +75,7 @@ def run_tradeoff(
     seed: int = 42,
     cma: dict | None = None,
     success_target: float = _TARGET_SUCCESS,
+    mixes: dict | None = None,
 ) -> dict:
     """
     Multi-goal Monte Carlo over the household's capital.
@@ -89,6 +85,10 @@ def run_tradeoff(
     priority order (rank 1 first; within a rank the earlier goal first), each residual compounding for
     the next. What an earmarked goal leaves behind when it matures joins the shared pool. Contributions
     not recorded on a goal (`annual_contribution_total`, a what-if) are split as the wealth is.
+
+    `mixes` ({goal id: [(first year it applies, weights by assumption class)]}) moves an earmarked goal's own money onto
+    another mix, on the same paths. Only the allocation policy's second figure passes it (`household_policy.on_targets`,
+    B-430): `likelihoods` and every reader of one run on the mix held now.
 
     Career earnings (`human_capital_value`) are reported beside the goals and never paid into them: a
     salary is not savings, and only contributions on file are.
@@ -116,8 +116,7 @@ def run_tradeoff(
 
     own = {k: np.full(sims, float(total_portfolio) * v) for k, v in shares.items()}
     earmarked = {str(g["id"]): g for g in sorted_goals if str(g["id"]) in shares}
-    # A goal projected on its own portfolio takes the same paths, moved to that mix's return and volatility (B-430).
-    portfolio_growth = {k: _growth_on(g["mix"], (shocks - mu) / sigma, cma) for k, g in earmarked.items() if g.get("mix")}
+    other_growth = {k: _growth_on(steps, (shocks - mu) / sigma, cma) for k, steps in (mixes or {}).items() if k in earmarked}
     pooled = [g for g in sorted_goals if str(g["id"]) not in shares]
     shared = np.full(sims, float(total_portfolio) * rest)
 
@@ -131,7 +130,7 @@ def run_tradeoff(
         growth = 1 + shocks[:, y - 1]
         shared = np.maximum(shared * growth + annual_contribution_total * rest + sum(_saved_in(g, y) for g in pooled), 0.0)
         for k in own:
-            grown = portfolio_growth[k][:, y - 1] if k in portfolio_growth else growth
+            grown = other_growth[k][:, y - 1] if k in other_growth else growth
             own[k] = np.maximum(own[k] * grown + _saved_in(earmarked[k], y) + annual_contribution_total * shares[k], 0.0)
         for g in due.get(y, []):
             gid = str(g["id"])
@@ -179,25 +178,12 @@ def run_tradeoff(
 
 
 def _growth_on(steps: list, paths: np.ndarray, cma: dict | None) -> np.ndarray:
-    """Each year's growth factor on a goal's portfolio: `steps` are (first year they apply, mix by assumption class)."""
+    """Each year's growth factor on another mix: `steps` are (first year they apply, weights by assumption class)."""
     out = np.empty_like(paths)
     for year in range(1, paths.shape[1] + 1):
         mean, vol = _blended_assumptions([mix for start, mix in steps if start <= year][-1], cma=cma)
         out[:, year - 1] = 1 + mean + vol * paths[:, year - 1]
     return out
-
-
-def _on_policy(policy: dict, recorded: dict, share: float | None, today: date) -> dict:
-    """What a goal with a portfolio in the household's policy is projected on, and how it says so."""
-    from app.aurea_core import household_policy
-
-    said = {"portfolio": recorded["portfolio"], "policy_version": policy["version"]}
-    if share is None:
-        return {"projected_on": {**said, "basis": "household_mix", "why": "no_share_recorded"}}
-    projected = household_policy.projection(recorded, today)
-    return {"mix": projected["steps"],
-            "projected_on": {**said, "basis": "goal_portfolio", "targets": household_policy.targets_on(recorded, today),
-                             "glide_steps": len(recorded.get("glide") or []), "stand_ins": projected["stand_ins"]}}
 
 
 def _tiers(goals: list[dict], funded: dict, results: dict, success_target: float = _TARGET_SUCCESS) -> dict:
@@ -382,7 +368,6 @@ def prepare(brain: dict, today: date, *, priority_overrides: dict | None = None,
             annual_income: float | None = None) -> dict:
     """The goals as the engine runs them, the earnings beside them and the contributions recorded on them."""
     goals = []
-    policy = brain.get("allocation_policy") or {}
     for g in brain.get("goals", []):
         gid, a = str(g.get("id") or g["name"]), g.get("assumptions") or {}
         years, basis = horizon(g, today)
@@ -404,9 +389,6 @@ def prepare(brain: dict, today: date, *, priority_overrides: dict | None = None,
                       "contribution": schedule[0] if schedule is not None else recorded, "schedule": schedule,
                       "contribution_basis": "sip_registration" if schedule is not None
                       else "recorded" if a.get("annual_contribution") is not None else "not_on_file"})
-        recorded_portfolio = (policy.get("goals") or {}).get(gid)
-        if recorded_portfolio:
-            goals[-1].update(_on_policy(policy, recorded_portfolio, goals[-1]["share"], today))
     extra = sum(float(((goal_overrides or {}).get(g["id"]) or {}).get("extra_contribution", 0)) for g in goals)
     earned = earnings(brain, today, annual_income=annual_income)
     what_if = bool(priority_overrides or goal_overrides or annual_income is not None)
@@ -420,14 +402,7 @@ def _annotate(results: list[dict], goals: list[dict]) -> list[dict]:
     return [{**r, "horizon": by_id[r["id"]]["horizon"],
              **{k: by_id[r["id"]][k] for k in ("target_basis", "target_today", "index", "inflation", "tier", "contribution", "contribution_basis")},
              "assumed": (["years"] if by_id[r["id"]]["horizon"] == "assumed" else []) + by_id[r["id"]]["rates_assumed"],
-             **({"projected_on": by_id[r["id"]]["projected_on"]} if "projected_on" in by_id[r["id"]] else {}),
              "estimate": True} for r in results]
-
-
-def for_client(plan: dict) -> dict:
-    """The goals page as a client reads it: the same likelihoods, without what each is projected on, because the
-    allocation policy behind it is staff's to read and reaches a client through their adviser (B-430)."""
-    return {**plan, "goals": [{k: v for k, v in g.items() if k != "projected_on"} for g in plan["goals"]]}
 
 
 def likelihoods(brain: dict, today: date, *, sims: int = 2500, **overrides) -> dict:

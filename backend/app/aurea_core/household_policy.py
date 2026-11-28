@@ -6,11 +6,13 @@ the band either side of them where the document states one, a portfolio for each
 where the document states one), the liquidity base, and which accounts and holdings each portfolio is read against. Added
 and never edited; a change is a new version. No target, share, band or glide step is worked out or supplied.
 
-**It changes nothing but a projection.** Recording one moves no money and changes no mandate, IPS, model or order.
+**It changes nothing.** Recording one moves no money and changes no mandate, IPS, model, order or likelihood.
 Assigning is not transferring: every holding stays its owner's, and money moved between spouses is a gift, which nothing
-here does. What it changes is the mix a goal is projected on: a goal with a portfolio and a share of the wealth recorded
-is projected on that portfolio's targets by `goal_tradeoff.likelihoods`, the one answer every screen reads. A goal with a
-portfolio and no share draws on the shared pool, which stays on the household's mix, and says so.
+here does. A goal's likelihood is `goal_tradeoff.likelihoods`, worked from what is held now, and a policy does not enter
+it. For a goal with a portfolio and a share of the wealth recorded, this module works a second figure, "on policy
+targets" (`on_targets`): the same engine and paths with that goal's money on the portfolio's targets from today, along any
+glide schedule stated. It is for staff, is shown beside the likelihood with what it assumes, is read by nothing else and
+is never called the goal's likelihood. A goal with no share has none, and says so.
 
 **No account over its ceiling or outside its IPS.** Each assigned account takes the blend of its portfolios' targets, and
 the blend is refused where its equity (international equity included) is over the account's capacity ceiling, or where it
@@ -26,6 +28,7 @@ spent at a date and are not read that way. The liquidity base holds no equity at
 
 Read API for other modules (firm_id is keyword-only):
     standing(session, household_id, firm_id=...)             the policy in force as plain dicts, or None
+    on_targets(brain, today, portfolios)                     pure: the second figure for each goal that has one (staff only)
     targets_on(portfolio, day)                               pure: the targets of one portfolio in force on a day
     mix_for(policy, key, day)                                pure: the blend an assigned account or holding takes, or None
     assigned_positions(session, household_id, firm_id=...)   every financial position (asset_mix.Position) with the
@@ -56,7 +59,7 @@ from app.provenance import ledger
 CLASSES = {"equity": "Equity", "international_equity": "International equity", "debt": "Debt", "gold": "Gold",
            "reit_invit": "REIT and InvIT", "cash": "Cash", "alternatives": "Alternatives"}
 EQUITY = ("equity", "international_equity")
-# The class of the assumption set a policy class is projected on, and where that is another class's figure, said.
+# The class of the assumption set a policy class is read on, and where that is another class's figure, said.
 PROJECTED = {"equity": "equity", "international_equity": "equity", "debt": "fixed_income", "gold": "commodity",
              "reit_invit": "property", "cash": "cash", "alternatives": "alternatives"}
 STAND_INS = {"international_equity": "International equity on the equity figure", "gold": "Gold on the commodity figure",
@@ -70,7 +73,7 @@ NEAR_YEARS = 3                     # money a dated goal spends within this many 
 NOT_A_SPEND = ("retire", "legacy")
 TOL = 1e-6
 SUM_TOL = 0.001
-CHANGES = "Moves no money and changes no mandate, IPS or order"
+CHANGES = "Moves no money and changes no mandate, IPS, order or likelihood"
 NOT_MODELLED = ["Position limits and restricted lists are not read against a target mix",
                 "The tax and loads of moving to the policy are not worked out",
                 "Funds are not looked through to what they hold"]
@@ -132,8 +135,8 @@ def mix_for(policy: dict, key: str, day: date) -> dict | None:
 
 
 def projection(recorded: dict, today: date) -> dict:
-    """What `goal_tradeoff` projects a goal's portfolio on: the assumption classes in force at the start of each year from
-    today, as (first year they apply, weights), and which classes stand on another's figure."""
+    """What the second figure reads a portfolio as: the assumption classes in force at the start of each year from today,
+    as (first year they apply, weights), and which classes stand on another's figure."""
     steps: list[tuple[int, dict]] = []
     for year in range(1, 51):
         mix: dict = {}
@@ -145,15 +148,35 @@ def projection(recorded: dict, today: date) -> dict:
     return {"steps": steps, "stand_ins": [STAND_INS[c] for c in STAND_INS if c in named]}
 
 
-def compound(steps: list[tuple[int, dict]], years: int, cma: dict | None) -> float:
-    """The compound yearly return (the mean less half the variance) a projected portfolio is expected to earn over `years`."""
-    from app.aurea_core.planning import _blended_assumptions
+def on_targets(brain: dict, today: date, portfolios: list[dict], *, sims: int = 2500) -> dict:
+    """{goal id: {"success_probability", "targets", "assumes"}} for each goal with a portfolio and a share of the wealth
+    recorded: the goal engine on the same paths, with that goal's money on its portfolio's targets from today. A second
+    figure for staff, never the goal's likelihood, and nothing else reads it."""
+    from app.aurea_core import goal_tradeoff, planning
 
-    grown = 1.0
-    for year in range(1, max(int(years), 1) + 1):
-        mean, vol = _blended_assumptions([m for start, m in steps if start <= year][-1], cma=cma)
-        grown *= 1 + mean - vol ** 2 / 2
-    return grown ** (1 / max(int(years), 1)) - 1
+    inputs = goal_tradeoff.prepare(brain, today)
+    by_goal = {p["goal_id"]: p for p in portfolios if p["kind"] == "goal" and p["goal_id"]}
+    chosen = {g["id"]: (g, by_goal[g["id"]], projection(by_goal[g["id"]], today)) for g in inputs["goals"]
+              if g["id"] in by_goal and g["share"] is not None}
+    if not chosen:
+        return {}
+    run = goal_tradeoff.run_tradeoff(
+        goals=inputs["goals"], total_portfolio=brain["totals"]["total_value"] or 0.0,
+        allocation={k: v for k, v in brain["totals"]["by_asset_class"].items() if v}, annual_contribution_total=inputs["contributions"],
+        human_capital_value=inputs["earnings"]["value"], sims=sims, cma=planning.cma_of(brain),
+        success_target=planning.target_of(brain, "goals"), mixes={gid: made["steps"] for gid, (_, _, made) in chosen.items()})
+    figures = {r["id"]: r["success_probability"] for r in run["goals"]}
+    out = {}
+    for gid, (goal, portfolio, made) in chosen.items():
+        glide = [s for s in portfolio["glide"] if s["from"] > today.isoformat()]
+        assumes = ["The goal's money on these targets from today, whatever is held now",
+                   f"{_pct(goal['share'])} of the managed book, the share recorded for it",
+                   *([f"{len(glide)} later glide step(s) followed"] if glide else []),
+                   "Same paths, contributions and assumption set as the likelihood", *made["stand_ins"],
+                   "Tax and costs of moving there not counted",
+                   *(["Recorded shares add to more than the whole and are scaled"] if run["shares_scaled"] else [])]
+        out[gid] = {"success_probability": figures[gid], "targets": targets_on(portfolio, today), "assumes": assumes}
+    return out
 
 
 def no_equity_from(goal: dict, today: date) -> tuple[date, date] | None:
@@ -502,18 +525,6 @@ async def standing(session: AsyncSession, household_id: uuid.UUID, *, firm_id: u
     return await _view_of(session, rows[0]) if rows else None
 
 
-def _for_engine(version: int, portfolios: list[dict]) -> dict | None:
-    goals = {p["goal_id"]: {"portfolio": p["name"], "targets": p["targets"], "glide": p["glide"]}
-             for p in portfolios if p["kind"] == "goal" and p["goal_id"]}
-    return {"version": version, "goals": goals} if goals else None
-
-
-async def for_goals(session: AsyncSession, household_id: uuid.UUID, *, firm_id: uuid.UUID) -> dict | None:
-    """What the client brain carries for the goal engine: each goal's portfolio, or None with no policy on file."""
-    policy = await standing(session, household_id, firm_id=firm_id)
-    return _for_engine(policy["version"], policy["portfolios"]) if policy else None
-
-
 async def assigned_positions(session: AsyncSession, household_id: uuid.UUID, *, firm_id: uuid.UUID) -> list[dict] | None:
     """[{"position": asset_mix.Position, "key", "portfolios": [(portfolio, share)]}] for every financial position, with no
     portfolios where it is unassigned. None if the household is not this firm's."""
@@ -681,11 +692,11 @@ async def prepare(session: AsyncSession, firm: Firm, role, *, household_id=None,
 
     from app.aurea_core import goal_tradeoff
 
-    new = _for_engine(version, recorded)
-    before = {g["id"]: g for g in goal_tradeoff.likelihoods(home.brain, home.today)["goals"]}
-    after = goal_tradeoff.likelihoods({**home.brain, "allocation_policy": new}, home.today)["goals"]
-    changes = [{"goal": g["name"], "before": before[g["id"]]["success_probability"], "after": g["success_probability"],
-                "on": (g.get("projected_on") or {}).get("basis", "household_mix")} for g in after if g["id"] in (new or {}).get("goals", {})]
+    covered = {p["goal_id"] for p in recorded if p["goal_id"]}
+    second = on_targets(home.brain, home.today, recorded)
+    figures = [{"goal": g["name"], "likelihood": g["success_probability"],
+                "on_policy_targets": (second.get(g["id"]) or {}).get("success_probability")}
+               for g in goal_tradeoff.likelihoods(home.brain, home.today)["goals"] if g["id"] in covered]
     taken: dict = {}
     for p in recorded:
         for a in p["assigned"]:
@@ -693,7 +704,7 @@ async def prepare(session: AsyncSession, firm: Firm, role, *, household_id=None,
     unassigned = sum(p.value * (1 - min(taken.get(key_of(p), 0.0), 1.0)) for p in home.positions if p.financial)
     return {"household": home.household, "today": home.today, "currency": home.firm.base_currency, "version": version, "was": was,
             "accepted_on": accepted, "document": named, "reason": why, "targets": weights, "drift_band": band, "preferred": preferred,
-            "portfolios": recorded, "holders": home.holders, "checks": checks, "likelihoods": changes, "unassigned": round(unassigned, 2),
+            "portfolios": recorded, "holders": home.holders, "checks": checks, "likelihoods": figures, "unassigned": round(unassigned, 2),
             "people": _people(home, {"portfolios": recorded, "preferred": preferred})}
 
 
@@ -832,6 +843,7 @@ async def for_household(session: AsyncSession, household_id: uuid.UUID, *, firm_
 
     goals = {str(g["id"]): g for g in home.brain["goals"]}
     likely = {g["id"]: g for g in goal_tradeoff.likelihoods(home.brain, home.today)["goals"]}
+    second = on_targets(home.brain, home.today, portfolios)
     fund = await planning_measures.emergency_fund(session, home.firm, household_id)
     shown, missing = [], []
     for p in portfolios:
@@ -862,7 +874,10 @@ async def for_household(session: AsyncSession, household_id: uuid.UUID, *, firm_
             "value": actual["value"], "rows": actual["rows"], "international": actual["international"], "assigned": lines,
             "owners": [{"owner": o, "value": round(v, 2)} for o, v in sorted(owners.items(), key=lambda kv: -kv[1])],
             "likelihood": None if got is None else {"success_probability": got["success_probability"], "on_track": got["on_track"],
-                                                    "band": got.get("band"), "years": got["years"], "projected_on": got.get("projected_on")},
+                                                    "band": got.get("band"), "years": got["years"]},
+            # The second figure, beside the likelihood and never in its place, with what it assumes.
+            "on_policy_targets": second.get(p["goal_id"]) if p["goal_id"] else None,
+            "no_second_figure": "No share of the wealth recorded for it" if got is not None and p["goal_id"] not in second else None,
             # The liquidity base beside the amount the policy states, else the emergency fund target on file, named.
             "amount": stated if p["kind"] == "liquidity" else None,
             "amount_basis": None if p["kind"] != "liquidity" or stated is None else "policy" if p["amount"] is not None else "emergency_fund",

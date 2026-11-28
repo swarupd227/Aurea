@@ -126,6 +126,7 @@ export function HouseholdPolicyChips({ policy }: { policy: HouseholdPolicy }) {
 
 function Portfolio({ p, ccy, banded }: { p: any; ccy?: string; banded: boolean }) {
   const l = p.likelihood;
+  const second = p.on_policy_targets;
   return (
     <div className="border-t border-border-soft" data-testid="household-policy-portfolio">
       <div className="flex flex-wrap items-center gap-1.5 px-3 py-2">
@@ -135,15 +136,19 @@ function Portfolio({ p, ccy, banded }: { p: any; ccy?: string; banded: boolean }
         <span className="chip tabular-nums text-ink-muted">assigned {money(p.value, ccy)}</span>
         {p.amount != null && <span className="chip tabular-nums text-ink-muted">{p.amount_basis === "policy" ? "stated" : "emergency fund target"} {money(p.amount, ccy)}</span>}
         {p.amount != null && p.value < p.amount && <span className="chip tabular-nums text-warn">short {money(p.amount - p.value, ccy)}</span>}
-        {l && <span className={`chip tabular-nums ${l.on_track ? "text-ok" : "text-warn"}`}>{Math.round(l.success_probability * 100)}% likely</span>}
-        {l?.projected_on && (
-          <span className="chip text-ink-muted" title={(l.projected_on.stand_ins ?? []).join("\n")}>
-            {l.projected_on.basis === "goal_portfolio" ? "projected on this portfolio" : "household mix · no share recorded"}
-          </span>
-        )}
+        {l && <span className={`chip tabular-nums ${l.on_track ? "text-ok" : "text-warn"}`} data-testid="household-policy-likelihood">likelihood {Math.round(l.success_probability * 100)}% · current holdings</span>}
+        {second && <span className="chip tabular-nums text-ink-muted" data-testid="household-policy-on-targets">on policy targets {Math.round(second.success_probability * 100)}%</span>}
+        {p.no_second_figure && <span className="chip text-ink-muted" title={p.no_second_figure}>no figure on policy targets · no share recorded</span>}
         {p.equity_too_near && <span className="chip text-crit">equity within 3 years</span>}
         {p.goal_missing && <span className="chip text-crit">goal no longer on file</span>}
       </div>
+      {second && (
+        <div className="flex flex-wrap items-center gap-1.5 px-3 pb-2" data-testid="household-policy-assumes">
+          <span className="tile-label">On policy targets assumes</span>
+          {second.assumes.map((a: string) => <span key={a} className="chip text-ink-muted">{a}</span>)}
+          <span className="chip text-ink-muted">staff only · not the goal&rsquo;s likelihood</span>
+        </div>
+      )}
       <div className="flex flex-wrap gap-1.5 px-3 pb-2">
         <span className="chip tabular-nums text-ink">{targetsText(p.targets)}</span>
         {(p.glide ?? []).map((s: any) => <span key={s.from} className="chip tabular-nums text-ink-muted">from {reviewDay(s.from)}: {targetsText(s.targets)}</span>)}

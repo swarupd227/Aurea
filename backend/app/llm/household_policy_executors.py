@@ -18,12 +18,13 @@ def _error(message):
     return ExecutorError(str(message))
 
 
-def _chance(likelihood: dict | None) -> str:
-    if not likelihood:
-        return "no likelihood"
-    on = (likelihood.get("projected_on") or {}).get("basis")
-    where = "on its portfolio" if on == "goal_portfolio" else "on the household's mix"
-    return f"{likelihood['success_probability']:.0%} likely, projected {where}"
+def _chance(portfolio: dict) -> str:
+    """A goal's likelihood, and beside it the second figure where there is one, named so it cannot be read as the first."""
+    said = f"likelihood {portfolio['likelihood']['success_probability']:.0%} from current holdings"
+    second = portfolio["on_policy_targets"]
+    if second:
+        return f"{said}; on policy targets {second['success_probability']:.0%} (a second figure, not the likelihood)"
+    return f"{said}; no figure on policy targets: {portfolio['no_second_figure'].lower()}"
 
 
 def _said(view: dict, say) -> str:
@@ -43,10 +44,13 @@ def _said(view: dict, say) -> str:
     for p in view["portfolios"]:
         line = f"{p['name']}: {say(p['value'])} assigned"
         if p["likelihood"]:
-            line += f", {_chance(p['likelihood'])}"
+            line += f", {_chance(p)}"
         if p["equity_too_near"]:
             line += ", holds equity within three years of its date"
         said.append(line + ".")
+    if any(p["on_policy_targets"] for p in view["portfolios"]):
+        said.append("The figures on policy targets assume each goal's money is on its targets from today; they are for staff and change "
+                    "no likelihood.")
     if view["aggregate"]:
         said.append(f"The portfolios' targets together, weighted by what is assigned, hold {pct(view['aggregate']['equity_counted'])} equity.")
     outside = [a for a in view["accounts"] if a["status"] == "outside"]
@@ -96,7 +100,7 @@ class HouseholdPolicyExecutors:
         except household_policy.PolicyError as exc:
             raise _error(exc)
         result["message"] = (f"Version {result['recorded_version']} of {result['household']}'s allocation policy is recorded. No money "
-                             f"moved and no mandate, IPS or order changed. {_said(result, markets.money_for(firm))}")
+                             f"moved and no mandate, IPS, order or likelihood changed. {_said(result, markets.money_for(firm))}")
         return result
 
     async def _household_policy_preview(self, inputs: dict[str, Any]) -> list[tuple[str, Any]]:
@@ -154,8 +158,9 @@ class HouseholdPolicyExecutors:
                 parts.append(f"ceiling not on file for {', '.join(unread)}")
             rows.append(("Check · held elsewhere", " · ".join(parts)))
         if r["likelihoods"]:
-            rows.append(("Goal likelihoods", " · ".join(
-                f"{g['goal']} {g['before']:.0%} to {g['after']:.0%}" + ("" if g["on"] == "goal_portfolio" else " (household mix: no share recorded)")
+            rows.append(("Likelihood, and on policy targets", " · ".join(
+                f"{g['goal']}: likelihood {g['likelihood']:.0%}, " + (f"on policy targets {g['on_policy_targets']:.0%}"
+                if g["on_policy_targets"] is not None else "no figure on policy targets (no share recorded)")
                 for g in r["likelihoods"])))
         rows.append(("In no portfolio", say(r["unassigned"])))
         rows.append(("Changes", f"{hp.CHANGES}. Assigning is not transferring"))
