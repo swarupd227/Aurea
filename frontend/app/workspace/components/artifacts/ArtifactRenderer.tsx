@@ -26,6 +26,7 @@ import { PerformanceCard } from "./PerformanceCard";
 import { BillingCard } from "./BillingCard";
 import { ValuationCard } from "./ValuationCard";
 import { PriceFreshnessCard } from "./PriceFreshnessCard";
+import { PriceHistoryCard } from "./PriceHistoryCard";
 import { ReconciliationCard } from "./ReconciliationCard";
 import { CareFundingChips, ProtectionCard } from "./ProtectionCard";
 import { HealthCoverCard, PolicyValuesCard } from "./HealthCoverCard";
@@ -267,6 +268,12 @@ export function artifactCard(artifact: Artifact) {
       case "refresh_prices":
         if (typeof artifact.result?.resolved !== "number") return null;
         return <PriceFreshnessCard result={artifact.result as any} />;
+      case "read_price_history":
+      case "load_price_history":
+      case "withdraw_price_history":
+        // History from a file a person supplied (B-444): a series, the files, or one just loaded or withdrawn.
+        if (typeof artifact.result?.scope !== "string" && typeof artifact.result?.import_id !== "string") return null;
+        return <PriceHistoryCard result={artifact.result as any} />;
       case "read_protection":
         if (!Array.isArray(artifact.result?.households) && !Array.isArray(artifact.result?.people)) return null;
         return <ProtectionCard result={artifact.result as any} />;

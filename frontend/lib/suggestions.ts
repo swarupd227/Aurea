@@ -206,6 +206,7 @@ export function pageSuggestions(pathname: string, role: string, ctx: SuggestionC
         { label: "How fresh are my prices", prompt: "How fresh are my prices, and which ones can't be trusted?" },
         { label: "Fetch prices now", prompt: "Fetch prices now." },
         { label: "Failed symbols", prompt: "Did the last price run fail for any symbol, and why?" },
+        { label: "History from files", prompt: "What price history has been loaded from files, and who loaded it?" },
       ];
     case "/studio/consolidation":
       return [

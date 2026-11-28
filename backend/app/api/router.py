@@ -109,3 +109,7 @@ api_router.include_router(india_agreements_api.router)
 from app.api import program_selection as program_selection_api  # noqa: E402
 
 api_router.include_router(program_selection_api.router)
+# Price and reference history loaded from a file a person supplies; downloads nothing (B-444).
+from app.api import price_history as price_history_api  # noqa: E402
+
+api_router.include_router(price_history_api.router)

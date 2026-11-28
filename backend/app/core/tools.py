@@ -243,6 +243,54 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.OPERATIONS, UserRole.PORTFOLIO_TEAM, UserRole.ADMIN},
     ),
 
+    # B-444: price and reference history from a file a person supplies. It is kept apart from the product's prices, so it
+    # values and fills nothing; it is what returns are measured from. Staff only.
+    "read_price_history": Tool(
+        key="read_price_history",
+        name="Read Price History",
+        speaking_agent="astra",
+        description="The price and NAV history held for measuring returns, and the files people loaded it from. With symbol: that instrument's series - the first and last date, how many dates were fetched by the product and how many come only from a supplied file, its latest values each marked fetched or supplied_file, the file figures that disagreed with a figure already held (the held one stands), and each file with who loaded it, when and from what. Without symbol: every instrument with history from a file, and every file loaded or withdrawn. Nothing is downloaded or filled in: a missing date is simply not held. A supplied value is what a file said, not a price the product fetched; say which it is, and never use it as an instrument's current price or value. It computes no return.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("symbol", "string", "One instrument's symbol, or leave out for every file", required=False)],
+        output=ToolOutput("object", "Series coverage, values with their basis, differences and the files"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM,
+                       UserRole.COMPLIANCE, UserRole.RESEARCH_CIO, UserRole.OPERATIONS,
+                       UserRole.BRANCH_LEADER, UserRole.ADMIN},
+    ),
+
+    "load_price_history": Tool(
+        key="load_price_history",
+        name="Load Price History",
+        speaking_agent="astra",
+        description="Load price or NAV history from rows the user gave in this conversation, from a file they obtained: AMFI's semicolon NAV file with its heading line, or a CSV with a header (date; one of close, nav, value or price; optionally symbol, isin or amfi_code; optionally currency). csv_text is their text exactly as given: never write, complete, convert, correct or extend a row or a figure, and never supply history from your own knowledge. source is where they say the file came from; ask if they have not said. At most 60 rows here; a larger file is loaded on the Prices page (open_view prices). Only instruments already on the firm's list are loaded; other codes are counted and skipped, and a date after today refuses the file. A date with a fetched price keeps it and a differing figure is listed, not stored; a date already loaded is not loaded twice. What is loaded is marked as from a file, is used only to measure returns, values no holding and fills no order. It downloads nothing.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Load this history? It is marked as supplied by a file, values no holding and fills no order.",
+        inputs=[
+            ToolInput("csv_text", "string", "The rows exactly as the user gave them, header line included", required=True),
+            ToolInput("source", "string", "Where the user says the file came from: who published it and how they got it", required=True),
+            ToolInput("symbol", "string", "The instrument, where the rows do not name one", required=False),
+            ToolInput("file_name", "string", "The file's name, if the user gave it", required=False),
+        ],
+        output=ToolOutput("object", "How many dates were added, what disagreed and what was skipped"),
+        roles_required={UserRole.OPERATIONS, UserRole.PORTFOLIO_TEAM, UserRole.RESEARCH_CIO, UserRole.ADMIN},
+    ),
+
+    "withdraw_price_history": Tool(
+        key="withdraw_price_history",
+        name="Withdraw Price History",
+        speaking_agent="astra",
+        description="Withdraw one loaded history file, with the user's reason, because it was wrong: its dates stop being read and a corrected file can then be loaded. The record of the file stays. import_id is from read_price_history. It changes no price the product fetched.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Withdraw this file's history? Its dates stop being read; the record of the file stays.",
+        inputs=[
+            ToolInput("import_id", "uuid", "The file, from read_price_history", required=True),
+            ToolInput("reason", "string", "Why, in the user's words", required=True),
+        ],
+        output=ToolOutput("object", "The withdrawn file and the dates it covered"),
+        roles_required={UserRole.OPERATIONS, UserRole.PORTFOLIO_TEAM, UserRole.RESEARCH_CIO, UserRole.ADMIN},
+    ),
+
     "read_reconciliation": Tool(
         key="read_reconciliation",
         name="Read Reconciliation",
@@ -5312,7 +5360,7 @@ TOOLS: dict[str, Tool] = {
             "reviewed and is next due), protection (each household's protection gaps and policies), risk_profiles "
             "(questionnaire results beside what is on file), reconciliation (the book against custodian statements, and "
             "its breaks), net_worth (what each household owns, owes and spends) exits (clients leaving and estates being "
-            "settled), products (the approved product list) equity_comp (grants and concentrated stock) plan (one client's financial plan) client_file (trusted contacts, estate documents, life events) advice_file (the recommendations advisers made, what became of each, and the implementation rate; for India give tab programs for the program-selection file) plans (the firm's plans of record: coverage, freshness, QC pass rate, scenario depth and each household's state) cash (payments out, RMDs, phasing), trades (the blotter), tax_documents (what a tax year should produce), aml (screening hits and EDD files waiting on a person), consolidation (India: holdings held elsewhere being brought together), consents (the consent registry and disclosures due again), document_matrix (documents and detail each registration needs, by state and custodian), transfers (transfers into the firm and their files), monitoring (transaction monitoring alerts and investigations), money_in (bank links, deposits, holds, returns and standing instructions), account_features (margin, options, checkwriting and senior holds), onboarding_scoreboard (onboarding measured: days to invest, stalls, NPS, rejects, capacity), repapering (bulk repapering campaigns and consent), onboarding_queues (the state of each account, the exception queues and the three clocks), kyc_registry (India: the KYC registry status mix, the re-KYC backlog, on-hold remediation and the identity and bank check queue), analytics (the firm's headline figures), capacity (runs, decisions and hours reclaimed), agent_history (past agent runs), provenance (the ledger, surveillance flags and agent quality), composites (performance composites), prices (how fresh each price is), beneficiary_audit (accounts missing beneficiaries), licences (the firm's SEBI licences and consents awaited), corporate_actions (splits, dividends and entitlements), pipeline (prospects and opportunities), tax (the book's tax position, or one client's tax intelligence and wash-sale calendar), estate (one client's estate and succession), family (a family across households), behavioural (one client's behavioural profile), regulatory_countdown (deadlines in law that change what a client should do), workforce (the firm's agents), skills (the firm's own skills), rulebook (the regime's rules as the firm runs them, and the agent controls), book_integration (acquired books), book_batch (one acquired book; give batch_id), canvas (a client's home page as they see it), canvas_retirement (their retirement page), canvas_goals (their goals page), canvas_next_gen (a next-gen member's journey), canvas_questionnaire (their risk questionnaire, to record answers), admin (the firm's settings, users and agents; give tab to open one tab: firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage) or connectors (the firm's connectors and feeds). ips, reviews, protection, risk_profiles, net_worth and "
+            "settled), products (the approved product list) equity_comp (grants and concentrated stock) plan (one client's financial plan) client_file (trusted contacts, estate documents, life events) advice_file (the recommendations advisers made, what became of each, and the implementation rate; for India give tab programs for the program-selection file) plans (the firm's plans of record: coverage, freshness, QC pass rate, scenario depth and each household's state) cash (payments out, RMDs, phasing), trades (the blotter), tax_documents (what a tax year should produce), aml (screening hits and EDD files waiting on a person), consolidation (India: holdings held elsewhere being brought together), consents (the consent registry and disclosures due again), document_matrix (documents and detail each registration needs, by state and custodian), transfers (transfers into the firm and their files), monitoring (transaction monitoring alerts and investigations), money_in (bank links, deposits, holds, returns and standing instructions), account_features (margin, options, checkwriting and senior holds), onboarding_scoreboard (onboarding measured: days to invest, stalls, NPS, rejects, capacity), repapering (bulk repapering campaigns and consent), onboarding_queues (the state of each account, the exception queues and the three clocks), kyc_registry (India: the KYC registry status mix, the re-KYC backlog, on-hold remediation and the identity and bank check queue), analytics (the firm's headline figures), capacity (runs, decisions and hours reclaimed), agent_history (past agent runs), provenance (the ledger, surveillance flags and agent quality), composites (performance composites), prices (how fresh each price is, and price history loaded from files), beneficiary_audit (accounts missing beneficiaries), licences (the firm's SEBI licences and consents awaited), corporate_actions (splits, dividends and entitlements), pipeline (prospects and opportunities), tax (the book's tax position, or one client's tax intelligence and wash-sale calendar), estate (one client's estate and succession), family (a family across households), behavioural (one client's behavioural profile), regulatory_countdown (deadlines in law that change what a client should do), workforce (the firm's agents), skills (the firm's own skills), rulebook (the regime's rules as the firm runs them, and the agent controls), book_integration (acquired books), book_batch (one acquired book; give batch_id), canvas (a client's home page as they see it), canvas_retirement (their retirement page), canvas_goals (their goals page), canvas_next_gen (a next-gen member's journey), canvas_questionnaire (their risk questionnaire, to record answers), admin (the firm's settings, users and agents; give tab to open one tab: firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage) or connectors (the firm's connectors and feeds). ips, reviews, protection, risk_profiles, net_worth and "
             "exits, equity_comp, plan, client_file, advice_file, cash, trades, tax_documents, consents, consolidation, kyc_registry, tax, estate, family, behavioural, regulatory_countdown and the canvas views show every client unless given household_id: when the conversation is about one client, look them up "
             "this turn and give it, so the view opens on that client alone. It returns no data and states nothing - answer "
             "first, then open the view when seeing it would help. Reading a view's figures does not open it: only this tool "

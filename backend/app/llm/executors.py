@@ -26,6 +26,7 @@ from app.llm.retirement_stack_executors import RetirementStackExecutors
 from app.llm.planning_measures_executors import PlanningMeasureExecutors
 from app.llm.advice_file_executors import AdviceFileExecutors
 from app.llm.program_selection_executors import ProgramSelectionExecutors
+from app.llm.price_history_executors import PriceHistoryExecutors
 from app.llm.advice_practice_executors import AdvicePracticeExecutors
 from app.llm.india_agreements_executors import IndiaAgreementsExecutors
 from app.llm.estate_nri_executors import EstateNriExecutors
@@ -107,7 +108,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -390,6 +391,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._advice_file_map(),
             # India's program-selection file (B-440): app/llm/program_selection_executors.py.
             **self._program_selection_map(),
+            # Price history from a file a person supplies (B-444): app/llm/price_history_executors.py.
+            **self._price_history_map(),
             # India's adviser operating model and the sample audit of advice files (B-399): app/llm/advice_practice_executors.py.
             **self._advice_practice_map(),
             # India's agreements, disclosures and the NRI checklist (B-391): app/llm/india_agreements_executors.py.
@@ -5721,6 +5724,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._estate_care_preview(tool_key, inputs))
         if tool_key in ("record_recommendation", "record_advice_outcome"):
             return rows(*await self._advice_preview(tool_key, inputs))
+        if tool_key in ("load_price_history", "withdraw_price_history"):
+            return rows(*await self._price_history_preview(tool_key, inputs))
         if tool_key == "record_program_selection":
             return rows(*await self._program_selection_preview(inputs))
         if tool_key in ("record_fund_acceptance", "record_order_euin", "record_scheme_document", "record_distribution_disclosure",

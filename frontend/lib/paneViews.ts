@@ -549,6 +549,9 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
       return "/studio/composites";
     case "read_price_freshness":
     case "refresh_prices":
+    case "read_price_history":
+    case "load_price_history":
+    case "withdraw_price_history":
       return "/studio/prices";
     case "read_beneficiary_audit":
       return "/studio/beneficiary-audit";
