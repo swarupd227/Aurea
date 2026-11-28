@@ -130,7 +130,6 @@ household netting, no forward tracking error, no indicative figure as a default)
 
 | ID | Item | L200-3 | Where it stands | Size |
 |---|---|---|---|---|
-| B-435 | New money first: free cash and SIP flow before any sale, with a suggested redirection | 5, 6, 10 | Not started. After B-432, B-434 | M |
 | B-437 | Consented model propagation as a campaign with completion tracking | 5, 9 | Not started. After B-431, B-432. Exchange rails: membership and vendor | M |
 | B-439 | Systematic transfer from a liquid fund on the client's signed instruction | 3, 10 | Not started. Paper venue only. Closes the STP part of B-330 and B-408 | M |
 | B-442 | Values overlays: recorded screens, Shariah allow-list, substitutes, tilts | 7 | Not started. After B-426, B-429. Index and score data: licences | M |
@@ -238,6 +237,7 @@ B-26 waits for a real custodian statement.
 
 | ID | Item | Proven so far |
 |---|---|---|
+| B-435 | New money first: drift read after free cash and registered SIP flow before any trim, a suggested redirection, and trims waiting only within months an adviser recorded | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_new_money` 89. No SIP is changed; no demonstration waiting months seeded. No frontend build, browser or real-model check yet |
 | B-449 | The L200-3 Mehta construction case walked on the demonstration firm, added to the L200-2 story; questions to ask in order in `docs/India_L200-3_mehta_case.md` | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_india_construction_case` 66, offline with stand-in prices. Computed figures differ from the document (year-one gains Rs 3.0 lakh not 11.6; direct plus fee about Rs 8,000 a year dearer than regular; assets Rs 3.04 crore not 2.4), and the case says so. For the owner: a Rs 12 lakh budget is not recorded, because all five exits would then fall in one year. No frontend build, browser or real-model check yet |
 | B-434 | Frictions on proposal and order cards: exit load, STT, short-term lots, clearing dates and what waiting changes; an adviser may hold loaded units; exit-load leakage on the scoreboard | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_frictions` 121. STT rates come from the research notes (a secondary reckoner), delivery equity and equity-fund units only, unreviewed; direct orders are flagged, not held. No frontend build, browser or real-model check yet |
 | B-441 | Yearly rupee cost by program for one household, every line sourced, a missing line leaving the column without a total | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_program_costs` 142. Demonstration cost documents are invented and labelled; no SIF or AIF lines; GST, tax and trading costs only where recorded. No frontend build, browser or real-model check yet |
