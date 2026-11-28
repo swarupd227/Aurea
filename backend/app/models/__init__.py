@@ -131,3 +131,5 @@ from app.models import gain_budget  # noqa: F401,E402
 from app.models import asset_mix  # noqa: F401,E402
 # The construction scoreboard's band sightings and regular-plan exceptions (B-448).
 from app.models import construction_scoreboard  # noqa: F401,E402
+# A scheme's disclosed portfolio and what the scheme screen reads it against (B-445).
+from app.models import scheme_screen  # noqa: F401,E402

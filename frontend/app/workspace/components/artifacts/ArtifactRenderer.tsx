@@ -78,6 +78,7 @@ import { ExitsCard } from "./ExitsCard";
 import { PlanCard } from "./PlanCard";
 import { ShelfCard } from "./ShelfCard";
 import { SchemeCard } from "./SchemeCard";
+import { SchemeScreenCard } from "./SchemeScreenCard";
 import { AssetMixCard } from "./AssetMixCard";
 import { DistributionCard, ProductFitCard, TargetMarketCard } from "./ProductFitCard";
 import { TaxDocumentsCard, TradesCard } from "./TradesCard";
@@ -528,6 +529,13 @@ export function artifactCard(artifact: Artifact) {
         if (!Array.isArray(artifact.result?.facts) && !Array.isArray(artifact.result?.schemes)) return null;
         if (artifact.result?.applies === false) return null;
         return <SchemeCard result={artifact.result as any} />;
+      // India (B-445): the scheme screen's measures.
+      case "read_scheme_screen":
+      case "record_scheme_portfolio":
+      case "record_scheme_basis":
+        if (!Array.isArray(artifact.result?.windows) && !Array.isArray(artifact.result?.schemes)) return null;
+        if (artifact.result?.applies === false) return null;
+        return <SchemeScreenCard result={artifact.result as any} />;
       case "add_product":
       case "record_target_market":
       case "approve_distribution":

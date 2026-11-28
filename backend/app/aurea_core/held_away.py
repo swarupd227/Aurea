@@ -7,14 +7,16 @@ its statement states, on its date, and nothing here estimates one.
 Where a line names an instrument this firm prices (its symbol matches one of the firm's instruments), its return over
 the last twelve months is read from real closing prices, and set beside:
 
-  - a reference for its asset class, measured over the same dates: SPY (the S&P 500) for equity, AGG (US aggregate
-    bonds) for fixed income and VNQ (US real estate) for property - the same proxies the performance engine uses;
+  - a reference, measured over the same dates: where the line's instrument is a mutual fund scheme with a reference
+    named for it (`scheme_screen.references`, B-445), that instrument; else the one for its asset class: SPY (the
+    S&P 500) for equity, AGG (US aggregate bonds) for fixed income and VNQ (US real estate) for property - the same
+    proxies the performance engine uses. A named reference with no history is not swapped for another;
   - the firm's shelf products in the same asset class, measured the same way, leaving out anything the shelf bars for
     this household, anything under watch or closed, anything its mandates exclude, and anything not reviewed while
     "approved products only" is on.
 
-The rule, stated once: a line **underperforms** when its price return over the twelve months trails its class
-reference by five percentage points or more. It is then raised to the RM with its evidence, and beside it the
+The rule, stated once: a line **underperforms** when its price return over the twelve months trails its reference by
+five percentage points or more. It is then raised to the RM with its evidence, and beside it the
 best-returning shelf product in the same class that beat it over the same dates, if any did: an approved one before
 one not reviewed. A line **overlaps** when the same instrument is also held in the household's managed book.
 
@@ -33,7 +35,7 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, held_away_feeds
+from app.aurea_core import firm_time, held_away_feeds, scheme_screen
 from app.models.enums import AssetClass, MarketType
 from app.models.graph import Household, LegalEntity, Mandate, Person
 from app.models.held_away import HeldAwayHolding
@@ -51,8 +53,9 @@ REFERENCES = {
     AssetClass.FIXED_INCOME.value: ("AGG", "US aggregate bonds (AGG)"),
     AssetClass.PROPERTY.value: ("VNQ", "US real estate (VNQ)"),
 }
-RULE = (f"A holding underperforms when its price return over the last {PERIOD_DAYS} days trails its asset class's "
-        f"reference by {UNDERPERFORM_GAP:.0%} points or more, on real closing prices.")
+RULE = (f"A holding underperforms when its price return over the last {PERIOD_DAYS} days trails its reference by "
+        f"{UNDERPERFORM_GAP:.0%} points or more, on real closing prices: the reference named for that scheme, else its "
+        "asset class's.")
 NOT_MODELLED = ["dividends, distributions and fees", "currency movements: each instrument is measured in its own currency",
                 "anything before the statement's date: the holding is measured as if held for the whole period"]
 ASSET_CLASSES = tuple(a.value for a in AssetClass)
@@ -214,7 +217,9 @@ async def for_household(session: AsyncSession, household_id: uuid.UUID, *, firm_
     candidates = [i for i in instruments if str(i.asset_class) in classes]
     buyable = await _buyable(session, firm, household, mandates, candidates) if lines else {}
     refs = {cls: by_symbol.get(sym) for cls, (sym, _) in REFERENCES.items() if cls in classes}
-    series = await _series(session, {m.id for m in matched.values() if m} | {r.id for r in refs.values() if r} | set(buyable))
+    named = await scheme_screen.references(session, firm_id=firm_id) if lines else {}
+    series = await _series(session, {m.id for m in matched.values() if m} | {r.id for r in refs.values() if r}
+                           | {named[m.id].id for m in matched.values() if m and m.id in named} | set(buyable))
     managed = await _managed(session, mandates, firm_id) if lines else {}
 
     rows, findings = [], []
@@ -241,10 +246,13 @@ async def for_household(session: AsyncSession, household_id: uuid.UUID, *, firm_
                 row["not_measured"] = f"no real price history over {PERIOD_DAYS} days"
             else:
                 row["performance"] = {**perf, "stale": perf["stale_days"] > STALE_DAYS, "estimate": True}
-                ref_sym, ref_label = REFERENCES.get(cls, (None, None))
-                ref = refs.get(cls)
+                own = named.get(inst.id)
+                ref_sym, ref_label = ((own.symbol, f"{own.name} ({own.symbol}), named for this scheme") if own
+                                      else REFERENCES.get(cls, (None, None)))
+                ref = own or refs.get(cls)
                 ref_return = over(series.get(ref.id, []), perf["start"], perf["end"]) if ref else None
-                row["reference"] = {"symbol": ref_sym, "label": ref_label, "return": ref_return} if ref_sym else None
+                row["reference"] = ({"symbol": ref_sym, "label": ref_label, "return": ref_return, "named": own is not None}
+                                    if ref_sym else None)
                 if ref_return is not None:
                     row["gap"] = round(perf["return"] - ref_return, 4)
                     row["underperforming"] = row["gap"] <= -UNDERPERFORM_GAP

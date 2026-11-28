@@ -273,7 +273,8 @@ export function pageSuggestions(pathname: string, role: string, ctx: SuggestionC
         { label: "Closed but held", prompt: "Which closed products do clients still hold, and how much?" },
         { label: "Reviews due", prompt: "Which product reviews are overdue?" },
         { label: "Dearer classes", prompt: "Where are clients in a dearer share class than the shelf offers?" },
-        ...(firmMarket() === "IN" ? [{ label: "US and Canada", prompt: "Which fund houses accept US or Canada residents, and which clients are barred from which schemes?" }] : []),
+        ...(firmMarket() === "IN" ? [{ label: "US and Canada", prompt: "Which fund houses accept US or Canada residents, and which clients are barred from which schemes?" },
+                                     { label: "Scheme screen", prompt: "Show the scheme screen: what history each scheme has, and which are outside a recorded limit." }] : []),
       ];
     case "/studio/exits":
       return [

@@ -24,7 +24,7 @@ export interface HeldAwayLine {
   counted: boolean;
   performance: { start: string; end: string; return: number; stale: boolean } | null;
   not_measured: string | null;
-  reference: { symbol: string; label: string; return: number | null } | null;
+  reference: { symbol: string; label: string; return: number | null; named?: boolean } | null;
   gap: number | null;
   underperforming: boolean;
   alternative: { symbol: string; name: string; return: number; shelf: "approved" | "not_reviewed" } | null;
@@ -67,7 +67,7 @@ export function HeldAwayRows({ rows, act }: { rows: HeldAwayLine[]; act?: (l: He
             <td className={`px-3 py-1.5 text-right font-mono tabular-nums ${l.underperforming ? "text-crit" : "text-ink"}`}>
               {l.performance ? signedPct(l.performance.return) : "—"}
             </td>
-            <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink-muted">
+            <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink-muted" title={l.reference?.label}>
               {l.reference?.return != null ? <>{l.reference.symbol} {signedPct(l.reference.return)}</> : "—"}
             </td>
             <td className="px-3 py-1.5">
