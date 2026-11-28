@@ -47,6 +47,10 @@ ASSUMPTION_OWNERS: frozenset[UserRole] = frozenset({UserRole.RESEARCH_CIO, UserR
 # never completes it. An administrator holds none of these.
 MODEL_GOVERNORS: frozenset[UserRole] = frozenset({UserRole.PORTFOLIO_TEAM, UserRole.RESEARCH_CIO})
 
+# Who opens a campaign putting an approved version to the mandates that follow it (aurea_core/model_campaign.py, B-437):
+# the portfolio team, who govern models and may start the rebalancer. It decides nothing on any proposal it raises.
+CAMPAIGN_OPENERS: frozenset[UserRole] = frozenset({UserRole.PORTFOLIO_TEAM})
+
 # Agents whose approved proposals issue fees and take them from client cash.
 CASH_MOVING_AGENTS: frozenset[str] = frozenset({AgentKey.BILLING.value})
 BILLING_APPROVERS: frozenset[UserRole] = frozenset({UserRole.OPERATIONS, UserRole.BRANCH_LEADER})

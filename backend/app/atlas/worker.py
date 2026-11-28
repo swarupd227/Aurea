@@ -254,6 +254,23 @@ async def _observe_bands() -> None:
                 log.warning("band_observation_failed", firm=firm.slug, error=str(exc))
 
 
+async def _chase_campaigns() -> None:
+    """Once a model-change campaign's window has closed, one task for the adviser for each client who has not finished
+    (B-437). It sends nothing to a client and decides and places nothing."""
+    from app.aurea_core import model_campaign
+
+    async with SessionLocal() as s:
+        for firm in (await s.execute(select(Firm))).scalars().all():
+            try:
+                done = await model_campaign.chase(s, firm)
+                await s.commit()
+                if done.get("raised"):
+                    log.info("model_campaign_tasks_raised", firm=firm.slug, raised=done["raised"])
+            except Exception as exc:  # pragma: no cover
+                await s.rollback()
+                log.warning("model_campaign_chase_failed", firm=firm.slug, error=str(exc))
+
+
 async def _run_evaluation() -> None:
     from app.provenance.evaluation import evaluate_firm
 
@@ -550,6 +567,8 @@ async def main() -> None:
     scheduler.add_job(_raise_program_refresh, "interval", hours=6, id="program_refresh")
     # The construction scoreboard (B-448): when each mandate was first seen outside a band.
     scheduler.add_job(_observe_bands, "interval", hours=6, id="band_observation")
+    # A closed model-change campaign (B-437): who has not finished becomes their adviser's task, once.
+    scheduler.add_job(_chase_campaigns, "interval", hours=6, id="model_campaign_chase")
     # The Foundation layer: what a connected product owns, pulled every six hours (native firms are skipped).
     scheduler.add_job(_sync_foundation_sources, "interval", hours=6, id="foundation_sync")
     # Pick up cadence changes made in Admin without needing a worker restart.

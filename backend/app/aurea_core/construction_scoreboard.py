@@ -10,8 +10,10 @@ budget with a sale nobody could work out is not "within".
   * Model coverage: managed holdings and cash inside an approved version of a model that is not retired
     (`model_governance.coverage`, B-431). A mandate with a holding on a synthetic price, or none, is left out of both
     sides and named.
-  * Consent-to-execution: every request for a client's consent on a proposal (`consent`), and the orders it released.
-    There is no model-change campaign or window yet (B-437). A withdrawn proposal is shown and left out.
+  * Consent-to-execution: of the model-change instructions of every campaign that needed the client's consent, those
+    consented and filled inside the campaign's window (`model_campaign`, B-437), with each campaign's completion (executed
+    within the window over proposed) beside it. With no campaign on record there is no window: every request for a
+    client's consent on a proposal (`consent`) is counted, and that is said. A withdrawn proposal is shown and left out.
   * Drift compliance: each mandate against its IPS, else its model (`ips`). A mandate with a holding on a synthetic
     price, or none, is not assessed. Age runs from the first day the worker saw it outside (`band_observation`), and
     says so. New money first (B-435) is counted over rebalance proposals worked with it (`new_money`): those that
@@ -57,7 +59,7 @@ from app.models.enums import AgentKey, OrderStatus, RecommendationStatus
 from app.models.governance import Recommendation
 from app.models.graph import Account, Household, Mandate
 from app.models.identity import User
-from app.models.portfolio import Holding, Instrument
+from app.models.portfolio import Holding, Instrument, ModelPortfolio
 from app.models.shelf import ProductDecision
 from app.models.tenant import Firm
 from app.models.trading import Order
@@ -66,6 +68,7 @@ from app.provenance import ledger
 NOT_ASSESSED = "not assessed"
 NOT_INDIA = "The construction scoreboard is kept for an Indian firm."
 RIA = "investment_adviser"
+CAMPAIGN_VIEW = "/studio/models?tab=campaigns"
 
 _A, _P, _PT, _R, _C, _B, _AD = (UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.RESEARCH_CIO,
                                 UserRole.COMPLIANCE, UserRole.BRANCH_LEADER, UserRole.ADMIN)
@@ -215,7 +218,6 @@ async def model_coverage(book: Book) -> dict:
     """The share of this reading's managed assets inside approved model versions (`model_governance.coverage`), and what is
     outside by name. A mandate with a holding on a synthetic price, or none, is left out of both sides and named."""
     from app.aurea_core import model_governance
-    from app.models.portfolio import ModelPortfolio
 
     unpriced = {h.mandate.id for h in await _holdings(book) if not h.real}
     got = await model_governance.coverage(book.session, book.firm, mandate_ids={m.id for m in book.mandates} - unpriced)
@@ -311,6 +313,8 @@ async def consent_execution(book: Book) -> dict:
     items.sort(key=lambda i: (order.index(i["state"]), -i["days"], i["client"]))
     counts = {s: sum(1 for i in items if i["state"] == s) for s in CONSENT_STATES}
     of = len(items) - counts["withdrawn"]
+    if campaigns := await _campaigns(book):
+        return _campaign_consent(book, campaigns, items, counts, of)
     rows = [[i["client"], i["instruction"], CONSENT_STATES[i["state"]] + (" (simulated answer)" if i["simulated"] else ""),
              i["asked_on"], f"{i['days']} d", i["adviser"]] for i in items]
     chips = [f"{CONSENT_STATES[s]}: {n}" for s, n in counts.items() if n]
@@ -319,13 +323,79 @@ async def consent_execution(book: Book) -> dict:
     simulated = sum(1 for i in items if i["simulated"])
     if simulated:
         chips.append(f"{simulated} simulated answer(s): demonstration only")
-    missing = ["A model-change campaign and its window (B-437): every proposal needing consent is counted, whenever answered"]
+    missing = ["No model-change campaign is on record, so there is no window: every proposal needing consent is counted, "
+               "whenever answered"]
     if not of:
         missing.insert(0, "No request for a client's consent is on record" if not items else "Every request on record was withdrawn")
     return _metric(
         numerator=_side("Consented and filled", counts["executed"]), denominator=_side("Consent requests, not withdrawn", of),
         count=f"{counts['executed']} of {of} filled", columns=["Client", "Proposal", "Where it stands", "Asked", "Since", "Adviser"],
         rows=rows, chips=chips, missing=missing, data={**counts, "requests": len(items), "items": items}, view="/studio/licences")
+
+
+async def _campaigns(book: Book) -> list[tuple]:
+    """Each model-change campaign with its members this reading covers (B-437). A campaign with none is left out."""
+    from app.aurea_core import model_campaign
+
+    out = []
+    rows = await model_campaign._campaigns(book.session, book.firm.id)
+    facts = await model_campaign._facts(book.session, book.firm.id) if rows else None
+    names = dict((await book.session.execute(
+        select(ModelPortfolio.id, ModelPortfolio.name).where(ModelPortfolio.firm_id == book.firm.id))).all()) if rows else {}
+    for campaign in rows:
+        mine = [m for m in await model_campaign.members(book.session, book.firm, campaign, facts)
+                if book.covers(uuid.UUID(m["household_id"]) if m["household_id"] else None)]
+        if mine:
+            out.append((campaign, f"{names.get(campaign.model_id, 'Model')} {campaign.version_label}", mine))
+    return out
+
+
+def _campaign_consent(book: Book, campaigns: list[tuple], items: list[dict], counts: dict, of: int) -> dict:
+    """Consent-to-execution as the document defines it: model-change instructions consented and executed within their
+    campaign window. Each campaign's completion, and the figure over every consent request, stand beside it."""
+    from app.aurea_core import model_campaign as mc
+
+    summaries, instructions, chips, done, needing = [], [], [], 0, 0
+    for campaign, name, mine in campaigns:
+        got = mc.figures(mine)
+        done += got["consent"]["executed"]
+        needing += got["consent"]["of"]
+        ends = campaign.window_end.isoformat()
+        summaries.append({"campaign_id": str(campaign.id), "campaign": name, "window_ends": ends,
+                          "open": book.today <= campaign.window_end, "completion": got["completion"], "consent": got["consent"],
+                          "executed_late": got["executed_late"], "unfinished": got["unfinished"], "counts": got["counts"]})
+        whole = got["completion"]
+        chips.append(f"{name}: {whole['executed']} of {whole['of']} proposed executed within the window "
+                     f"({'ends' if book.today <= campaign.window_end else 'closed'} {ends})"
+                     + (f", {got['executed_late']} after it" if got["executed_late"] else ""))
+        instructions += [{**{k: m[k] for k in ("household_id", "client", "mandate", "state", "adviser", "needs_consent", "in_window",
+                                               "recommendation_id", "simulated", "executed_on", "days")},
+                          "campaign": name, "window_ends": ends} for m in mine if m["state"] in mc.PROPOSED_STATES]
+    order = list(mc.STATES)
+    instructions.sort(key=lambda i: (order.index(i["state"]), i["window_ends"], -(i["days"] or 0), i["client"]))
+
+    def standing(i: dict) -> str:
+        said = mc.STATES[i["state"]]
+        if i["state"] == "executed":
+            said += " within the window" if i["in_window"] else " after the window"
+        if not i["needs_consent"]:
+            said += " (no consent needed)"
+        return said + (" (simulated answer)" if i["simulated"] else "")
+
+    rows = [[i["client"], i["mandate"], i["campaign"], standing(i), i["window_ends"], i["adviser"]] for i in instructions]
+    chips.append(f"All consent requests, any window: {counts['executed']} of {of} filled")
+    simulated = sum(1 for i in instructions if i["simulated"])
+    if simulated:
+        chips.append(f"{simulated} simulated answer(s): demonstration only")
+    missing = [] if needing else ["No campaign instruction needed a client's consent"]
+    columns = ["Client", "Mandate", "Campaign", "Where it stands", "Window ends", "Adviser"]
+    data = {**counts, "requests": len(items), "items": items, "campaigns": summaries, "instructions": instructions}
+    if not needing:
+        return _not_assessed(missing, columns=columns, rows=rows, chips=chips, data=data, view=CAMPAIGN_VIEW)
+    return _metric(numerator=_side("Consented and executed within the window", done),
+                   denominator=_side("Instructions needing consent, not withdrawn", needing),
+                   count=f"{done} of {needing} executed within the window", columns=columns, rows=rows, chips=chips,
+                   missing=missing, data=data, view=CAMPAIGN_VIEW)
 
 
 # ── 3. Drift compliance ─────────────────────────────────────────────────────
@@ -880,8 +950,9 @@ class Spec:
 # The document's catalogue, in its order.
 METRICS: tuple[Spec, ...] = (
     Spec("model_coverage", "Model coverage", "Share of advised assets inside versioned, committee-approved models", READERS, model_coverage),
-    Spec("consent_execution", "Consent-to-execution rate", "Proposals that needed the client's consent: consented and filled in full",
-         CLIENT_FILES, consent_execution),
+    Spec("consent_execution", "Consent-to-execution rate",
+         "Model-change instructions needing consent, executed within their campaign window; with no campaign, every proposal "
+         "needing consent", CLIENT_FILES, consent_execution),
     Spec("drift_compliance", "Drift compliance", "Mandates inside their bands; those outside with their age and the reason on file",
          CLIENT_FILES, drift_compliance),
     Spec("direct_plan_share", "Direct-plan share", "Mutual fund value in direct plans on investment adviser mandates", READERS,

@@ -208,6 +208,13 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
                                            if r.get("household") else []),
     "record_program_quote": lambda i, r: [("read_program_selection", "Which households need a program-selection refresh?")],
     "read_model": lambda i, r: [("read_assumption_set", "Show me the planning assumptions and their vintage.")],
+    # Model-change campaigns (B-437).
+    "read_model_campaign": lambda i, r: ([("read_construction_scoreboard", "Show the consent-to-execution measure.")]
+                                         if r.get("campaigns") else
+                                         [("read_model", f"Show the {r['model']} model and its versions.")] if r.get("model") else []),
+    "open_model_campaign": lambda i, r: ([("read_model_campaign", f"Who has not finished the {r['model']} campaign?")]
+                                         if r.get("model") else []),
+    "move_mandate_model": lambda i, r: ([("read_model", f"Who follows the {r['name']} model now?")] if r.get("name") else []),
     # India's transition glidepath (B-436).
     "draft_transition_plan": lambda i, r: ([("read_gain_budget", f"How does each of {r['household']}'s taxpayers stand against the gain budget?"),
                                             ("read_consolidation", f"Which of {r['household']}'s holdings held elsewhere are still to classify?")]

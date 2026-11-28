@@ -13,7 +13,8 @@ governed: from then it changes only through another approved version, and cannot
   - The vintage is the one on the assumption version named. None on file is said, never filled in.
   - A review is what a person recorded, with the figures as they stood; the next is due a quarter later.
   - Retiring records the plan and gives each follower's adviser a task. A different person records it retired, and not
-    while any mandate follows it. Nothing here moves a mandate, places an order or contacts a client.
+    while any mandate follows it. Retiring moves no mandate, places no order and contacts no client: an adviser moves
+    each follower (`move_mandate`, B-437).
   - The client's IPS still outranks any model (the rebalancer reads both).
 
 Read API, for the code that works from approved versions (B-432, B-436, B-437, B-448):
@@ -27,10 +28,12 @@ Read API, for the code that works from approved versions (B-432, B-436, B-437, B
   stamp(approved) / moved_on(session, firm_id=, mandate=, stamped=)    what a proposal carries, and why it is stale
   closed_to_new(session, firm_id=)                -> set[model id]     retiring or retired: no new follower
   coverage(session, firm)                         -> dict              assets inside approved versions, and the rest
+  move_mandate(session, firm, actor, ...)         -> dict              an adviser puts one mandate on another model
 
 An Approved carries its lines and the lines it replaced (`previous_lines`), and `class_weights_changed` and
 `schemes_changed`, so a caller knows what moved without working it out again. The rebalancer buys a line's `substitute`
 where the line cannot be bought (`scheme_lines.py`, B-432); a line's `band` is recorded and not acted on yet.
+An approved version is put to its followers as a consented campaign by `model_campaign.py` (B-437).
 """
 from __future__ import annotations
 
@@ -46,7 +49,8 @@ from app.aurea_core import firm_time
 from app.core.decision_rights import MODEL_GOVERNORS
 from app.models.assumptions import AssumptionSetVersion
 from app.models.engagement import Task
-from app.models.enums import AgentKey, AssetClass, TaskStatus, UserRole
+from app.models.governance import Recommendation
+from app.models.enums import AgentKey, AssetClass, RecommendationStatus, TaskStatus, UserRole
 from app.models.graph import Account, Household, LegalEntity, Mandate, Person
 from app.models.identity import User
 from app.models.model_governance import ModelVersion, ModelVersionEvent
@@ -1144,3 +1148,81 @@ async def overview(session: AsyncSession, firm: Firm) -> dict:
                      "review_due": review["next_due"] if review else None, "review_overdue": bool(review and review["overdue"])})
     return {"applies": True, "kind": "models", "as_of": firm_time.today(firm).isoformat(), "currency": firm.base_currency,
             "models": rows, "coverage": await coverage(session, firm)}
+
+
+# -- Moving a mandate to another model (B-437) -------------------------------------------------------------------------
+
+async def prepare_move(session: AsyncSession, firm: Firm, actor: User, *, mandate_id=None, model=None, reason: str | None = None) -> dict:
+    """Everything moving a mandate would refuse, refused without writing. The mandate's adviser moves it: only a person
+    moves a mandate, and its capacity ceiling holds."""
+    from app.aurea_core import advisers, consent, ips
+    from app.aurea_core.risk_profile import CAPACITY_EQUITY_MAX, on_file
+
+    if actor.role != UserRole.ADVISER:
+        raise NotAllowed("An adviser moves a client's mandate to another model. No other role does, an administrator included.")
+    try:
+        mandate = await session.get(Mandate, uuid.UUID(str(mandate_id)))
+    except ValueError:
+        raise ModelError("Give the mandate by its id, as a tool returned it.") from None
+    if mandate is None or mandate.firm_id != firm.id or not mandate.is_active:
+        raise ModelError("That is not an active mandate on this firm's books.")
+    home = (await _households(session, firm.id, [mandate])).get(mandate.id)
+    if home is None or home.left_on:
+        raise ModelError("That mandate's household is not a client of this firm.")
+    adviser = await advisers.adviser_of(session, firm.id, home.id)
+    if adviser is not None and adviser.id != actor.id:
+        raise NotAllowed(f"{home.name}'s recorded adviser is {adviser.full_name}, who moves this mandate.")
+    target = await find(session, firm_id=firm.id, ref=model)
+    if target.id == mandate.model_portfolio_id:
+        raise ModelError(f"{mandate.name} already follows {target.name}.")
+    if target.id in await closed_to_new(session, firm_id=firm.id):
+        raise ModelError(f"{target.name} is retiring or retired, so no mandate is moved to it.")
+    if mandate.exit_hold:
+        raise ModelError(f"{mandate.name} is on hold while its client leaves or an estate settles.")
+    if await consent.waiting_on_mandate(session, mandate.id):
+        raise ModelError(f"An approved proposal on {mandate.name} is waiting for the client's consent. Record the answer first.")
+    why = _words(reason, REASON_MAX, "reason", least=5)
+    lines = await _live_lines(session, target)
+    if not lines:
+        raise ModelError(f"{target.name} names no weights, so it is not a model a mandate can follow.")
+    equity = _by_class(lines).get("equity", 0.0)
+    capacity = on_file(mandate.suitability)[1] or ""
+    ceiling = CAPACITY_EQUITY_MAX.get(capacity)
+    if ceiling is not None and equity > ceiling + 1e-9:
+        raise ModelError(f"{target.name} holds {equity:.0%} equity, over the {ceiling:.0%} that {mandate.name}'s {capacity} "
+                         "capacity for loss allows.")
+    was = await session.get(ModelPortfolio, mandate.model_portfolio_id) if mandate.model_portfolio_id else None
+    stale = list((await session.execute(select(Recommendation).where(
+        Recommendation.firm_id == firm.id, Recommendation.agent_key == AgentKey.DRIFT_REBALANCING,
+        Recommendation.subject_type == "mandate", Recommendation.subject_id == mandate.id,
+        Recommendation.status == RecommendationStatus.PROPOSED))).scalars().all())
+    return {"mandate": mandate, "household": home, "from": was, "to": target, "reason": why, "equity": equity,
+            "ceiling": ceiling, "policy": await ips.in_force(session, mandate.id), "open_proposals": stale,
+            "approved": await in_force(session, firm_id=firm.id, model_id=target.id)}
+
+
+async def move_mandate(session: AsyncSession, firm: Firm, actor: User, **terms) -> dict:
+    """Put a mandate on another model. Open rebalances worked to the old one are closed. No order is placed."""
+    from app.atlas import proposals
+    from app.aurea_core.platform_admin import audit
+
+    first = await prepare_move(session, firm, actor, **terms)
+    await _locked(session, first["to"])
+    p = await prepare_move(session, firm, actor, **terms)
+    mandate, was, to = p["mandate"], p["from"], p["to"]
+    mandate.model_portfolio_id = to.id
+    for rec in p["open_proposals"]:
+        await proposals.expire(session, rec, run_id=None, reason=f"{mandate.name} was moved to the {to.name} model.")
+    if was is not None:      # the task a retirement plan raised for this mandate is done
+        for task in (await session.execute(select(Task).where(
+                Task.firm_id == firm.id, Task.source == RETIRE_TASK_SOURCE, Task.household_id == p["household"].id,
+                Task.status == TaskStatus.OPEN))).scalars().all():
+            if task.title.startswith(f"{was.name} is retiring: move {mandate.name} to"[:200]):
+                task.status = TaskStatus.DONE
+    by = actor.full_name or actor.email
+    content = {"mandate_id": str(mandate.id), "mandate": mandate.name, "from": was.name if was else None, "to": to.name,
+               "reason": p["reason"], "closed_proposals": len(p["open_proposals"])}
+    audit(session, firm.id, actor, "mandate.model_moved", subject=mandate.name, detail=content)
+    await ledger.append_entry(session, firm_id=firm.id, event_type="mandate_model_moved", actor=by, content=content)
+    await session.flush()
+    return p

@@ -111,7 +111,7 @@ export const VIEWS: View[] = [
   { href: "/studio/corporate-actions", label: "Corporate actions", icon: Repeat, roles: [O, C], intent: "operate", keywords: ["splits", "dividends", "entitlements"] },
   { href: "/studio/composites", label: "Composites", icon: LineChart, roles: [A, PT, R, C], intent: "operate", keywords: ["gips", "performance"] },
   { href: "/studio/analytics", label: "Analytics", icon: BarChart3, roles: [A, PT, R, B], intent: "operate", keywords: ["book", "allocation"] },
-  { href: "/studio/models", label: "Models", icon: Scale, roles: [A, PT, R, C, B], intent: "operate", keywords: ["model portfolio", "committee", "version", "vintage", "coverage", "quarterly review", "retire"] },
+  { href: "/studio/models", label: "Models", icon: Scale, roles: [A, PT, R, C, B], intent: "operate", keywords: ["model portfolio", "committee", "version", "vintage", "coverage", "quarterly review", "retire", "campaign", "consent to execution"] },
   { href: "/studio/capacity", label: "Capacity & outcomes", icon: Gauge, roles: [B, A], intent: "operate", keywords: ["hours", "workload"] },
   { href: "/studio/construction", label: "Construction scoreboard", icon: Target, roles: [A, P, PT, R, C, B], intent: "operate", market: "IN", keywords: ["portfolio construction", "direct plan", "drift compliance", "consent to execution", "gain budget", "program files", "research currency", "model coverage", "exit load"] },
 

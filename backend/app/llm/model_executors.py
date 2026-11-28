@@ -9,11 +9,13 @@ from __future__ import annotations
 import json
 from typing import Any
 
-MODEL_TOOLS = ("read_model", "propose_model_version", "decide_model_version", "record_model_review", "retire_model")
+MODEL_TOOLS = ("read_model", "propose_model_version", "decide_model_version", "record_model_review", "retire_model",
+               "move_mandate_model")
 PROPOSAL_TERMS = ("model", "lines", "pack", "pack_document", "label", "vintage", "drift_band", "benchmark_symbol")
 DECISION_TERMS = ("model", "decision", "minutes_document", "meeting_on", "reason")
 REVIEW_TERMS = ("model", "document", "outcome", "reviewed_on", "note")
 RETIRE_TERMS = ("model", "step", "document", "reason", "move_by", "successor")
+MOVE_TERMS = ("mandate_id", "model", "reason")
 
 
 def _error(exc: Exception):
@@ -177,6 +179,21 @@ class ModelExecutors:
             message = f"{mp.name} is retired. Its versions and minutes stay on record."
         return await self._model_result(firm, mp, message)
 
+    async def move_mandate_model(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import model_governance as mg
+
+        firm = await self._firm()
+        try:
+            p = await mg.move_mandate(self.session, firm, await self._me(), **_terms(inputs, MOVE_TERMS))
+        except mg.ModelError as exc:
+            raise _error(exc)
+        closed = len(p["open_proposals"])
+        return await self._model_result(
+            firm, p["to"], f"{p['mandate'].name} now follows {p['to'].name}"
+                           + (f" instead of {p['from'].name}" if p["from"] else "") + "."
+                           + (f" {closed} open rebalance proposal(s) worked to the old model were closed." if closed else "")
+                           + " No order was placed and the client was not contacted.")
+
     async def _model_preview(self, tool_key: str, inputs: dict[str, Any]) -> list[tuple[str, Any]]:
         from app.aurea_core import firm_time, markets, model_governance as mg
 
@@ -232,6 +249,17 @@ class ModelExecutors:
                         ("Lines taking no new money", "; ".join(barred) or None),
                         ("Next review", firm_time.spoken(p["next_due"])),
                         ("Effect", "Added to the record and not edited. The model does not change")]
+            if tool_key == "move_mandate_model":
+                p = await mg.prepare_move(self.session, firm, me, **_terms(inputs, MOVE_TERMS))
+                ceiling = p["ceiling"]
+                return [("Client", p["household"].name), ("Mandate", p["mandate"].name),
+                        ("From", p["from"].name if p["from"] else "No model"),
+                        ("To", p["to"].name + (f" {p['approved'].label}" if p["approved"] else ", no approved version")),
+                        ("Equity", _pct(p["equity"]) + (f"; capacity ceiling {ceiling:.0%}" if ceiling is not None
+                                                        else "; no capacity for loss on file, so no ceiling is checked")),
+                        ("IPS", f"Version {p['policy'].version} still sets the weights" if p["policy"] else None),
+                        ("Open rebalances closed", str(len(p["open_proposals"])) if p["open_proposals"] else None),
+                        ("Reason", p["reason"]), ("Effect", "No order is placed and the client is not contacted")]
             p = await mg.prepare_retirement(self.session, firm, me, **_terms(inputs, RETIRE_TERMS))
             mp, step = p["model"], p["step"]
             names = ", ".join(m.name for m in p["followers"][:6]) + (" and more" if len(p["followers"]) > 6 else "")

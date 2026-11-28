@@ -154,6 +154,7 @@ class SchemeLine:
     family: set[str] = field(default_factory=set)      # instruments that are this scheme
     stand_ins: set[str] = field(default_factory=set)   # instruments that are its substitute
     role: str | None = None
+    reduced: bool = False       # a model-change campaign only (B-437): the version cut this scheme's share of its class
 
 
 def _choice_of(c: dict | None, asset_class: str) -> Choice | None:
@@ -184,7 +185,7 @@ class Plan:
             return None
         return cls([SchemeLine(r["asset_class"], float(r["weight"]), _choice_of(r["line"], r["asset_class"]),
                                _choice_of(r.get("substitute"), r["asset_class"]), set(r.get("family") or []),
-                               set(r.get("stand_ins") or []), r.get("role")) for r in rows])
+                               set(r.get("stand_ins") or []), r.get("role"), bool(r.get("reduced"))) for r in rows])
 
     def bind(self, class_targets: dict[str, float], total: float) -> None:
         self.total, self.class_targets = total, dict(class_targets)
@@ -276,12 +277,62 @@ class Plan:
                 excess -= take
         return [(p, amount) for p, amount in sorted(allowed.values(), key=lambda r: (not r[0].excluded, gain(r[0])))]
 
+    # -- What a new version replaces (B-437) -------------------------------------------------------------------------
+
+    def _goals(self, asset_class: str, value: float) -> dict[int, float]:
+        """What each line of a class would hold if the class stood at `value`."""
+        whole = sum(self.lines[i].weight for i in self._of_class(asset_class))
+        return {i: value * self.lines[i].weight / whole for i in self._of_class(asset_class)} if whole else {}
+
+    def replacements(self, asset_class: str, positions: list[Position], sold: dict[str, float], leaving: set[str],
+                     value: float, room_for) -> tuple[list[tuple[Position, float, str]], list[str]]:
+        """What a model-change campaign sells in one class that is to stand at `value`: the holdings of schemes the version
+        no longer names, then what stands above its share in a scheme the version cut. No more is sold than the class is
+        over `value` plus what its lines are short of and may be bought (`room_for(index)`, the most today), so nothing is
+        sold for a replacement that cannot be bought. Returns the sales, each with its reason, and what stayed and why."""
+        per, off = self._counted(positions, sold)
+        goals = self._goals(asset_class, value)
+        gain = lambda p: p.market_value - p.cost_basis  # noqa: E731
+        found: list[tuple[Position, float, str]] = [
+            (p, amount, "Sell a scheme the new model version replaces")
+            for p, amount in sorted(off, key=lambda r: gain(r[0])) if p.asset_class == asset_class and p.instrument_id in leaving]
+        for i, goal in goals.items():
+            if not self.lines[i].reduced:
+                continue
+            excess = sum(v for _, v, _ in per[i]) - goal
+            for p, amount, kind in sorted(per[i], key=lambda r: (r[2] == "line", gain(r[0]))):
+                take = min(amount, max(0.0, excess))
+                if take > 1e-6:
+                    found.append((p, take, "Trim to the new model version's share"))
+                    excess -= take
+        now = sum(p.market_value - sold.get(p.holding_id, 0.0) for p in positions if p.asset_class == asset_class)
+        room = max(0.0, now - value) + sum(min(max(0.0, goal - sum(v for _, v, _ in per[i])), room_for(i))
+                                           for i, goal in goals.items())
+        sales, kept = [], []
+        for p, amount, reason in found:
+            if p.protected or not p.tradeable:
+                kept.append(f"{p.symbol} is replaced by the new version, and it "
+                            f"{'was kept back by the adviser' if p.protected else 'is not traded here'}, so it was left.")
+                continue
+            take = min(amount, room)
+            if take >= _NOTHING:
+                sales.append((p, take, reason))
+                room -= take
+            if amount - max(take, 0.0) >= _NOTHING:
+                kept.append(f"Part or all of {p.symbol} that the new version replaces is kept: nothing that takes its place "
+                            "can be bought for it.")
+        return sales, kept
+
     # -- Buying -----------------------------------------------------------------------------------------------------
 
-    def wants(self, asset_class: str, wanted: float, positions: list[Position], sold: dict[str, float]) -> list[tuple[int, float]]:
-        """A class's shortfall split between its lines in proportion to what each is short of its own target."""
+    def wants(self, asset_class: str, wanted: float, positions: list[Position], sold: dict[str, float],
+              value: float | None = None) -> list[tuple[int, float]]:
+        """A class's shortfall split between its lines in proportion to what each is short of its own target, or of its
+        share of `value` where the class is to stand at that instead (B-437)."""
         per, _ = self._counted(positions, sold)
-        gaps = {i: max(0.0, self.targets[i] * self.total - sum(v for _, v, _ in per[i])) for i in self._of_class(asset_class)}
+        goals = (self._goals(asset_class, value) if value is not None
+                 else {i: self.targets[i] * self.total for i in self._of_class(asset_class)})
+        gaps = {i: max(0.0, goal - sum(v for _, v, _ in per[i])) for i, goal in goals.items()}
         short = sum(gaps.values())
         if short <= 1e-9:
             return []

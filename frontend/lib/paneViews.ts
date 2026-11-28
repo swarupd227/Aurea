@@ -193,6 +193,18 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
       return "/studio/workforce";
     case "read_tax_book":
       return "/studio/tax";
+    // Model portfolios as products (B-431): the Models page, on the one model where the result is one.
+    // Model-change campaigns (B-437): the Campaigns tab of the Models page, on the one campaign where the result is one.
+    case "read_model_campaign":
+    case "open_model_campaign":
+      return typeof r.campaign_id === "string" ? `/studio/models?tab=campaigns&campaign=${encodeURIComponent(r.campaign_id)}` : "/studio/models?tab=campaigns";
+    case "move_mandate_model":
+    case "read_model":
+    case "propose_model_version":
+    case "decide_model_version":
+    case "record_model_review":
+    case "retire_model":
+      return typeof r.model_id === "string" ? `/studio/models?model=${encodeURIComponent(r.model_id)}` : "/studio/models";
     case "read_tax_returns":
     case "record_tax_return":
     case "read_roth_window":
@@ -204,13 +216,6 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "end_employer_benefit":
     case "set_plan_tier":
     // The annual gain budget per taxpayer (B-433): a section of the Tax page.
-    // Model portfolios as products (B-431): the Models page, on the one model where the result is one.
-    case "read_model":
-    case "propose_model_version":
-    case "decide_model_version":
-    case "record_model_review":
-    case "retire_model":
-      return typeof r.model_id === "string" ? `/studio/models?model=${encodeURIComponent(r.model_id)}` : "/studio/models";
     case "read_gain_budget":
     case "record_gain_budget":
     case "read_tax_position":

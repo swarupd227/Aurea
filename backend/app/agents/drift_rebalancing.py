@@ -223,6 +223,12 @@ class DriftRebalancingAgent(BaseAgent):
             account=max(accounts, key=lambda a: float(a.cash_balance or 0), default=None),
             unit_dp=lambda inst: indian_unit_dp(inst.symbol, inst.market_symbol, inst.values_tags) if india else None,
         ) if approved else None
+        # A model-change campaign (B-437): while this mandate's campaign proposal is being raised or is open, what the
+        # version replaced is proposed too, against the IPS's class targets where one is in force.
+        from app.aurea_core import model_campaign
+
+        campaign = await model_campaign.for_run(s, ctx.firm, mandate, approved, policy, lines=lines,
+                                                asked=ov.get("campaign")) if approved else None
 
         from app.core import foundation
         pol = await foundation.for_agent(ctx.session, ctx.firm, self.key)
@@ -269,6 +275,7 @@ class DriftRebalancingAgent(BaseAgent):
                 [*(p["instrument_id"] for p in (*positions, *model_picks.values())), *scheme_lines.instrument_ids(lines)]),
             "scheme_lines": lines,
             "overlay_notes": await values_overlay.held_notes(s, ctx.firm.id, policy, [p["symbol"] for p in positions]),
+            "campaign": campaign,
             "cgt_budget": cgt_budget,
             "gain_budget": gain_budget.slim(taxpayer) if taxpayer else None,
             "positions": positions,
@@ -354,7 +361,7 @@ class DriftRebalancingAgent(BaseAgent):
             restricted={p["instrument_id"] for p in sensed["positions"] if p.get("ips_restricted")},
             keep_over_limit={p["instrument_id"] for p in sensed["positions"] if p.get("over_limit_accepted")},
             funds={p["instrument_id"] for p in sensed["positions"] if p.get("diversified")},
-            not_buyable=set(sensed.get("off_shelf") or []), schemes=plan, trim=trim,
+            not_buyable=set(sensed.get("off_shelf") or []), schemes=plan, trim=trim, swap=sensed.get("campaign"),
             stand_ins={p["instrument_id"]: p["substitute_for"] for p in sensed.get("model_picks", []) if p.get("substitute_for")},
         )
         return result, limits
@@ -380,6 +387,7 @@ class DriftRebalancingAgent(BaseAgent):
             return {"reason": sensed.get("reason")}
         if not sensed.get("new_money"):
             return {"reason": "New money first is worked for an Indian firm's household taxed in India."}
+        sensed = {**sensed, "campaign": None}      # new money is read against drift, not a model change (B-437)
         full, _ = self._optimise(ctx, sensed)
         found, _, _ = self._new_money(ctx, sensed, full.drifted)
         return {"found": found}
@@ -389,11 +397,17 @@ class DriftRebalancingAgent(BaseAgent):
             return []
 
         result, limits = self._optimise(ctx, sensed)
+        campaign = sensed.get("campaign")
+        if campaign and not result.orders:
+            # B-437: a campaign proposes orders or nothing, and says what stopped one.
+            ctx.run.context = {**(ctx.run.context or {}), "campaign_outcome": result.limitations}
+            return []
         if not result.needs_rebalance:
             return []
-        # B-435: where an adviser's recorded months are enough for the SIP flow, no holding is trimmed.
+        # B-435: where an adviser's recorded months are enough for the SIP flow, no holding is trimmed. A model-change
+        # instruction is the version's whole move, so new money is not read first for one.
         waiting = None
-        if sensed.get("new_money") and result.drifted:
+        if sensed.get("new_money") and result.drifted and not campaign:
             waiting, base, base_limits = self._new_money(ctx, sensed, True)
             if waiting["deferred"]:
                 result, limits = base, base_limits
@@ -508,6 +522,12 @@ class DriftRebalancingAgent(BaseAgent):
                     f"The year's tax benefit from losses for {position['taxpayer']} is above the "
                     f"{say(position['benefit_limit'])} GAAR threshold. Escalate before harvesting more."
                 )
+        if campaign:                      # the model-change campaign this proposal carries (B-437)
+            from app.aurea_core import model_campaign
+
+            payload["campaign"] = model_campaign.stamp(campaign)
+            if sensed.get("new_money"):
+                result.limitations.append("New money is not read first for a model-change instruction: its sales are proposed.")
         if sensed.get("gain_budget"):
             payload["gain_budget"] = sensed["gain_budget"]
         # B-438: a scheme sold and another of the same fund house bought is a sale and a purchase for tax, and the run says so.
@@ -555,6 +575,8 @@ class DriftRebalancingAgent(BaseAgent):
             + (f"{result.max_drift:.1%}, outside its IPS bands" if class_bands
                else f"{result.max_drift:.1%} exceeds {result.drift_band:.0%} band")
         ) if result.drifted else f"Sell down {sensed['mandate']['name']}: holdings outside its IPS"
+        if campaign:      # one title for the life of the instruction, so a later run brings this one up to date (B-437)
+            title = f"Model change for {sensed['mandate']['name']}: {campaign['model']} {campaign['label']}"[:280]
         summary = (
             f"{len(sells)} sell / {len(buys)} buy orders, turnover "
             f"{say(result.turnover)} ({result.turnover_pct:.1%}). Estimated realised gain "
@@ -564,6 +586,10 @@ class DriftRebalancingAgent(BaseAgent):
         )
         if version:
             summary = f"{summary} Model: {version['model']} {version['label']}."
+        if campaign:
+            from app.aurea_core import model_campaign
+
+            summary = f"{summary} {model_campaign.words(campaign)}"
         if waiting and waiting["deferred"]:
             summary = (f"{new_money.outcome(waiting)}. {len(buys)} buy / {len(sells)} sell orders, turnover "
                        f"{say(result.turnover)}." + (f" Model: {version['model']} {version['label']}." if version else ""))
@@ -661,6 +687,16 @@ class DriftRebalancingAgent(BaseAgent):
             said = f"{new_money.outcome(waiting)}. {new_money.figures(waiting, say)}"
             fallback = f"{fallback} New money was read first. {said}"
             prompt += f"\nNew money was read first, and the sales above stand. {said}\n"
+        if campaign := sensed.get("campaign"):      # B-437: a new model version put to this mandate
+            from app.aurea_core import model_campaign
+
+            said = model_campaign.words(campaign)
+            fallback = (f"The approved version {campaign['label']} of the {campaign['model']} model is proposed for the "
+                        f"{sensed['mandate']['name']} mandate, measured against {measured}. {said} The order set carries what the "
+                        f"version replaces, with estimated realised gain {say(result.estimated_realised_gain)} on "
+                        f"{say(result.turnover)} turnover. The adviser should review and approve, modify or dismiss.")
+            prompt += (f"\nThis proposal carries a model change: {said} Say that the orders move the mandate to the new version, "
+                       "whether or not a class is outside its band. Never say the client has been told, asked or has consented.\n")
         return await narrate(ctx, task="advice", system=firm_voice(ctx), prompt=prompt, fallback=fallback)
 
     async def act(self, ctx: AgentContext, recommendation) -> dict:

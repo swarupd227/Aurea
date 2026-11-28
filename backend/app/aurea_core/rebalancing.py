@@ -349,6 +349,10 @@ def optimise(
     # An ungoverned model only (B-442): {instrument id: the symbol it stands in for} where the IPS names it in place of
     # one this mandate may not buy. A pick named here is bought before whatever else the class holds.
     stand_ins: dict[str, str] | None = None,
+    # A model-change campaign (B-437, with `schemes`): {"leaving": instruments the new version replaces, "moved": classes
+    # whose target the version moved for this mandate}. What was replaced or cut is sold and its successors bought even
+    # inside the band; a class not in "moved" and inside its band keeps its value.
+    swap: dict | None = None,
 ) -> RebalanceResult:
     total_value = sum(p.market_value for p in positions) + cash
     if total_value <= 0:
@@ -434,8 +438,9 @@ def optimise(
     sold: dict[str, float] = {}             # by holding: a position sold down may still be trimmed, but not sold twice
     sold_of_class: dict[str, float] = {}
 
-    def _sell(pos: Position, want: float, policy_reason: str | None = None) -> float:
-        """Raise up to `want` from one position and add the order. Returns what the sale raised."""
+    def _sell(pos: Position, want: float, policy_reason: str | None = None, said: str | None = None) -> float:
+        """Raise up to `want` from one position and add the order. Returns what the sale raised. `said` names a sale a
+        campaign makes, which a hold on loaded units still binds."""
         nonlocal cgt_remaining, realised_gain, harvested
         barred = wash.no_sell.get(pos.instrument_id)
         if barred and barred.get("account_id") in (None, pos.account_id):
@@ -473,8 +478,10 @@ def optimise(
         realised_gain += lot_gain
         if lot_gain < 0:
             harvested += -lot_gain
-        reason = policy_reason or "Trim over-weight"
-        if policy_reason is None and pos.excluded:
+        reason = policy_reason or said or "Trim over-weight"
+        if said:
+            pass
+        elif policy_reason is None and pos.excluded:
             reason = "Exit values-excluded holding & trim over-weight"
         elif policy_reason is None and lot_gain < 0:
             reason = "Harvest loss while trimming over-weight"
@@ -505,7 +512,17 @@ def optimise(
         sold[pos.holding_id] = sold.get(pos.holding_id, 0.0) + value_sold
         return value_sold
 
-    if needs or must_sell:
+    swapping = schemes is not None and swap is not None
+    moved = set((swap or {}).get("moved") or ()) if swapping else set()
+
+    def _stands_at(cls: str) -> float:
+        """What a campaign's class is to be worth: its target where the version moved it or it is outside its band, else
+        what it is worth now."""
+        if cls in moved or _past(cls, drifts.get(cls, 0.0)):
+            return target_weights.get(cls, 0.0) * total_value
+        return by_class_value.get(cls, 0.0)
+
+    if needs or must_sell or swapping:
         # 0. What the IPS will not have on the book, whatever its class is doing.
         for pos, want, reason in must_sell:
             value_sold = _sell(pos, want, reason)
@@ -513,9 +530,32 @@ def optimise(
             if want - value_sold >= _SHORTFALL_WORTH_SAYING:
                 limitations.append(f"{say_money(want - value_sold)} of {pos.symbol} could not be sold: {reason.lower()}.")
 
-        # 1. Sell over-weight classes.
+        # 0b. A campaign: what the new version replaced or cut, inside the band or out of it.
+        if swapping:
+            def _room_for(index: int) -> float:
+                """The most a line, else its substitute, may be bought today: nothing where neither may."""
+                line = schemes.lines[index]
+                for c in (line.line, line.substitute):
+                    p = c.position if c is not None and not c.bar else None
+                    if p is None or not p.tradeable or p.price <= 0 or p.instrument_id in {*restricted, *not_buyable, *wash.no_buy}:
+                        continue
+                    if max_position is None or p.instrument_id in funds:
+                        return float("inf")
+                    room = max_position * total_value - sum(q.market_value for q in positions if q.instrument_id == p.instrument_id)
+                    if room >= _SHORTFALL_WORTH_SAYING:
+                        return room
+                return 0.0
+
+            for cls in sorted(c for c in classes if c != "cash"):
+                sales, kept = schemes.replacements(cls, positions, sold, set(swap.get("leaving") or ()), _stands_at(cls), _room_for)
+                limitations.extend(kept)
+                for pos, want, reason in sales:
+                    raised = _sell(pos, min(want, pos.market_value - sold.get(pos.holding_id, 0.0)), said=reason)
+                    sold_of_class[cls] = sold_of_class.get(cls, 0.0) + raised
+
+        # 1. Sell over-weight classes, and in a campaign those the version moved down.
         for cls, drift in sorted(drifts.items(), key=lambda kv: kv[1]):
-            if cls == "cash" or _past(cls, drift) <= 0:
+            if cls == "cash" or (_past(cls, drift) <= 0 and not (cls in moved and drift > 0)):
                 continue
             sell_value = drift * total_value - sold_of_class.get(cls, 0.0)  # amount over target
             cls_positions = sorted(
@@ -644,10 +684,10 @@ def optimise(
                     return "sleeve", f"a purchase would take '{term}' further outside the IPS", None
             return None
 
-        def _buy_schemes(cls: str, drift: float, wanted: float) -> None:
+        def _buy_schemes(cls: str, drift: float, wanted: float, stands_at: float | None = None) -> None:
             """A governed model's purchases in one class under its target: for each line short of its own, the line itself
             or its recorded substitute."""
-            wants = schemes.wants(cls, wanted, positions, sold)
+            wants = schemes.wants(cls, wanted, positions, sold, value=stands_at)
             if not wants:
                 limitations.append(f"'{cls}' is {(-drift):.0%} under target, and the approved model names no scheme for it. "
                                    f"{say_money(wanted)} to allocate - adviser to select.")
@@ -720,7 +760,18 @@ def optimise(
 
         # A class may fall short only because of what the IPS made us sell, so buys read it as it now stands.
         short = {c: d - sold_of_class.get(c, 0.0) / total_value for c, d in drifts.items()}
-        for cls, drift in sorted(short.items(), key=lambda kv: kv[1], reverse=True):
+        if swapping:
+            # A campaign buys each class back up to where it is to stand, from what was sold and the cash there is. A class
+            # that only swaps schemes is bought first, so what its own sales raised is not spent on another class.
+            for cls in sorted((c for c in classes if c != "cash"),
+                              key=lambda c: (c in moved or bool(_past(c, drifts[c])), drifts[c], c)):
+                stands_at = _stands_at(cls)
+                left = sum(p.market_value - sold.get(p.holding_id, 0.0) for p in positions if p.asset_class == cls)
+                if stands_at - left >= _SHORTFALL_WORTH_SAYING:
+                    _buy_schemes(cls, (left - stands_at) / total_value, stands_at - left, stands_at=stands_at)
+            _merge(orders, 0)
+
+        for cls, drift in () if swapping else sorted(short.items(), key=lambda kv: kv[1], reverse=True):
             if cls == "cash" or _past(cls, drift) >= 0:
                 continue
             wanted = (-drift) * total_value

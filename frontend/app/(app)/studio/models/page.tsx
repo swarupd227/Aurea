@@ -5,7 +5,8 @@ import { useSearchParams } from "next/navigation";
 import { ModelsView } from "@/components/views/ModelsView";
 
 function One() {
-  return <ModelsView model={useSearchParams().get("model")} />;
+  const query = useSearchParams();
+  return <ModelsView model={query.get("model")} tab={query.get("tab")} campaign={query.get("campaign")} />;
 }
 
 export default function Models() {

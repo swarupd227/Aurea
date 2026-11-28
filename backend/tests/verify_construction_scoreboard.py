@@ -376,7 +376,7 @@ async def scenario(s) -> None:
     check("non-responders by name, the longest waiting first",
           [(r[0], r[1], r[4]) for r in c["rows"][:2]], [("Alpha", "Awaiting Alpha", "9 d"), ("Beta", "Awaiting Beta", "3 d")])
     check("with their adviser", [r[5] for r in c["rows"][:2]], ["Ann Adviser", "Bo Adviser"])
-    check("the campaign window is named as missing", any("B-437" in x for x in c["missing"]), True)
+    check("with no campaign on record, no window is said", any("No model-change campaign is on record" in x for x in c["missing"]), True)
 
     print("\n=== 3. Drift compliance, before any observation ===")
     dr = m["drift_compliance"]

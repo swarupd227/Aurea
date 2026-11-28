@@ -35,6 +35,7 @@ from app.llm.stp_executors import StpExecutors
 from app.llm.new_money_executors import NewMoneyExecutors
 from app.llm.values_overlay_executors import ValuesOverlayExecutors
 from app.llm.model_executors import ModelExecutors
+from app.llm.model_campaign_executors import ModelCampaignExecutors
 from app.llm.transition_executors import TransitionExecutors
 from app.llm.cma_executors import CmaExecutors, cma_rows, cma_terms
 from app.llm.advice_practice_executors import AdvicePracticeExecutors
@@ -124,7 +125,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -426,6 +427,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._overlay_map(),
             # Model portfolios as versioned, committee-approved products (B-431): app/llm/model_executors.py.
             **self._model_map(),
+            # A model version put to its followers as a consented campaign (B-437): app/llm/model_campaign_executors.py.
+            **self._campaign_map(),
             # India's transition glidepath (B-436): app/llm/transition_executors.py.
             **self._transition_map(),
             # The workings behind the planning returns (B-428): app/llm/cma_executors.py.
@@ -4976,6 +4979,14 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return {"view": f"{route}?tab=illiquid" + (f"&household={household.id}" if household else ""), "kind": view,
                     "message": "AIF commitments against the illiquidity budget are open beside the conversation"
                                + (f", on {household.name} alone." if household else ".")}
+        elif view == "models" and str(inputs.get("tab") or "").strip().lower() == "campaigns":
+            # The model-change campaigns are a tab of the Models page (B-437), which research does not read.
+            from app.aurea_core import model_campaign
+
+            if str(self.role) not in model_campaign.READERS:
+                raise ExecutorError(model_campaign.REFUSED_READ)
+            return {"view": f"{route}?tab=campaigns", "kind": view,
+                    "message": "The model-change campaigns are open beside the conversation."}
         elif view == "plan" and str(inputs.get("tab") or "").strip().lower() == "allocation":
             # The allocation policy is a tab on one client's plan (B-430).
             if not inputs.get("household_id"):
@@ -5875,8 +5886,10 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._overlay_preview(tool_key, inputs))
         if tool_key == "adopt_transition_plan":
             return rows(*await self._transition_preview(inputs))
-        if tool_key in ("propose_model_version", "decide_model_version", "record_model_review", "retire_model"):
+        if tool_key in ("propose_model_version", "decide_model_version", "record_model_review", "retire_model", "move_mandate_model"):
             return rows(*await self._model_preview(tool_key, inputs))
+        if tool_key == "open_model_campaign":
+            return rows(*await self._campaign_preview(inputs))
         if tool_key in ("record_fund_acceptance", "record_order_euin", "record_scheme_document", "record_distribution_disclosure",
                         "record_agreement_item", "record_aif_commitment", "record_aif_drawdown", "record_aif_payment", "record_estamp",
                         "record_trust_owners"):

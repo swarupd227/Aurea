@@ -39,6 +39,7 @@ import { SaleFrictionsCard } from "./SaleFrictionsCard";
 import { NewMoneyCard } from "./NewMoneyCard";
 import { ValuesOverlayCard } from "./ValuesOverlayCard";
 import { ModelCard } from "./ModelCard";
+import { ModelCampaignCard } from "./ModelCampaignCard";
 import { AdviceAuditCard } from "./AdvicePracticeCard";
 import { EstateRegisterCard } from "./EstateRegisterCard";
 import { NriPlanningCard } from "./NriPlanningCard";
@@ -509,6 +510,12 @@ export function artifactCard(artifact: Artifact) {
         // What each program costs a year, side by side for one household, or one cost document recorded (B-441).
         if (typeof artifact.result?.applies !== "boolean") return null;
         return <ProgramCostsCard result={artifact.result as any} />;
+      case "read_model_campaign":
+      case "open_model_campaign":
+        // A model version put to its followers as a consented campaign (B-437).
+        if (typeof artifact.result?.kind !== "string") return null;
+        return <ModelCampaignCard result={artifact.result as any} />;
+      case "move_mandate_model":
       case "read_model":
       case "propose_model_version":
       case "decide_model_version":
