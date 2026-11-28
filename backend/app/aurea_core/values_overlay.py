@@ -67,7 +67,7 @@ NOT_MODELLED = ["No Shariah index, screening feed or ESG score is read: a result
                 "A result is not aged: its document's date is shown",
                 "Sector names are as each document gives them and are not mapped to one classification",
                 "The sector tilt is of equity only, and holdings held elsewhere are not read",
-                "What the restriction costs in tracking difference is not worked out here"]
+                "A forward tracking error: the tracking difference shown is measured on past prices only"]
 
 
 class OverlayError(ValueError):
@@ -863,8 +863,9 @@ async def firm_view(session: AsyncSession, firm: Firm, *, mandates: bool) -> dic
 
 
 async def mandate_view(session: AsyncSession, firm: Firm, mandate: Mandate) -> dict:
-    """One mandate's overlay: its terms, each holding against them with every provider's result, and the sector tilt."""
-    from app.aurea_core import ips
+    """One mandate's overlay: its terms, each holding against them with every provider's result, the sector tilt and,
+    where it is restricted, the measured historical tracking difference (`tracking.py`)."""
+    from app.aurea_core import ips, tracking
     from app.aurea_core.valuation import latest_prices
 
     policy = await ips.in_force(session, mandate.id)
@@ -917,6 +918,7 @@ async def mandate_view(session: AsyncSession, firm: Firm, mandate: Mandate) -> d
     if mix["reason"]:
         sectors["reason"] = mix["reason"]
     home = await _household_of(session, mandate)
+    cost = await tracking.restriction_cost(session, mandate.id, firm_id=firm.id)
     states = ("compliant", "restricted", "non_compliant", "disputed", "not_screened", "no_screen_required")
     return {"view": "mandate", "mandate_id": str(mandate.id), "mandate": mandate.name, "household_id": str(home.id) if home else None,
             "household": home.name if home else None, "ips_version": policy.version if policy else None,
@@ -925,7 +927,8 @@ async def mandate_view(session: AsyncSession, firm: Firm, mandate: Mandate) -> d
             "counts": {s: sum(1 for h in holdings if h["state"] == s) for s in states},
             "mix": {"model": mix["model"], "reason": mix["reason"], "differs": mix["differs"], "targets_from": mix["targets_from"],
                     "lines": [x for x in mix["restricted"] if x["source"] != "model" and x["in_place_of"]]},
-            "sectors": sectors, "synthetic": any(not prices[r["instrument"].id].is_real for r in held if r["instrument"].id in prices),
+            "sectors": sectors, "restriction_cost": cost if cost["restrictions"] else None,
+            "synthetic": any(not prices[r["instrument"].id].is_real for r in held if r["instrument"].id in prices),
             "not_modelled": NOT_MODELLED, "today": firm_time.today(firm).isoformat()}
 
 

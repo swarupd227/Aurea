@@ -1,4 +1,5 @@
 import { share } from "./IpsCard";
+import { RestrictionCostChips } from "./RestrictionCostCard";
 import { CardHead, CardShell, Chip } from "./CanvasCardParts";
 import { reviewDay } from "./ReviewsCard";
 
@@ -140,6 +141,11 @@ function MandateOverlay({ m }: { m: any }) {
               <Chip tone={l.symbol ? "text-ink" : "text-warn"}>{l.in_place_of} {share(l.weight)} → {l.symbol ?? "not filled"}</Chip>
             </span>
           ))}
+        </div>
+      )}
+      {m.restriction_cost && (
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-border-soft px-3 py-2" data-testid="overlay-tracking">
+          <RestrictionCostChips cost={m.restriction_cost} />
         </div>
       )}
       {m.sectors && <Sectors sectors={m.sectors} />}

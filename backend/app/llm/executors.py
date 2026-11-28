@@ -34,6 +34,7 @@ from app.llm.frictions_executors import FrictionExecutors
 from app.llm.stp_executors import StpExecutors
 from app.llm.new_money_executors import NewMoneyExecutors
 from app.llm.values_overlay_executors import ValuesOverlayExecutors
+from app.llm.tracking_executors import TrackingExecutors
 from app.llm.model_executors import ModelExecutors
 from app.llm.model_campaign_executors import ModelCampaignExecutors
 from app.llm.transition_executors import TransitionExecutors
@@ -125,7 +126,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -425,6 +426,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._anchor_map_tools(),
             # Values overlays (B-442): app/llm/values_overlay_executors.py.
             **self._overlay_map(),
+            # The measured tracking difference of a restriction (B-443): app/llm/tracking_executors.py.
+            **self._tracking_map(),
             # Model portfolios as versioned, committee-approved products (B-431): app/llm/model_executors.py.
             **self._model_map(),
             # A model version put to its followers as a consented campaign (B-437): app/llm/model_campaign_executors.py.
@@ -3816,6 +3819,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             result["message"] = (f"{result['mandate']}: {result['status']}, {len(result['findings'])} term(s) outside IPS "
                                  f"version {result['ips']['version']}.{unread}" if result["ips"]
                                  else f"{result['mandate']}: no IPS recorded here, so it is measured against its model.")
+            await self._attach_restriction_cost(result, mandate_id)
             return result
         if inputs.get("household_id"):
             household_id = _parse_uuid(inputs["household_id"], "household_id")
@@ -3870,6 +3874,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         except ips.IpsError as exc:
             raise ExecutorError(str(exc))
         result["message"] = f"Recorded version {result['version']} of the IPS for {result['mandate']}: {result['status']}."
+        await self._attach_restriction_cost(result, mandate_id)
         return result
 
     async def _ips_preview(self, inputs: dict[str, Any]) -> list[tuple[str, Any]]:

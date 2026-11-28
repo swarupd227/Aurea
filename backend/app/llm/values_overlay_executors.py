@@ -27,6 +27,8 @@ def _uuid(value, name: str):
 
 
 def _mandate_said(view: dict) -> str:
+    from app.aurea_core import tracking
+
     if not view["required_screens"] and not view["substitutions"] and not view["restricted"] and not view["exclusions"]:
         said = [f"{view['mandate']}: no screen, restriction, exclusion or substitute is on file here"]
     else:
@@ -48,6 +50,8 @@ def _mandate_said(view: dict) -> str:
                       f"restricted mix, not filled {s['not_filled']['restricted']:.0%}")
     else:
         said.append(f"sector tilt not assessed. {s['reason']}")
+    if view.get("restriction_cost"):
+        said = [p.rstrip(".") for p in said] + [tracking.said(view["restriction_cost"])]
     return "; ".join(said).rstrip(".") + "."
 
 

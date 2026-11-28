@@ -3605,7 +3605,7 @@ TOOLS: dict[str, Tool] = {
         key="read_ips_monitoring",
         name="Read IPS Monitoring",
         speaking_agent="astra",
-        description="Each active mandate read against the IPS its client accepted: its status, the IPS terms and version, current weights, and every term it is outside, with how far. Give a mandate_id for one mandate with its IPS versions, a household_id for one household, or neither for the whole book with breaches first. Status 'breach' has terms outside and nobody has accepted them; 'excepted' has breaches a person accepted for a limited time; 'within' is inside every term; 'not_assessed' has an IPS but nothing to measure, or nothing outside and a term that cannot be settled from what is on file; 'no_ips' means no IPS is recorded here, which does not mean the client has none, and such a mandate is measured against its model instead. 'measured_against' says which. Where the IPS limits a sleeve (gold, an equity cap segment, international equity) or sets a credit floor, 'limits' gives each with the range its share lies in on what is on file ('low' to 'high'), its status and the holdings not fully recorded ('unrecorded'); one that cannot be settled is in 'unassessed', is not a breach and is not within, and no figure is worked out in its place. A term that an exception covers is under 'excepted', not 'findings'.",
+        description="Each active mandate read against the IPS its client accepted: its status, the IPS terms and version, current weights, and every term it is outside, with how far. Give a mandate_id for one mandate with its IPS versions, a household_id for one household, or neither for the whole book with breaches first. Status 'breach' has terms outside and nobody has accepted them; 'excepted' has breaches a person accepted for a limited time; 'within' is inside every term; 'not_assessed' has an IPS but nothing to measure, or nothing outside and a term that cannot be settled from what is on file; 'no_ips' means no IPS is recorded here, which does not mean the client has none, and such a mandate is measured against its model instead. 'measured_against' says which. Where the IPS limits a sleeve (gold, an equity cap segment, international equity) or sets a credit floor, 'limits' gives each with the range its share lies in on what is on file ('low' to 'high'), its status and the holdings not fully recorded ('unrecorded'); one that cannot be settled is in 'unassessed', is not a breach and is not within, and no figure is worked out in its place. A term that an exception covers is under 'excepted', not 'findings'. 'restriction_cost', on one restricted mandate, is the historical tracking difference as read_restriction_cost gives it: past prices with their window, never a forecast.",
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[
@@ -7982,7 +7982,7 @@ TOOLS: dict[str, Tool] = {
         key="read_overlay",
         name="Read Values Overlay",
         speaking_agent="astra",
-        description="Values overlays: Shariah, ESG, tobacco and other screens, as recorded from named documents. With a mandate_id or household_id: the screens the client's IPS requires, its restrictions, exclusions, substitutes and sleeve tilts, each holding against them with every provider's result, and the sector mix of the unrestricted model, of the restricted mix and of what is held, with the tilt the restriction causes. With a symbol: that instrument's results by provider, where providers disagree, and its recorded sector split. With neither: what is on file across the firm. State only these results, with their provider and document date: no index, screening feed or ESG score is read here, so never say from knowledge whether anything is compliant, ethical or in a sector, and give no score. 'not_screened' is not non-compliant and not compliant. Where providers disagree, say both. A tilt that is not assessed stays so. The research team reads by symbol only.",
+        description="Values overlays: Shariah, ESG, tobacco and other screens, as recorded from named documents. With a mandate_id or household_id: the screens the client's IPS requires, its restrictions, exclusions, substitutes and sleeve tilts, each holding against them with every provider's result, and the sector mix of the unrestricted model, of the restricted mix and of what is held, with the tilt the restriction causes. With a symbol: that instrument's results by provider, where providers disagree, and its recorded sector split. With neither: what is on file across the firm. State only these results, with their provider and document date: no index, screening feed or ESG score is read here, so never say from knowledge whether anything is compliant, ethical or in a sector, and give no score. 'not_screened' is not non-compliant and not compliant. Where providers disagree, say both. A tilt that is not assessed stays so. 'restriction_cost', on a restricted mandate, is the historical tracking difference as read_restriction_cost gives it: past prices with their window, never a forecast. The research team reads by symbol only.",
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[
@@ -7993,6 +7993,22 @@ TOOLS: dict[str, Tool] = {
         output=ToolOutput("object", "A mandate's, household's or instrument's overlay, or what is on file"),
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE, UserRole.OPERATIONS,
                         UserRole.BRANCH_LEADER, UserRole.RESEARCH_CIO, UserRole.ADMIN},
+    ),
+    # B-443: the measured historical tracking difference between a restricted mix and the unrestricted model.
+    "read_restriction_cost": Tool(
+        key="read_restriction_cost",
+        name="Read Restriction Tracking Difference",
+        speaking_agent="astra",
+        description="What a client's restrictions, exclusions and required screens have made of their model on past prices: the measured historical tracking difference between the restricted mix and the unrestricted model, for one mandate or each mandate of a household. 'measured' gives the window (months, from and to), each side's annualised return, 'difference_annual' (restricted less model; negative means the restricted mix returned less), the dispersion of the monthly differences annualised, and each line's weight and price history. 'same_mix' means the two mixes are the same, so there is no difference. 'not_assessed' lists in 'missing' what stops it: say that, and give no figure in its place. State only these figures with their window. It is what happened to today's weights on past prices: never call it a forecast, an expected or forward tracking error, or a cost to come, and never estimate one from knowledge.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[
+            ToolInput("mandate_id", "uuid", "One mandate, from read_ips_monitoring; or give a household_id", required=False),
+            ToolInput("household_id", "uuid", "One household, or give a mandate_id", required=False),
+        ],
+        output=ToolOutput("object", "Each mandate's measured historical difference, or what is missing"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE, UserRole.OPERATIONS,
+                        UserRole.BRANCH_LEADER, UserRole.ADMIN},
     ),
     "record_instrument_screen": Tool(
         key="record_instrument_screen",

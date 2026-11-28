@@ -328,6 +328,7 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "read_ips_monitoring":
     case "record_ips":
     case "record_overlay_terms":
+    case "read_restriction_cost": // The measured tracking difference of a restriction (B-443).
       return onClient("/studio/ips");
     // Values overlays (B-442): one client's opens the IPS view on them, an instrument's the product shelf.
     case "read_overlay":

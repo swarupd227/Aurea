@@ -38,6 +38,7 @@ import { GainBudgetCard } from "./GainBudgetCard";
 import { SaleFrictionsCard } from "./SaleFrictionsCard";
 import { NewMoneyCard } from "./NewMoneyCard";
 import { ValuesOverlayCard } from "./ValuesOverlayCard";
+import { RestrictionCostCard } from "./RestrictionCostCard";
 import { ModelCard } from "./ModelCard";
 import { ModelCampaignCard } from "./ModelCampaignCard";
 import { AdviceAuditCard } from "./AdvicePracticeCard";
@@ -534,6 +535,10 @@ export function artifactCard(artifact: Artifact) {
         // India's trading frictions (B-434).
         if (typeof artifact.result?.applies !== "boolean") return null;
         return <SaleFrictionsCard result={artifact.result as any} />;
+      case "read_restriction_cost":
+        // The measured historical tracking difference of a restriction (B-443).
+        if (!Array.isArray(artifact.result?.mandates)) return null;
+        return <RestrictionCostCard result={artifact.result as any} />;
       case "read_overlay":
       case "record_instrument_screen":
       case "record_overlay_terms":

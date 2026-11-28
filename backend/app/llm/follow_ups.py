@@ -239,6 +239,9 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
     "read_overlay": lambda i, r: ([("read_ips_monitoring", f"How does {r['mandate']} read against its IPS?")] if r.get("view") == "mandate"
                                   else [("read_product_shelf", "Show me the product shelf.")] if r.get("view") == "product" else []),
     "record_instrument_screen": lambda i, r: [("read_overlay", "Which mandates require a screen, and where do providers disagree?")],
+    # The measured tracking difference of a restriction (B-443).
+    "read_restriction_cost": lambda i, r: ([("read_overlay", f"Show the values overlay for {r['mandates'][0]['mandate']}.")]
+                                           if r.get("mandates") else []),
     "record_overlay_terms": lambda i, r: ([("read_ips_monitoring", f"How does {r['mandate']} read against its IPS now?")]
                                           if r.get("mandate") else []),
 }

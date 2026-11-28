@@ -1,3 +1,4 @@
+import { RestrictionCostChips } from "./RestrictionCostCard";
 import { reviewDay } from "./ReviewsCard";
 
 export type IpsStatus = "breach" | "excepted" | "within" | "not_assessed" | "no_ips";
@@ -253,6 +254,11 @@ export function IpsCard({ result }: { result: any }) {
       </div>
       <Rows rows={[m]} />
       {m.limits && m.limits.length > 0 && <Limits limits={m.limits} />}
+      {result.restriction_cost && (
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-border-soft px-3 py-2" data-testid="ips-tracking">
+          <RestrictionCostChips cost={result.restriction_cost} />
+        </div>
+      )}
       {m.ips && (
         <div className="flex flex-wrap gap-1.5 border-t border-border-soft px-3 py-2">
           {Object.entries(m.ips.targets).map(([c, w]) => <span key={c} className="chip text-ink-muted">{c.replace(/_/g, " ")} {share(w, 0)}</span>)}
