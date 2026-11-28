@@ -9,6 +9,8 @@ This is the engine behind the Drift & Tax-Managed Rebalancing lighthouse agent. 
   * for under-weight classes, allocates buys to existing or model instruments, honouring
     values-aligned exclusions; on a governed model, to its scheme lines or their substitutes
     (`scheme_lines.py`, B-432). Nothing barred is bought, whichever way it was picked;
+  * with `trim=False`, buys from free cash and sells only what the IPS or an exclusion requires, so new money can be
+    read before any trim (`new_money.py`, B-435);
   * reports estimated realised gain, harvested losses, turnover and any guardrail breaches.
 
 No live execution — the output is a draft, multi-custodian order set for adviser review."""
@@ -166,6 +168,19 @@ class RebalanceResult:
     schemes: list[dict] = field(default_factory=list)
     # What a mandate that holds loaded units kept out of the order set (B-434), by holding.
     load_held: list[dict] = field(default_factory=list)
+    # Classes under target that nothing here can fill: reported, and no reason to rebalance.
+    cannot_fill: list[str] = field(default_factory=list)
+
+
+def band_side(cls: str, drift: float, target_weights: dict[str, float], drift_band: float,
+              class_bands: dict[str, tuple[float, float]] | None = None) -> int:
+    """1 where a class is over its band, -1 where it is under, 0 inside it. A class with a band of its own is read
+    against that."""
+    if cls not in (class_bands or {}):
+        return 1 if drift > drift_band else -1 if drift < -drift_band else 0
+    low, high = class_bands[cls]
+    weight = target_weights.get(cls, 0.0) + drift
+    return 1 if weight > high + 1e-6 else -1 if weight < low - 1e-6 else 0
 
 
 def _merge(orders: list[Order], since: int) -> None:
@@ -328,6 +343,9 @@ def optimise(
     # A governed model's scheme lines (B-432, `scheme_lines.Plan`): each class target is split between them, and they
     # alone say what is bought. Where it is given, `model_instruments` is not read.
     schemes=None,
+    # False: no class is trimmed for being over its band. What the IPS or an exclusion requires is still sold, and the
+    # purchases are paid from free cash and those sales (B-435).
+    trim: bool = True,
 ) -> RebalanceResult:
     total_value = sum(p.market_value for p in positions) + cash
     if total_value <= 0:
@@ -369,12 +387,7 @@ def optimise(
         return (pick is not None or bool(here)) and not any(p.tradeable for p in here) and not (pick is not None and pick.tradeable)
 
     def _past(cls: str, drift: float) -> int:
-        """1 where a class is over its band, -1 where it is under, 0 inside it."""
-        if cls not in (class_bands or {}):
-            return 1 if drift > drift_band else -1 if drift < -drift_band else 0
-        low, high = class_bands[cls]
-        weight = target_weights.get(cls, 0.0) + drift
-        return 1 if weight > high + 1e-6 else -1 if weight < low - 1e-6 else 0
+        return band_side(cls, drift, target_weights, drift_band, class_bands)
 
     cannot_fill = {c for c, d in drifts.items() if c != "cash" and d < 0 and _unfillable(c)}
     drifted = any(_past(c, d) for c, d in drifts.items() if c != "cash" and c not in cannot_fill)
@@ -506,7 +519,9 @@ def optimise(
                 [p for p in positions if p.asset_class == cls and not p.protected],  # never sell protected
                 key=lambda p: (not p.excluded, p.market_value - p.cost_basis),  # excluded & losses first
             )
-            if schemes is None:
+            if not trim:      # only what an exclusion requires leaves a class that is over (B-435)
+                cls_positions = [p for p in cls_positions if p.excluded]
+            if schemes is None or not trim:
                 for pos in cls_positions:
                     if sell_value <= 1e-6:
                         break
@@ -817,6 +832,10 @@ def optimise(
     # completed rebalance that quietly left the portfolio off-model.
     for cls, wanted, funded in underfunded:
         shortfall = wanted - funded
+        if not trim:
+            limitations.append(f"'{cls}' needs {say_money(wanted)} to reach target; {say_money(funded)} is bought from free "
+                               f"cash and no holding is trimmed for the rest.")
+            continue
         limitations.append(
             f"'{cls}' needs {say_money(wanted)} to reach target but only {say_money(funded)} could be "
             f"funded from cash and sale proceeds — {say_money(shortfall)} short. Raising more "
@@ -852,4 +871,5 @@ def optimise(
         gains_by_bucket={b: round(g, 2) for b, g in gains_by_bucket.items()},
         schemes=schemes.rows(positions, orders) if schemes is not None else [],
         load_held=list(load_held.values()),
+        cannot_fill=sorted(cannot_fill),
     )

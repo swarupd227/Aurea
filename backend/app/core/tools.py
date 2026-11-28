@@ -7690,6 +7690,35 @@ TOOLS: dict[str, Tool] = {
         output=ToolOutput("object", "The setting and what the mandate's holdings would cost to sell today"),
         roles_required={UserRole.ADVISER},
     ),
+
+    # B-435: India, new money first. Staff only.
+    "read_new_money": Tool(
+        key="read_new_money",
+        name="Read New Money Against Drift",
+        speaking_agent="astra",
+        description="India: what free cash and the SIPs registered on one mandate would close of its drift before any sale, worked today at flat prices. Returns each class now, after free cash (cash held back for withdrawals or phased in is not free), and after the SIP flow both as registered and redirected to the classes under target; the months until every class is inside its band; the suggested SIP redirection a month by class and scheme; the SIPs counted and those not counted with why (a missed last instalment, an unfit debit mandate, a barred fund); the months an adviser recorded on the mandate and what is left of them. A SIP is the client's standing instruction: a redirection is a suggestion for the adviser to take to the client, nothing is changed, and never say a SIP was or will be changed. Give the figures as flat-price estimates, never as a forecast, and never pass this to a client as advice. It sells and places nothing.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("mandate_id", "uuid", "The mandate, from a read tool", required=True)],
+        output=ToolOutput("object", "Drift after free cash and SIP flow, months to inside the bands and the suggested redirection"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE, UserRole.OPERATIONS,
+                        UserRole.BRANCH_LEADER, UserRole.ADMIN},
+    ),
+    "set_new_money_months": Tool(
+        key="set_new_money_months",
+        name="Record Months To Wait For New Money",
+        speaking_agent="astra",
+        description="India: record how many months one mandate's drift may wait for new money before the rebalancer proposes trim sales (1 to 36; 0 records that sales do not wait), with the adviser's reason. There is no default: record only what the adviser says. With months recorded, a rebalance holds back trim sales while the registered SIP flow, as it is or redirected, brings every class inside its band within the months left; a sale the IPS or an exclusion requires is still proposed. Use read_new_money first to show the months it would take. It changes no SIP and sells and places nothing. An adviser only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record how long this mandate may wait for new money? It changes when the rebalancer proposes sales. It changes no SIP and places nothing.",
+        inputs=[
+            ToolInput("mandate_id", "uuid", "The mandate, from a read tool", required=True),
+            ToolInput("months", "integer", "Months the drift may wait, 1 to 36, or 0 for no waiting", required=True),
+            ToolInput("reason", "string", "Why, in the adviser's words", required=True),
+        ],
+        output=ToolOutput("object", "The setting and what new money would close of the drift today"),
+        roles_required={UserRole.ADVISER},
+    ),
 }
 
 # Every tool a client holds. Each reads their own household only and none changes anything:

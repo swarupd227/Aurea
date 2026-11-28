@@ -31,6 +31,7 @@ from app.llm.construction_executors import ConstructionExecutors
 from app.llm.price_history_executors import PriceHistoryExecutors
 from app.llm.gain_budget_executors import GainBudgetExecutors
 from app.llm.frictions_executors import FrictionExecutors
+from app.llm.new_money_executors import NewMoneyExecutors
 from app.llm.model_executors import ModelExecutors
 from app.llm.transition_executors import TransitionExecutors
 from app.llm.cma_executors import CmaExecutors, cma_rows, cma_terms
@@ -119,7 +120,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -412,6 +413,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._gain_budget_map(),
             # Exit loads, STT and the 12-month boundary (B-434): app/llm/frictions_executors.py.
             **self._friction_map(),
+            **self._new_money_map(),
             # Model portfolios as versioned, committee-approved products (B-431): app/llm/model_executors.py.
             **self._model_map(),
             # India's transition glidepath (B-436): app/llm/transition_executors.py.
@@ -4435,15 +4437,18 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
 
     @staticmethod
     def _proposed_trades(rec) -> dict[str, Any]:
-        """The exact orders a proposal would place, and what it says they do. Nothing for a proposal
-        that places none. A person's modified version is the one that would be placed."""
+        """The exact orders a proposal would place, and what it says they do. For a proposal that places
+        none, only what it read of new money, if anything. A person's modified version is the one that would be placed."""
         from app.aurea_core import frictions, scheme_lines
 
         payload = rec.modified_payload or rec.payload or {}
         orders = payload.get("order_set") or []
+        # India: free cash and SIP flow read before any trim, with or without an order (B-435).
+        waiting = {"new_money": payload["new_money"]} if payload.get("new_money") else {}
         if not orders:
-            return {}
+            return waiting
         return {
+            **waiting,
             "orders": [{"side": o.get("side"), "symbol": o.get("symbol"), "quantity": o.get("quantity"),
                         "est_value": o.get("est_value"), "est_realised_gain": o.get("est_realised_gain"),
                         "account_id": o.get("account_id"), "reason": o.get("reason")} for o in orders],
@@ -5595,8 +5600,11 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                                 else "Approve: the order is placed now" if len(orders) == 1
                                 else f"Approve: {len(orders)} orders are placed now" if orders else "Approve")}[action]
         rows: list[tuple[str, Any]] = [("Decision", decision), ("Proposal", rec.title), ("Client", rec.subject_label)]
+        from app.aurea_core import new_money
+
         if not orders:
             return [*rows, ("Agent", str(rec.agent_key).replace("_", " ")),
+                    *new_money.card_rows(rec.modified_payload or rec.payload or {}, say, with_approval=False),   # B-435
                     ("On approval", self._on_approval(rec) if action in ("approve", "modify") else None), ("Note", (note or "").strip() or None)]
 
         for n, o in enumerate(orders, 1):
@@ -5639,6 +5647,9 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         switched = await fund_switches.card_rows(self.session, firm, orders) if action in ("approve", "modify") else []   # B-438
         return [*rows, *switched, ("Model version", f"{worked['model']} {worked['label']}" if worked else None),
                 *scheme_lines.card_rows(rec.modified_payload or rec.payload or {}),   # what is not bought as the model names it (B-432)
+                # Free cash and SIP flow before any trim, and the task approval raises (B-435).
+                *(new_money.card_rows(rec.modified_payload or rec.payload or {}, say, with_approval=True)
+                  if action in ("approve", "modify") else []),
                 ("Cash, before fees", f"{say(cash)} becomes {say(cash + moved)}"),
                 ("Realised gain", f"{say(float(gain))} of {'a ' if of_what == 'budget' else ''}{say(float(budget))} {of_what}"
                  if gain is not None and budget is not None else say(float(gain)) + unbudgeted if gain is not None else None),
@@ -5828,6 +5839,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._gain_budget_preview(inputs))
         if tool_key == "set_load_hold":
             return rows(*await self._load_hold_preview(inputs))
+        if tool_key == "set_new_money_months":
+            return rows(*await self._new_money_preview(inputs))
         if tool_key == "adopt_transition_plan":
             return rows(*await self._transition_preview(inputs))
         if tool_key in ("propose_model_version", "decide_model_version", "record_model_review", "retire_model"):

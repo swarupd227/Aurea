@@ -36,6 +36,7 @@ import { ProgramSelectionCard } from "./ProgramSelectionCard";
 import { ProgramCostsCard } from "./ProgramCostsCard";
 import { GainBudgetCard } from "./GainBudgetCard";
 import { SaleFrictionsCard } from "./SaleFrictionsCard";
+import { NewMoneyCard } from "./NewMoneyCard";
 import { ModelCard } from "./ModelCard";
 import { AdviceAuditCard } from "./AdvicePracticeCard";
 import { EstateRegisterCard } from "./EstateRegisterCard";
@@ -515,6 +516,11 @@ export function artifactCard(artifact: Artifact) {
         // India's trading frictions (B-434).
         if (typeof artifact.result?.applies !== "boolean") return null;
         return <SaleFrictionsCard result={artifact.result as any} />;
+      case "read_new_money":
+      case "set_new_money_months":
+        // India's new money first (B-435).
+        if (typeof artifact.result?.applies !== "boolean") return null;
+        return <NewMoneyCard result={artifact.result as any} />;
       case "read_construction_scoreboard":
       case "record_plan_exception":
         // India's construction scoreboard (B-448).

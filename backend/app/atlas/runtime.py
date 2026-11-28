@@ -360,6 +360,8 @@ async def decide(
         )
         # An adviser's approval is not a client's consent. Where the licence asks for one, the
         # proposal stays approved and places nothing until client_response has the answer.
+        if agent:
+            await agent.approved(ctx, rec)     # what the decision leaves behind, whether or not an order waits (B-435)
         if agent and await consent.hold(session, firm=firm, rec=rec, requested_by=actor_label) is None:
             await _execute(session, agent, ctx, rec, actor=actor_label, action=action)
 

@@ -12,7 +12,8 @@ budget with a sale nobody could work out is not "within".
     There is no model-change campaign or window yet (B-437). A withdrawn proposal is shown and left out.
   * Drift compliance: each mandate against its IPS, else its model (`ips`). A mandate with a holding on a synthetic
     price, or none, is not assessed. Age runs from the first day the worker saw it outside (`band_observation`), and
-    says so.
+    says so. New money first (B-435) is counted over rebalance proposals worked with it (`new_money`): those that
+    close the drift without a trim sale. Whether the flow then closed it is not measured.
   * Direct-plan share: mutual fund value on investment adviser mandates, of holdings with a recorded plan and a real
     price. A person records why a regular holding is kept (`plan_exception`).
   * Gain budget usage: each taxpayer alone, as `gain_budget` reads it. Nothing is netted between taxpayers.
@@ -368,7 +369,8 @@ async def _rebalance_reasons(book: Book, since: dict[uuid.UUID, date | None]) ->
     for mandate_id, rec in latest.items():
         status = str(rec.status)
         if status == RecommendationStatus.PROPOSED:
-            out[mandate_id] = "Rebalance proposal waiting for a decision"
+            held = ((rec.payload or {}).get("new_money") or {}).get("deferred")
+            out[mandate_id] = "Rebalance proposal waiting for a decision" + (": no trim sale, new money first" if held else "")
         elif status in (RecommendationStatus.APPROVED, RecommendationStatus.MODIFIED):
             note = ((rec.payload or {}).get("execution_result") or {}).get("note")
             if rec.id in waiting:
@@ -381,6 +383,21 @@ async def _rebalance_reasons(book: Book, since: dict[uuid.UUID, date | None]) ->
             if first is not None and rec.created_at and firm_time.today(book.firm, rec.created_at) >= first:
                 out[mandate_id] = f"Rebalance dismissed: {rec.decision_note or 'no reason recorded'}"
     return out
+
+
+async def _new_money(book: Book, mandate_ids: list[uuid.UUID]) -> dict:
+    """The rebalance proposals worked new money first (B-435) that still stand or were approved: how many hold back a
+    trim sale for SIP flow, and how many free cash and the required sales close on their own."""
+    recs = (await book.session.execute(select(Recommendation).where(
+        Recommendation.firm_id == book.firm.id, Recommendation.agent_key == AgentKey.DRIFT_REBALANCING,
+        Recommendation.subject_type == "mandate", Recommendation.subject_id.in_(mandate_ids or [uuid.uuid4()]),
+        Recommendation.status.in_([RecommendationStatus.PROPOSED, RecommendationStatus.APPROVED,
+                                   RecommendationStatus.MODIFIED, RecommendationStatus.EXECUTED])))).scalars().all()
+    found = [(r.payload or {}).get("new_money") for r in recs]
+    found = [f for f in found if f]
+    waited = sum(1 for f in found if f.get("deferred"))
+    by_cash = sum(1 for f in found if f.get("basis") == "free_cash")
+    return {"read": len(found), "waited": waited, "closed_by_cash": by_cash}
 
 
 async def drift_compliance(book: Book) -> dict:
@@ -436,7 +453,12 @@ async def drift_compliance(book: Book) -> dict:
         chips.append(f"{other} inside the bands with another IPS breach")
     chips += ["Counted by mandate, where a band is set", "Age runs from the first observation, not from the day it drifted",
               "Managed book only"]
-    missing = ["New-money-first absorption is not measured (B-435)"]
+    money = await _new_money(book, [m.id for m in book.mandates])
+    if money["read"]:
+        chips.append(f"New money first: {money['waited'] + money['closed_by_cash']} of {money['read']} rebalance proposal(s) "
+                     "close the drift without a trim sale")
+    missing = ["Whether SIP flow later closed a drift is not measured" if money["read"]
+               else "No rebalance proposal has been worked new money first, so its absorption is not measured"]
     if counts["not_assessed"]:
         missing.insert(0, f"{counts['not_assessed']} mandate(s) not assessed: see why beside each")
     if not of:
@@ -444,7 +466,8 @@ async def drift_compliance(book: Book) -> dict:
     return _metric(
         numerator=_side("Mandates inside their bands", counts["inside"]), denominator=_side("Mandates measured", of),
         count=f"{counts['inside']} of {of} inside", columns=["Client", "Mandate", "State", "Basis", "Outside band", "Age", "Reason on file"],
-        rows=rows, chips=chips, missing=missing, data={**counts, "mandates": len(items), "measured": of, "items": items},
+        rows=rows, chips=chips, missing=missing,
+        data={**counts, "mandates": len(items), "measured": of, "items": items, "new_money": money},
         view="/studio/ips")
 
 

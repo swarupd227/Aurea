@@ -4,7 +4,10 @@ Continuously monitors holdings vs the client's accepted IPS, or the target model
 on file, runs whole-portfolio, tax-aware
 optimisation, drafts a multi-custodian order set with a plain-language rationale grounded in
 the firm's house views, and routes it to the adviser for approve / modify / dismiss at
-Tier 2. On approval it routes the draft order set to the (mock) OMS — no live execution."""
+Tier 2. On approval it routes the draft order set to the (mock) OMS — no live execution.
+
+For an Indian household, new money is read first (`new_money.py`, B-435): where the months an adviser recorded are enough
+for the SIP flow to close the drift, no holding is trimmed, and approving raises one task. No SIP is ever changed here."""
 from __future__ import annotations
 
 from datetime import date
@@ -14,7 +17,7 @@ from sqlalchemy import select
 
 from app.agents._common import firm_voice, narrate
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
-from app.aurea_core import cash_movement, consent, firm_time, frictions, fund_switches, gain_budget, harvest_guard, india_onboarding, ips, ips_sleeves, knowledge, licences, markets, model_governance, scheme_lines, shelf, tax_india, wash_sale
+from app.aurea_core import cash_movement, consent, firm_time, frictions, fund_switches, gain_budget, harvest_guard, india_onboarding, ips, ips_sleeves, knowledge, licences, markets, model_governance, new_money, scheme_lines, shelf, tax_india, wash_sale
 from app.aurea_core.risk_profile import CAPACITY_EQUITY_MAX as _CAPACITY_EQUITY_MAX, model_fit, on_file
 from app.aurea_core.rebalancing import Lot, Position, WashSaleGuard, indian_unit_dp, optimise
 from app.aurea_core.valuation import latest_prices
@@ -209,8 +212,18 @@ class DriftRebalancingAgent(BaseAgent):
         # assessed this" and "assessed as medium" are different facts, and collapsing
         # them let an unassessed mandate breach a ceiling it was never measured against.
         capacity_for_loss = (mandate.suitability or {}).get("capacity_for_loss")
+        # India: free cash, the SIPs on the mandate and the months an adviser will wait for them (B-435).
+        read = None
+        if india and new_money.sip_mandates.applies(ctx.firm):
+            read = await new_money.sensed(
+                s, ctx.firm, mandate, today=today, positions=positions, picks=list(model_picks.values()), lines=lines,
+                exclusions=exclusions, barred=off_shelf, cash=cash,
+                restricted=list((policy.restricted if policy else None) or []),
+                max_position=float(policy.max_position) if policy and policy.max_position is not None else None)
+
         return {
             "applicable": True,
+            "new_money": read,
             "load_hold": frictions.hold_record(mandate) if holds else None,
             "mandate": {"id": str(mandate.id), "name": mandate.name, "type": mandate.mandate_type},
             "model": {"id": str(model.id), "name": model.name, "drift_band": drift_band},
@@ -247,10 +260,9 @@ class DriftRebalancingAgent(BaseAgent):
             } if india else None,
         }
 
-    async def think(self, ctx: AgentContext, sensed: dict) -> list[RecommendationDraft]:
-        if not sensed.get("applicable"):
-            return []
-
+    def _optimise(self, ctx: AgentContext, sensed: dict, *, trim: bool = True):
+        """The rebalancer's order set for what was sensed, and the IPS purchase limits it was held to. With `trim`
+        False, no class is trimmed for being over its band (B-435)."""
         positions = [
             Position(
                 holding_id=p["holding_id"], instrument_id=p["instrument_id"], symbol=p["symbol"],
@@ -311,10 +323,58 @@ class DriftRebalancingAgent(BaseAgent):
             restricted={p["instrument_id"] for p in sensed["positions"] if p.get("ips_restricted")},
             keep_over_limit={p["instrument_id"] for p in sensed["positions"] if p.get("over_limit_accepted")},
             funds={p["instrument_id"] for p in sensed["positions"] if p.get("diversified")},
-            not_buyable=set(sensed.get("off_shelf") or []), schemes=plan,
+            not_buyable=set(sensed.get("off_shelf") or []), schemes=plan, trim=trim,
         )
+        return result, limits
+
+    def _new_money(self, ctx: AgentContext, sensed: dict, drifted: bool):
+        """New money against this drift (B-435): the figures, and the run with no trim sale they were worked from."""
+        base, limits = self._optimise(ctx, sensed, trim=False)
+        policy = sensed.get("ips") or {}
+        bands = sensed.get("class_bands") or {}
+        capacity = (sensed.get("capacity_for_loss") or "").strip().lower()
+        found = new_money.assess(
+            read=sensed["new_money"], base=base, drifted=drifted, drift_band=sensed["model"]["drift_band"],
+            class_bands={c: (b["min"], b["max"]) for c, b in bands.items()}, cash=sensed["cash"],
+            held_back=sensed.get("held_back") or 0.0, min_cash=policy.get("min_cash"),
+            equity_max=_CAPACITY_EQUITY_MAX.get(capacity), today=date.fromisoformat(sensed["new_money"]["as_of"]),
+            fillable=new_money.within_limits(sensed["new_money"], limits, base.orders))
+        return found, base, limits
+
+    async def read_new_money(self, ctx: AgentContext) -> dict:
+        """What a run would read of new money on this mandate today. Writes nothing."""
+        sensed = await self.sense(ctx)
+        if not sensed.get("applicable"):
+            return {"reason": sensed.get("reason")}
+        if not sensed.get("new_money"):
+            return {"reason": "New money first is worked for an Indian firm's household taxed in India."}
+        full, _ = self._optimise(ctx, sensed)
+        found, _, _ = self._new_money(ctx, sensed, full.drifted)
+        return {"found": found}
+
+    async def think(self, ctx: AgentContext, sensed: dict) -> list[RecommendationDraft]:
+        if not sensed.get("applicable"):
+            return []
+
+        result, limits = self._optimise(ctx, sensed)
         if not result.needs_rebalance:
             return []
+        # B-435: where an adviser's recorded months are enough for the SIP flow, no holding is trimmed.
+        waiting = None
+        if sensed.get("new_money") and result.drifted:
+            waiting, base, base_limits = self._new_money(ctx, sensed, True)
+            if waiting["deferred"]:
+                result, limits = base, base_limits
+                # The task already stands and there is nothing to buy: a standing follow-up is not raised again.
+                if not result.orders and await new_money.follow_up_stands(ctx.session, ctx.firm.id, ctx.subject.id):
+                    return []
+            elif not new_money.worth_showing(waiting):
+                waiting = None
+        positions = sensed["positions"]
+        washed = sensed.get("wash_sale") or {}
+        india = sensed.get("india")
+        say = markets.money_for(ctx.firm)
+        class_bands = sensed.get("class_bands") or {}
         if limits:
             result.limitations.extend(limits.after(result.orders))
 
@@ -420,6 +480,10 @@ class DriftRebalancingAgent(BaseAgent):
         # B-438: a scheme sold and another of the same fund house bought is a sale and a purchase for tax, and the run says so.
         if switched := await fund_switches.for_orders(ctx.session, ctx.firm, orders):
             payload["switches"] = switched
+        if waiting:                       # free cash, the SIP flow, the months and the suggested redirection (B-435)
+            payload["new_money"] = waiting
+            if waiting["deferred"]:
+                result.limitations.append(f"{new_money.outcome(waiting)}. {waiting['basis_note']}")
         if sensed.get("load_hold"):       # what the mandate's hold on loaded units kept out of this set (B-434)
             payload["load_hold"] = {"reason": sensed["load_hold"].get("reason"), "held": result.load_held}
         if india:                         # each order's exit load, STT, short-term lots and what waiting changes (B-434)
@@ -447,7 +511,7 @@ class DriftRebalancingAgent(BaseAgent):
         if suitability_gaps:
             payload["suitability_gaps"] = suitability_gaps
 
-        rationale = await self._rationale(ctx, sensed, result, citations)
+        rationale = await self._rationale(ctx, sensed, result, citations, waiting)
         # A gap is not a breach, but it does mean a control could not be applied — so it
         # costs confidence rather than stopping the recommendation.
         penalty = 0.6 if result.guardrail_breaches else (0.85 if suitability_gaps else 1.0)
@@ -467,6 +531,9 @@ class DriftRebalancingAgent(BaseAgent):
         )
         if version:
             summary = f"{summary} Model: {version['model']} {version['label']}."
+        if waiting and waiting["deferred"]:
+            summary = (f"{new_money.outcome(waiting)}. {len(buys)} buy / {len(sells)} sell orders, turnover "
+                       f"{say(result.turnover)}." + (f" Model: {version['model']} {version['label']}." if version else ""))
         swapped = [f"{o.symbol} for {o.scheme}" for o in result.orders if o.model_role == "substitute"]
         if swapped:
             summary = f"{summary} Substitute bought: {', '.join(swapped)}."
@@ -482,7 +549,7 @@ class DriftRebalancingAgent(BaseAgent):
             payload=payload, evidence=evidence, citations=citations,
         )]
 
-    async def _rationale(self, ctx, sensed, result, citations) -> str:
+    async def _rationale(self, ctx, sensed, result, citations, waiting: dict | None = None) -> str:
         drift_lines = "\n".join(
             f"  - {c}: now {result.current_weights.get(c,0):.1%} vs target {result.target_weights.get(c,0):.1%} "
             f"(drift {result.drifts.get(c,0):+.1%})"
@@ -548,6 +615,18 @@ class DriftRebalancingAgent(BaseAgent):
             f"CGT budget: {_budget_words(sensed.get('cgt_budget'), sensed.get('gain_budget'), say)}\n\n"
             f"Firm research excerpts:\n{research}\n"
         )
+        if waiting and waiting["deferred"]:      # B-435: no holding is trimmed, so the words must not say one is
+            said = f"{new_money.outcome(waiting)}. {new_money.figures(waiting, say)} {waiting['basis_note']}"
+            fallback = (f"The {sensed['mandate']['name']} mandate has drifted beyond {tolerance} against {measured} (max drift "
+                        f"{result.max_drift:.1%}). {said} Approving adds a task for the adviser and changes no SIP. "
+                        "The adviser should review and approve, modify or dismiss.")
+            prompt += (f"\nNew money first: {said}\nNo holding is trimmed for being over its band. Say so, give these figures "
+                       "as flat-price estimates, and never say a SIP was changed or will change: a redirection is a "
+                       "suggestion for the adviser to take to the client.\n")
+        elif waiting:
+            said = f"{new_money.outcome(waiting)}. {new_money.figures(waiting, say)}"
+            fallback = f"{fallback} New money was read first. {said}"
+            prompt += f"\nNew money was read first, and the sales above stand. {said}\n"
         return await narrate(ctx, task="advice", system=firm_voice(ctx), prompt=prompt, fallback=fallback)
 
     async def act(self, ctx: AgentContext, recommendation) -> dict:
@@ -558,6 +637,31 @@ class DriftRebalancingAgent(BaseAgent):
         trades again. It now creates real orders carrying this recommendation's id, routes
         them to the firm's configured venue, and settles the fills.
         """
+        # B-435: the task a held-back sale leaves behind, where approval has not raised it already.
+        await self.approved(ctx, recommendation)
+        task = (recommendation.payload or {}).get("follow_up_task")
+        result = await self._place(ctx, recommendation)
+        if task:
+            placed = (recommendation.modified_payload or recommendation.payload or {}).get("order_set")
+            result["task_id"] = task["task_id"]
+            result["note"] = f"{result['note']} {task['note']}" if placed else task["note"]
+        return result
+
+    async def approved(self, ctx: AgentContext, recommendation) -> None:
+        """At approval, before any consent is asked for the orders: the SIP task (B-435). No SIP is touched."""
+        if (recommendation.payload or {}).get("follow_up_task"):
+            return
+        task = await new_money.raise_follow_up(ctx.session, ctx.firm, recommendation)
+        if task:
+            recommendation.payload = {**(recommendation.payload or {}), "follow_up_task": task}
+
+    def on_approval(self, rec) -> str:
+        """What approving a proposal with no orders does, for the Confirm card."""
+        found = (rec.modified_payload or rec.payload or {}).get("new_money")
+        return new_money.approval_words(found) if found else "Nothing is placed"
+
+    async def _place(self, ctx: AgentContext, recommendation) -> dict:
+        """Place the approved orders, behind every check that can have changed since the proposal."""
         from app.conduit import execution
 
         payload = recommendation.modified_payload or recommendation.payload or {}
@@ -645,12 +749,13 @@ class DriftRebalancingAgent(BaseAgent):
         from app.aurea_core import orders as order_engine
         from app.models.trading import Order
 
+        withdrawn = await new_money.withdraw_follow_up(ctx.session, recommendation)     # B-435
         rows = (await ctx.session.execute(
             select(Order).where(Order.recommendation_id == recommendation.id)
         )).scalars().all()
         if not rows:
-            return {"reversed": False, "orders_recalled": 0,
-                    "note": "No orders were ever raised for this recommendation."}
+            return {"reversed": bool(withdrawn and "taken off" in withdrawn), "orders_recalled": 0,
+                    "note": " ".join(filter(None, ("No orders were ever raised for this recommendation.", withdrawn)))}
 
         cancelled, already_filled = 0, 0
         for order in rows:
@@ -667,7 +772,7 @@ class DriftRebalancingAgent(BaseAgent):
                      f"remain on the book and can only be offset by a further order, not "
                      f"reversed.")
         return {"reversed": cancelled > 0, "orders_recalled": cancelled,
-                "already_filled": already_filled, "note": note}
+                "already_filled": already_filled, "note": " ".join(filter(None, (note, withdrawn)))}
 
 
 def _budget_words(budget, taxpayer: dict | None = None, say=None):

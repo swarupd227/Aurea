@@ -208,6 +208,11 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
     "read_sale_frictions": lambda i, r: [("read_gain_budget", "Who is over or nearest their gain budget?"), WAITING],
     "set_load_hold": lambda i, r: ([("read_sale_frictions", f"What would selling the {r['mandate_name']} holdings cost today, besides tax?")]
                                    if r.get("mandate_name") else []),
+    # India's new money first (B-435).
+    "read_new_money": lambda i, r: ([("read_sale_frictions", f"What would selling the {r['mandate_name']} holdings cost today, besides tax?")]
+                                    if r.get("mandate_name") else []),
+    "set_new_money_months": lambda i, r: ([("read_new_money", f"What would new money close of the drift on {r['mandate_name']}?")]
+                                          if r.get("mandate_name") else []),
 }
 
 

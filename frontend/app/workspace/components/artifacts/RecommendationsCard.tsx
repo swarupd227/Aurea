@@ -3,6 +3,7 @@
 // guess here. A row says so only when the answer is no: "you may decide" on every line says nothing.
 import { units as fmtUnits } from "@/lib/format";
 import { FrictionTotals, LoadHeld } from "@/components/SaleFrictions";
+import { NewMoney } from "@/components/NewMoney";
 
 interface RecOrder {
   side: string;
@@ -24,6 +25,7 @@ interface RecRow {
   orders?: RecOrder[];
   frictions?: any;
   load_hold?: any;
+  new_money?: any;
 }
 
 interface RecsPayload {
@@ -64,6 +66,7 @@ export function RecommendationsCard({ result }: { result: RecsPayload }) {
               )}
               {r.frictions && <div className="mt-1"><FrictionTotals found={r.frictions} /></div>}
               {r.load_hold && <div className="mt-1"><LoadHeld hold={r.load_hold} /></div>}
+              {r.new_money && <div className="mt-1"><NewMoney found={r.new_money} compact /></div>}
             </div>
             <div className="shrink-0 text-right font-mono text-xs tabular-nums">
               <div className={PRIORITY_COLOR[r.priority] || "text-ink-muted"} title="Priority">P{r.priority}</div>

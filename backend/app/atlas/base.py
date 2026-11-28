@@ -84,6 +84,10 @@ class BaseAgent:
         The drift agent overrides this to route a draft order set to the (mock) OMS."""
         return {"executed": False, "note": "No external action implemented for this agent."}
 
+    async def approved(self, ctx: AgentContext, recommendation) -> None:
+        """Called once when a person approves, before any client consent is asked and whether or not act() follows.
+        For what the decision itself leaves behind, such as a task. Default: nothing."""
+
     async def rollback(self, ctx: AgentContext, recommendation) -> dict:
         """Reverse the effect of a previously executed recommendation (spec §10.2 — rollback is
         first-class). Default: nothing to reverse. Agents that mutate the brain override this."""

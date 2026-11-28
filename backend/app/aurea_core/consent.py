@@ -86,6 +86,8 @@ async def hold(session: AsyncSession, *, firm, rec: Recommendation, requested_by
     if not track.per_trade_consent:
         return None
     orders = _final(rec).get("order_set") or []
+    if not orders and (rec.payload or {}).get("new_money"):
+        return None     # a rebalance that waits for new money and buys nothing has no trade to consent to (B-435)
     row = TradeConsent(firm_id=firm.id, recommendation_id=rec.id, mandate_id=mandate.id if mandate else None,
                        licence=track.key, status="awaiting", orders=order_lines(orders),
                        order_digest=digest(orders), requested_by=requested_by)
