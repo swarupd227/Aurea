@@ -1,5 +1,6 @@
 import { money as firmMoney } from "@/lib/format";
 import { Check, X } from "lucide-react";
+import { SaleFrictions } from "@/components/SaleFrictions";
 
 interface Fill {
   order_id: string;
@@ -27,6 +28,8 @@ interface OrdersResult {
   // Sent to the product that owns the book (B-165): waiting until its confirmation syncs back.
   orders_waiting?: number;
   sent_to?: string;
+  // India: exit load, STT and short-term lots as worked before the set was placed (B-434).
+  frictions?: any;
 }
 
 function money(n: number) {
@@ -74,6 +77,7 @@ export function OrdersCard({ result }: { result: OrdersResult }) {
           </tbody>
         </table>
       )}
+      {result.frictions && <div className="border-t border-border-soft px-3 py-2"><SaleFrictions found={result.frictions} compact /></div>}
     </div>
   );
 }

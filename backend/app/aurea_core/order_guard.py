@@ -6,6 +6,10 @@ account can do, whether the client is leaving, what the mandate excludes, the cl
 market, and the household's tax window. The rules stay
 in their own modules, so a direct order and the rebalancer cannot come to read them differently.
 
+An Indian order also carries what trading costs besides tax (`frictions`, B-434): exit load, securities transaction
+tax, the short-term lots a sale takes and what waiting changes. These are shown and refuse nothing, a mandate's hold
+on loaded units included: it binds the rebalancer, and a direct order is flagged.
+
 Two more read India's own facts: a sale that needs units a lender holds a lien on (`pledges`, B-296), and a buy of an overseas product against
 the person's remittance headroom for the financial year (`lrs`, B-293). A sale also answers to its taxpayer's gain budget for the year
 (`gain_budget`, B-433).
@@ -21,7 +25,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import cash_movement, exits, firm_time, fund_acceptance, gain_budget, guardianship, harvest_guard, india_onboarding, ips, ips_sleeves, kyc_india, lrs, pledges, product_fit, product_gates, shelf, wash_sale
+from app.aurea_core import cash_movement, exits, firm_time, frictions, fund_acceptance, gain_budget, guardianship, harvest_guard, india_onboarding, ips, ips_sleeves, kyc_india, lrs, pledges, product_fit, product_gates, shelf, wash_sale
 from app.aurea_core import orders as order_engine
 from app.aurea_core.equity_comp import CONCENTRATED
 from app.aurea_core.risk_profile import CAPACITY_EQUITY_MAX
@@ -185,5 +189,9 @@ async def review(session: AsyncSession, *, firm: Firm, mandate: Mandate, account
         refused += [c["say"] for c in harvest_guard.conflicts(filling, rules)]
         flags = harvest_guard.flags(filling, rules)
     refused += [_wash_said(c) for c in wash_sale.conflicts(filling, await wash_sale.guard(session, firm, mandate, today=today))]
+    loaded = await frictions.hold_conflicts(session, firm, mandate, orders, today=today)
+    if loaded:
+        notes = [*(notes or []), f"This mandate holds loaded units, and this order sells some. {' '.join(loaded)}"]
     return {"refused": refused, "flags": flags, "policy": policy, "watched": watched, "concentrated": concentrated,
-            "outside_target_market": outside, "notes": notes, "gain_budget": budgets}
+            "outside_target_market": outside, "notes": notes, "gain_budget": budgets,
+            "frictions": await frictions.for_orders(session, firm=firm, orders=orders, today=today)}

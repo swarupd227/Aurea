@@ -6,7 +6,9 @@ large purchase, on when the money was realised. `blotter.py` works a settlement 
 date and the NAV date were not told apart. This module records the facts and works the one thing the rule gives:
 
   recorded     the rail, the registrar, the folio, the rule the order was treated under, when the rail took it, when funds were realised (a
-               purchase) and the NAV day the registrar reports, each from the rail's or the registrar's confirmation, never invented
+               purchase) and the NAV day the registrar reports, each from the rail's or the registrar's confirmation, never invented; and,
+               on a redemption, the exit load the confirmation shows (B-434): none recorded is not nil, and a correction that does not
+               state it keeps the one on file
   worked       the NAV day the cut-off rule gives from the order's time (`law_figures`: the cut-off times and the large-amount line, each
                ASSUMED from SEBI's circulars as understood and unreviewed by counsel, because the L100 edition gives the rule and no figure, until the
                firm records the circular's own through `mf_figures`, which the check then reads and shows as "recorded: <source>", B-330)
@@ -191,7 +193,7 @@ async def for_blotter(session: AsyncSession, firm: Firm, order_ids: list[uuid.UU
 
 async def prepare(session: AsyncSession, firm: Firm, role, *, order_id, rail: str | None = None, rta: str | None = None, cutoff_rule: str | None = None,
                   order_on=None, order_time: str | None = None, nav_date_reported=None, document: str | None = None, folio: str | None = None,
-                  funds_realised_on=None, amount_inr=None, reason: str | None = None) -> dict:
+                  funds_realised_on=None, amount_inr=None, reason: str | None = None, exit_load_charged=None) -> dict:
     if not applies(firm):
         raise MfOrderError("A mutual fund order's rail and NAV day are recorded for an Indian firm.")
     if role not in RECORDERS:
@@ -248,8 +250,24 @@ async def prepare(session: AsyncSession, firm: Firm, role, *, order_id, rail: st
     before = (await _latest(session, firm.id, [oid])).get(oid)
     if before is not None and not (reason or "").strip():
         raise MfOrderError("A record is already on file for this order: a correction says why, and the earlier one stays.")
+    load = None
+    if exit_load_charged not in (None, ""):
+        if str(order.side) != "sell":
+            raise MfOrderError("A purchase pays no exit load: it is recorded on a redemption, as its confirmation shows it.")
+        try:
+            load = round(float(str(exit_load_charged).replace(",", "")), 2)
+        except ValueError:
+            raise MfOrderError("Give the exit load in rupees, as the confirmation shows it.")
+        if not 0 <= load < float("inf"):
+            raise MfOrderError("The exit load cannot be below nothing.")
+        value = amount or float(order.filled_quantity or 0) * float(order.avg_fill_price or 0)
+        if value and load > value:
+            raise MfOrderError("The exit load cannot be more than the redemption itself.")
+    elif before is not None and before.exit_load_charged is not None:
+        load = float(before.exit_load_charged)      # a correction that does not state it keeps what is on file
     probe = MfOrderRecord(firm_id=firm.id, order_id=oid, rail=r, rta=t, folio=(folio or "").strip() or None, cutoff_rule=rule, order_on=day,
                           order_time=order_time.strip(), funds_realised_on=realised, nav_date_reported=nav, amount_inr=amount, source_document=document.strip(),
+                          exit_load_charged=load,
                           reason=(reason or "").strip() or None, recorded_by="")
     return {"order": order, "instrument": inst, "record": probe, "before": before, "check": compare(probe, order, today, await mf_figures.values(session, firm)), "today": today}
 
@@ -264,6 +282,7 @@ async def record(session: AsyncSession, firm: Firm, role, *, by: str, **terms) -
     await ledger.append_entry(session, firm_id=firm.id, event_type="mf_order_recorded", actor=by, content={
         "order_id": str(row.order_id), "rail": row.rail, "rta": row.rta, "folio": row.folio, "cutoff_rule": row.cutoff_rule, "order_on": row.order_on.isoformat(),
         "order_time": row.order_time, "nav_date_reported": row.nav_date_reported.isoformat(), "nav_date_by_rule": p["check"]["expected"], "state": p["check"]["state"],
+        "exit_load_charged": None if row.exit_load_charged is None else float(row.exit_load_charged),
         "document": row.source_document, "reason": row.reason})
     return await overview(session, firm, order_ids=[row.order_id])
 
@@ -296,6 +315,7 @@ async def overview(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID
                      "rta_label": RTAS.get(rec.rta, rec.rta), "folio": rec.folio, "rule": rec.cutoff_rule, "rule_label": RULES.get(rec.cutoff_rule),
                      "order_on": rec.order_on.isoformat(), "order_time": rec.order_time, "funds_realised_on": rec.funds_realised_on.isoformat() if rec.funds_realised_on else None,
                      "nav_date": rec.nav_date_reported.isoformat(), "expected_nav_date": c["expected"], "state": c["state"], "gap_days": c["gap_days"],
+                     "exit_load_charged": None if rec.exit_load_charged is None else float(rec.exit_load_charged),
                      "likely_cause": c["likely_cause"], "needs": c["needs"], "basis": c["basis"], "document": rec.source_document, "recorded_by": rec.recorded_by,
                      "amc": ((inst.values_tags or {}).get("amc") if inst else None)})
     rows.sort(key=lambda r: (r["state"] != "differs", r["order_on"]), reverse=False)

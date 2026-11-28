@@ -204,6 +204,10 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
                                            if r.get("household") else []),
     "read_transition_plan": lambda i, r: ([("draft_transition_plan", f"Draft {r['household']}'s transition plan as it stands today.")]
                                           if r.get("household") else []),
+    # India's trading frictions (B-434).
+    "read_sale_frictions": lambda i, r: [("read_gain_budget", "Who is over or nearest their gain budget?"), WAITING],
+    "set_load_hold": lambda i, r: ([("read_sale_frictions", f"What would selling the {r['mandate_name']} holdings cost today, besides tax?")]
+                                   if r.get("mandate_name") else []),
 }
 
 

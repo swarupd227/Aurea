@@ -1087,6 +1087,7 @@ class MfOrderIn(BaseModel):
     funds_realised_on: date | None = None
     amount_inr: float | None = None
     reason: str | None = None
+    exit_load_charged: float | None = None
 
 
 class GroupEntityIn(BaseModel):

@@ -16,7 +16,8 @@ budget with a sale nobody could work out is not "within".
   * Direct-plan share: mutual fund value on investment adviser mandates, of holdings with a recorded plan and a real
     price. A person records why a regular holding is kept (`plan_exception`).
   * Gain budget usage: each taxpayer alone, as `gain_budget` reads it. Nothing is netted between taxpayers.
-  * Exit-load leakage: not assessed until a charged load is recorded (B-434).
+  * Exit-load leakage: the load charged on filled mutual fund redemptions, over the value of those redemptions whose
+    charge a person recorded from the confirmation (`mf_orders`, B-434). One with none recorded is listed and left out.
   * Program-suitability files: `program_selection`'s version in force, with no gate crossed and something deferred or
     declined on it.
   * Research currency: held products against their next review date on the shelf and their research thesis's review date
@@ -586,22 +587,58 @@ async def gain_budget_usage(book: Book) -> dict:
 # ── 6. Exit-load leakage ────────────────────────────────────────────────────
 
 async def exit_load_leakage(book: Book) -> dict:
-    """Not assessed until a load charged is recorded (B-434). What is on file about held schemes' loads is shown."""
-    from app.aurea_core import scheme_facts
+    """The load charged on advised redemptions, as a person recorded it from each confirmation. A redemption with no
+    charge recorded is listed and counted in neither side. A fund sold on an exchange is not a redemption."""
+    from app.aurea_core import frictions, mf_orders, scheme_facts
 
+    accounts = {a: m for a, m in (await book.session.execute(
+        select(Account.id, Account.mandate_id).where(Account.firm_id == book.firm.id, Account.mandate_id.is_not(None)))).all()}
+    mandates = {m.id: m.name for m in (await book.session.execute(
+        select(Mandate).where(Mandate.firm_id == book.firm.id))).scalars().all()}
+    sells = [o for o in (await book.session.execute(select(Order).where(Order.firm_id == book.firm.id).order_by(Order.created_at, Order.id))).scalars().all()
+             if str(o.side) == "sell" and str(o.status) == OrderStatus.FILLED and o.account_id in accounts
+             and book.covers(book.home.get(accounts[o.account_id]))]
+    instruments = {i.id: i for i in (await book.session.execute(select(Instrument).where(
+        Instrument.id.in_([o.instrument_id for o in sells] or [uuid.uuid4()])))).scalars().all()}
+    sells = [o for o in sells if _is_fund(instruments[o.instrument_id]) and not frictions.exchange_traded(instruments[o.instrument_id])]
+    records = await mf_orders._latest(book.session, book.firm.id, [o.id for o in sells]) if sells else {}
+    items = []
+    for o in sells:
+        record = records.get(o.id)
+        value = (float(record.amount_inr) if record is not None and record.amount_inr is not None
+                 else round(float(o.filled_quantity or 0) * float(o.avg_fill_price or 0), 2))
+        charged = None if record is None or record.exit_load_charged is None else float(record.exit_load_charged)
+        household_id = book.home.get(accounts[o.account_id])
+        items.append({"order_id": str(o.id), "household_id": str(household_id) if household_id else None, "client": book.client(household_id),
+                      "mandate": mandates.get(accounts[o.account_id]), "symbol": instruments[o.instrument_id].symbol, "value": value,
+                      "charged": charged, "source": "proposal" if o.recommendation_id else "direct order",
+                      "ordered_on": (record.order_on if record is not None else firm_time.today(book.firm, o.created_at)).isoformat()})
+    items.sort(key=lambda i: (i["charged"] is None, -(i["charged"] or 0), i["client"], i["ordered_on"]))
+    say = book.say
+    rows = [[i["client"], i["mandate"] or "", i["symbol"], i["ordered_on"], say(i["value"]),
+             say(i["charged"]) if i["charged"] is not None else "Not recorded", i["source"].capitalize()] for i in items]
+    known = [i for i in items if i["charged"] is not None]
+    charged, value = sum(i["charged"] for i in known), sum(i["value"] for i in known)
+    loaded = sum(1 for i in known if i["charged"] > 0)
+
+    # What is on file about the terms of the schemes held, beside what was charged.
     facts = await scheme_facts.standing(book.session, firm_id=book.firm.id)
-    held = {h.instrument.id: h.instrument for h in await _holdings(book) if _is_fund(h.instrument)}
-    rows, recorded = [], 0
-    for inst in sorted(held.values(), key=lambda i: i.symbol):
-        load = facts[inst.id].exit_load if inst.id in facts else None
-        recorded += load is not None
-        said = scheme_facts.show({"exit_load": load}, "exit_load", book.say)
-        rows.append([inst.symbol, inst.name, said or "Not recorded"])
-    return _not_assessed(
-        ["The load charged on an advised transaction is not recorded anywhere (B-434)"],
-        columns=["Scheme", "Name", "Exit load terms on file"], rows=rows,
-        chips=[f"Exit load terms on file for {recorded} of {len(rows)} held scheme(s)"] if rows else [],
-        data={"held_schemes": len(rows), "terms_recorded": recorded})
+    held = {h.instrument.id for h in await _holdings(book) if _is_fund(h.instrument)}
+    terms = sum(1 for i in held if i in facts and facts[i].exit_load is not None)
+    chips = [f"Exit load terms on file for {terms} of {len(held)} held scheme(s)"] if held else []
+    data = {"redemptions": len(items), "recorded": len(known), "unrecorded": len(items) - len(known), "with_load": loaded,
+            "charged": round(charged, 2), "held_schemes": len(held), "terms_recorded": terms, "items": items}
+    columns = ["Client", "Mandate", "Scheme", "Ordered", "Redemption", "Load charged", "Raised by"]
+    missing = []
+    if len(items) > len(known):
+        missing.append(f"{len(items) - len(known)} redemption(s) have no exit load recorded from the confirmation: left out of both sides")
+    if value <= 0:
+        missing.insert(0, "No mutual fund redemption is on the book" if not items else "No redemption has its exit load recorded")
+        return _not_assessed(missing, columns=columns, rows=rows, chips=chips, data=data, view="/studio/licences")
+    return _metric(
+        numerator=_side("Exit load charged", charged, say(charged)), denominator=_side("Redemptions with the charge recorded", value, say(value)),
+        count=f"{say(charged)} on {loaded} of {len(known)} redemption(s) recorded", columns=columns, rows=rows, chips=chips,
+        missing=missing, data=data, view="/studio/licences")
 
 
 # ── 7. Program-suitability files ────────────────────────────────────────────
@@ -798,7 +835,7 @@ METRICS: tuple[Spec, ...] = (
          direct_plan_share),
     Spec("gain_budget", "Realised-gain budget usage", "Gains taken against each taxpayer's budget, and the exemption used",
          CLIENT_FILES, gain_budget_usage),
-    Spec("exit_load", "Exit-load leakage", "Exit loads paid on advised transactions", READERS, exit_load_leakage),
+    Spec("exit_load", "Exit-load leakage", "Exit loads paid on advised transactions", CLIENT_FILES, exit_load_leakage),
     Spec("program_files", "Program-suitability files", "Households with a current program-selection file that records what was rejected",
          CLIENT_FILES, program_files),
     Spec("research_currency", "Research currency",

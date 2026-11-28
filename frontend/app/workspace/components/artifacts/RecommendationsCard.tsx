@@ -2,6 +2,7 @@
 // whether it may be decided is the server's answer for the caller's role (decision_rights), never a
 // guess here. A row says so only when the answer is no: "you may decide" on every line says nothing.
 import { units as fmtUnits } from "@/lib/format";
+import { FrictionTotals, LoadHeld } from "@/components/SaleFrictions";
 
 interface RecOrder {
   side: string;
@@ -21,6 +22,8 @@ interface RecRow {
   tier: string;
   can_decide: boolean;
   orders?: RecOrder[];
+  frictions?: any;
+  load_hold?: any;
 }
 
 interface RecsPayload {
@@ -59,6 +62,8 @@ export function RecommendationsCard({ result }: { result: RecsPayload }) {
                   ))}
                 </div>
               )}
+              {r.frictions && <div className="mt-1"><FrictionTotals found={r.frictions} /></div>}
+              {r.load_hold && <div className="mt-1"><LoadHeld hold={r.load_hold} /></div>}
             </div>
             <div className="shrink-0 text-right font-mono text-xs tabular-nums">
               <div className={PRIORITY_COLOR[r.priority] || "text-ink-muted"} title="Priority">P{r.priority}</div>

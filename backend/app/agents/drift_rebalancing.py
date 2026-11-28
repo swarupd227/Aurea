@@ -14,8 +14,7 @@ from sqlalchemy import select
 
 from app.agents._common import firm_voice, narrate
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
-from app.aurea_core import cash_movement, consent, firm_time, gain_budget, harvest_guard, india_onboarding, ips, ips_sleeves, knowledge, licences, markets, model_governance, scheme_lines, shelf, tax_india, wash_sale
-from app.aurea_core import fund_switches
+from app.aurea_core import cash_movement, consent, firm_time, frictions, fund_switches, gain_budget, harvest_guard, india_onboarding, ips, ips_sleeves, knowledge, licences, markets, model_governance, scheme_lines, shelf, tax_india, wash_sale
 from app.aurea_core.risk_profile import CAPACITY_EQUITY_MAX as _CAPACITY_EQUITY_MAX, model_fit, on_file
 from app.aurea_core.rebalancing import Lot, Position, WashSaleGuard, indian_unit_dp, optimise
 from app.aurea_core.valuation import latest_prices
@@ -169,6 +168,21 @@ class DriftRebalancingAgent(BaseAgent):
                     "lots": lot_rows, "pledged": pledged.get((acc.id, h.instrument_id), 0.0),
                 })
 
+        # A mandate that holds loaded units (B-434): each holding may be trimmed only as far as its queue is free of load.
+        holds = bool(india) and frictions.holds_loaded(mandate)
+        if holds:
+            loads = await frictions.loads_for(s, firm_id=ctx.firm.id, instruments=[
+                await s.get(Instrument, uuid.UUID(i)) for i in sorted({p["instrument_id"] for p in positions})])
+            for p in positions:
+                load = loads[uuid.UUID(p["instrument_id"])]
+                queue = [{"units": l["quantity"], "acquired_on": l["acquired_on"]} for l in p["lots"]]
+                free, until = frictions.free_front(load, queue, today)
+                if free < sum(l["units"] for l in queue) - 1e-6 or load is None:
+                    p["load_cap"] = free
+                    p["load_note"] = ("no exit load is on file for it, so none of it is known to be free of one" if load is None
+                                      else f"under an exit load until {firm_time.spoken(until)}" if until
+                                      else "under an exit load that no day frees")
+
         # A governed model is bought by its scheme lines (B-432): each in the licence's plan, with its recorded substitute.
         lines = await scheme_lines.read(
             s, firm_id=ctx.firm.id, resolved=resolved, exclusions=exclusions, barred=off_shelf, prices=prices,
@@ -197,6 +211,7 @@ class DriftRebalancingAgent(BaseAgent):
         capacity_for_loss = (mandate.suitability or {}).get("capacity_for_loss")
         return {
             "applicable": True,
+            "load_hold": frictions.hold_record(mandate) if holds else None,
             "mandate": {"id": str(mandate.id), "name": mandate.name, "type": mandate.mandate_type},
             "model": {"id": str(model.id), "name": model.name, "drift_band": drift_band},
             "model_version": model_governance.stamp(approved),
@@ -243,6 +258,7 @@ class DriftRebalancingAgent(BaseAgent):
                 price=p["price"], cost_basis=p["cost_basis"], account_id=p["account_id"],
                 custodian=p["custodian"], excluded=p["excluded"], protected=p.get("protected", False),
                 tradeable=p.get("tradeable", True), unit_dp=p.get("unit_dp"),
+                load_cap=p.get("load_cap"), load_note=p.get("load_note"),
                 lots=[Lot(l["quantity"], l["cost_per_unit"],
                           acquired_on=date.fromisoformat(l["acquired_on"]) if l.get("acquired_on") else None,
                           bucket=l.get("bucket")) for l in p["lots"]],
@@ -404,6 +420,12 @@ class DriftRebalancingAgent(BaseAgent):
         # B-438: a scheme sold and another of the same fund house bought is a sale and a purchase for tax, and the run says so.
         if switched := await fund_switches.for_orders(ctx.session, ctx.firm, orders):
             payload["switches"] = switched
+        if sensed.get("load_hold"):       # what the mandate's hold on loaded units kept out of this set (B-434)
+            payload["load_hold"] = {"reason": sensed["load_hold"].get("reason"), "held": result.load_held}
+        if india:                         # each order's exit load, STT, short-term lots and what waiting changes (B-434)
+            worked = await frictions.for_orders(ctx.session, firm=ctx.firm, orders=orders)
+            if worked:
+                payload["frictions"] = worked
         version = sensed.get("model_version")
         if version:       # the approved version these orders were worked to (B-431); act() places nothing if it moves
             payload["model_version"] = version
@@ -556,6 +578,10 @@ class DriftRebalancingAgent(BaseAgent):
             off_shelf, _ = await shelf.order_refusals(ctx.session, ctx.firm, mandate, order_set)
             if off_shelf:
                 return {"executed": False, "note": f"Nothing was placed: {' '.join(off_shelf)} Run the agent again for a fresh set."}
+            # A mandate that holds loaded units (B-434): the hold may be newer than the set, or the set modified.
+            loaded = await frictions.hold_conflicts(ctx.session, ctx.firm, mandate, order_set)
+            if loaded:
+                return {"executed": False, "note": f"Nothing was placed: {' '.join(loaded)} Run the agent again for a fresh set."}
             # The taxpayer's gain budget again (B-433): a consent can take days, and other sales use the same budget.
             over = await gain_budget.refusal(ctx.session, ctx.firm, recommendation, orders=order_set)
             if over:
@@ -653,7 +679,8 @@ def _budget_words(budget, taxpayer: dict | None = None, say=None):
 
 
 def _order_dict(o) -> dict:
-    of_model = {k: v for k, v in (("model_role", o.model_role), ("scheme", o.scheme)) if v}      # a governed model only (B-432)
+    of_model = {k: v for k, v in (("model_role", o.model_role), ("scheme", o.scheme),         # a governed model only (B-432)
+                                  ("load_exempt", o.load_exempt)) if v}                        # a hold on loaded units only (B-434)
     return {
         **of_model,
         "side": o.side, "symbol": o.symbol, "name": o.name, "instrument_id": o.instrument_id,

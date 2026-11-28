@@ -35,6 +35,7 @@ import { AdviceFileCard } from "./AdviceFileCard";
 import { ProgramSelectionCard } from "./ProgramSelectionCard";
 import { ProgramCostsCard } from "./ProgramCostsCard";
 import { GainBudgetCard } from "./GainBudgetCard";
+import { SaleFrictionsCard } from "./SaleFrictionsCard";
 import { ModelCard } from "./ModelCard";
 import { AdviceAuditCard } from "./AdvicePracticeCard";
 import { EstateRegisterCard } from "./EstateRegisterCard";
@@ -509,6 +510,11 @@ export function artifactCard(artifact: Artifact) {
         // The annual gain budget per taxpayer (B-433).
         if (typeof artifact.result?.applies !== "boolean") return null;
         return <GainBudgetCard result={artifact.result as any} />;
+      case "read_sale_frictions":
+      case "set_load_hold":
+        // India's trading frictions (B-434).
+        if (typeof artifact.result?.applies !== "boolean") return null;
+        return <SaleFrictionsCard result={artifact.result as any} />;
       case "read_construction_scoreboard":
       case "record_plan_exception":
         // India's construction scoreboard (B-448).

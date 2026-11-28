@@ -31,6 +31,9 @@ export function MfOrderRows({ data }: { data: any }) {
           <span className="chip tabular-nums text-ink-muted" title="As the registrar reports it">NAV {o.nav_date}</span>
           {o.expected_nav_date && o.state === "differs" && <span className="chip tabular-nums text-ink-muted" title="The day the cut-off rule gives">Rule {o.expected_nav_date}</span>}
           {o.amount != null && <span className="chip tabular-nums text-ink-muted">{money(o.amount, "INR")}</span>}
+          {o.side === "sell" && <span className={`chip tabular-nums ${o.exit_load_charged ? "text-warn" : "text-ink-muted"}`} title="As the confirmation shows it" data-testid="mf-order-load">
+            {o.exit_load_charged == null ? "Load not recorded" : `Load ${money(o.exit_load_charged, "INR", 2)}`}
+          </span>}
           <span className={`chip ${NAV_TONE[o.state]}`} data-testid="mf-order-state">{NAV_TEXT[o.state]}</span>
         </div>
       ))}

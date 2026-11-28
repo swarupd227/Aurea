@@ -33,6 +33,8 @@ class MfOrderRecord(Base):
     funds_realised_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     nav_date_reported: Mapped[date] = mapped_column(Date)
     amount_inr: Mapped[float | None] = mapped_column(Numeric(18, 2), nullable=True)
+    # The exit load the confirmation shows on a redemption (B-434). None is "not recorded"; 0 is "the confirmation shows none".
+    exit_load_charged: Mapped[float | None] = mapped_column(Numeric(20, 2), nullable=True)
     source_document: Mapped[str] = mapped_column(String(300))
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     recorded_by: Mapped[str] = mapped_column(String(200))

@@ -307,6 +307,8 @@ async def bootstrap() -> None:
         await conn.execute(text("ALTER TABLE india_stated_return ADD COLUMN IF NOT EXISTS instrument_id UUID REFERENCES instrument(id) ON DELETE SET NULL"))
         # B-441: the cost comparison a program-selection version keeps. Empty on every version recorded before: not kept.
         await conn.execute(text("ALTER TABLE program_selection ADD COLUMN IF NOT EXISTS cost_comparison JSON"))
+        # B-434: the exit load a redemption's confirmation shows.
+        await conn.execute(text("ALTER TABLE mf_order_record ADD COLUMN IF NOT EXISTS exit_load_charged NUMERIC(20,2)"))
 
         # Seed default segments and mandate type configs for each firm (idempotent).
         firms = (await conn.execute(text("SELECT id FROM firm"))).fetchall()

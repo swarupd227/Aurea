@@ -96,7 +96,7 @@ def catalogue() -> None:
     check("a client holds neither", [k for k in KEYS if k in CLIENT_TOOLS or k in tools_for_role(R.CLIENT)], [])
     check("the catalogue is the document's, in its order", [(s.key, s.label) for s in cs.METRICS], list(zip(EIGHT, LABELS)))
     check("research reads no client advice, consent, tax or selection file",
-          [s.key for s in cs.METRICS if R.RESEARCH_CIO in s.readers], ["model_coverage", "direct_plan_share", "exit_load", "research_currency"])
+          [s.key for s in cs.METRICS if R.RESEARCH_CIO in s.readers], ["model_coverage", "direct_plan_share", "research_currency"])
     for key, tool in (("consent_execution", "read_licences"), ("drift_compliance", "read_ips_monitoring"), ("gain_budget", "read_gain_budget"),
                       ("program_files", "read_program_selection")):
         spec = next(s for s in cs.METRICS if s.key == key)
@@ -350,9 +350,9 @@ async def scenario(s) -> None:
         got = await read(who)
         check(f"{who.full_name} reads the firm's eight", (got["scope"], len(got["metrics"])), ("firm", 8))
     seen = await read(rita)
-    check("research reads four", [x["key"] for x in seen["metrics"]], ["model_coverage", "direct_plan_share", "exit_load", "research_currency"])
-    check("and is told which four it does not", seen["left_out"],
-          ["Consent-to-execution rate", "Drift compliance", "Realised-gain budget usage", "Program-suitability files"])
+    check("research reads three", [x["key"] for x in seen["metrics"]], ["model_coverage", "direct_plan_share", "research_currency"])
+    check("and is told which five it does not", seen["left_out"],
+          ["Consent-to-execution rate", "Drift compliance", "Realised-gain budget usage", "Exit-load leakage", "Program-suitability files"])
 
     print("\n=== 1. Model coverage is not assessed, and names what follows no model ===")
     check("not assessed, B-431 named", (m["model_coverage"]["assessed"], "B-431" in m["model_coverage"]["missing"][0]), (False, True))
@@ -460,10 +460,10 @@ async def scenario(s) -> None:
 
     print("\n=== 6. Exit-load leakage ===")
     el = m["exit_load"]
-    check("not assessed, B-434 named", (el["assessed"], "B-434" in el["missing"][0]), (False, True))
+    check("not assessed with no redemption on the book", (el["assessed"], el["missing"][0], el["data"]["redemptions"]),
+          (False, "No mutual fund redemption is on the book", 0))
     check("terms on file counted over held schemes", (el["data"]["held_schemes"], el["data"]["terms_recorded"]), (4, 1))
-    check("no load reads as none stated, an unrecorded one as not recorded",
-          sorted((r[0], r[2]) for r in el["rows"])[:2], [("DIR", "Document states none"), ("NOPLAN", "Not recorded")])
+    check("and the terms on file are a chip beside it", el["chips"], ["Exit load terms on file for 1 of 4 held scheme(s)"])
 
     print("\n=== 7. Program-suitability files ===")
     pf = m["program_files"]

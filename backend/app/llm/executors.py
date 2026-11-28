@@ -30,6 +30,7 @@ from app.llm.program_cost_executors import ProgramCostExecutors
 from app.llm.construction_executors import ConstructionExecutors
 from app.llm.price_history_executors import PriceHistoryExecutors
 from app.llm.gain_budget_executors import GainBudgetExecutors
+from app.llm.frictions_executors import FrictionExecutors
 from app.llm.model_executors import ModelExecutors
 from app.llm.transition_executors import TransitionExecutors
 from app.llm.cma_executors import CmaExecutors, cma_rows, cma_terms
@@ -118,7 +119,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -409,6 +410,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._price_history_map(),
             # The annual gain budget per taxpayer (B-433): app/llm/gain_budget_executors.py.
             **self._gain_budget_map(),
+            # Exit loads, STT and the 12-month boundary (B-434): app/llm/frictions_executors.py.
+            **self._friction_map(),
             # Model portfolios as versioned, committee-approved products (B-431): app/llm/model_executors.py.
             **self._model_map(),
             # India's transition glidepath (B-436): app/llm/transition_executors.py.
@@ -4434,7 +4437,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
     def _proposed_trades(rec) -> dict[str, Any]:
         """The exact orders a proposal would place, and what it says they do. Nothing for a proposal
         that places none. A person's modified version is the one that would be placed."""
-        from app.aurea_core import scheme_lines
+        from app.aurea_core import frictions, scheme_lines
 
         payload = rec.modified_payload or rec.payload or {}
         orders = payload.get("order_set") or []
@@ -4452,6 +4455,9 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **({"model_version": payload["model_version"]} if payload.get("model_version") else {}),
             # A governed model's drift per scheme, against these orders (B-432).
             **({"scheme_drift": scheme_lines.drift_of(payload)} if payload.get("scheme_drift") else {}),
+            # India: exit load, STT and short-term lots as worked when proposed, and what a hold kept back (B-434).
+            **({"frictions": frictions.brief(frictions.stored(payload))} if payload.get("frictions") else {}),
+            **({"load_hold": payload["load_hold"]} if payload.get("load_hold") else {}),
         }
 
     def _why_not(self, agent_key) -> str:
@@ -5615,6 +5621,17 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         over = [b["refused"] for b in budgets if b["refused"]]
         if over:
             raise ExecutorError(" ".join(over))
+        # What these orders cost besides tax, worked today, and an approval a hold on loaded units would stop (B-434).
+        from app.aurea_core import frictions
+
+        costs = None
+        if action in ("approve", "modify"):
+            placed = (rec.modified_payload or rec.payload or {}).get("order_set") or []     # the orders whole, ids included
+            if mandate is not None and mandate.firm_id == self.firm_id:
+                loaded = await frictions.hold_conflicts(self.session, firm, mandate, placed)
+                if loaded:
+                    raise ExecutorError(f"This mandate holds loaded units. {' '.join(loaded)} Run the agent again for a fresh set.")
+            costs = await frictions.for_orders(self.session, firm=firm, orders=placed)
         of_what = "of gain left in the budget" if any(b["amount"] is not None for b in budgets) else "budget"
         worked = trades.get("model_version")
         from app.aurea_core import fund_switches, scheme_lines
@@ -5626,6 +5643,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                 ("Realised gain", f"{say(float(gain))} of {'a ' if of_what == 'budget' else ''}{say(float(budget))} {of_what}"
                  if gain is not None and budget is not None else say(float(gain)) + unbudgeted if gain is not None else None),
                 *[("Gain budget", gain_budget.said(b, say)) for b in budgets],
+                *frictions.card_rows(costs, say),
                 ("Venue", getattr(venue, "label", None) or (venue.key if venue.reaches_market else "Paper: real prices and book entries, no market reached")),
                 ("Note", (note or "").strip() or None)]
 
@@ -5808,6 +5826,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._plan_exception_preview(inputs))
         if tool_key == "record_gain_budget":
             return rows(*await self._gain_budget_preview(inputs))
+        if tool_key == "set_load_hold":
+            return rows(*await self._load_hold_preview(inputs))
         if tool_key == "adopt_transition_plan":
             return rows(*await self._transition_preview(inputs))
         if tool_key in ("propose_model_version", "decide_model_version", "record_model_review", "retire_model"):
@@ -6866,6 +6886,10 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             from app.aurea_core import gain_budget
 
             rows += [("Gain budget", gain_budget.said(b, say)) for b in a["review"]["gain_budget"]]
+        if a["review"].get("frictions"):         # B-434: exit load, STT, short-term lots and what waiting changes
+            from app.aurea_core import frictions
+
+            rows += frictions.card_rows(a["review"]["frictions"], say)
         for flag in a["review"]["flags"]:
             rows.append((f"Review {flag['symbol']}", f"Sold at a loss in {flag['account']} on {flag['on']}"))
         venue = venue_for_firm(firm)
@@ -6918,6 +6942,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             "fills": result["settled"],
             "failed": result["failed"],
             "message": note,
+            # India: the frictions as worked before the set was placed, since the lots it sold are gone after (B-434).
+            **({"frictions": a["review"]["frictions"]} if a["review"].get("frictions") else {}),
             # Sent to the product that owns the book: waiting for its confirmation to sync back (B-165).
             **({"orders_waiting": result["orders_waiting"], "sent_to": result["sent_to"]} if "orders_waiting" in result else {}),
         }

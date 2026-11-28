@@ -102,6 +102,10 @@ class Position:
     protected: bool = False  # adviser asked not to sell this holding → never trim
     # The decimals its units trade in, where that differs from the run's own (whole, or four decimals).
     unit_dp: int | None = None
+    # A mandate that holds loaded units (B-434): the most of this holding, from the front of its queue, a trim may sell,
+    # and why the rest is held. None: nothing is held. A sale the IPS or an exclusion requires is never held.
+    load_cap: float | None = None
+    load_note: str | None = None
 
 
 @dataclass
@@ -134,6 +138,8 @@ class Order:
     # and on a purchase the line it was bought for.
     model_role: str | None = None
     scheme: str | None = None
+    # A sale the IPS or an exclusion requires, on a holding whose loaded units are otherwise held (B-434).
+    load_exempt: bool = False
 
 
 @dataclass
@@ -158,6 +164,8 @@ class RebalanceResult:
     gains_by_bucket: dict[str, float] = field(default_factory=dict)
     # A governed model's drift per scheme (B-432). Empty where the model is not governed.
     schemes: list[dict] = field(default_factory=list)
+    # What a mandate that holds loaded units kept out of the order set (B-434), by holding.
+    load_held: list[dict] = field(default_factory=list)
 
 
 def _merge(orders: list[Order], since: int) -> None:
@@ -167,6 +175,7 @@ def _merge(orders: list[Order], since: int) -> None:
         kept = first.setdefault((o.instrument_id, o.account_id), o)
         if kept is o:
             continue
+        kept.load_exempt = kept.load_exempt or o.load_exempt
         kept.quantity = round(kept.quantity + o.quantity, 6)
         kept.est_value = round(kept.quantity * kept.est_price, 2)
         kept.est_realised_gain = round(kept.est_realised_gain + o.est_realised_gain, 2)
@@ -178,7 +187,7 @@ def _merge(orders: list[Order], since: int) -> None:
 def _sell_with_lots(
     pos: Position, target_value: float, cgt_remaining: float, *, no_loss: bool = False,
     fifo: bool = False, unit_dp: int | None = None, gains: dict[str, float] | None = None,
-    bucket_left: dict[str, float] | None = None, used: dict[int, float] | None = None,
+    bucket_left: dict[str, float] | None = None, used: dict[int, float] | None = None, max_units: float | None = None,
 ) -> tuple[float, float, float]:
     """Sell up to target_value from a position using tax-optimal lots.
 
@@ -190,7 +199,7 @@ def _sell_with_lots(
     With `fifo` the law has already chosen: the oldest lot goes first, and a lot that cannot be sold
     cannot be stepped over, so reaching one ends the sale. Where lots carry a bucket, `gains` collects
     the gain by bucket and `bucket_left` is a budget per bucket. `used` carries what earlier sales in
-    this run took from each lot, so one lot is not sold twice."""
+    this run took from each lot, so one lot is not sold twice. `max_units` is the most this call may sell."""
     if pos.price <= 0 or not pos.lots:
         return 0.0, 0.0, 0.0
     # Order lots by gain-per-unit ascending (most negative / losses first).
@@ -210,6 +219,10 @@ def _sell_with_lots(
         max_qty_by_value = remaining_value / pos.price
         left = lot.quantity - (used.get(id(lot), 0.0) if used is not None else 0.0)
         qty = min(left, max_qty_by_value)
+        if max_units is not None:
+            if max_units - qty_sold <= 1e-9:
+                break
+            qty = min(qty, max_units - qty_sold)
         if qty <= 0:
             continue
         lot_gain = gain_per_unit * qty
@@ -401,6 +414,7 @@ def optimise(
                     excess -= take
 
     used_lots: dict[int, float] = {}
+    load_held: dict[str, dict] = {}         # by holding: what a trim wanted from behind the load-free front
     sold: dict[str, float] = {}             # by holding: a position sold down may still be trimmed, but not sold twice
     sold_of_class: dict[str, float] = {}
 
@@ -419,11 +433,22 @@ def optimise(
             # its units; a paisa's tolerance keeps the last thousandth from being left behind.
             tolerance = max(1e-6, 0.01 / pos.price * 10 ** dp) if dp else 1e-9
             want = floor_units(want / pos.price, dp, tolerance) * pos.price
+        cap = None
+        if pos.load_cap is not None and policy_reason is None and not pos.excluded and pos.price > 0:
+            taken = sum(used_lots.get(id(l), 0.0) for l in pos.lots)
+            cap = max(0.0, pos.load_cap - taken)
+            over = min(want / pos.price, sum(l.quantity for l in pos.lots) - taken) - cap
+            if dp is not None:
+                over = floor_units(over, dp)
+            if over > 1e-4 and over > load_held.get(pos.holding_id, {}).get("units", 0.0):
+                load_held[pos.holding_id] = {"holding_id": pos.holding_id, "instrument_id": pos.instrument_id, "symbol": pos.symbol,
+                                             "account_id": pos.account_id, "asset_class": pos.asset_class, "units": round(over, 6),
+                                             "value": round(over * pos.price, 2), "why": pos.load_note}
         window = wash.no_loss_sale.get(pos.instrument_id)
         sale_gains: dict[str, float] = {}
         value_sold, lot_gain, qty = _sell_with_lots(
             pos, want, cgt_remaining, no_loss=bool(window), fifo=fifo, unit_dp=dp,
-            gains=sale_gains, bucket_left=bucket_left, used=used_lots)
+            gains=sale_gains, bucket_left=bucket_left, used=used_lots, max_units=cap)
         if window:
             _hold_loss_lots(pos, want, window, held, limitations, say_money)
         if qty <= 1e-9:
@@ -459,6 +484,7 @@ def optimise(
             account_id=pos.account_id, custodian=pos.custodian,
             est_realised_gain=round(lot_gain, 2), reason=reason,
             gain_buckets={b: round(g, 2) for b, g in sale_gains.items()}, model_role=role,
+            load_exempt=pos.load_cap is not None and cap is None,
         ))
         sold[pos.holding_id] = sold.get(pos.holding_id, 0.0) + value_sold
         return value_sold
@@ -783,6 +809,10 @@ def optimise(
             if not capped and wanted - buy_value >= _SHORTFALL_WORTH_SAYING:
                 underfunded.append((cls, wanted, buy_value))
 
+    for row in load_held.values():
+        limitations.append(f"{row['units']:.12g} {row['symbol']} held back from the trim ({say_money(row['value'])}): {row['why']}, "
+                           f"and this mandate holds loaded units.")
+
     # Say what could not be funded. Silently buying less than the target would look like a
     # completed rebalance that quietly left the portfolio off-model.
     for cls, wanted, funded in underfunded:
@@ -790,7 +820,8 @@ def optimise(
         limitations.append(
             f"'{cls}' needs {say_money(wanted)} to reach target but only {say_money(funded)} could be "
             f"funded from cash and sale proceeds — {say_money(shortfall)} short. Raising more "
-            f"would exceed the CGT budget or the available cash."
+            f"would exceed the CGT budget or the available cash"
+            f"{', or sell units held for an exit load' if load_held else ''}."
         )
     if min_cash and underfunded:
         limitations.append(f"Buys stop at {say_money(min_cash * total_value)} of cash, the floor in the IPS.")
@@ -820,4 +851,5 @@ def optimise(
         wash_sale_held=held,
         gains_by_bucket={b: round(g, 2) for b, g in gains_by_bucket.items()},
         schemes=schemes.rows(positions, orders) if schemes is not None else [],
+        load_held=list(load_held.values()),
     )

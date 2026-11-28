@@ -12,7 +12,7 @@ from typing import Any
 
 BATCH_C_TOOLS = ("read_mf_orders", "record_mf_order", "read_distribution_separation", "record_group_entity", "record_group_trail", "record_scheme_ter",
                  "read_adviser_certifications", "record_adviser_certification", "read_ad_approvals", "submit_ad_copy", "decide_ad_copy")
-MF_TERMS = ("order_id", "rail", "rta", "cutoff_rule", "order_on", "order_time", "nav_date_reported", "document", "folio", "funds_realised_on", "amount_inr", "reason")
+MF_TERMS = ("order_id", "rail", "rta", "cutoff_rule", "order_on", "order_time", "nav_date_reported", "document", "folio", "funds_realised_on", "amount_inr", "reason", "exit_load_charged")
 ENTITY_TERMS = ("name", "relationship", "holds_arn", "arn", "document", "ended", "reason")
 TRAIL_TERMS = ("household_id", "entity", "statement_on", "document", "amount_inr", "ceased", "reason")
 TER_TERMS = ("scheme", "plan", "ter_pct", "as_of", "document")
@@ -190,7 +190,10 @@ class IndiaBatchCExecutors:
                     ("Order", f"{p['instrument'].symbol}, {c['side']}"), ("Rail", mf_orders.RAILS[r.rail]), ("Registrar", mf_orders.RTAS[r.rta]),
                     ("Folio", r.folio), ("Cut-off rule", mf_orders.RULES[r.cutoff_rule]), ("Order taken", f"{spoken(r.order_on)} at {r.order_time}"),
                     ("Funds realised", spoken(r.funds_realised_on) if r.funds_realised_on else None), ("Amount", money(float(r.amount_inr)) if r.amount_inr is not None else None),
-                    ("NAV date reported", spoken(r.nav_date_reported))]
+                    ("NAV date reported", spoken(r.nav_date_reported)),
+                    # B-434: on a redemption, what the confirmation shows; none on file is not nil.
+                    ("Exit load charged", None if c["side"] != "sell" else "Not recorded" if r.exit_load_charged is None
+                     else markets.money(float(r.exit_load_charged), firm.base_currency or "INR", dp=2))]
                 if c["state"] == "not_assessed":
                     rows.append(("NAV date by the rule", f"Not assessed: needs {c['needs']}"))
                 else:

@@ -90,6 +90,12 @@ def _drift_of(payload: dict[str, Any]) -> list[dict]:
     return scheme_lines.drift_of(payload)
 
 
+def _frictions_of(payload: dict[str, Any]) -> dict | None:
+    from app.aurea_core import frictions
+
+    return frictions.stored(payload)
+
+
 def rebalance_figures(payload: dict[str, Any]) -> dict[str, Any] | None:
     """What a rebalancing proposal would do, as the card shows it: each class's weight now, its target and after the
     orders, the orders, the gain against the budget and the cash before and after. Worked out from the proposal's own
@@ -130,6 +136,9 @@ def rebalance_figures(payload: dict[str, Any]) -> dict[str, Any] | None:
         **({"gain_budget": payload["gain_budget"]} if payload.get("gain_budget") else {}),
         # India: a scheme sold and another of the same fund house bought, a sale and a purchase for tax (B-438).
         **({"switches": payload["switches"]} if payload.get("switches") else {}),
+        # India: each order's frictions, and what a hold on loaded units kept back (B-434).
+        **({"frictions": _frictions_of(payload)} if payload.get("frictions") else {}),
+        **({"load_hold": payload["load_hold"]} if payload.get("load_hold") else {}),
     }
 
 

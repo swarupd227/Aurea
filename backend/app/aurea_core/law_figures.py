@@ -707,6 +707,19 @@ ALL: tuple[LawFigure, ...] = (
     LawFigure("in_estamp_rule", "An instrument that needs stamp duty is e-stamped; the duty is set by the state and is recorded as the certificate states it", None, "rule",
               "ASSUMED: Indian Stamp Act 1899 and the states' Acts, section 3, as stated in the L200-1 India edition (Nov 2026); not read for this build, counsel to confirm",
               date(2026, 11, 27)),
+    # -- India: securities transaction tax on what the product trades (B-434), from the research notes' secondary source.
+    LawFigure("in_stt_equity_delivery_rate", "ASSUMED: Securities transaction tax on delivery equity, paid by the buyer and by the seller, rate", 0.001, "rate",
+              "ASSUMED: research notes 'India market alignment for Astra', indian_investor_tax.md section 8 (Equity delivery 0.10% buyer and seller), which cites HSBC Mutual Fund's tax reckoner FY 2026-27; the STT schedule (Finance (No. 2) Act 2004), the enacted Finance Act 2026 and the exchanges' circulars were not read",
+              date(2026, 10, 31), applies_from=date(2026, 4, 1)),
+    LawFigure("in_stt_equity_fund_purchase_rate", "ASSUMED: Securities transaction tax on a purchase of an equity oriented mutual fund unit, rate", 0.0, "rate",
+              "ASSUMED: research notes 'India market alignment for Astra', indian_investor_tax.md section 8 (equity MF purchase nil), which cites HSBC Mutual Fund's tax reckoner FY 2026-27; the STT schedule (Finance (No. 2) Act 2004), the enacted Finance Act 2026 and the exchanges' circulars were not read",
+              date(2026, 10, 31), applies_from=date(2026, 4, 1)),
+    LawFigure("in_stt_equity_fund_exchange_sale_rate", "ASSUMED: Securities transaction tax on a sale of an equity oriented fund unit on an exchange, paid by the seller, rate", 0.00001, "rate",
+              "ASSUMED: research notes 'India market alignment for Astra', indian_investor_tax.md section 8 (sale on exchange 0.001% seller), which cites HSBC Mutual Fund's tax reckoner FY 2026-27; the STT schedule (Finance (No. 2) Act 2004), the enacted Finance Act 2026 and the exchanges' circulars were not read",
+              date(2026, 10, 31), applies_from=date(2026, 4, 1)),
+    LawFigure("in_stt_equity_fund_redemption_rate", "ASSUMED: Securities transaction tax on a redemption of an equity oriented fund unit to the fund, paid by the seller, rate", 0.00001, "rate",
+              "ASSUMED: research notes 'India market alignment for Astra', indian_investor_tax.md section 8 (MF redemption to the fund 0.001% seller; read here as applying to equity oriented funds only), which cites HSBC Mutual Fund's tax reckoner FY 2026-27; the STT schedule (Finance (No. 2) Act 2004), the enacted Finance Act 2026 and the exchanges' circulars were not read",
+              date(2026, 10, 31), applies_from=date(2026, 4, 1)),
 )
 
 VERSIONS: dict[str, tuple[LawFigure, ...]] = {}
