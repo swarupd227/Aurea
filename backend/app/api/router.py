@@ -125,3 +125,7 @@ api_router.include_router(construction_scoreboard_api.router)
 from app.api import scheme_screen as scheme_screen_api  # noqa: E402
 
 api_router.include_router(scheme_screen_api.router)
+# Governed model portfolios, read for the Models page (B-431).
+from app.api import model_governance as model_governance_api  # noqa: E402
+
+api_router.include_router(model_governance_api.router)

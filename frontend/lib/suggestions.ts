@@ -306,6 +306,12 @@ export function pageSuggestions(pathname: string, role: string, ctx: SuggestionC
       return [{ label: "Private valuations", prompt: "What are the private holdings carried at, and which are overdue?" }, { label: "Price freshness", prompt: "How fresh are my prices?" }];
     case "/studio/clients":
       return [view(h1), perf(h1), washSale(h2 ?? h1)];
+    case "/studio/models":
+      return [
+        { label: "Models and coverage", prompt: "Show me the model portfolios, their versions and coverage." },
+        { label: "Reviews due", prompt: "Which model portfolios are due or overdue for their quarterly review?" },
+        { label: "Awaiting decision", prompt: "Which model versions are waiting for a decision?" },
+      ];
     case "/studio/analytics":
       return [ANALYTICS, { label: "Composites", prompt: "How are the composites performing?" }, { label: "Firm definition", prompt: "Does the firm definition check come back clean?" }];
     case "/studio/composites":

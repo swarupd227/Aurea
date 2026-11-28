@@ -133,3 +133,5 @@ from app.models import asset_mix  # noqa: F401,E402
 from app.models import construction_scoreboard  # noqa: F401,E402
 # A scheme's disclosed portfolio and what the scheme screen reads it against (B-445).
 from app.models import scheme_screen  # noqa: F401,E402
+# A model portfolio's versions, minutes, reviews and retirement (B-431).
+from app.models import model_governance  # noqa: F401,E402

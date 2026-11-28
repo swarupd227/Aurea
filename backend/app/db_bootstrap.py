@@ -300,6 +300,9 @@ async def bootstrap() -> None:
         await conn.execute(text("ALTER TABLE assumption_set_version ADD COLUMN IF NOT EXISTS components JSON"))
         await conn.execute(text("ALTER TABLE assumption_set_version ADD COLUMN IF NOT EXISTS cross_checks JSON"))
         await conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_assumption_set_vintage ON assumption_set_version (firm_id, vintage)"))
+        # B-431: a governed model changes only through an approved version; a retired one takes no new follower.
+        await conn.execute(text("ALTER TABLE model_portfolio ADD COLUMN IF NOT EXISTS governed BOOLEAN NOT NULL DEFAULT FALSE"))
+        await conn.execute(text("ALTER TABLE model_portfolio ADD COLUMN IF NOT EXISTS retired_on DATE"))
 
         # Seed default segments and mandate type configs for each firm (idempotent).
         firms = (await conn.execute(text("SELECT id FROM firm"))).fetchall()

@@ -114,6 +114,13 @@ function DriftAnalysis({ payload, ev, orders }: { payload: any; ev: any; orders:
           )}
         </div>
       </div>
+      {/* The approved model version these orders were worked to (B-431). */}
+      {payload.model_version && (
+        <div className="flex flex-wrap gap-1.5">
+          <span className="chip" data-testid="rec-model-version">{payload.model_version.model} {payload.model_version.label}{payload.ips ? " · IPS targets govern" : ""}</span>
+          {payload.model_version.demonstration && <span className="chip text-warn">demonstration</span>}
+        </div>
+      )}
       {/* India: the taxpayer's budget behind the headroom above (B-433). */}
       {payload.gain_budget && <GainBudgetChips row={payload.gain_budget} />}
     </div>

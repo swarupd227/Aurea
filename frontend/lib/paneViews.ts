@@ -14,6 +14,7 @@ export type PaneViewKey =
   | "reviews" | "protection" | "risk_profiles" | "reconciliation" | "net_worth" | "exits" | "products" | "equity_comp" | "plan" | "client_file" | "advice_file" | "plans" | "cash" | "trades" | "tax_documents" | "aml" | "consents" | "document_matrix" | "transfers" | "monitoring" | "money_in" | "account_features" | "onboarding_scoreboard" | "repapering" | "onboarding_queues" | "kyc_registry"
   | "consolidation" | "construction"
   | "analytics" | "capacity" | "agent_history" | "provenance" | "composites" | "prices" | "beneficiary_audit" | "licences"
+  | "models"
   | "corporate_actions" | "pipeline" | "tax" | "estate" | "family" | "behavioural" | "regulatory_countdown" | "workforce"
   | "skills" | "book_integration" | "book_batch" | "rulebook"
   | "canvas" | "canvas_retirement" | "canvas_goals" | "canvas_next_gen" | "canvas_questionnaire"
@@ -73,6 +74,7 @@ export const PANE_VIEWS: PaneViewDef[] = [
   { key: "onboarding_queues", pattern: /^\/studio\/onboarding-queues\/?$/, base: "/studio/onboarding-queues", label: "Onboarding queues" },
   { key: "analytics", pattern: /^\/studio\/analytics\/?$/, base: "/studio/analytics", label: "Analytics" },
   { key: "construction", pattern: /^\/studio\/construction\/?$/, base: "/studio/construction", label: "Construction scoreboard" },
+  { key: "models", pattern: /^\/studio\/models\/?$/, base: "/studio/models", label: "Models" },
   { key: "capacity", pattern: /^\/studio\/capacity\/?$/, base: "/studio/capacity", label: "Capacity & outcomes" },
   { key: "agent_history", pattern: /^\/studio\/agent-history\/?$/, base: "/studio/agent-history", label: "Agent history" },
   { key: "provenance", pattern: /^\/provenance\/?$/, base: "/provenance", label: "Provenance" },
@@ -201,6 +203,13 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "end_employer_benefit":
     case "set_plan_tier":
     // The annual gain budget per taxpayer (B-433): a section of the Tax page.
+    // Model portfolios as products (B-431): the Models page, on the one model where the result is one.
+    case "read_model":
+    case "propose_model_version":
+    case "decide_model_version":
+    case "record_model_review":
+    case "retire_model":
+      return typeof r.model_id === "string" ? `/studio/models?model=${encodeURIComponent(r.model_id)}` : "/studio/models";
     case "read_gain_budget":
     case "record_gain_budget":
     case "read_tax_position":

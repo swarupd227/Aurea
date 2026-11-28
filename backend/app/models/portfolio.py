@@ -7,7 +7,7 @@ from __future__ import annotations
 import uuid
 from datetime import date
 
-from sqlalchemy import JSON, Boolean, Date, ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, ForeignKey, Integer, Numeric, String, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
@@ -127,6 +127,9 @@ class ModelPortfolio(Base):
     drift_band: Mapped[float] = mapped_column(Numeric(5, 4), default=0.05)
     # Benchmark instrument symbol for alpha computation (e.g. "SPY", "^NZSX50G").
     benchmark_symbol: Mapped[str | None] = mapped_column(String(32))
+    # Set by the first approved version (aurea_core/model_governance.py, B-431): from then it changes only through one.
+    governed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    retired_on: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     targets: Mapped[list["TargetAllocation"]] = relationship(
         back_populates="model", cascade="all, delete-orphan"

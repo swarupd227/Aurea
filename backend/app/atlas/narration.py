@@ -116,6 +116,8 @@ def rebalance_figures(payload: dict[str, Any]) -> dict[str, Any] | None:
         "measured_against": "IPS" if payload.get("ips") else "model",
         # A class the IPS gives its own band (B-429) is read against that on the card.
         **({"bands": payload["ips"]["bands"]} if (payload.get("ips") or {}).get("bands") else {}),
+        # The approved model version these orders were worked to (B-431).
+        **({"model_version": payload["model_version"]} if payload.get("model_version") else {}),
         # India: the taxpayer's budget behind the cap (B-433).
         **({"gain_budget": payload["gain_budget"]} if payload.get("gain_budget") else {}),
     }

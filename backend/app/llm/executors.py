@@ -29,6 +29,7 @@ from app.llm.program_selection_executors import ProgramSelectionExecutors
 from app.llm.construction_executors import ConstructionExecutors
 from app.llm.price_history_executors import PriceHistoryExecutors
 from app.llm.gain_budget_executors import GainBudgetExecutors
+from app.llm.model_executors import ModelExecutors
 from app.llm.cma_executors import CmaExecutors, cma_rows, cma_terms
 from app.llm.advice_practice_executors import AdvicePracticeExecutors
 from app.llm.india_agreements_executors import IndiaAgreementsExecutors
@@ -113,7 +114,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -402,6 +403,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._price_history_map(),
             # The annual gain budget per taxpayer (B-433): app/llm/gain_budget_executors.py.
             **self._gain_budget_map(),
+            # Model portfolios as versioned, committee-approved products (B-431): app/llm/model_executors.py.
+            **self._model_map(),
             # The workings behind the planning returns (B-428): app/llm/cma_executors.py.
             **self._cma_map(),
             # India's adviser operating model and the sample audit of advice files (B-399): app/llm/advice_practice_executors.py.
@@ -4428,6 +4431,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             "cgt_budget": payload.get("cgt_budget"),
             # India: the taxpayer's budget as it stood when this was proposed, and what the cap was worked from (B-433).
             **({"gain_budget": payload["gain_budget"]} if payload.get("gain_budget") else {}),
+            # The approved model version the orders were worked to (B-431).
+            **({"model_version": payload["model_version"]} if payload.get("model_version") else {}),
         }
 
     def _why_not(self, agent_key) -> str:
@@ -5585,7 +5590,9 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         if over:
             raise ExecutorError(" ".join(over))
         of_what = "of gain left in the budget" if any(b["amount"] is not None for b in budgets) else "budget"
-        return [*rows, ("Cash, before fees", f"{say(cash)} becomes {say(cash + moved)}"),
+        worked = trades.get("model_version")
+        return [*rows, ("Model version", f"{worked['model']} {worked['label']}" if worked else None),
+                ("Cash, before fees", f"{say(cash)} becomes {say(cash + moved)}"),
                 ("Realised gain", f"{say(float(gain))} of {'a ' if of_what == 'budget' else ''}{say(float(budget))} {of_what}"
                  if gain is not None and budget is not None else say(float(gain)) + unbudgeted if gain is not None else None),
                 *[("Gain budget", gain_budget.said(b, say)) for b in budgets],
@@ -5616,6 +5623,11 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             from app.aurea_core import pms
 
             why = await pms.refusal(self.session, await self.session.get(Firm, self.firm_id), rec)
+            if why:
+                raise ExecutorError(why)
+            from app.aurea_core import model_governance
+
+            why = await model_governance.refusal(self.session, await self.session.get(Firm, self.firm_id), rec)
             if why:
                 raise ExecutorError(why)
         if rec is not None and rec.firm_id == self.firm_id and str(rec.agent_key) == AgentKey.IPS_MONITORING.value:
@@ -5762,6 +5774,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._plan_exception_preview(inputs))
         if tool_key == "record_gain_budget":
             return rows(*await self._gain_budget_preview(inputs))
+        if tool_key in ("propose_model_version", "decide_model_version", "record_model_review", "retire_model"):
+            return rows(*await self._model_preview(tool_key, inputs))
         if tool_key in ("record_fund_acceptance", "record_order_euin", "record_scheme_document", "record_distribution_disclosure",
                         "record_agreement_item", "record_aif_commitment", "record_aif_drawdown", "record_aif_payment", "record_estamp",
                         "record_trust_owners"):

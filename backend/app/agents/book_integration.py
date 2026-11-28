@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 from app.agents._common import firm_voice, narrate
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
-from app.aurea_core import firm_time
+from app.aurea_core import firm_time, model_governance
 from app.aurea_core.book_recon import _norm, reconcile
 from app.aurea_core.document_intel import DOC_LABELS, extract
 from app.aurea_core.graph import list_households
@@ -151,8 +151,11 @@ class BookIntegrationAgent(BaseAgent):
         feed = batch.feed or {}
         mappings = recommendation.modified_payload or recommendation.payload or batch.mappings
         today = firm_time.today(ctx.firm)
+        # A model that is retiring or retired takes no new client (B-431).
+        closed = await model_governance.closed_to_new(s, firm_id=ctx.firm.id)
         model = (
-            await s.execute(select(ModelPortfolio).where(ModelPortfolio.firm_id == ctx.firm.id).limit(1))
+            await s.execute(select(ModelPortfolio).where(
+                ModelPortfolio.firm_id == ctx.firm.id, ModelPortfolio.id.notin_(closed)).limit(1))
         ).scalars().first()
 
         # 1. Ensure instruments exist for every inbound security.

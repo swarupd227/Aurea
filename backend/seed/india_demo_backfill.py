@@ -55,6 +55,9 @@ A first named vintage of the planning assumptions with its demonstration build-u
 once, only where the firm has recorded no assumption of its own.
 Physical gold for the Mehtas, the class of the gold ETF as its name states it and the classes of the Mehtas' invented
 holdings (B-427, `seed/india_asset_mix.py`) are added where nothing is on file.
+The two demonstration models as committee-approved versions, v2026.4 (B-431, `seed/india_models.py`), added once, only
+where a model has no version and still holds what the seed wrote; open rebalancing proposals worked out before then are
+reported, because approving one is refused.
 
 Run: python -m seed.india_demo_backfill
 """
@@ -215,6 +218,11 @@ async def main() -> None:
 
         cma_skipped: list[str] = []
         cma_versions = await india_cma.add(s, firm, cma_skipped)
+        # B-431, after the vintage it references.
+        from seed import india_models
+
+        model_skipped: list[str] = []
+        model_versions = await india_models.add(s, firm, model_skipped)
         from seed import india_figures, india_mehta
 
         figure_rows = await india_figures.add(s, firm)
@@ -258,6 +266,7 @@ async def main() -> None:
         from seed import india_b425
 
         old_budgets = await india_b425.report(s, firm)    # B-425: reports, writes nothing
+        stale_rebalances = await india_models.unversioned_proposals(s, firm)    # B-431: reports, writes nothing
         await s.commit()
         from app.conduit.service import sync_market_data
         priced = await sync_market_data(s, firm.id)
@@ -281,11 +290,14 @@ async def main() -> None:
           f"Onboarding measures: {measure_rows} record(s) added or re-dated. "
           f"Tax planning facts, stated returns and reviews: {tax_planning_rows} added. "
           f"Demonstration figures: {figure_rows} record(s). Mehta risk profile confirmation and advice bases: {mehta_confirmed}. Consent labels put right: {relabelled}. Anjali Mehta's slab put right: {slab_put_right}. Mehta family: {mehta_homes} household(s) added. "
-          f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated. Program selections: {program_rows} added. Scheme facts: {scheme_rows} added. Scheme screen references: {screen_rows} added. Planning assumption vintage: {cma_versions} version(s) added. Asset mix: {mix_rows} record(s) added.\n"
-          + "".join(f"SKIPPED. {line}\n" for line in (*cma_skipped, *mehta_skipped, *agreement_skipped, *program_skipped, *mix_skipped)))
+          f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated. Program selections: {program_rows} added. Scheme facts: {scheme_rows} added. Scheme screen references: {screen_rows} added. Planning assumption vintage: {cma_versions} version(s) added. Asset mix: {mix_rows} record(s) added. Model versions: {model_versions} added.\n"
+          + "".join(f"SKIPPED. {line}\n" for line in (*cma_skipped, *model_skipped, *mehta_skipped, *agreement_skipped, *program_skipped, *mix_skipped)))
     for line in old_budgets:
         print(f"REPORT. {line}")
     print(f"Construction scoreboard: {bands['opened']} band sighting(s) opened, {bands['closed']} closed.")
+    if stale_rebalances:
+        print(f"REPORT. {stale_rebalances} open rebalancing proposal(s) predate their model version, so approving one is "
+              "refused. Run the rebalancer again for those mandates.")
 
 
 if __name__ == "__main__":

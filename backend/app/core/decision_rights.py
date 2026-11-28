@@ -42,6 +42,11 @@ TRADE_VETO: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE})
 # version through the same record.
 ASSUMPTION_OWNERS: frozenset[UserRole] = frozenset({UserRole.RESEARCH_CIO, UserRole.PORTFOLIO_TEAM})
 
+# Who proposes, approves, reviews and retires a version of a model portfolio (aurea_core/model_governance.py, B-431):
+# research and the portfolio team. Whoever proposed a version never approves it, and whoever recorded a retirement plan
+# never completes it. An administrator holds none of these.
+MODEL_GOVERNORS: frozenset[UserRole] = frozenset({UserRole.PORTFOLIO_TEAM, UserRole.RESEARCH_CIO})
+
 # Agents whose approved proposals issue fees and take them from client cash.
 CASH_MOVING_AGENTS: frozenset[str] = frozenset({AgentKey.BILLING.value})
 BILLING_APPROVERS: frozenset[UserRole] = frozenset({UserRole.OPERATIONS, UserRole.BRANCH_LEADER})

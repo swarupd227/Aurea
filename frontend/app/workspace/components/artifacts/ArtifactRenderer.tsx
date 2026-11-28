@@ -34,6 +34,7 @@ import { HealthCoverCard, PolicyValuesCard } from "./HealthCoverCard";
 import { AdviceFileCard } from "./AdviceFileCard";
 import { ProgramSelectionCard } from "./ProgramSelectionCard";
 import { GainBudgetCard } from "./GainBudgetCard";
+import { ModelCard } from "./ModelCard";
 import { AdviceAuditCard } from "./AdvicePracticeCard";
 import { EstateRegisterCard } from "./EstateRegisterCard";
 import { NriPlanningCard } from "./NriPlanningCard";
@@ -474,6 +475,14 @@ export function artifactCard(artifact: Artifact) {
         // India's program-selection file (B-440): one household's ladder, or every household's version in force.
         if (typeof artifact.result?.applies !== "boolean") return null;
         return <ProgramSelectionCard result={artifact.result as any} />;
+      case "read_model":
+      case "propose_model_version":
+      case "decide_model_version":
+      case "record_model_review":
+      case "retire_model":
+        // Model portfolios as versioned, committee-approved products (B-431).
+        if (typeof artifact.result?.kind !== "string") return null;
+        return <ModelCard result={artifact.result as any} />;
       case "read_gain_budget":
       case "record_gain_budget":
         // The annual gain budget per taxpayer (B-433).

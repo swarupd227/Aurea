@@ -49,6 +49,7 @@ import { NetWorthView } from "@/components/views/NetWorthView";
 import { ConsolidationView } from "@/components/views/ConsolidationView";
 import { KycRegistryView } from "@/components/views/KycRegistryView";
 import { AnalyticsView } from "@/components/views/AnalyticsView";
+import { ModelsView } from "@/components/views/ModelsView";
 import { CapacityView } from "@/components/views/CapacityView";
 import { AgentHistoryView } from "@/components/views/AgentHistoryView";
 import { PipelineView } from "@/components/views/PipelineView";
@@ -192,6 +193,8 @@ function ViewBody({ pane }: { pane: PaneMatch }) {
       return <ExitsView household={pane.query.household ?? null} />;
     case "analytics":
       return <AnalyticsView />;
+    case "models":
+      return <ModelsView model={pane.query.model ?? null} />;
     case "capacity":
       return <CapacityView />;
     case "agent_history":

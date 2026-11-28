@@ -526,16 +526,20 @@ export function ModelPortfoliosTab() {
                   <div className="mt-1 flex flex-wrap gap-1.5">
                     <span className={`${chip} font-mono`}>drift {(mp.drift_band * 100).toFixed(1)}%</span>
                     {mp.benchmark_symbol && <span className={`${chip} font-mono`}>{mp.benchmark_symbol}</span>}
+                    {/* A governed model changes only through an approved version (B-431). */}
+                    {mp.governed && <span className={`${chip} font-mono`} data-testid="admin-model-governed">{mp.retired_on ? "retired" : "governed"}{mp.version_label ? ` ${mp.version_label}` : ""}</span>}
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <button className="btn-outline px-2 py-1 text-xs" onClick={() => { setEditing(mp.id); setLines(linesOf(mp)); }}>
-                    <Pencil size={12} /> Edit weights
-                  </button>
-                  {ask
-                    ? <button className="btn-ghost text-xs text-crit" onClick={() => deleteModel(mp)} aria-label="Ask Astra to delete"><Trash2 size={13} /></button>
-                    : <InlineConfirmButton label={<X size={13} />} confirmLabel="Delete?" onConfirm={() => deleteModel(mp)} />}
-                </div>
+                {!mp.governed && (
+                  <div className="flex items-center gap-2">
+                    <button className="btn-outline px-2 py-1 text-xs" onClick={() => { setEditing(mp.id); setLines(linesOf(mp)); }}>
+                      <Pencil size={12} /> Edit weights
+                    </button>
+                    {ask
+                      ? <button className="btn-ghost text-xs text-crit" onClick={() => deleteModel(mp)} aria-label="Ask Astra to delete"><Trash2 size={13} /></button>
+                      : <InlineConfirmButton label={<X size={13} />} confirmLabel="Delete?" onConfirm={() => deleteModel(mp)} />}
+                  </div>
+                )}
               </div>
 
               {editing !== mp.id && mp.targets?.length > 0 && (

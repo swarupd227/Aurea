@@ -15,7 +15,7 @@ from sqlalchemy import select
 
 from app.agents._common import firm_voice, narrate
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
-from app.aurea_core import advisers, balance_sheet, billing, firm_time, india_onboarding, ips, knowledge, markets, onboarding_household
+from app.aurea_core import advisers, balance_sheet, billing, firm_time, india_onboarding, ips, knowledge, markets, model_governance, onboarding_household
 from app.aurea_core.document_intel import DOC_LABELS, extract
 from app.aurea_core import screening_lists
 from app.core.db import utcnow
@@ -151,9 +151,11 @@ class OnboardingAgent(BaseAgent):
         risk_profile = (intake.get("risk_profile") or "balanced").lower()
         mandate_type = MandateType.ADVISORY if intake.get("mandate_preference") != "discretionary" else MandateType.DISCRETIONARY
         model_name = RISK_TO_MODEL.get(risk_profile, "Balanced")
+        # A model that is retiring or retired takes no new client (B-431).
+        closed = await model_governance.closed_to_new(s, firm_id=ctx.firm.id)
         model = (
             await s.execute(
-                select(ModelPortfolio).where(ModelPortfolio.firm_id == ctx.firm.id,
+                select(ModelPortfolio).where(ModelPortfolio.firm_id == ctx.firm.id, ModelPortfolio.id.notin_(closed),
                                              ModelPortfolio.name.ilike(f"%{model_name}%"))
             )
         ).scalars().first()

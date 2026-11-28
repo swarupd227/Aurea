@@ -5430,7 +5430,7 @@ TOOLS: dict[str, Tool] = {
             "reviewed and is next due), protection (each household's protection gaps and policies), risk_profiles "
             "(questionnaire results beside what is on file), reconciliation (the book against custodian statements, and "
             "its breaks), net_worth (what each household owns, owes and spends, and on one client its asset mix) exits (clients leaving and estates being "
-            "settled), products (the approved product list) equity_comp (grants and concentrated stock) plan (one client's financial plan) client_file (trusted contacts, estate documents, life events) advice_file (the recommendations advisers made, what became of each, and the implementation rate; for India give tab programs for the program-selection file) plans (the firm's plans of record: coverage, freshness, QC pass rate, scenario depth and each household's state) cash (payments out, RMDs, phasing), trades (the blotter), tax_documents (what a tax year should produce), aml (screening hits and EDD files waiting on a person), consolidation (India: holdings held elsewhere being brought together), consents (the consent registry and disclosures due again), document_matrix (documents and detail each registration needs, by state and custodian), transfers (transfers into the firm and their files), monitoring (transaction monitoring alerts and investigations), money_in (bank links, deposits, holds, returns and standing instructions), account_features (margin, options, checkwriting and senior holds), onboarding_scoreboard (onboarding measured: days to invest, stalls, NPS, rejects, capacity), repapering (bulk repapering campaigns and consent), onboarding_queues (the state of each account, the exception queues and the three clocks), kyc_registry (India: the KYC registry status mix, the re-KYC backlog, on-hold remediation and the identity and bank check queue), analytics (the firm's headline figures), capacity (runs, decisions and hours reclaimed), construction (India: the portfolio construction scoreboard), agent_history (past agent runs), provenance (the ledger, surveillance flags and agent quality), composites (performance composites), prices (how fresh each price is, and price history loaded from files), beneficiary_audit (accounts missing beneficiaries), licences (the firm's SEBI licences and consents awaited), corporate_actions (splits, dividends and entitlements), pipeline (prospects and opportunities), tax (the book's tax position, or one client's tax intelligence and wash-sale calendar), estate (one client's estate and succession), family (a family across households), behavioural (one client's behavioural profile), regulatory_countdown (deadlines in law that change what a client should do), workforce (the firm's agents), skills (the firm's own skills), rulebook (the regime's rules as the firm runs them, and the agent controls), book_integration (acquired books), book_batch (one acquired book; give batch_id), canvas (a client's home page as they see it), canvas_retirement (their retirement page), canvas_goals (their goals page), canvas_next_gen (a next-gen member's journey), canvas_questionnaire (their risk questionnaire, to record answers), admin (the firm's settings, users and agents; give tab to open one tab: firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage) or connectors (the firm's connectors and feeds). ips, reviews, protection, risk_profiles, net_worth and "
+            "settled), products (the approved product list) equity_comp (grants and concentrated stock) plan (one client's financial plan) client_file (trusted contacts, estate documents, life events) advice_file (the recommendations advisers made, what became of each, and the implementation rate; for India give tab programs for the program-selection file) plans (the firm's plans of record: coverage, freshness, QC pass rate, scenario depth and each household's state) cash (payments out, RMDs, phasing), trades (the blotter), tax_documents (what a tax year should produce), aml (screening hits and EDD files waiting on a person), consolidation (India: holdings held elsewhere being brought together), consents (the consent registry and disclosures due again), document_matrix (documents and detail each registration needs, by state and custodian), transfers (transfers into the firm and their files), monitoring (transaction monitoring alerts and investigations), money_in (bank links, deposits, holds, returns and standing instructions), account_features (margin, options, checkwriting and senior holds), onboarding_scoreboard (onboarding measured: days to invest, stalls, NPS, rejects, capacity), repapering (bulk repapering campaigns and consent), onboarding_queues (the state of each account, the exception queues and the three clocks), kyc_registry (India: the KYC registry status mix, the re-KYC backlog, on-hold remediation and the identity and bank check queue), analytics (the firm's headline figures), models (the model portfolios: versions, reviews and coverage), capacity (runs, decisions and hours reclaimed), construction (India: the portfolio construction scoreboard), agent_history (past agent runs), provenance (the ledger, surveillance flags and agent quality), composites (performance composites), prices (how fresh each price is, and price history loaded from files), beneficiary_audit (accounts missing beneficiaries), licences (the firm's SEBI licences and consents awaited), corporate_actions (splits, dividends and entitlements), pipeline (prospects and opportunities), tax (the book's tax position, or one client's tax intelligence and wash-sale calendar), estate (one client's estate and succession), family (a family across households), behavioural (one client's behavioural profile), regulatory_countdown (deadlines in law that change what a client should do), workforce (the firm's agents), skills (the firm's own skills), rulebook (the regime's rules as the firm runs them, and the agent controls), book_integration (acquired books), book_batch (one acquired book; give batch_id), canvas (a client's home page as they see it), canvas_retirement (their retirement page), canvas_goals (their goals page), canvas_next_gen (a next-gen member's journey), canvas_questionnaire (their risk questionnaire, to record answers), admin (the firm's settings, users and agents; give tab to open one tab: firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage) or connectors (the firm's connectors and feeds). ips, reviews, protection, risk_profiles, net_worth and "
             "exits, equity_comp, plan, client_file, advice_file, cash, trades, tax_documents, consents, consolidation, kyc_registry, tax, estate, family, behavioural, regulatory_countdown and the canvas views show every client unless given household_id: when the conversation is about one client, look them up "
             "this turn and give it, so the view opens on that client alone. It returns no data and states nothing - answer "
             "first, then open the view when seeing it would help. Reading a view's figures does not open it: only this tool "
@@ -5442,7 +5442,7 @@ TOOLS: dict[str, Tool] = {
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[
-            ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, capacity, construction, agent_history, provenance, composites, prices, beneficiary_audit, licences, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
+            ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, models, capacity, construction, agent_history, provenance, composites, prices, beneficiary_audit, licences, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
             ToolInput("tab", "string", "For admin: the tab to open on - firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage. For advice_file: programs, the program-selection file (India)", required=False),
             ToolInput("household_id", "uuid", "For client or message_thread, and for kyc_registry, ips, reviews, protection, risk_profiles, net_worth, exits, equity_comp, plan, client_file, advice_file, cash, trades, tax_documents, consents, consolidation, tax, estate, family, behavioural, regulatory_countdown, canvas, canvas_retirement, canvas_goals, canvas_next_gen or canvas_questionnaire to open on one client: the household, as a tool returned it this turn", required=False),
             ToolInput("recommendation_id", "uuid", "For recommendations: the proposal to bring to the top, as read_recommendations returned it this turn", required=False),
@@ -6925,7 +6925,7 @@ TOOLS: dict[str, Tool] = {
         key="save_model_portfolio",
         name="Save Model Portfolio",
         speaking_agent="astra",
-        description="Adds a model portfolio (leave model_id out; name needed) or changes one's name, description, drift band (a fraction, e.g. 0.05) or benchmark symbol. A benchmark change goes on the ledger, because a composite discloses it. Targets are set with set_model_targets.",
+        description="Adds a model portfolio (leave model_id out; name needed) or changes one's name, description, drift band (a fraction, e.g. 0.05) or benchmark symbol. A benchmark change goes on the ledger, because a composite discloses it. Targets are set with set_model_targets. A governed model refuses a change here: use propose_model_version.",
         change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
         confirmation="Save this model?",
         inputs=[ToolInput("model_id", "uuid", "The model, from read_admin_settings model_portfolios; leave out to add one", required=False),
@@ -6941,7 +6941,7 @@ TOOLS: dict[str, Tool] = {
         key="set_model_targets",
         name="Set Model Targets",
         speaking_agent="astra",
-        description="Replaces a model's target weights: lines of {asset_class, target_weight, symbol} (classes: equity, fixed_income, cash, alternatives, property, commodity, multi_asset), as fractions summing to 1. symbol is the instrument the line buys and a class may have several lines, one per symbol. A line with no symbol keeps what the class already buys; leave symbol out unless the person names an instrument or the class buys several (read_admin_settings model_portfolios shows them). Every mandate following the model rebalances to them.",
+        description="Replaces a model's target weights: lines of {asset_class, target_weight, symbol} (classes: equity, fixed_income, cash, alternatives, property, commodity, multi_asset), as fractions summing to 1. symbol is the instrument the line buys and a class may have several lines, one per symbol. A line with no symbol keeps what the class already buys; leave symbol out unless the person names an instrument or the class buys several (read_admin_settings model_portfolios shows them). Every mandate following the model rebalances to them. A governed model (read_model) refuses this: it changes only through an approved version.",
         change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
         confirmation="Set these targets?",
         inputs=[ToolInput("model_id", "uuid", "The model, from read_admin_settings model_portfolios", required=True),
@@ -6954,7 +6954,7 @@ TOOLS: dict[str, Tool] = {
         key="delete_model_portfolio",
         name="Delete Model Portfolio",
         speaking_agent="astra",
-        description="Deletes a model portfolio no mandate follows, with its targets, composites and sleeves. It cannot be undone, and one that mandates follow is refused.",
+        description="Deletes a model portfolio no mandate follows, with its targets, composites and sleeves. It cannot be undone; one that mandates follow, or with versions on record, is refused.",
         change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
         confirmation="Delete this model?",
         inputs=[ToolInput("model_id", "uuid", "The model, from read_admin_settings model_portfolios", required=True)],
@@ -7333,6 +7333,96 @@ TOOLS: dict[str, Tool] = {
         output=ToolOutput("object", "How it now reads"),
         roles_required={UserRole.RESEARCH_CIO, UserRole.PORTFOLIO_TEAM, UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS},
     ),
+
+    # B-431: model portfolios as versioned, committee-approved products. Staff only; research and the portfolio team write.
+    "read_model": Tool(
+        key="read_model",
+        name="Read Model",
+        speaking_agent="astra",
+        description="The firm's model portfolios as products. With no model: each one, whether it is governed (it changes only through an approved version), the version in force with its label, approval date and planning-assumption vintage, any version waiting for a decision, the mandates following it and their value, when its quarterly review is due, and coverage: the share of managed assets inside approved versions, with every mandate outside one listed by name and why. With model (its name or id): its lines in force (scheme, weight, role, substitute, shelf standing, what followers hold of it), the version waiting with its proposal pack, change class and figures, every earlier version, minutes and review, the retirement plan, and today's monitoring figures (followers outside their band, those measured against an accepted IPS, value held outside the model). A client's IPS outranks any model. A model with no approved version is not committee-approved: say so. To show it beside the conversation call open_view with view models. Never read to a client.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("model", "string", "The model's name or id. Leave out for every model and coverage", required=False)],
+        output=ToolOutput("object", "Models and coverage, or one model with its versions and monitoring"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.RESEARCH_CIO,
+                        UserRole.COMPLIANCE, UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.ADMIN},
+    ),
+
+    "propose_model_version": Tool(
+        key="propose_model_version",
+        name="Propose Model Version",
+        speaking_agent="astra",
+        description="Proposes a version of a model portfolio for the committee: the schemes it buys with their weights, the case for it and the proposal pack's name. It changes nothing: a different person of the portfolio team or research approves it with decide_model_version. lines is the whole new set, one {symbol, target_weight (fraction), asset_class (only needed for a cash line with no symbol), role (optional), substitute (optional symbol), band (optional fraction)} per scheme, summing to 1; leave lines out to put forward what the model holds today as its version. Use only symbols, weights, roles and substitutes the person gives or read_model shows; never choose a scheme or a weight yourself, and never write the case or name a document they did not give. The planning-assumption vintage is the one in force unless they name another; none on file is recorded as none. One version waits at a time. A scheme the shelf has closed cannot be a new line, and a version over a follower's capacity ceiling is refused. Portfolio team or research only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Propose this version? The model does not change until a different person approves it.",
+        inputs=[
+            ToolInput("model", "string", "The model's name or id", required=True),
+            ToolInput("pack", "string", "The case for this version, in the person's words", required=True),
+            ToolInput("pack_document", "string", "The proposal pack's name or reference", required=True),
+            ToolInput("lines", "list[object]", "The whole new set of lines. Leave out to propose what the model holds today", required=False),
+            ToolInput("label", "string", "What the committee calls the version, e.g. v2027.1. Defaults to the next number", required=False),
+            ToolInput("vintage", "string", "A planning-assumption vintage on file, to reference another than the one in force", required=False),
+            ToolInput("drift_band", "number", "The model's band as a fraction (0.05). Leave out to keep it", required=False),
+            ToolInput("benchmark_symbol", "string", "The benchmark. Leave out to keep it; 'none' removes it", required=False),
+        ],
+        output=ToolOutput("object", "The model with the version waiting"),
+        roles_required={UserRole.PORTFOLIO_TEAM, UserRole.RESEARCH_CIO},
+    ),
+
+    "decide_model_version": Tool(
+        key="decide_model_version",
+        name="Decide Model Version",
+        speaking_agent="astra",
+        description="Approves or rejects the model version waiting. Approval needs the committee minutes' name and is refused to whoever proposed it. Approving writes its lines to the model, which from then changes only through another approved version; rebalances are worked to it, a rebalance proposed on an earlier version is refused, a client's IPS still outranks it, and no order is placed. Rejecting needs a reason and changes nothing. Use the minutes, date and reason the person gives; never invent a meeting. Portfolio team or research only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this decision on the model version?",
+        inputs=[
+            ToolInput("model", "string", "The model's name or id", required=True),
+            ToolInput("decision", "string", "approve or reject", required=True),
+            ToolInput("minutes_document", "string", "The committee minutes recording it (needed to approve)", required=False),
+            ToolInput("meeting_on", "string", "The meeting date, YYYY-MM-DD. Defaults to today", required=False),
+            ToolInput("reason", "string", "Why (needed to reject)", required=False),
+        ],
+        output=ToolOutput("object", "The model as it now stands"),
+        roles_required={UserRole.PORTFOLIO_TEAM, UserRole.RESEARCH_CIO},
+    ),
+
+    "record_model_review": Tool(
+        key="record_model_review",
+        name="Record Model Review",
+        speaking_agent="astra",
+        description="Records a quarterly review of a governed model as a person held it: the review pack or minutes, the outcome (no_change or change_needed, with a note saying what), and the monitoring figures as they stand today. The next review is due three months later. It changes no weight: a change is a new version (propose_model_version). Portfolio team or research only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this review? It is added to the model's record and cannot be edited.",
+        inputs=[
+            ToolInput("model", "string", "The model's name or id", required=True),
+            ToolInput("document", "string", "The review pack or minutes", required=True),
+            ToolInput("outcome", "string", "no_change or change_needed", required=True),
+            ToolInput("reviewed_on", "string", "When it was held, YYYY-MM-DD. Defaults to today", required=False),
+            ToolInput("note", "string", "What was found (needed for change_needed)", required=False),
+        ],
+        output=ToolOutput("object", "The model with its reviews"),
+        roles_required={UserRole.PORTFOLIO_TEAM, UserRole.RESEARCH_CIO},
+    ),
+
+    "retire_model": Tool(
+        key="retire_model",
+        name="Retire Model",
+        speaking_agent="astra",
+        description="Retires a governed model in steps. step retiring records the plan from the minutes: no new mandate is put on it and each follower's adviser gets a task, with the date to move by and a successor model if the person names them. step retired completes it, by a different person from whoever recorded the plan, and is refused while any mandate follows it. step withdraw takes the plan back. It moves no mandate and places no order. Portfolio team or research only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this retirement step for the model?",
+        inputs=[
+            ToolInput("model", "string", "The model's name or id", required=True),
+            ToolInput("step", "string", "retiring, retired or withdraw", required=True),
+            ToolInput("document", "string", "The committee minutes", required=True),
+            ToolInput("reason", "string", "Why", required=True),
+            ToolInput("move_by", "string", "For retiring: when followers are to have moved, YYYY-MM-DD", required=False),
+            ToolInput("successor", "string", "For retiring: the governed model that succeeds it", required=False),
+        ],
+        output=ToolOutput("object", "The model as it now stands"),
+        roles_required={UserRole.PORTFOLIO_TEAM, UserRole.RESEARCH_CIO},
+    ),
 }
 
 # Every tool a client holds. Each reads their own household only and none changes anything:
@@ -7392,6 +7482,7 @@ OPEN_VIEWS: dict[str, tuple[str, str, set[UserRole]]] = {
     "kyc_registry": ("/studio/kyc-registry", "KYC registry", {_A, _P, _C, _O, _B}),
     "consolidation": ("/studio/consolidation", "Consolidation", {_A, _P, _PT, _C, _O, _B}),
     "analytics": ("/studio/analytics", "Analytics", {_A, _PT, _R, _B}),
+    "models": ("/studio/models", "Models", {_A, _PT, _R, _C, _B}),
     "capacity": ("/studio/capacity", "Capacity & outcomes", {_B, _A}),
     "agent_history": ("/studio/agent-history", "Agent history", {_A, _PT, _C, _B}),
     "provenance": ("/provenance", "Provenance", {_C, _B}),

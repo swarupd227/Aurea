@@ -320,6 +320,12 @@ async def decide(
         why = await gain_budget.refusal(session, firm, rec, orders=changed)
         if why:
             raise pre_advice.PreAdviceError(why)
+        # A rebalance worked to a model version that has since moved is not approved: a fresh run re-works it (B-431).
+        from app.aurea_core import model_governance
+
+        why = await model_governance.refusal(session, firm, rec)
+        if why:
+            raise pre_advice.PreAdviceError(why)
     rec.decided_by = actor_id
     rec.decided_at = utcnow()
     rec.decision_note = note

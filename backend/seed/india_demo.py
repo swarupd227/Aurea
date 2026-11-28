@@ -479,6 +479,10 @@ async def build(s, *, quotes: dict | None = None) -> Firm:
     from seed import india_cma
 
     await india_cma.add(s, firm)
+    # Its two models as committee-approved versions, v2026.4, referencing that vintage (B-431).
+    from seed import india_models
+
+    await india_models.add(s, firm)
     # The Mehta family and the demonstration families' figures (B-400).
     from seed import india_figures, india_mehta
 

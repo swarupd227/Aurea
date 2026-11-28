@@ -1171,6 +1171,7 @@ def model_out(mp, targets: list | None = None, instruments: dict | None = None) 
     named = instruments or {}
     return {"id": str(mp.id), "name": mp.name, "description": mp.description, "drift_band": float(mp.drift_band),
             "benchmark_symbol": getattr(mp, "benchmark_symbol", None),
+            "governed": bool(mp.governed), "retired_on": mp.retired_on.isoformat() if mp.retired_on else None,
             "targets": [{"asset_class": t.asset_class, "target_weight": float(t.target_weight),
                          "symbol": getattr(named.get(t.instrument_id), "symbol", None),
                          "instrument": getattr(named.get(t.instrument_id), "name", None)}
@@ -1200,7 +1201,22 @@ async def list_model_portfolios(session: AsyncSession, firm: Firm) -> list[dict]
                 TargetAllocation.model_id.in_([mp.id for mp in rows])))).scalars().all():
             by_model.setdefault(t.model_id, []).append(t)
     instruments = await nominated_instruments(session, firm.id, [t for ts in by_model.values() for t in ts])
-    return [model_out(mp, by_model.get(mp.id, []), instruments) for mp in rows]
+    from app.aurea_core import model_governance
+
+    out = []
+    for mp in rows:
+        stands = await model_governance.in_force(session, firm_id=firm.id, model_id=mp.id) if mp.governed else None
+        out.append({**model_out(mp, by_model.get(mp.id, []), instruments), "version_label": stands.label if stands else None})
+    return out
+
+
+async def _ungoverned(session: AsyncSession, mp) -> None:
+    """A governed model changes only through an approved version (B-431)."""
+    from app.aurea_core import model_governance
+
+    refused = await model_governance.edit_refusal(session, mp)
+    if refused:
+        raise AdminError(refused, 409)
 
 
 async def mandates_following(session: AsyncSession, firm_id: uuid.UUID, model_id: uuid.UUID) -> list[Mandate]:
@@ -1228,6 +1244,8 @@ async def prepare_model_portfolio(session: AsyncSession, firm: Firm, *, model_id
             notes.append(("Composites", "Disclose the benchmark change"))
         if drift_band is not None and float(drift_band) != float(mp.drift_band):
             notes.append(("Mandates following", str(len(await mandates_following(session, firm.id, mp.id)))))
+        if changes:
+            await _ungoverned(session, mp)
         return Plan("model_portfolios", mp, mp.name, changes, notes)
     name = (name or "").strip()
     if not name:
@@ -1338,6 +1356,7 @@ async def prepare_model_targets(session: AsyncSession, firm: Firm, model_id: Any
     from app.models.portfolio import ModelPortfolio, TargetAllocation
 
     mp = await _owned(session, ModelPortfolio, firm, model_id, "Model portfolio")
+    await _ungoverned(session, mp)
     total = sum(float(t["target_weight"]) for t in targets)
     if targets and not (0.995 <= total <= 1.005):
         raise AdminError(f"Weights must sum to 1.0 (got {total:.4f}).", 400)
@@ -1392,6 +1411,11 @@ async def prepare_model_delete(session: AsyncSession, firm: Firm, model_id: Any)
     from app.models.portfolio import ModelPortfolio
 
     mp = await _owned(session, ModelPortfolio, firm, model_id, "Model portfolio")
+    from app.aurea_core import model_governance
+
+    refused = await model_governance.delete_refusal(session, mp)    # versions and minutes on record (B-431)
+    if refused:
+        raise AdminError(refused, 409)
     # Deleting cascades to its composites and sleeves and leaves its mandates with no model; refuse while any follows it.
     following = len(await mandates_following(session, firm.id, mp.id))
     if following:

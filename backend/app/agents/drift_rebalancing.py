@@ -8,12 +8,13 @@ Tier 2. On approval it routes the draft order set to the (mock) OMS — no live 
 from __future__ import annotations
 
 from datetime import date
+from types import SimpleNamespace
 
 from sqlalchemy import select
 
 from app.agents._common import firm_voice, narrate
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
-from app.aurea_core import cash_movement, consent, firm_time, gain_budget, harvest_guard, india_onboarding, ips, ips_sleeves, knowledge, licences, markets, shelf, tax_india, wash_sale
+from app.aurea_core import cash_movement, consent, firm_time, gain_budget, harvest_guard, india_onboarding, ips, ips_sleeves, knowledge, licences, markets, model_governance, shelf, tax_india, wash_sale
 from app.aurea_core.risk_profile import CAPACITY_EQUITY_MAX as _CAPACITY_EQUITY_MAX, model_fit, on_file
 from app.aurea_core.rebalancing import Lot, Position, WashSaleGuard, indian_unit_dp, optimise
 from app.aurea_core.valuation import latest_prices
@@ -54,14 +55,26 @@ class DriftRebalancingAgent(BaseAgent):
         today = firm_time.today(ctx.firm)
 
         model = await s.get(ModelPortfolio, mandate.model_portfolio_id)
+        if model.retired_on:
+            return {"applicable": False, "reason": f"The {model.name} model has been retired. A person moves the mandate to another."}
+        # A governed model is worked from its approved version (B-431), each scheme in the plan the licence buys.
+        approved = await model_governance.in_force(s, firm_id=ctx.firm.id, model_id=model.id) if model.governed else None
+        if model.governed and approved is None:
+            return {"applicable": False, "reason": f"The {model.name} model has no approved version to work to."}
         # The client's accepted IPS outranks the house model. The model still names what to buy.
         policy = await ips.in_force(s, mandate.id)
-        targets = (
-            await s.execute(
-                select(TargetAllocation).where(TargetAllocation.model_id == model.id)
-                .order_by(TargetAllocation.target_weight.desc(), TargetAllocation.instrument_id)
-            )
-        ).scalars().all()
+        if approved:
+            resolved = await model_governance.resolve_lines(s, ctx.firm, mandate, approved)
+            targets = sorted((SimpleNamespace(asset_class=r.line.asset_class, target_weight=r.line.target_weight,
+                                              instrument_id=r.instrument_id or r.line.instrument_id) for r in resolved),
+                             key=lambda t: (-t.target_weight, str(t.instrument_id or "")))
+        else:
+            targets = (
+                await s.execute(
+                    select(TargetAllocation).where(TargetAllocation.model_id == model.id)
+                    .order_by(TargetAllocation.target_weight.desc(), TargetAllocation.instrument_id)
+                )
+            ).scalars().all()
         ov = (ctx.config or {}).get("overrides") or {}
         exclusions = set(ips.exclusions_of(mandate)) | set(ov.get("exclude") or [])
         if policy:
@@ -158,7 +171,7 @@ class DriftRebalancingAgent(BaseAgent):
         from app.core import foundation
         pol = await foundation.for_agent(ctx.session, ctx.firm, self.key)
         drift_band = (float(ov["drift_band"]) if ov.get("drift_band") is not None
-                      else float(policy.drift_band if policy else model.drift_band))
+                      else float(policy.drift_band if policy else approved.drift_band if approved else model.drift_band))
         # A household taxed in India is held to what its taxpayer has left of the year's budget (B-433), across all their
         # mandates; an adviser's revision may hold this run tighter, never looser. Elsewhere the mandate's own figure.
         taxpayer = await gain_budget.for_mandate(s, ctx.firm, mandate, today=today) if india else None
@@ -177,6 +190,7 @@ class DriftRebalancingAgent(BaseAgent):
             "applicable": True,
             "mandate": {"id": str(mandate.id), "name": mandate.name, "type": mandate.mandate_type},
             "model": {"id": str(model.id), "name": model.name, "drift_band": drift_band},
+            "model_version": model_governance.stamp(approved),
             "target_weights": target_weights,
             "ips": {**ips.stamp(policy),
                     "max_position": float(policy.max_position) if policy.max_position is not None else None,
@@ -375,6 +389,9 @@ class DriftRebalancingAgent(BaseAgent):
                 )
         if sensed.get("gain_budget"):
             payload["gain_budget"] = sensed["gain_budget"]
+        version = sensed.get("model_version")
+        if version:       # the approved version these orders were worked to (B-431); act() places nothing if it moves
+            payload["model_version"] = version
         if sensed.get("revision_note"):
             payload["revision_note"] = sensed["revision_note"]
         evidence = {
@@ -409,6 +426,8 @@ class DriftRebalancingAgent(BaseAgent):
             + (f", harvesting {say(result.harvested_losses)} of losses" if result.harvested_losses else "")
             + "."
         )
+        if version:
+            summary = f"{summary} Model: {version['model']} {version['label']}."
         if india_onboarding.applies(ctx.firm):    # an order on an all-sign joint account says who must sign (B-385)
             for account in (await ctx.session.execute(select(Account).where(Account.mandate_id == ctx.subject.id))).scalars().all():
                 signers = await india_onboarding.holder_note(ctx.session, ctx.firm, account)
@@ -436,8 +455,10 @@ class DriftRebalancingAgent(BaseAgent):
         )
         research = "\n".join(f"  - [{c['title']}] {c['excerpt'][:200]}" for c in citations) or "  (none)"
         policy = sensed.get("ips")
-        measured = (f"its accepted IPS (version {policy['version']})" if policy
-                    else f"the {sensed['model']['name']} model, as no IPS is on file")
+        version = sensed.get("model_version")
+        named = f"the {sensed['model']['name']} model" + (f", approved version {version['label']}" if version else "")
+        measured = (f"its accepted IPS (version {policy['version']})" + (f", buying what {named} names" if version else "") if policy
+                    else f"{named}, as no IPS is on file")
         banded = sensed.get("class_bands")
         tolerance = "the bands its IPS sets" if banded else f"its {result.drift_band:.0%} tolerance"
         if banded:
@@ -512,6 +533,12 @@ class DriftRebalancingAgent(BaseAgent):
             over = await gain_budget.refusal(ctx.session, ctx.firm, recommendation, orders=order_set)
             if over:
                 return {"executed": False, "note": f"Nothing was placed: {over} Run the agent again for a fresh set."}
+            # Worked to the model version in force when it was proposed (B-431). The stamp comes from the agent's own
+            # payload, so a modification cannot lose it.
+            stale = await model_governance.moved_on(ctx.session, firm_id=ctx.firm.id, mandate=mandate,
+                                                    stamped=(recommendation.payload or {}).get("model_version"))
+            if stale:
+                return {"executed": False, "note": f"Nothing was placed: {stale}. Run the agent again for a fresh set."}
             # Sized to the terms in force when it was proposed. The stamp comes from the agent's own
             # payload, so a modification cannot lose it.
             newer = await ips.moved_on(ctx.session, mandate, (recommendation.payload or {}).get("ips"))

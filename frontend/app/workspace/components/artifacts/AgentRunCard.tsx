@@ -27,6 +27,7 @@ interface Rebalance {
   measured_against: string;
   gain_budget?: any;
   bands?: Record<string, { min: number; max: number }>;
+  model_version?: { model: string; label: string } | null;
 }
 
 interface Proposal {
@@ -83,6 +84,7 @@ function RebalanceFigures({ r }: { r: Rebalance }) {
       )}
       <div className="flex flex-wrap gap-1">
         <span className="chip">drift {pct(r.max_drift)} / band {pct(r.band)}{r.bands ? " · class bands" : ""} · {r.measured_against}</span>
+        {r.model_version && <span className="chip" data-testid="run-model-version">{r.model_version.model} {r.model_version.label}</span>}
         <span className={`chip ${over ? "text-crit" : ""}`}>gain {say(r.gain)}{r.budget != null ? ` / ${r.gain_budget?.amount != null ? "headroom" : "budget"} ${say(r.budget)}` : " · no budget on file"}</span>
         {atBudget && <span className="chip text-warn">at the tax budget</span>}
         {r.harvested > 0 && <span className="chip text-ok">harvested {say(r.harvested)}</span>}
