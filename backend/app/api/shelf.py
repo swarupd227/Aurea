@@ -74,6 +74,21 @@ async def read_product(symbol: str, user: User = ReaderDep, firm: Firm = Depends
             "fit": fit}
 
 
+@router.get("/schemes/{symbol}")
+async def read_scheme(symbol: str, user: User = ReaderDep, firm: Firm = Depends(current_firm), session: AsyncSession = Depends(get_db)) -> dict:
+    """A product's recorded scheme facts, as the tool `read_scheme` reads them (B-426). `scheme` is false for a
+    product that is not an Indian mutual fund scheme."""
+    from app.aurea_core import scheme_facts
+
+    if not scheme_facts.applies(firm):
+        return {"scheme": False}
+    try:
+        inst = await scheme_facts.find(session, firm_id=firm.id, ref=symbol)
+    except scheme_facts.SchemeError:
+        return {"scheme": False}
+    return {"scheme": True, "view": await scheme_facts.view(session, firm, inst)}
+
+
 @router.post("/decisions")
 async def record_decision(body: DecisionIn, user: User = ReaderDep, firm: Firm = Depends(current_firm), session: AsyncSession = Depends(get_db)) -> dict:
     if user.role not in DECIDERS:

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 
@@ -269,6 +270,88 @@ async def fetch_amfi_navs(codes: set[str], *, transport: httpx.AsyncBaseTranspor
         if r.status_code != 200:
             return {}, f"AMFI answered {r.status_code}"
         return parse_amfi_navs(r.text, codes), None
+    except httpx.HTTPError as exc:
+        return {}, f"AMFI could not be reached: {exc.__class__.__name__}"
+
+
+@dataclass
+class AmfiScheme:
+    """What AMFI's NAVAll.txt says about one scheme code besides its NAV. None is "the file did not give it"."""
+    code: str
+    name: str
+    isin: str | None = None
+    plan: str | None = None        # the file's own Plan column, where its layout has one
+    option: str | None = None      # likewise its Option column
+    category: str | None = None    # AMFI's heading above the line, word for word
+    amc: str | None = None         # the fund house's own line above it
+
+
+# A section heading, for example "Open Ended Schemes(...)"; a fund house's line ends in "Mutual Fund".
+_AMFI_HEADING = re.compile(r"schemes?\s*\(.*\)$", re.IGNORECASE)
+_ISIN = re.compile(r"^IN[A-Z0-9]{10}$")
+
+
+def parse_amfi_schemes(text: str, codes: set[str]) -> dict[str, AmfiScheme]:
+    """Name, ISIN, category heading and fund house for each scheme code asked for, from NAVAll.txt.
+
+    Columns are read by the file's own header line, because its middle columns have changed. Without a header,
+    only the six-column layout (code, ISIN, reinvestment ISIN, name, NAV, date) is read; any other line is left
+    out and not guessed at. A heading or a fund house the file does not print above a line is None."""
+    out: dict[str, AmfiScheme] = {}
+    header: list[str] = []
+    category: str | None = None
+    house: str | None = None
+    for raw in text.splitlines():
+        line = raw.strip().lstrip("﻿")
+        if not line:
+            continue
+        if ";" not in line:
+            if _AMFI_HEADING.search(line):
+                category, house = " ".join(line.split()), None
+            else:
+                house = " ".join(line.split()) if line.lower().endswith("mutual fund") else None
+            continue
+        parts = [p.strip() for p in line.split(";")]
+        if parts[0].lower() == "scheme code":
+            header = [p.lower() for p in parts]
+            continue
+        code = parts[0]
+        if code not in codes or code in out:
+            continue
+        if header and len(header) == len(parts):
+            at = {h: i for i, h in enumerate(header)}
+            name_at = at.get("scheme name")
+            isin_at = next((i for i, h in enumerate(header) if "isin" in h and "reinvest" not in h), None)
+            plan_at, option_at = at.get("plan"), at.get("option")
+        elif not header and len(parts) == 6:
+            name_at, isin_at, plan_at, option_at = 3, 1, None, None
+        else:
+            continue
+
+        def cell(i: int | None) -> str | None:
+            value = " ".join(parts[i].split()) if i is not None else ""
+            return value if value not in ("", "-", "N.A.") else None
+
+        name = cell(name_at)
+        if not name:
+            continue
+        isin = (cell(isin_at) or "").upper()
+        out[code] = AmfiScheme(code=code, name=name, isin=isin if _ISIN.match(isin) else None, plan=cell(plan_at),
+                               option=cell(option_at), category=category, amc=house)
+    return out
+
+
+async def fetch_amfi_schemes(codes: set[str], *, transport: httpx.AsyncBaseTransport | None = None
+                             ) -> tuple[dict[str, AmfiScheme], str | None]:
+    """The scheme lines for these codes, and why the file could not be read if it could not."""
+    if not codes:
+        return {}, None
+    try:
+        async with httpx.AsyncClient(timeout=60, headers=_HEADERS, transport=transport) as client:
+            r = await client.get(AMFI_NAV_URL)
+        if r.status_code != 200:
+            return {}, f"AMFI answered {r.status_code}"
+        return parse_amfi_schemes(r.text, codes), None
     except httpx.HTTPError as exc:
         return {}, f"AMFI could not be reached: {exc.__class__.__name__}"
 

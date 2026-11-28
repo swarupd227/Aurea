@@ -121,3 +121,5 @@ from app.models import emergency_fund  # noqa: F401,E402
 from app.models import india_agreements  # noqa: F401,E402
 # The program-selection file and its refresh on a crossed gate (B-440).
 from app.models import program_selection  # noqa: F401,E402
+# Mutual fund scheme facts from their documents (B-426).
+from app.models import scheme_facts  # noqa: F401,E402

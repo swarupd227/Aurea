@@ -8,9 +8,17 @@ import { useApi } from "@/lib/hooks";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 import { ProductChips, type Product } from "@/app/workspace/components/artifacts/ShelfCard";
 import { ProductFitCard, TargetMarketCard } from "@/app/workspace/components/artifacts/ProductFitCard";
+import { SchemeCard } from "@/app/workspace/components/artifacts/SchemeCard";
 import { useViewNav } from "./ViewNav";
 import { IndiaAcceptanceSection } from "./IndiaAgreementsSection";
 import { ViewHeader } from "./ViewHeader";
+
+/** An Indian mutual fund scheme's recorded facts (B-426). Nothing for any other product. */
+function SchemeFocus({ symbol }: { symbol: string }) {
+  const { data } = useApi<any>(`/api/shelf/schemes/${encodeURIComponent(symbol)}`, [symbol]);
+  if (!data?.scheme) return null;
+  return <div className="mb-3"><SchemeCard result={data.view} /></div>;
+}
 
 /** One product: its target market, whether it may be offered, and who it fits (B-226, B-227). */
 function ProductFocus({ symbol }: { symbol: string }) {
@@ -84,6 +92,7 @@ export function ProductsView({ symbol = null }: { symbol?: string | null } = {})
         </button>
       ) : undefined} />
       {msg && <div className="mb-4 font-mono text-xs text-ink-muted" role="status" data-testid="shelf-status">{msg}</div>}
+      {focus && <SchemeFocus symbol={focus} />}
       {focus && <ProductFocus symbol={focus} />}
 
       <div className="mb-4 grid grid-cols-2 gap-3 cq-md:grid-cols-4" data-testid="shelf-summary">

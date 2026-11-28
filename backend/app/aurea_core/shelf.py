@@ -114,6 +114,11 @@ async def barred(session: AsyncSession, firm: Firm, mandate: Mandate) -> dict[uu
 
     for instrument_id, reason in (await fund_acceptance.bars(session, firm, mandate)).items():
         out.setdefault(instrument_id, reason)
+    # India: a scheme whose inflows are suspended, as a person recorded it from its document (B-426).
+    from app.aurea_core import scheme_facts
+
+    for instrument_id, reason in (await scheme_facts.bars(session, firm_id=firm.id)).items():
+        out.setdefault(instrument_id, reason)
     return out
 
 
@@ -279,7 +284,10 @@ async def for_firm(session: AsyncSession, firm_id: uuid.UUID) -> dict:
     today = firm_time.today(firm)
     decided = await decisions(session, firm_id)
     held = await _held(session, firm_id)
-    ids = set(decided) | set(held)
+    from app.aurea_core import scheme_facts
+
+    suspended = set(await scheme_facts.bars(session, firm_id=firm_id))   # listed whether or not held or decided on (B-426)
+    ids = set(decided) | set(held) | suspended
     instruments = {i.id: i for i in (await session.execute(select(Instrument).where(Instrument.id.in_(list(ids))))).scalars().all()} if ids else {}
     cheapest: dict[str, float] = defaultdict(lambda: 1.0)
     for row in decided.values():
@@ -298,6 +306,7 @@ async def for_firm(session: AsyncSession, firm_id: uuid.UUID) -> dict:
             "family": row.family if row else None, "share_class": row.share_class if row else None, "expense_ratio": expense, "diversified": bool(row and row.diversified), "category": row.category if row else None,
             "dearer_class": bool(row and row.family and expense is not None and expense > cheapest[row.family]),
             "rationale": row.rationale if row else None, "document": row.document if row else None, "decided_by": row.decided_by if row else None,
+            "inflows_suspended": instrument_id in suspended,
         })
     order = {"closed": 0, "watch": 1, "not_reviewed": 2, "approved": 3}
     rows.sort(key=lambda r: (order[r["status"]], -r["value_held"], r["symbol"]))

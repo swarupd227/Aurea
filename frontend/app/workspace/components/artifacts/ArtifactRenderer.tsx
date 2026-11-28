@@ -74,6 +74,7 @@ import { ClientFileCard } from "./ClientFileCard";
 import { ExitsCard } from "./ExitsCard";
 import { PlanCard } from "./PlanCard";
 import { ShelfCard } from "./ShelfCard";
+import { SchemeCard } from "./SchemeCard";
 import { DistributionCard, ProductFitCard, TargetMarketCard } from "./ProductFitCard";
 import { TaxDocumentsCard, TradesCard } from "./TradesCard";
 import { AmlCard } from "./AmlCard";
@@ -491,6 +492,13 @@ export function artifactCard(artifact: Artifact) {
       case "set_approved_products_only":
         if (!Array.isArray(artifact.result?.products)) return null;
         return <ShelfCard result={artifact.result as any} />;
+      // India (B-426): a mutual fund scheme and what its documents state.
+      case "read_scheme":
+      case "add_scheme":
+      case "record_scheme_facts":
+        if (!Array.isArray(artifact.result?.facts) && !Array.isArray(artifact.result?.schemes)) return null;
+        if (artifact.result?.applies === false) return null;
+        return <SchemeCard result={artifact.result as any} />;
       case "add_product":
       case "record_target_market":
       case "approve_distribution":

@@ -16,6 +16,7 @@ export interface Product {
   expense_ratio: number | null;
   diversified: boolean;
   dearer_class: boolean;
+  inflows_suspended?: boolean;
   rationale: string | null;
   document: string | null;
 }
@@ -27,6 +28,7 @@ export function ProductChips({ product: p }: { product: Product }) {
     <div className="flex flex-wrap gap-1.5" data-testid="product-chips">
       <span className={`chip ${TONE[p.status]}`} title={p.rationale ?? undefined}>{p.status === "not_reviewed" ? "no decision" : p.status}</span>
       {p.status === "closed" && p.mandates > 0 && <span className="chip text-crit">held</span>}
+      {p.inflows_suspended && <span className="chip text-crit">inflows suspended</span>}
       {p.review_overdue && <span className="chip text-warn">review overdue</span>}
       {p.minimum_class && <span className="chip text-ink-muted">{p.minimum_class.replace("_", " ")} only</span>}
       {p.dearer_class && <span className="chip text-warn">dearer class</span>}

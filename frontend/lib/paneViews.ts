@@ -511,7 +511,10 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "record_product_decision":
     case "set_approved_products_only":
       return "/studio/products";
-    // A product's target market and who it fits open the shelf on that product.
+    // A product's target market and who it fits open the shelf on that product, and so does a scheme (B-426).
+    case "read_scheme":
+    case "add_scheme":
+    case "record_scheme_facts":
     case "add_product":
     case "record_target_market":
     case "approve_distribution":

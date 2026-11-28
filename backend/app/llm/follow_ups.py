@@ -180,6 +180,7 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
     "read_my_report": lambda i, r: [MY_WEALTH, MY_GOALS],
     "read_my_kyc_status": lambda i, r: [MY_WEALTH],
     "read_my_onboarding_status": lambda i, r: [MY_WEALTH],
+    "read_scheme": lambda i, r: [("read_product_shelf", "Show me the product shelf.")],
 }
 
 
