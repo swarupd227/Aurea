@@ -119,6 +119,11 @@ async def barred(session: AsyncSession, firm: Firm, mandate: Mandate) -> dict[uu
 
     for instrument_id, reason in (await scheme_facts.bars(session, firm_id=firm.id)).items():
         out.setdefault(instrument_id, reason)
+    # What the client's IPS requires to be recorded compliant with a screen, and is not (B-442).
+    from app.aurea_core import values_overlay
+
+    for instrument_id, reason in (await values_overlay.bars(session, firm, mandate)).items():
+        out.setdefault(instrument_id, reason)
     return out
 
 

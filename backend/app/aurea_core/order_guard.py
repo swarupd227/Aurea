@@ -10,6 +10,9 @@ An Indian order also carries what trading costs besides tax (`frictions`, B-434)
 tax, the short-term lots a sale takes and what waiting changes. These are shown and refuse nothing, a mandate's hold
 on loaded units included: it binds the rebalancer, and a direct order is flagged.
 
+A screen the IPS requires (`values_overlay`, B-442) stops a buy through the shelf's bar, which says why; a sale is never
+stopped.
+
 Two more read India's own facts: a sale that needs units a lender holds a lien on (`pledges`, B-296), and a buy of an overseas product against
 the person's remittance headroom for the financial year (`lrs`, B-293). A sale also answers to its taxpayer's gain budget for the year
 (`gain_budget`, B-433).
@@ -25,7 +28,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import cash_movement, exits, firm_time, frictions, fund_acceptance, gain_budget, guardianship, harvest_guard, india_onboarding, ips, ips_sleeves, kyc_india, lrs, pledges, product_fit, product_gates, shelf, wash_sale
+from app.aurea_core import cash_movement, exits, firm_time, frictions, fund_acceptance, gain_budget, guardianship, harvest_guard, india_onboarding, ips, ips_sleeves, kyc_india, lrs, pledges, product_fit, product_gates, shelf, values_overlay, wash_sale
 from app.aurea_core import orders as order_engine
 from app.aurea_core.equity_comp import CONCENTRATED
 from app.aurea_core.risk_profile import CAPACITY_EQUITY_MAX
@@ -98,7 +101,7 @@ def _said(found: dict, policy: InvestmentPolicy) -> str:
     if found["kind"] in ("sleeve", "credit"):
         return ips_sleeves.refusal(found, policy.version)
     if found["kind"] == "restricted":
-        return f"{found['symbol']} is restricted by {v}."
+        return f"{found['symbol']} is restricted by {v}{values_overlay.substitute_words(policy, found['symbol'])}."
     if found["kind"] == "position":
         return f"{found['symbol']} would be {found['weight']:.1%} of this mandate, over the {found['limit']:.1%} limit in {v}."
     if found["kind"] == "cash":
@@ -150,7 +153,8 @@ async def review(session: AsyncSession, *, firm: Firm, mandate: Mandate, account
     refused += [f"{o['symbol']} is excluded by this mandate." for o in filling if o["side"] == "buy"
                 and ips.restricted_by(instruments[o["symbol"]], excluded)
                 and not ips.restricted_by(instruments[o["symbol"]], in_ips)]
-    refused += [_said(found, policy) for found in breaches]
+    # A purchase a required screen restricts is refused by the shelf's bar below, which gives the screen's own words.
+    refused += [_said(found, policy) for found in breaches if not found.get("screen")]
     # A purchase a sleeve limit or the credit floor cannot read goes ahead and is named (B-429).
     notes = [*(notes or []), *await ips.unread_purchases(session, policy, firm_id=firm.id, orders=[
         {**o, "instrument": instruments[o["symbol"]]} for o in filling])]

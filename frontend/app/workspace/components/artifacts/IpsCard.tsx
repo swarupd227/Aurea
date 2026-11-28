@@ -15,6 +15,7 @@ export interface IpsFinding {
   low?: number;
   high?: number;
   limit?: number;
+  screen?: string;
   until?: string;
   reason?: string;
   accepted_by?: string;
@@ -25,6 +26,9 @@ export interface IpsConstruction {
   bands?: Record<string, { min: number; max: number }>;
   sleeve_limits?: Record<string, { min: number | null; max: number | null; of: "portfolio" | "equity" }>;
   credit_floor?: { rating: string; min_share: number } | null;
+  /** Screens a purchase must be recorded compliant with, and what is bought where another may not be (B-442). */
+  required_screens?: { screen: string; label?: string; provider: string | null }[];
+  substitutions?: { for_symbol: string; buy_symbol: string }[];
 }
 
 /** One sleeve limit or the credit floor against the book: the range its share lies in on what is on file. */
@@ -93,7 +97,7 @@ const exact = (v: number | null | undefined) => (v == null ? "—" : `${Math.rou
 export function findingText(f: IpsFinding): string {
   if (f.kind === "allocation") return `${(f.asset_class ?? "").replace(/_/g, " ")} ${share(f.weight)} · ${exact(f.low)}-${exact(f.high)}`;
   if (f.kind === "position") return `${f.symbol} ${share(f.weight)} · limit ${share(f.limit, 0)}`;
-  if (f.kind === "restricted") return `${f.symbol} ${share(f.weight)} · restricted`;
+  if (f.kind === "restricted") return `${f.symbol} ${share(f.weight)} · ${f.screen ? `non-compliant ${f.screen}` : "restricted"}`;
   if (f.kind === "cash") return `cash ${share(f.weight)} · floor ${share(f.limit, 0)}`;
   if (f.kind === "sleeve" || f.kind === "credit") {
     const least = f.certain ? "" : f.side === "over" ? "≥" : "≤";
@@ -115,6 +119,15 @@ export function constructionTerms(t: IpsConstruction): string[] {
     ...Object.entries(t.bands ?? {}).map(([c, b]) => `${c.replace(/_/g, " ")} band ${bound(b.min, b.max)}`),
     ...Object.entries(t.sleeve_limits ?? {}).map(([s, l]) => `${SLEEVE_TEXT[s] ?? s} ${bound(l.min, l.max)}${l.of === "equity" ? " of equity" : ""}`),
     ...(t.credit_floor ? [`debt ${RATING_TEXT[t.credit_floor.rating] ?? t.credit_floor.rating} or better min ${exact(t.credit_floor.min_share)}`] : []),
+    ...overlayTerms(t),
+  ];
+}
+
+/** The screens a version requires and the substitutes it names, one chip each (B-442). */
+export function overlayTerms(t: IpsConstruction): string[] {
+  return [
+    ...(t.required_screens ?? []).map((r) => `only ${r.label ?? r.screen} compliant${r.provider ? ` · ${r.provider}` : ""}`),
+    ...(t.substitutions ?? []).map((s) => `${s.buy_symbol} for ${s.for_symbol}`),
   ];
 }
 

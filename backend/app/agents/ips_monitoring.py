@@ -33,7 +33,8 @@ def _words(f: dict) -> str:
     if kind == "position":
         return f"{f['symbol']} {f['weight']:.1%} against a limit of {f['limit']:.1%}"
     if kind == "restricted":
-        return f"{f['symbol']} held at {f['weight']:.1%}, and it is restricted"
+        screen = f", recorded non-compliant under the {f['screen']} screen the IPS requires" if f.get("screen") else ""
+        return f"{f['symbol']} held at {f['weight']:.1%}{screen}, and it is restricted"
     if kind == "cash":
         return f"cash {f['weight']:.1%} against a floor of {f['limit']:.1%}"
     return "the risk profile has changed since this IPS was accepted"

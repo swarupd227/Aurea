@@ -7774,6 +7774,61 @@ TOOLS: dict[str, Tool] = {
         output=ToolOutput("object", "STPs and their transfers"),
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM},
     ),
+
+    # B-442: values overlays - screens recorded from a named document, an IPS held to them, substitutes. Staff only.
+    "read_overlay": Tool(
+        key="read_overlay",
+        name="Read Values Overlay",
+        speaking_agent="astra",
+        description="Values overlays: Shariah, ESG, tobacco and other screens, as recorded from named documents. With a mandate_id or household_id: the screens the client's IPS requires, its restrictions, exclusions, substitutes and sleeve tilts, each holding against them with every provider's result, and the sector mix of the unrestricted model, of the restricted mix and of what is held, with the tilt the restriction causes. With a symbol: that instrument's results by provider, where providers disagree, and its recorded sector split. With neither: what is on file across the firm. State only these results, with their provider and document date: no index, screening feed or ESG score is read here, so never say from knowledge whether anything is compliant, ethical or in a sector, and give no score. 'not_screened' is not non-compliant and not compliant. Where providers disagree, say both. A tilt that is not assessed stays so. The research team reads by symbol only.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[
+            ToolInput("mandate_id", "uuid", "One mandate, from read_ips_monitoring, or leave out", required=False),
+            ToolInput("household_id", "uuid", "One household, or leave out", required=False),
+            ToolInput("symbol", "string", "One instrument by symbol, ISIN, AMFI code or name, or leave out", required=False),
+        ],
+        output=ToolOutput("object", "A mandate's, household's or instrument's overlay, or what is on file"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE, UserRole.OPERATIONS,
+                        UserRole.BRANCH_LEADER, UserRole.RESEARCH_CIO, UserRole.ADMIN},
+    ),
+    "record_instrument_screen": Tool(
+        key="record_instrument_screen",
+        name="Record Instrument Screen",
+        speaking_agent="astra",
+        description="Record what a named document states about one or more instruments: a screening result (screen, result and provider), a sector split, or both. One result is recorded against every instrument named, as for a compliant list; a sector split is for one instrument. Added and never edited: each provider's latest document stands. Record only what the person gives from the document, and never fill a result, a provider, a date or a sector share from knowledge. A recorded non-compliance with tobacco, alcohol, gambling, weapons or fossil_fuels flags the instrument, so mandates that exclude it read it. A mandate that requires a screen buys only what is recorded compliant.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this from the document? What mandates may buy, and what a rebalance proposes selling, change with it.",
+        inputs=[
+            ToolInput("symbols", "list[string]", "The instruments, each by symbol, ISIN, AMFI code or name", required=True),
+            ToolInput("document", "string", "The screening report, list, certificate or factsheet these come from", required=True),
+            ToolInput("as_of", "string", "The document's date, YYYY-MM-DD", required=True),
+            ToolInput("screen", "string", "shariah, esg, tobacco, alcohol, gambling, weapons or fossil_fuels, with result and provider", required=False),
+            ToolInput("result", "string", "compliant, non_compliant, or not_covered where the document says the provider no longer covers it", required=False),
+            ToolInput("provider", "string", "Who screened it, as the document names them", required=False),
+            ToolInput("sectors", "list[string]", "One instrument's sector shares in percent as the document states them, each like 'Financial services 32'. What is left out stays unclassified", required=False),
+        ],
+        output=ToolOutput("object", "The instrument's screens, or what is on file"),
+        roles_required={UserRole.RESEARCH_CIO, UserRole.PORTFOLIO_TEAM},
+    ),
+    "record_overlay_terms": Tool(
+        key="record_overlay_terms",
+        name="Record Screens And Substitutes In An IPS",
+        speaking_agent="astra",
+        description="Record, from the document the client accepted, the screens their IPS requires and the substitutes it names, as a new IPS version carrying every other term over. With a required screen the mandate buys only what is recorded compliant with it: what is recorded non-compliant is treated as restricted, and what is not screened is kept and not added to. A substitute is bought where the mandate may not buy the instrument it stands in for. Take every term from the user and never work one out or suggest an instrument. Tilts are sleeve limits and exclusions are restricted terms: record those with record_ips. The mandate needs an IPS in force. An adviser only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record these overlay terms? The rebalancer, direct orders and the IPS monitor will work to them, and they cannot be edited.",
+        inputs=[
+            ToolInput("mandate_id", "uuid", "The mandate, from read_ips_monitoring", required=True),
+            ToolInput("accepted_on", "string", "The date the client accepted it, YYYY-MM-DD", required=True),
+            ToolInput("document", "string", "Which document these terms come from", required=True),
+            ToolInput("reason", "string", "Why this replaces the version in force", required=True),
+            ToolInput("required_screens", "list[string]", "Screens a purchase must be recorded compliant with, each like 'shariah' or, where the document names whose screen, 'shariah by <provider>'. ['none'] removes them. Leave out to carry them over", required=False),
+            ToolInput("substitutions", "list[string]", "Each like 'ABC -> XYZ': XYZ is bought where ABC may not be. ['none'] removes them. Leave out to carry them over", required=False),
+        ],
+        output=ToolOutput("object", "The mandate's overlay under the new version"),
+        roles_required={UserRole.ADVISER},
+    ),
 }
 
 # Every tool a client holds. Each reads their own household only and none changes anything:

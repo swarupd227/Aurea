@@ -11,6 +11,8 @@ constraints: those become the first version. Terms are added and never edited.
 
 A version may also give a class its own band, limit a sleeve (gold, an equity cap segment, international equity) and
 set a credit-quality floor (`ips_sleeves.py`). A class with its own band is held to that, not the single drift band.
+It may also buy only what is recorded compliant with a screen and name substitutes (`values_overlay.py`): what is
+recorded non-compliant is treated as restricted, and what is not screened is not assessed.
 
 Reading the book against the terms reports and changes nothing. A breach is put to a person by the IPS
 monitor (`agents/ips_monitoring.py`), who fixes it or accepts it. An accepted breach is an exception: it
@@ -24,7 +26,7 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, ips_sleeves, shelf
+from app.aurea_core import firm_time, ips_sleeves, shelf, values_overlay
 from app.aurea_core.risk_profile import CAPACITY_EQUITY_MAX, on_file
 from app.aurea_core.valuation import latest_prices
 from app.models.enums import AssetClass
@@ -100,6 +102,7 @@ def _terms_view(p: InvestmentPolicy) -> dict:
         "min_cash": float(p.min_cash) if p.min_cash is not None else None,
         "restricted": list(p.restricted or []), "guardrail_spending": dict(p.guardrail_spending) if p.guardrail_spending else None,
         "bands": dict(p.bands or {}), "sleeve_limits": sleeves, "credit_floor": floor,
+        "required_screens": values_overlay.required_of(p), "substitutions": values_overlay.substitutions_of(p),
         "profile": dict(p.profile or {}), "document": p.document,
         "reason": p.reason, "source": p.source, "recorded_by": p.recorded_by, "recorded_by_role": p.recorded_by_role,
     }
@@ -112,14 +115,16 @@ def terms_view(policy: InvestmentPolicy) -> dict:
 
 def client_terms(terms: dict) -> dict:
     """The terms as a client reads them: what they accepted, and nothing the monitor found. A class band, a sleeve
-    limit or a credit floor appears only where the version holds one."""
+    limit, a credit floor, a required screen or a substitute appears only where the version holds one."""
     shown = {k: terms[k] for k in ("version", "accepted_on", "targets", "drift_band", "max_position", "min_cash", "restricted")}
-    return {**shown, **{k: terms[k] for k in ("bands", "sleeve_limits", "credit_floor") if terms.get(k)}}
+    held = ("bands", "sleeve_limits", "credit_floor", "required_screens", "substitutions")
+    return {**shown, **{k: terms[k] for k in held if terms.get(k)}}
 
 
 def findings_of(terms: dict, *, weights: dict[str, float], positions: list[dict], profile: dict) -> list[dict]:
     """Every term the book is outside, each with how far. `positions` are one row per instrument:
-    {symbol, weight, restricted}, with its `reading` where the terms limit a sleeve or the debt's credit. Cash sits
+    {symbol, weight, restricted}, with its `reading` where the terms limit a sleeve or the debt's credit and `screen`
+    where it is restricted only because it is recorded non-compliant with a required screen. Cash sits
     outside the band, as it does in the rebalancer, and answers only to its floor. A class with its own band is held to
     it and not to the single one. Pure, and the same test the rebalancer uses: a band is breached only past its edge."""
     band, own, found = terms["drift_band"], terms.get("bands") or {}, []
@@ -144,7 +149,8 @@ def findings_of(terms: dict, *, weights: dict[str, float], positions: list[dict]
                           "weight": round(p["weight"], 4), "limit": limit, "excess": round(p["weight"] - limit, 5)})
         if p["restricted"]:
             found.append({"term": f"restricted:{p['symbol']}", "kind": "restricted", "symbol": p["symbol"],
-                          "weight": round(p["weight"], 4), "excess": round(p["weight"], 5)})
+                          "weight": round(p["weight"], 4), "excess": round(p["weight"], 5),
+                          **({"screen": p["screen"]} if p.get("screen") else {})})
     floor, cash = terms.get("min_cash"), weights.get("cash", 0.0)
     if floor is not None and cash < floor:
         found.append({"term": "cash", "kind": "cash", "weight": round(cash, 4), "limit": floor, "excess": round(floor - cash, 5)})
@@ -185,9 +191,18 @@ async def accepted_terms(session: AsyncSession, policy: InvestmentPolicy | None,
     return set(await _exceptions(session, policy, today))
 
 
-async def _book(session: AsyncSession, mandate: Mandate, restricted: list[str], prices: dict, read=None) -> dict:
+def _barred(inst: Instrument | None, restricted, screened: dict) -> dict:
+    """Whether the terms will not have this on the book, naming the screen where only a screen says so."""
+    listed = restricted_by(inst, restricted)
+    screen = None if listed or inst is None else screened.get(inst.symbol)
+    return {"restricted": listed or bool(screen), **({"screen": screen} if screen else {})}
+
+
+async def _book(session: AsyncSession, mandate: Mandate, restricted: list[str], prices: dict, read=None,
+                screened: dict | None = None) -> dict:
     """The mandate's holdings and cash as weights, on the values the rebalancer reads. `read` (ips_sleeves.reader) adds
-    each instrument's reading, for terms that need one."""
+    each instrument's reading, for terms that need one; `screened` (values_overlay.screened_out) is what a required
+    screen records as non-compliant."""
     accounts = (await session.execute(select(Account).where(Account.mandate_id == mandate.id))).scalars().all()
     by_class: dict[str, float] = {}
     by_instrument: dict[uuid.UUID, float] = {}
@@ -209,8 +224,8 @@ async def _book(session: AsyncSession, mandate: Mandate, restricted: list[str], 
         total += value
         price = prices.get(instrument_id)
         synthetic = synthetic or (price is not None and not price.is_real)
-        positions.append({"symbol": inst.symbol if inst else "?", "value": value, "restricted": restricted_by(inst, restricted), "diversified": instrument_id in funds,
-                          **({"reading": read(inst)} if read else {})})
+        positions.append({"symbol": inst.symbol if inst else "?", "value": value, **_barred(inst, restricted, screened or {}),
+                          "diversified": instrument_id in funds, **({"reading": read(inst)} if read else {})})
     if total <= 0:
         return {"total": 0.0, "weights": {}, "positions": [], "synthetic": False}
     return {"total": total, "weights": {c: v / total for c, v in by_class.items()}, "synthetic": synthetic,
@@ -218,9 +233,9 @@ async def _book(session: AsyncSession, mandate: Mandate, restricted: list[str], 
 
 
 async def book_after(session: AsyncSession, mandate: Mandate, *, firm: Firm, orders: list[dict], restricted: list | tuple = (),
-                     read=None) -> dict:
+                     read=None, screened: dict | None = None) -> dict:
     """The mandate's weights and positions as they stand and as these orders would leave them."""
-    book = await _book(session, mandate, list(restricted), await latest_prices(session, firm.id), read)
+    book = await _book(session, mandate, list(restricted), await latest_prices(session, firm.id), read, screened)
     total = book["total"]
     if total <= 0:
         return {"total": 0.0, "weights_before": {}, "weights_after": {}, "positions_before": [], "positions_after": []}
@@ -231,7 +246,7 @@ async def book_after(session: AsyncSession, mandate: Mandate, *, firm: Firm, ord
         cls = str(o["instrument"].asset_class)
         values[cls] = values.get(cls, 0.0) + signed
         values["cash"] = values.get("cash", 0.0) - signed
-        row = positions.setdefault(o["symbol"], {"symbol": o["symbol"], "value": 0.0, "restricted": restricted_by(o["instrument"], restricted),
+        row = positions.setdefault(o["symbol"], {"symbol": o["symbol"], "value": 0.0, **_barred(o["instrument"], restricted, screened or {}),
                                                  "diversified": o["instrument"].id in await shelf.diversified(session, firm.id),
                                                  **({"reading": read(o["instrument"])} if read else {})})
         row["value"] += signed
@@ -249,7 +264,8 @@ async def orders_against(session: AsyncSession, mandate: Mandate, *, firm: Firm,
         return None, []
     terms = _terms_view(policy)
     read = await ips_sleeves.reader(session, firm.id) if ips_sleeves.limited(terms) else None
-    book = await book_after(session, mandate, firm=firm, orders=orders, restricted=terms["restricted"], read=read)
+    book = await book_after(session, mandate, firm=firm, orders=orders, restricted=terms["restricted"], read=read,
+                            screened=await values_overlay.screened_out(session, firm.id, policy))
     if book["total"] <= 0:
         return policy, []
     # The profile is left as accepted: an order does not change one, and a change is the monitor's.
@@ -299,7 +315,8 @@ async def _view(session: AsyncSession, mandate: Mandate, household: Household | 
     targets, band, model_name = await model_terms(session, mandate.model_portfolio_id)
     terms = _terms_view(policy) if policy else None
     read = await ips_sleeves.reader(session, mandate.firm_id) if ips_sleeves.limited(terms) else None
-    book = await _book(session, mandate, terms["restricted"] if terms else [], prices, read)
+    book = await _book(session, mandate, terms["restricted"] if terms else [], prices, read,
+                       await values_overlay.screened_out(session, mandate.firm_id, policy))
     row = {
         "mandate_id": str(mandate.id), "mandate": mandate.name, "model": model_name,
         "household_id": str(household.id) if household else None, "household": household.name if household else None,
@@ -326,6 +343,9 @@ async def _view(session: AsyncSession, mandate: Mandate, household: Household | 
     if ips_sleeves.limited(terms):
         row["limits"] = ips_sleeves.assess(terms, book["positions"])
         row["unassessed"] = [x for x in row["limits"] if x["status"] == "not_assessed"]
+    # What is held under a required screen and not recorded either way is not assessed (B-442).
+    row["unassessed"] = [*row["unassessed"], *await values_overlay.unsettled(
+        session, mandate.firm_id, policy, [p["symbol"] for p in book["positions"]])]
     # A term that cannot be read from what is on file keeps a mandate from reading as inside every term.
     row["status"] = ("breach" if row["findings"] else "excepted" if row["excepted"]
                      else "not_assessed" if row["unassessed"] else "within")
@@ -429,11 +449,13 @@ def _targets(given: dict) -> dict[str, float]:
 async def prepare_record(session: AsyncSession, mandate_id: uuid.UUID, *, firm_id: uuid.UUID, accepted_on: date | None,
                          document: str | None, targets: dict | None = None, drift_band=None, max_position=None,
                          min_cash=None, restricted: list | None = None, reason: str | None = None, guardrail_spending: dict | None = None,
-                         bands=None, sleeve_limits=None, credit_floor: str | None = None) -> dict:
+                         bands=None, sleeve_limits=None, credit_floor: str | None = None,
+                         required_screens=None, substitutions=None) -> dict:
     """Everything recording would refuse, refused without writing, so a Confirm card that would only
     fail is not shown. Left out, the targets and band are the model's and the restrictions the mandate's
-    exclusions; the limits have no default, because only the document can say what they are. Class bands, sleeve limits
-    and the credit floor left out are carried from the version in force, and "none" removes them."""
+    exclusions; the limits have no default, because only the document can say what they are. Class bands, sleeve limits,
+    the credit floor, required screens and substitutes left out are carried from the version in force, and "none" removes
+    them."""
     mandate = await session.get(Mandate, mandate_id)
     if mandate is None or mandate.firm_id != firm_id or not mandate.is_active:
         raise IpsError("Mandate not found.")
@@ -489,11 +511,17 @@ async def prepare_record(session: AsyncSession, mandate_id: uuid.UUID, *, firm_i
                                                  targets=weights, drift_band=band, ceiling=ceiling, capacity=capacity)
     except ips_sleeves.SleeveError as exc:
         raise IpsError(str(exc))
-    ready = {**construction, "mandate": mandate, "accepted_on": accepted_on, "document": named, "targets": weights, "drift_band": band,
+    try:
+        overlay = await values_overlay.prepare_terms(session, firm_id, required_screens=required_screens, substitutions=substitutions,
+                                                     was=was, restricted=barred, exclusions=exclusions_of(mandate))
+    except values_overlay.OverlayError as exc:
+        raise IpsError(str(exc))
+    ready = {**construction, **overlay, "mandate": mandate, "accepted_on": accepted_on, "document": named, "targets": weights, "drift_band": band,
              "max_position": limit, "min_cash": floor, "restricted": barred, "reason": why, "was": was, "guardrail_spending": guard,
              "version": (was.version if was else 0) + 1, "profile": {"risk_profile": profile, "capacity_for_loss": capacity}}
     if (was and all((_terms_view(was)[k]) == ready[k] for k in ("targets", "drift_band", "max_position", "min_cash", "restricted", "guardrail_spending"))
-            and (was.bands or None, was.sleeve_limits or None) == (ready["bands"], ready["sleeve_limits"])):
+            and (was.bands or None, was.sleeve_limits or None) == (ready["bands"], ready["sleeve_limits"])
+            and (was.required_screens or None, was.substitutions or None) == (ready["required_screens"], ready["substitutions"])):
         raise IpsError(f"These are the terms of version {was.version}.")
     return ready
 
@@ -504,17 +532,20 @@ def _row(ready: dict, *, firm_id: uuid.UUID, by: str, role: str, source: str) ->
         targets=ready["targets"], drift_band=ready["drift_band"], max_position=ready["max_position"],
         min_cash=ready["min_cash"], restricted=ready["restricted"], guardrail_spending=ready["guardrail_spending"], profile=ready["profile"], document=ready["document"],
         bands=ready["bands"], sleeve_limits=ready["sleeve_limits"],
+        required_screens=ready["required_screens"], substitutions=ready["substitutions"],
         reason=ready["reason"], source=source, recorded_by=by, recorded_by_role=role)
 
 
 async def record(session: AsyncSession, mandate_id: uuid.UUID, *, firm_id: uuid.UUID, accepted_on: date | None,
                  document: str | None, by: str, role: str, targets: dict | None = None, drift_band=None,
                  max_position=None, min_cash=None, restricted: list | None = None, reason: str | None = None,
-                 guardrail_spending: dict | None = None, bands=None, sleeve_limits=None, credit_floor: str | None = None) -> dict:
+                 guardrail_spending: dict | None = None, bands=None, sleeve_limits=None, credit_floor: str | None = None,
+                 required_screens=None, substitutions=None) -> dict:
     ready = await prepare_record(session, mandate_id, firm_id=firm_id, accepted_on=accepted_on, document=document,
                                  targets=targets, drift_band=drift_band, max_position=max_position, min_cash=min_cash,
                                  restricted=restricted, reason=reason, guardrail_spending=guardrail_spending, bands=bands,
-                                 sleeve_limits=sleeve_limits, credit_floor=credit_floor)
+                                 sleeve_limits=sleeve_limits, credit_floor=credit_floor, required_screens=required_screens,
+                                 substitutions=substitutions)
     policy = _row(ready, firm_id=firm_id, by=by, role=str(role), source="recorded")
     session.add(policy)
     await session.flush()
@@ -524,6 +555,7 @@ async def record(session: AsyncSession, mandate_id: uuid.UUID, *, firm_id: uuid.
         "max_position": ready["max_position"], "min_cash": ready["min_cash"], "restricted": ready["restricted"],
         "guardrail_spending": ready["guardrail_spending"], "document": ready["document"], "reason": ready["reason"],
         "bands": ready["bands"], "sleeve_limits": ready["sleeve_limits"],
+        "required_screens": ready["required_screens"], "substitutions": ready["substitutions"],
     })
     return {**await for_mandate(session, mandate_id, firm_id=firm_id), "version": policy.version}
 

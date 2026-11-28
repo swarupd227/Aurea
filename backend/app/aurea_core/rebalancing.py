@@ -346,6 +346,9 @@ def optimise(
     # False: no class is trimmed for being over its band. What the IPS or an exclusion requires is still sold, and the
     # purchases are paid from free cash and those sales (B-435).
     trim: bool = True,
+    # An ungoverned model only (B-442): {instrument id: the symbol it stands in for} where the IPS names it in place of
+    # one this mandate may not buy. A pick named here is bought before whatever else the class holds.
+    stand_ins: dict[str, str] | None = None,
 ) -> RebalanceResult:
     total_value = sum(p.market_value for p in positions) + cash
     if total_value <= 0:
@@ -742,6 +745,8 @@ def optimise(
             target_pos = next((p for p in candidates if p.instrument_id not in wash.no_buy), None)
             if target_pos is None and pick is not None and pick.instrument_id not in wash.no_buy:
                 target_pos = pick
+            if pick is not None and pick.instrument_id in (stand_ins or {}) and pick.instrument_id not in wash.no_buy:
+                target_pos = next((p for p in candidates if p.instrument_id == pick.instrument_id), pick)
             if target_pos is None and (candidates or pick is not None):
                 blocked = candidates[0] if candidates else pick
                 window = wash.no_buy[blocked.instrument_id]
@@ -814,7 +819,9 @@ def optimise(
                 note = sleeves.unrecorded(target_pos) if buy_value > 0 else None
                 if note:
                     limitations.append(note)
-            buy_value = _buy(cls, target_pos, buy_value)
+            replaced = (stand_ins or {}).get(target_pos.instrument_id)
+            buy_value = (_buy(cls, target_pos, buy_value, f"Substitute for {replaced}") if replaced
+                         else _buy(cls, target_pos, buy_value))
             if not buy_value:
                 if not capped:
                     underfunded.append((cls, wanted, 0.0))

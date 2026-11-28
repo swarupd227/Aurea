@@ -22,7 +22,7 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import advisers, firm_time, ips, markets, product_distribution as pd, shelf
+from app.aurea_core import advisers, firm_time, ips, markets, product_distribution as pd, shelf, values_overlay
 from app.aurea_core.risk_profile import CAPACITIES, CAPACITY_EQUITY_MAX, on_file
 from app.models.graph import Account, Household, Mandate, Person
 from app.models.portfolio import Holding, Instrument
@@ -104,9 +104,14 @@ async def _mandate(session: AsyncSession, firm: Firm, inst: Instrument, tm, mand
     if tm.markets and (market is None or market.code not in tm.markets):
         line("market", "gate", f"the household is taxed in {market.code if market else 'a market with no rules here'}, and the product is for {', '.join(tm.markets)}")
     barred = await shelf.barred(session, firm, mandate)
-    # The shelf also bars a negative target market; that is said once, as its own line, below.
-    if inst.id in barred and not barred[inst.id].startswith("in its negative target market"):
+    # The shelf also bars a negative target market; that is said once, as its own line, below. A screen the IPS requires
+    # is its own line too (B-442): not screened, or disputed, is a fact still needed and not a no.
+    screen = (await values_overlay.screen_bars(session, firm, mandate)).get(inst.id)
+    if inst.id in barred and not barred[inst.id].startswith("in its negative target market") \
+            and not (screen and barred[inst.id] == screen.reason):
         line("shelf", "gate", f"{inst.symbol} is {barred[inst.id]}")
+    if screen:
+        line("values_screen", "gate" if screen.code == "non_compliant" else "missing", f"{inst.symbol} is {screen.reason}")
     policy = await ips.in_force(session, mandate.id)
     if policy and ips.restricted_by(inst, list(policy.restricted or [])):
         line("ips", "gate", f"{inst.symbol} is restricted by IPS version {policy.version}")
@@ -256,7 +261,7 @@ async def for_book(session: AsyncSession, firm: Firm, inst: Instrument, *, advis
 
 # What the order guard already reads for itself, the negative target market among it (through the shelf's bar);
 # the target market adds the rest, which is named and does not stop the order.
-_GUARDED = {"leaving", "shelf", "ips", "exclusion", "capacity_ceiling", "holds", "negative_market", "ticket"}
+_GUARDED = {"leaving", "shelf", "ips", "exclusion", "capacity_ceiling", "holds", "negative_market", "ticket", "values_screen"}
 
 
 async def order_check(session: AsyncSession, firm: Firm, mandate: Mandate, inst: Instrument) -> tuple[str | None, str | None]:

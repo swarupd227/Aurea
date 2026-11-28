@@ -7,7 +7,7 @@ import { useApi } from "@/lib/hooks";
 import { withRef } from "@/lib/refs";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 import {
-  IpsFindings, IpsStatusChip, measuredText, share, type IpsMandate,
+  IpsFindings, IpsStatusChip, measuredText, overlayTerms, share, type IpsMandate,
 } from "@/app/workspace/components/artifacts/IpsCard";
 import { ViewLink, useViewNav } from "./ViewNav";
 import { AllClients, ViewHeader } from "./ViewHeader";
@@ -177,6 +177,7 @@ export function IpsView({ household = null }: { household?: string | null }) {
                         <td className="px-4 py-2 text-right font-mono text-xs tabular-nums text-ink-muted">{share(m.drift_band)}</td>
                         <td className="px-4 py-2">
                           <IpsFindings row={m} />
+                          {m.ips && overlayTerms(m.ips).map((t) => <span key={t} className="chip text-ink-muted" data-testid="ips-overlay-term">{t}</span>)}
                           {m.model_drift?.outside && <span className="chip text-warn">model drift {share(m.model_drift.max_drift)}</span>}
                         </td>
                         <td className="px-4 py-2">

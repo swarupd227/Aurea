@@ -33,6 +33,7 @@ from app.llm.gain_budget_executors import GainBudgetExecutors
 from app.llm.frictions_executors import FrictionExecutors
 from app.llm.stp_executors import StpExecutors
 from app.llm.new_money_executors import NewMoneyExecutors
+from app.llm.values_overlay_executors import ValuesOverlayExecutors
 from app.llm.model_executors import ModelExecutors
 from app.llm.transition_executors import TransitionExecutors
 from app.llm.cma_executors import CmaExecutors, cma_rows, cma_terms
@@ -122,7 +123,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -420,6 +421,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._stp_map(),
             # India's construction anchor map (B-450): app/llm/anchor_executors.py.
             **self._anchor_map_tools(),
+            # Values overlays (B-442): app/llm/values_overlay_executors.py.
+            **self._overlay_map(),
             # Model portfolios as versioned, committee-approved products (B-431): app/llm/model_executors.py.
             **self._model_map(),
             # India's transition glidepath (B-436): app/llm/transition_executors.py.
@@ -3880,7 +3883,11 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                 ("Targets", ", ".join(f"{c.replace('_', ' ')} {w:.1%}" for c, w in r["targets"].items())),
                 ("Band", f"±{r['drift_band']:.1%}"), ("Largest holding", share(r["max_position"])),
                 ("Cash floor", share(r["min_cash"])), ("Restricted", ", ".join(r["restricted"]) or None),
-                *ips_sleeves.card_rows(r), ("Reason", r["reason"])]
+                *ips_sleeves.card_rows(r),
+                # Screens and substitutes are carried over: record_overlay_terms changes them (B-442).
+                ("Screens required", ", ".join(x["screen"].replace("_", " ") for x in r["required_screens"] or []) or None),
+                ("Substitutes", ", ".join(f"{x['buy_symbol']} for {x['for_symbol']}" for x in r["substitutions"] or []) or None),
+                ("Reason", r["reason"])]
 
     async def read_reconciliation(self, inputs: dict[str, Any]) -> dict[str, Any]:
         from app.aurea_core import reconciliation
@@ -5849,6 +5856,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._load_hold_preview(inputs))
         if tool_key == "set_new_money_months":
             return rows(*await self._new_money_preview(inputs))
+        if tool_key in ("record_instrument_screen", "record_overlay_terms"):
+            return rows(*await self._overlay_preview(tool_key, inputs))
         if tool_key == "adopt_transition_plan":
             return rows(*await self._transition_preview(inputs))
         if tool_key in ("propose_model_version", "decide_model_version", "record_model_review", "retire_model"):

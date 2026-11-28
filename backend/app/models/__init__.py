@@ -144,3 +144,5 @@ from app.models import transition  # noqa: F401,E402
 from app.models import research_file  # noqa: F401,E402
 # A program's recorded cost document, for the side-by-side yearly cost (B-441).
 from app.models import program_quote  # noqa: F401,E402
+# What a person recorded from a named document for a values overlay: screens and sector splits (B-442).
+from app.models import values_overlay  # noqa: F401,E402

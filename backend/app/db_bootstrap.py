@@ -309,6 +309,10 @@ async def bootstrap() -> None:
         await conn.execute(text("ALTER TABLE program_selection ADD COLUMN IF NOT EXISTS cost_comparison JSON"))
         # B-434: the exit load a redemption's confirmation shows.
         await conn.execute(text("ALTER TABLE mf_order_record ADD COLUMN IF NOT EXISTS exit_load_charged NUMERIC(20,2)"))
+        # B-442: the screens an IPS version buys only what is recorded compliant with, and its substitutes. Empty on every
+        # version recorded before: none required and none named.
+        await conn.execute(text("ALTER TABLE investment_policy ADD COLUMN IF NOT EXISTS required_screens JSON"))
+        await conn.execute(text("ALTER TABLE investment_policy ADD COLUMN IF NOT EXISTS substitutions JSON"))
 
         # Seed default segments and mandate type configs for each firm (idempotent).
         firms = (await conn.execute(text("SELECT id FROM firm"))).fetchall()

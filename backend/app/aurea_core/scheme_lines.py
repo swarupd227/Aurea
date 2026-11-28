@@ -6,6 +6,8 @@ proportion of their weights. An ungoverned model has none of this: `rebalancing.
 
   - A purchase goes to the line, in the plan the mandate's licence buys; where the line cannot be bought, to the
     substitute the version records; where neither can, nothing is bought and the amount is the adviser's to place.
+    Where the client's IPS names its own substitute for a line this mandate may not buy (B-442), that one stands in
+    place of the version's.
   - A line cannot be bought where there is no such plan on file, the IPS restricts it, the mandate excludes it, the shelf
     bars it, the market's tax or trade window bars it today, it has no price, or the IPS's position or sleeve limit leaves
     no room for any of it. A private holding is not barred: it is subscribed to outside the OMS, and is said so.
@@ -45,10 +47,11 @@ def _same_scheme(a: Instrument, b: Instrument) -> bool:
 
 
 async def read(session, *, firm_id: uuid.UUID, resolved: list, exclusions: set[str], restricted: list[str], barred: dict,
-               prices: dict, unit_dp, account=None) -> list[dict]:
+               prices: dict, unit_dp, account=None, stand_ins: dict | None = None) -> list[dict]:
     """Each line of an approved version as this mandate may buy it today, JSON-able: the scheme in the licence's plan, its
     substitute, why either may not be bought, and which instruments count as it. `resolved` is
-    `model_governance.resolve_lines`; `unit_dp(instrument)` gives the decimals it trades in."""
+    `model_governance.resolve_lines`; `unit_dp(instrument)` gives the decimals it trades in; `stand_ins` is what the IPS
+    names in place of an instrument (`values_overlay.substitute_ids`)."""
     from app.aurea_core import ips
 
     instruments = {i.id: i for i in (await session.execute(select(Instrument).where(Instrument.firm_id == firm_id))).scalars().all()}
@@ -79,6 +82,12 @@ async def read(session, *, firm_id: uuid.UUID, resolved: list, exclusions: set[s
         substitute = (choice(r.substitute_id, line.substitute_symbol, None, None) if line.substitute_id else None)
         own = [i for i in (r.instrument_id, line.instrument_id) if i in instruments]
         stand = [i for i in (r.substitute_id, line.substitute_id) if i in instruments]
+        # The client's own substitute, where this mandate may not buy the line and may buy what is named.
+        named_by_ips = next((stand_ins[i] for i in (r.instrument_id, line.instrument_id) if i in (stand_ins or {})), None)
+        if buys["bar"] and named_by_ips in instruments and str(instruments[named_by_ips].asset_class) == line.asset_class:
+            theirs = choice(named_by_ips, None, None, None)
+            if not theirs["bar"]:
+                substitute, stand = theirs, [named_by_ips, *stand]
         if key in out:       # two lines that this mandate buys as one scheme
             row = out[key]
             row["weight"] = round(row["weight"] + line.target_weight, 6)

@@ -322,7 +322,13 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
       return r.scope === "household" && typeof r.household_id === "string" ? `/studio/messages/${r.household_id}` : "/studio/messages";
     case "read_ips_monitoring":
     case "record_ips":
+    case "record_overlay_terms":
       return onClient("/studio/ips");
+    // Values overlays (B-442): one client's opens the IPS view on them, an instrument's the product shelf.
+    case "read_overlay":
+      return typeof r.household_id === "string" ? onClient("/studio/ips") : r.view === "mandate" ? "/studio/ips" : "/studio/products";
+    case "record_instrument_screen":
+      return "/studio/products";
     case "read_client_reviews":
     case "record_client_review":
     case "set_review_cadence":

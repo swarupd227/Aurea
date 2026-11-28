@@ -177,6 +177,10 @@ class InvestmentPolicy(Base):
     # A class's own range, and sleeve limits with a credit-quality floor (B-429, `aurea_core/ips_sleeves.py`). Empty: none.
     bands: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     sleeve_limits: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # The screens a purchase must be recorded compliant with, and what is bought where another may not be (B-442,
+    # `aurea_core/values_overlay.py`). Empty: none.
+    required_screens: Mapped[list | None] = mapped_column(JSON(none_as_null=True), nullable=True)
+    substitutions: Mapped[list | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     # What the mandate said when this was accepted, so a later risk decision shows it is out of date.
     profile: Mapped[dict] = mapped_column(JSON, default=dict)
     document: Mapped[str] = mapped_column(String(300))  # which document these terms come from

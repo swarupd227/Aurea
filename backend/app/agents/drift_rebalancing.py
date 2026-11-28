@@ -6,6 +6,9 @@ optimisation, drafts a multi-custodian order set with a plain-language rationale
 the firm's house views, and routes it to the adviser for approve / modify / dismiss at
 Tier 2. On approval it routes the draft order set to the (mock) OMS — no live execution.
 
+A screen the IPS requires and the substitutes it names are read from `values_overlay.py` (B-442): what is recorded
+non-compliant is sold as restricted, what is not screened is kept and not added to.
+
 For an Indian household, new money is read first (`new_money.py`, B-435): where the months an adviser recorded are enough
 for the SIP flow to close the drift, no holding is trimmed, and approving raises one task. No SIP is ever changed here."""
 from __future__ import annotations
@@ -17,7 +20,7 @@ from sqlalchemy import select
 
 from app.agents._common import firm_voice, narrate
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
-from app.aurea_core import cash_movement, consent, firm_time, frictions, fund_switches, gain_budget, harvest_guard, india_onboarding, ips, ips_sleeves, knowledge, licences, markets, model_governance, new_money, scheme_lines, shelf, tax_india, wash_sale
+from app.aurea_core import cash_movement, consent, firm_time, frictions, fund_switches, gain_budget, harvest_guard, india_onboarding, ips, ips_sleeves, knowledge, licences, markets, model_governance, new_money, scheme_lines, shelf, tax_india, values_overlay, wash_sale
 from app.aurea_core.risk_profile import CAPACITY_EQUITY_MAX as _CAPACITY_EQUITY_MAX, model_fit, on_file
 from app.aurea_core.rebalancing import Lot, Position, WashSaleGuard, indian_unit_dp, optimise
 from app.aurea_core.valuation import latest_prices
@@ -80,8 +83,9 @@ class DriftRebalancingAgent(BaseAgent):
             ).scalars().all()
         ov = (ctx.config or {}).get("overrides") or {}
         exclusions = set(ips.exclusions_of(mandate)) | set(ov.get("exclude") or [])
-        if policy:
-            exclusions |= set(policy.restricted or [])
+        # What the IPS restricts, and what a screen it requires records as non-compliant (B-442).
+        restricted = ([*(policy.restricted or []), *await values_overlay.screened_out(s, ctx.firm.id, policy)] if policy else [])
+        exclusions |= set(restricted)
         # What the shelf bars may not be bought, whatever the model nominates. It is not an exclusion: an
         # excluded position is divested, and a closed product is a person's decision to leave.
         off_shelf = await shelf.barred(s, ctx.firm, mandate)
@@ -91,17 +95,34 @@ class DriftRebalancingAgent(BaseAgent):
         # never populated or read, which is why an under-weight class with no existing
         # holding produced "no instrument available" and no order.
         model_picks: dict[str, dict] = {}
+        # What the IPS names in place of an instrument this mandate may not buy (B-442).
+        swaps = values_overlay.substitute_ids(policy)
+
+        def may_buy(inst) -> bool:
+            return bool(inst and not (inst.values_tags or {}).get("sin") and not ips.restricted_by(inst, exclusions)
+                        and inst.id not in off_shelf)
+
+        async def stand_in(inst):
+            other = await s.get(Instrument, swaps[inst.id]) if inst and inst.id in swaps and not may_buy(inst) else None
+            return other if may_buy(other) and str(other.asset_class) == str(inst.asset_class) else None
+
+        def pick_of(inst, **extra) -> dict:
+            return {
+                "instrument_id": str(inst.id), "symbol": inst.symbol,
+                "name": inst.name, "asset_class": inst.asset_class,
+                "market_type": inst.market_type,
+                "unit_dp": indian_unit_dp(inst.symbol, inst.market_symbol, inst.values_tags) if india else None,
+                **extra,
+            }
+
         for t in targets:
             target_weights[t.asset_class] = target_weights.get(t.asset_class, 0.0) + float(t.target_weight)
             if t.instrument_id and t.asset_class not in model_picks:
                 inst = await s.get(Instrument, t.instrument_id)
                 if inst and not ips.restricted_by(inst, exclusions) and inst.id not in off_shelf:
-                    model_picks[t.asset_class] = {
-                        "instrument_id": str(inst.id), "symbol": inst.symbol,
-                        "name": inst.name, "asset_class": inst.asset_class,
-                        "market_type": inst.market_type,
-                        "unit_dp": indian_unit_dp(inst.symbol, inst.market_symbol, inst.values_tags) if india else None,
-                    }
+                    model_picks[t.asset_class] = pick_of(inst)
+                elif other := await stand_in(inst):
+                    model_picks[t.asset_class] = pick_of(other, substitute_for=inst.symbol)
         if policy:
             target_weights = {c: float(w) for c, w in (policy.targets or {}).items()}
 
@@ -163,7 +184,7 @@ class DriftRebalancingAgent(BaseAgent):
                     "cost_basis": float(h.cost_basis or 0),
                     "account_id": str(acc.id), "custodian": acc.custodian or "—",
                     "excluded": excluded, "protected": bool(inst and inst.symbol in protect),
-                    "ips_restricted": bool(policy and inst and ips.restricted_by(inst, policy.restricted or []) and f"restricted:{inst.symbol}" not in accepted),
+                    "ips_restricted": bool(policy and inst and ips.restricted_by(inst, restricted) and f"restricted:{inst.symbol}" not in accepted),
                     "over_limit_accepted": bool(inst and f"position:{inst.symbol}" in accepted), "diversified": h.instrument_id in funds,
                     "tradeable": bool(inst and inst.market_type == MarketType.PUBLIC),
                     "unit_dp": indian_unit_dp(inst.symbol, inst.market_symbol, inst.values_tags) if india and inst else None,
@@ -186,10 +207,19 @@ class DriftRebalancingAgent(BaseAgent):
                                       else f"under an exit load until {firm_time.spoken(until)}" if until
                                       else "under an exit load that no day frees")
 
+        # What is held and may not be bought, with a substitute named: it takes the class's purchases of an ungoverned
+        # model, largest holding first, where the model's own nomination did not already give one (B-442).
+        if not approved:
+            for p in sorted(positions, key=lambda p: -p["market_value"]):
+                if (model_picks.get(p["asset_class"]) or {}).get("substitute_for"):
+                    continue
+                if other := await stand_in(await s.get(Instrument, uuid.UUID(p["instrument_id"]))):
+                    model_picks[p["asset_class"]] = pick_of(other, substitute_for=p["symbol"])
+
         # A governed model is bought by its scheme lines (B-432): each in the licence's plan, with its recorded substitute.
         lines = await scheme_lines.read(
             s, firm_id=ctx.firm.id, resolved=resolved, exclusions=exclusions, barred=off_shelf, prices=prices,
-            restricted=list((policy.restricted if policy else None) or []),
+            restricted=restricted, stand_ins=swaps,
             account=max(accounts, key=lambda a: float(a.cash_balance or 0), default=None),
             unit_dp=lambda inst: indian_unit_dp(inst.symbol, inst.market_symbol, inst.values_tags) if india else None,
         ) if approved else None
@@ -218,7 +248,7 @@ class DriftRebalancingAgent(BaseAgent):
             read = await new_money.sensed(
                 s, ctx.firm, mandate, today=today, positions=positions, picks=list(model_picks.values()), lines=lines,
                 exclusions=exclusions, barred=off_shelf, cash=cash,
-                restricted=list((policy.restricted if policy else None) or []),
+                restricted=restricted,
                 max_position=float(policy.max_position) if policy and policy.max_position is not None else None)
 
         return {
@@ -238,6 +268,7 @@ class DriftRebalancingAgent(BaseAgent):
             "sleeve_readings": await ips_sleeves.readings_for(s, ctx.firm.id, ips_sleeves.carried(policy),
                 [*(p["instrument_id"] for p in (*positions, *model_picks.values())), *scheme_lines.instrument_ids(lines)]),
             "scheme_lines": lines,
+            "overlay_notes": await values_overlay.held_notes(s, ctx.firm.id, policy, [p["symbol"] for p in positions]),
             "cgt_budget": cgt_budget,
             "gain_budget": gain_budget.slim(taxpayer) if taxpayer else None,
             "positions": positions,
@@ -324,6 +355,7 @@ class DriftRebalancingAgent(BaseAgent):
             keep_over_limit={p["instrument_id"] for p in sensed["positions"] if p.get("over_limit_accepted")},
             funds={p["instrument_id"] for p in sensed["positions"] if p.get("diversified")},
             not_buyable=set(sensed.get("off_shelf") or []), schemes=plan, trim=trim,
+            stand_ins={p["instrument_id"]: p["substitute_for"] for p in sensed.get("model_picks", []) if p.get("substitute_for")},
         )
         return result, limits
 
@@ -377,6 +409,7 @@ class DriftRebalancingAgent(BaseAgent):
         class_bands = sensed.get("class_bands") or {}
         if limits:
             result.limitations.extend(limits.after(result.orders))
+        result.limitations.extend(sensed.get("overlay_notes") or [])      # held under a required screen, not settled (B-442)
 
         # Risk capacity guardrail (F1): the proposed equity weight must sit inside what
         # the client can financially absorb.
@@ -534,7 +567,8 @@ class DriftRebalancingAgent(BaseAgent):
         if waiting and waiting["deferred"]:
             summary = (f"{new_money.outcome(waiting)}. {len(buys)} buy / {len(sells)} sell orders, turnover "
                        f"{say(result.turnover)}." + (f" Model: {version['model']} {version['label']}." if version else ""))
-        swapped = [f"{o.symbol} for {o.scheme}" for o in result.orders if o.model_role == "substitute"]
+        swapped = [f"{o.symbol} for {o.scheme}" if o.model_role else f"{o.symbol} for {o.reason.removeprefix('Substitute for ')}"
+                   for o in result.orders if o.model_role == "substitute" or o.reason.startswith("Substitute for ") and not o.model_role]
         if swapped:
             summary = f"{summary} Substitute bought: {', '.join(swapped)}."
         if india_onboarding.applies(ctx.firm):    # an order on an all-sign joint account says who must sign (B-385)

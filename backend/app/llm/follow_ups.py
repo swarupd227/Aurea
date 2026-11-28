@@ -221,6 +221,12 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
                                ("read_gain_budget", "Who is over or nearest their gain budget?")],
     "record_stp": lambda i, r: [("read_stps", "Which STPs are running, and was any transfer missed?")],
     "end_stp": lambda i, r: [("read_stps", "Which STPs are running, and was any transfer missed?")],
+    # Values overlays (B-442).
+    "read_overlay": lambda i, r: ([("read_ips_monitoring", f"How does {r['mandate']} read against its IPS?")] if r.get("view") == "mandate"
+                                  else [("read_product_shelf", "Show me the product shelf.")] if r.get("view") == "product" else []),
+    "record_instrument_screen": lambda i, r: [("read_overlay", "Which mandates require a screen, and where do providers disagree?")],
+    "record_overlay_terms": lambda i, r: ([("read_ips_monitoring", f"How does {r['mandate']} read against its IPS now?")]
+                                          if r.get("mandate") else []),
 }
 
 

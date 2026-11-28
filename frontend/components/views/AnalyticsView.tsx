@@ -175,8 +175,8 @@ export function AnalyticsView() {
           </Card>
           <Card>
             <CardTitle>Values / ESG alignment</CardTitle>
-            <Metric k="Alignment score" v={pct(pf.esg.alignment_score, 0)} accent={pf.esg.alignment_score >= 0.95 ? "positive" : "critical"} />
-            <Metric k="Equity screened" v={money(pf.esg.equity_value)} />
+            <Metric k="Not excluded by tag, no provider" v={pct(pf.esg.alignment_score, 0)} accent={pf.esg.alignment_score >= 0.95 ? "positive" : "critical"} />
+            <Metric k="Equity value" v={money(pf.esg.equity_value)} />
             <Metric k="Excluded / conflicting" v={money(pf.esg.excluded_value)} accent={pf.esg.excluded_value ? "critical" : undefined} />
           </Card>
           <Card>
