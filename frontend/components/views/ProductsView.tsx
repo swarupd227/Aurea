@@ -10,6 +10,8 @@ import { ProductChips, type Product } from "@/app/workspace/components/artifacts
 import { ProductFitCard, TargetMarketCard } from "@/app/workspace/components/artifacts/ProductFitCard";
 import { SchemeCard } from "@/app/workspace/components/artifacts/SchemeCard";
 import { SchemeScreenCard } from "@/app/workspace/components/artifacts/SchemeScreenCard";
+import { ResearchFileCard } from "@/app/workspace/components/artifacts/ResearchFileCard";
+import { ExitProtocolCard } from "@/app/workspace/components/artifacts/ExitProtocolCard";
 import { useViewNav } from "./ViewNav";
 import { IndiaAcceptanceSection } from "./IndiaAgreementsSection";
 import { ViewHeader } from "./ViewHeader";
@@ -26,6 +28,32 @@ function SchemeScreenFocus({ symbol }: { symbol: string }) {
   const { data } = useApi<any>(`/api/shelf/schemes/${encodeURIComponent(symbol)}/screen`, [symbol]);
   if (!data?.scheme) return null;
   return <div className="mb-3"><SchemeScreenCard result={data.view} /></div>;
+}
+
+/** An Indian mutual fund scheme's research file (B-446). Nothing for any other product. */
+function ResearchFocus({ symbol }: { symbol: string }) {
+  const { data } = useApi<any>(`/api/shelf/research/${encodeURIComponent(symbol)}`, [symbol]);
+  if (!data?.scheme) return null;
+  return <div className="mb-3"><ResearchFileCard result={data.view} /></div>;
+}
+
+/** Who holds one product, where it is closed or being exited (B-446). */
+function ExitFocus({ symbol }: { symbol: string }) {
+  const { data } = useApi<any>(`/api/shelf/exits/${encodeURIComponent(symbol)}`, [symbol]);
+  if (!data || data.basis === "none") return null;
+  return <div className="mb-3"><ExitProtocolCard result={data} /></div>;
+}
+
+/** The watch triggers waiting and the products being exited, across the shelf (B-446). */
+function ResearchWatchSection() {
+  const { data: files } = useApi<any>("/api/shelf/research");
+  const { data: exits } = useApi<any>("/api/shelf/exits");
+  return (
+    <>
+      {files?.applies && files.schemes.length > 0 && <div className="mb-4" data-testid="shelf-research"><ResearchFileCard result={files} /></div>}
+      {exits?.products?.length > 0 && <div className="mb-4" data-testid="shelf-exits"><ExitProtocolCard result={exits} /></div>}
+    </>
+  );
 }
 
 /** One product: its target market, whether it may be offered, and who it fits (B-226, B-227). */
@@ -102,6 +130,8 @@ export function ProductsView({ symbol = null }: { symbol?: string | null } = {})
       {msg && <div className="mb-4 font-mono text-xs text-ink-muted" role="status" data-testid="shelf-status">{msg}</div>}
       {focus && <SchemeFocus symbol={focus} />}
       {focus && <SchemeScreenFocus symbol={focus} />}
+      {focus && <ResearchFocus symbol={focus} />}
+      {focus && <ExitFocus symbol={focus} />}
       {focus && <ProductFocus symbol={focus} />}
 
       <div className="mb-4 grid grid-cols-2 gap-3 cq-md:grid-cols-4" data-testid="shelf-summary">
@@ -126,6 +156,8 @@ export function ProductsView({ symbol = null }: { symbol?: string | null } = {})
 
       {/* India (B-391): which fund houses take US or Canada residents. Hidden elsewhere. */}
       <IndiaAcceptanceSection />
+      {/* India (B-446): the research watch and the exits. Hidden where there is nothing to show. */}
+      <ResearchWatchSection />
 
       {rows.length === 0 ? <Empty>No products.</Empty> : (
         <Card className="overflow-hidden p-0">

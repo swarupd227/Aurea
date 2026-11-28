@@ -139,6 +139,15 @@ CATALOGUE: dict[str, dict] = {
         "acts": "Drafts client-ready performance summaries and commentary grounded in firm research.",
         "checkpoint": "Adviser/research reviews before anything is client-facing.",
     },
+    AgentKey.SCHEME_WATCH: {
+        "name": "Scheme Watch", "stage": "Manage & optimise",
+        "default_tier": AutonomyTier.TIER_2, "subject": "firm",
+        "senses": "Each research thesis's triggers (manager change, style drift, asset surge, performance against the "
+                  "named reference) read against recorded scheme facts, disclosures and real price history.",
+        "acts": "Raises each trigger that fires with the day it is to be decided by, one proposal per scheme; approving "
+                "moves it to watch, or records an exit where the shelf already closes it. Trades nothing.",
+        "checkpoint": "Research or the portfolio team decides, with a reason; dismissing leaves the trigger open.",
+    },
     AgentKey.PLAN_SUMMARY: {
         "name": "Plan Summary", "stage": "Advise & engage",
         "default_tier": AutonomyTier.TIER_1, "subject": "household",

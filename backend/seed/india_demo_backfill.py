@@ -51,6 +51,9 @@ One scheme fact for each demonstration fund with none on file, its option as AMF
 `seed/india_schemes.py`); no other fact about a real scheme is seeded.
 A demonstration reference for each equity fund with none on file (B-445, `seed/india_scheme_screen.py`), labelled as one;
 no disclosure, limit or ratio is seeded.
+A demonstration research file (B-446, `seed/india_research_file.py`): one segment choice and two scheme theses, each
+saying no report has been read, added only where none is on file; no watch item is seeded. The scheme watch's schedule
+comes from `seed.schedule_backfill`, and its inventory entry from `seed.ai_governance_backfill`.
 A first named vintage of the planning assumptions with its demonstration build-up (B-428, `seed/india_cma.py`) is added
 once, only where the firm has recorded no assumption of its own.
 Four more of the Mehtas' invented folios classified to exit, with the exit load their invented documents state (B-436,
@@ -261,6 +264,10 @@ async def main() -> None:
         from seed import india_scheme_screen
 
         screen_rows = await india_scheme_screen.add(s, firm)
+        # B-446, after the references: a demonstration research file where a segment or a scheme has none.
+        from seed import india_research_file
+
+        research_rows = await india_research_file.add(s, firm)
         # B-427, after the Mehtas: their gold and the classes the asset mix reads, where nothing is on file.
         from seed import india_asset_mix
 
@@ -305,7 +312,7 @@ async def main() -> None:
           f"Onboarding measures: {measure_rows} record(s) added or re-dated. "
           f"Tax planning facts, stated returns and reviews: {tax_planning_rows} added. "
           f"Demonstration figures: {figure_rows} record(s). Mehta risk profile confirmation and advice bases: {mehta_confirmed}. Consent labels put right: {relabelled}. Anjali Mehta's slab put right: {slab_put_right}. Mehta family: {mehta_homes} household(s) added. "
-          f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated. Program selections: {program_rows} added. Transition records: {transition_rows} added or re-dated. Scheme facts: {scheme_rows} added. Scheme screen references: {screen_rows} added. Planning assumption vintage: {cma_versions} version(s) added. Asset mix: {mix_rows} record(s) added. Model versions: {model_versions} added. Allocation policies: {policy_rows} added.\n"
+          f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated. Program selections: {program_rows} added. Transition records: {transition_rows} added or re-dated. Scheme facts: {scheme_rows} added. Scheme screen references: {screen_rows} added. Research file: {research_rows} demonstration record(s) added. Planning assumption vintage: {cma_versions} version(s) added. Asset mix: {mix_rows} record(s) added. Model versions: {model_versions} added. Allocation policies: {policy_rows} added.\n"
           + "".join(f"SKIPPED. {line}\n" for line in (*cma_skipped, *model_skipped, *mehta_skipped, *agreement_skipped, *program_skipped, *transition_skipped, *mix_skipped, *policy_skipped)))
     for line in old_budgets:
         print(f"REPORT. {line}")

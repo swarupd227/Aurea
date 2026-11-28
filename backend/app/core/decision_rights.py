@@ -87,6 +87,12 @@ DISTRIBUTION_DECIDERS: frozenset[UserRole] = frozenset({UserRole.ADVISER, UserRo
 PLAN_SUMMARY_AGENTS: frozenset[str] = frozenset({AgentKey.PLAN_SUMMARY.value})
 PLAN_SUMMARY_DECIDERS: frozenset[UserRole] = frozenset({UserRole.ADVISER})
 
+# Agents whose proposals disposition a watch trigger on the research file (B-446): approving can move a product to watch
+# on the shelf or record that it is being exited. The shelf is research's and the portfolio team's, so only they decide,
+# in every direction. Nothing is traded.
+RESEARCH_WATCH_AGENTS: frozenset[str] = frozenset({AgentKey.SCHEME_WATCH.value})
+RESEARCH_WATCH_DECIDERS: frozenset[UserRole] = frozenset({UserRole.RESEARCH_CIO, UserRole.PORTFOLIO_TEAM})
+
 
 def may_see(role: UserRole | str, agent_key: str | AgentKey) -> bool:
     """Whether a proposal from `agent_key` appears in this role's lists. Every proposal does, except supervision,
@@ -149,6 +155,11 @@ def roles_for(agent_key: str | AgentKey, decision: str) -> frozenset[UserRole]:
         if decision in (HumanAction.APPROVE.value, HumanAction.MODIFY.value, HumanAction.DISMISS.value,
                         "revise", "rollback"):
             return BOOK_INTEGRATION_DECIDERS
+        return frozenset()
+    if str(agent_key.value if isinstance(agent_key, AgentKey) else agent_key) in RESEARCH_WATCH_AGENTS:
+        if decision in (HumanAction.APPROVE.value, HumanAction.MODIFY.value, HumanAction.DISMISS.value,
+                        "revise", "rollback"):
+            return RESEARCH_WATCH_DECIDERS
         return frozenset()
     if str(agent_key.value if isinstance(agent_key, AgentKey) else agent_key) in DISTRIBUTION_AGENTS:
         if decision in (HumanAction.APPROVE.value, HumanAction.MODIFY.value, "revise"):
@@ -214,6 +225,8 @@ def check(role: UserRole | str, agent_key: str | AgentKey, decision: str) -> Non
         raise DecisionForbidden(
             f"This proposal commits an acquired book's clients and holdings, so only operations may {decision} it."
         )
+    if str(agent_key.value if isinstance(agent_key, AgentKey) else agent_key) in RESEARCH_WATCH_AGENTS:
+        raise DecisionForbidden(f"This decides a watch trigger on the research file, so only research or the portfolio team may {decision} it.")
     if str(agent_key.value if isinstance(agent_key, AgentKey) else agent_key) in DISTRIBUTION_AGENTS:
         who = ("an adviser, a branch leader or compliance" if decision in ("dismiss", "rollback")
                else "the adviser it names or a branch leader")

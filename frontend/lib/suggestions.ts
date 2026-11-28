@@ -275,7 +275,9 @@ export function pageSuggestions(pathname: string, role: string, ctx: SuggestionC
         { label: "Reviews due", prompt: "Which product reviews are overdue?" },
         { label: "Dearer classes", prompt: "Where are clients in a dearer share class than the shelf offers?" },
         ...(firmMarket() === "IN" ? [{ label: "US and Canada", prompt: "Which fund houses accept US or Canada residents, and which clients are barred from which schemes?" },
-                                     { label: "Scheme screen", prompt: "Show the scheme screen: what history each scheme has, and which are outside a recorded limit." }] : []),
+                                     { label: "Scheme screen", prompt: "Show the scheme screen: what history each scheme has, and which are outside a recorded limit." },
+                                     { label: "Watch triggers", prompt: "Show the research file: which watch triggers are waiting, and which held schemes have no file?" },
+                                     { label: "Exits", prompt: "Which products are being exited, and who holds them?" }] : []),
       ];
     case "/studio/exits":
       return [

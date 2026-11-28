@@ -137,3 +137,7 @@ api_router.include_router(household_policy_api.router)
 from app.api import transition as transition_api  # noqa: E402
 
 api_router.include_router(transition_api.router)
+# The research file, its watch and the exit protocol, read on the Product shelf (B-446).
+from app.api import research_file as research_file_api  # noqa: E402
+
+api_router.include_router(research_file_api.router)

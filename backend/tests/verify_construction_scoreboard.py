@@ -484,7 +484,9 @@ async def scenario(s) -> None:
     check("the count says past due", rc["count"], "1 of 5 in date; 2 past due")
     check("scheme facts carry their date, and none reads past due for it",
           (products["DIR"]["facts_as_of"], products["NOPLAN"]["facts_as_of"]), ((today - timedelta(days=15)).isoformat(), None))
-    check("watch triggers are missing", any("B-446" in x for x in rc["missing"]), True)
+    check("with no research file, no trigger is counted and that is said",
+          (rc["data"]["triggers"]["raised"], any("No watch trigger has been raised" in x for x in rc["missing"]),
+           any("have no research file" in x for x in rc["missing"])), (0, True, True))
 
     print("\n=== An adviser reads their own households ===")
     mine, his = by_key(await read(ann)), by_key(await read(bo))

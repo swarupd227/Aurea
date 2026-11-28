@@ -83,6 +83,8 @@ _AGENTS = [
      "Reads each household's cover against what it would need if someone died, could not work or needed care, and puts a measured gap to a person. Approving adds a review task; it buys nothing and recommends no product."),
     ("plan_summary", "Plan Summary", "agent", "Head of Advice", "medium",
      "Sets out a client's plan summary from the plan of record's frozen figures alone, no model writing it, and proposes it. The client reads it only once their adviser approves; approving checks the plan is still current."),
+    ("scheme_watch", "Scheme Watch", "agent", "Head of Research", "medium",
+     "Reads each research thesis's triggers against recorded facts and puts what fired to research with the day it is to be decided by. Never trades; approving moves the shelf to watch, or records an exit where it is already closed."),
 ]
 
 _TOOLS = [
@@ -181,6 +183,16 @@ _TOOLS = [
      "Reads open departures and estates, what has moved and what is left."),
     ("record_product_decision", "Record Product Decision (tool)", "tool", "Head of Research", "high",
      "Records the research team's decision on a product. Closed stops every purchase at once. Confirm-gated, from a due-diligence paper."),
+    ("record_segment_choice", "Record Active or Passive Choice (tool)", "tool", "Head of Research", "medium",
+     "Records the research team's active or passive choice for a segment with its report, date and finding. Confirm-gated."),
+    ("record_research_thesis", "Record Research Thesis (tool)", "tool", "Head of Research", "medium",
+     "Records a scheme's one-page thesis, evidence and watch triggers. It changes no shelf decision or holding. Confirm-gated (B-446)."),
+    ("disposition_watch", "Decide Watch Trigger (tool)", "tool", "Head of Research", "high",
+     "Records keep, watch or exit on a scheme's waiting triggers with the reason; watch or exit changes the shelf and an exit gives advisers tasks. Nothing is traded. Confirm-gated (B-446)."),
+    ("read_research_file", "Read Research File (tool)", "tool", "Head of Research", "low",
+     "Reads theses, recorded evidence, triggers and their clocks. Staff only; never a client (B-446)."),
+    ("read_exit_protocol", "Read Exit Protocol (tool)", "tool", "Head of Research", "low",
+     "Reads who holds a product being exited; an adviser their own households. Staff only (B-446)."),
     ("record_investor_status", "Record Investor Status (tool)", "tool", "Head of Advice", "high",
      "Records a person's standing to buy gated products, from a document, never worked out. Confirm-gated."),
     ("set_approved_products_only", "Set Approved Products Only (tool)", "tool", "Head of Research", "high",

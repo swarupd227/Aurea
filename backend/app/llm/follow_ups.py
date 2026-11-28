@@ -183,6 +183,11 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
     "read_scheme": lambda i, r: [("read_product_shelf", "Show me the product shelf.")],
     "read_scheme_screen": lambda i, r: ([("read_scheme", f"What do the documents of {r['symbol']} state?")] if r.get("symbol")
                                         else [("read_product_shelf", "Show me the product shelf.")]),
+    "read_research_file": lambda i, r: ([("read_scheme_screen", f"Show the scheme screen for {r['symbol']}."),
+                                          ("read_exit_protocol", f"Who holds {r['symbol']}?")] if r.get("symbol")
+                                         else [("read_exit_protocol", "Which products are being exited, and who holds them?")]),
+    "read_exit_protocol": lambda i, r: ([("read_research_file", f"What does the research file say about {r['symbol']}?")] if r.get("symbol")
+                                         else [("read_research_file", "Which watch triggers are waiting?")]),
     "read_asset_mix": _client_picture("read_asset_mix"),
     "read_household_policy": _client_picture("read_household_policy"),
     "read_construction_scoreboard": lambda i, r: [("read_gain_budget", "Who is over or nearest their gain budget?"),

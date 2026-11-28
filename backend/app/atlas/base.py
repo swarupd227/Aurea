@@ -67,6 +67,8 @@ class BaseAgent:
     refreshes_open_proposals: bool = True
     # A full-book scan that stops finding a condition closes the proposal it raised for it.
     expires_unraised: bool = False
+    # Held for a person whatever its tier, on a schedule as much as when a person starts it.
+    always_proposes: bool = False
 
     async def sense(self, ctx: AgentContext) -> dict:
         """Gather signals from the client brain. Returns a JSON-able 'sensed' state."""

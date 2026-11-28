@@ -543,6 +543,12 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "read_scheme_screen":
     case "record_scheme_portfolio":
     case "record_scheme_basis":
+    // The research file, its watch and the exit protocol (B-446).
+    case "read_research_file":
+    case "record_segment_choice":
+    case "record_research_thesis":
+    case "disposition_watch":
+    case "read_exit_protocol":
     case "add_product":
     case "record_target_market":
     case "approve_distribution":

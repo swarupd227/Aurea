@@ -210,7 +210,7 @@ export default function RecommendationCard({
   const [open, setOpen] = useState(defaultOpen);
   const [mode, setMode] = useState<null | "approve" | "modify" | "dismiss" | "revise">(null);
   const [note, setNote] = useState("");
-  const needsReason = rec.payload?.signal === "ips_breach" && mode === "approve";
+  const needsReason = ["ips_breach", "scheme_watch"].includes(rec.payload?.signal) && mode === "approve";
   const [excluded, setExcluded] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -373,6 +373,17 @@ export default function RecommendationCard({
               {(payload.gaps ?? []).some((g: any) => g.retirement_assumed) && <span className={chipMuted}>retirement age assumed</span>}
             </div>
           )}
+          {payload.signal === "scheme_watch" && (
+            <div className="flex flex-wrap items-center gap-1.5 mt-2" data-testid="rec-scheme-watch">
+              <span className={chipMuted}>{payload.symbol} · approve records {payload.disposition}</span>
+              {(payload.items ?? []).map((i: any) => (
+                <span key={i.id} className={`chip ${i.past_clock ? "bg-crit-bg text-crit" : "text-warn"}`} title={i.finding}>
+                  {i.kind_label} · decide by {reviewDay(i.due_on)}
+                </span>
+              ))}
+              <span className={chipMuted}>{payload.households} household(s) hold it</span>
+            </div>
+          )}
           {payload.signal === "product_match" && (
             <div className="flex flex-wrap items-center gap-1.5 mt-2" data-testid="rec-product-match">
               <span className={chipMuted}>{payload.symbol} · target market v{payload.target_market_version}</span>
@@ -510,7 +521,7 @@ export default function RecommendationCard({
 
           {orders.length === 0 && payload.brief && <MeetingBriefView brief={payload.brief} />}
 
-          {orders.length === 0 && !payload.brief && !["ips_breach", "protection_gap", "product_match"].includes(payload.signal) && Object.keys(payload).length > 0 && (
+          {orders.length === 0 && !payload.brief && !["ips_breach", "protection_gap", "product_match", "scheme_watch"].includes(payload.signal) && Object.keys(payload).length > 0 && (
             <PayloadView payload={payload} shown={`${rec.summary ?? ""}\n${rec.rationale ?? ""}`} />
           )}
 

@@ -133,6 +133,8 @@ class AgentKey(StrEnum):
     PRODUCT_MATCH = "product_match"
     # The plan of record's client summary (B-196)
     PLAN_SUMMARY = "plan_summary"
+    # India: watch triggers on the research file (B-446)
+    SCHEME_WATCH = "scheme_watch"
 
 
 class ActivityKind(StrEnum):

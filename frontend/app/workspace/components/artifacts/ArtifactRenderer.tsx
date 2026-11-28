@@ -81,6 +81,8 @@ import { PlanCard } from "./PlanCard";
 import { ShelfCard } from "./ShelfCard";
 import { SchemeCard } from "./SchemeCard";
 import { SchemeScreenCard } from "./SchemeScreenCard";
+import { ResearchFileCard } from "./ResearchFileCard";
+import { ExitProtocolCard } from "./ExitProtocolCard";
 import { AssetMixCard } from "./AssetMixCard";
 import { HouseholdPolicyCard } from "./HouseholdPolicyCard";
 import { DistributionCard, ProductFitCard, TargetMarketCard } from "./ProductFitCard";
@@ -558,6 +560,16 @@ export function artifactCard(artifact: Artifact) {
         if (!Array.isArray(artifact.result?.windows) && !Array.isArray(artifact.result?.schemes)) return null;
         if (artifact.result?.applies === false) return null;
         return <SchemeScreenCard result={artifact.result as any} />;
+      // India (B-446): the research file, its watch triggers, and who holds a product being exited.
+      case "read_research_file":
+      case "record_segment_choice":
+      case "record_research_thesis":
+      case "disposition_watch":
+      case "read_exit_protocol":
+        if (artifact.result?.applies === false) return null;
+        if (Array.isArray(artifact.result?.holders) || Array.isArray(artifact.result?.products)) return <ExitProtocolCard result={artifact.result as any} />;
+        if (!Array.isArray(artifact.result?.items) && !Array.isArray(artifact.result?.schemes)) return null;
+        return <ResearchFileCard result={artifact.result as any} />;
       case "add_product":
       case "record_target_market":
       case "approve_distribution":

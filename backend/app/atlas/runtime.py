@@ -182,7 +182,7 @@ async def run_agent(
             if pools is None and agent.refreshes_open_proposals and trigger != "revise":
                 await proposals.supersede_earlier(session, rec, run_id=run.id)
 
-            if (policy.requires_human_checkpoint(tier) or require_all or require_human
+            if (policy.requires_human_checkpoint(tier) or require_all or require_human or agent.always_proposes
                     or policy.held_by_guardrails(guardrails, rec.payload)):
                 pending = True
                 await activity.emit(
@@ -324,6 +324,13 @@ async def decide(
         from app.aurea_core import model_governance
 
         why = await model_governance.refusal(session, firm, rec)
+        if why:
+            raise pre_advice.PreAdviceError(why)
+        # A watch trigger is approved with its reason, and only for a disposition that can still be recorded (B-446).
+        from app.aurea_core import research_file
+
+        why = await research_file.refusal(session, firm, rec, note=note,
+                                          changed=modified_payload if action == HumanAction.MODIFY else None)
         if why:
             raise pre_advice.PreAdviceError(why)
     rec.decided_by = actor_id

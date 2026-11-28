@@ -19,8 +19,9 @@ budget with a sale nobody could work out is not "within".
   * Exit-load leakage: not assessed until a charged load is recorded (B-434).
   * Program-suitability files: `program_selection`'s version in force, with no gate crossed and something deferred or
     declined on it.
-  * Research currency: held products against their next review date on the shelf, watch items by age. Watch triggers
-    (B-446) and manager reviews (B-447) are not recorded.
+  * Research currency: held products against their next review date on the shelf and their research thesis's review date
+    (`research_file`, B-446), watch items by age, and watch triggers against their clocks: open, past the clock, and
+    those first decided within it. Manager reviews (B-447) are not recorded.
 
 **Who reads what.** An adviser reads their own households (`advisers.of_households`); the other roles the firm's. A
 metric whose source a role may not read is left out of its reading and named as left out, never shown blank.
@@ -649,6 +650,19 @@ REVIEW_STATES = {"past_due": "Past due", "never": "No decision on file", "no_dat
                  "not_held": "Watch, not held"}
 
 
+async def _watch(book: Book, held: dict) -> tuple[dict, dict]:
+    """The research theses in force, and each product's watch items (B-446). One adviser's reading is of what their
+    clients hold."""
+    from app.aurea_core import research_file
+
+    theses = await research_file.standing_theses(book.session, firm_id=book.firm.id)
+    items: dict[uuid.UUID, list[dict]] = {}
+    for item, rows in await research_file.items_on_file(book.session, firm_id=book.firm.id):
+        if not book.scoped or item.instrument_id in held:
+            items.setdefault(item.instrument_id, []).append(research_file.item_view(item, rows, book.today))
+    return theses, items
+
+
 async def research_currency(book: Book) -> dict:
     from app.aurea_core import scheme_facts, shelf
 
@@ -663,8 +677,10 @@ async def research_currency(book: Book) -> dict:
     for h in holdings:
         held.setdefault(h.instrument.id, set()).add(h.mandate.id)
     instruments = {h.instrument.id: h.instrument for h in holdings}
+    theses, triggers = await _watch(book, held)
     # A watch item nobody holds is still research's to see; one adviser's reading is of what their clients hold.
-    unheld = [] if book.scoped else [i for i, d in decided.items() if d.status == "watch" and i not in held]
+    waiting = {i for i, rows in triggers.items() if any(t["state"] == "open" for t in rows)}
+    unheld = [] if book.scoped else sorted(({i for i, d in decided.items() if d.status == "watch"} | waiting) - set(held), key=str)
     if unheld:
         instruments.update({i.id: i for i in (await book.session.execute(
             select(Instrument).where(Instrument.id.in_(unheld)))).scalars().all()})
@@ -673,12 +689,16 @@ async def research_currency(book: Book) -> dict:
         row = decided.get(instrument_id)
         if instrument_id not in held:
             state = "not_held"
-        elif row is None:
-            state = "never"
-        elif row.next_review_on is None:
-            state = "no_date"
         else:
-            state = "past_due" if row.next_review_on < book.today else "current"
+            # Each review date on file: the shelf's next review and the research thesis's. Any one past is past due.
+            thesis = theses.get(instrument_id)
+            dates = [d for d in (row.next_review_on if row else None, thesis.review_due if thesis else None) if d is not None]
+            if any(d < book.today for d in dates):
+                state = "past_due"
+            elif row is None:
+                state = "never"
+            else:
+                state = "current" if row.next_review_on is not None else "no_date"
         watch_since = None
         if row is not None and row.status == "watch":
             # The first decision of the unbroken run of "watch" that ends in the one in force.
@@ -688,9 +708,16 @@ async def research_currency(book: Book) -> dict:
                 watch_since = d.reviewed_on
         sources = facts[instrument_id].sources.values() if instrument_id in facts else []
         latest = max((s.as_of for s in sources), default=None)
+        thesis = theses.get(instrument_id)
+        past = [d for d in (row.next_review_on if row else None, thesis.review_due if thesis else None) if d and d < book.today]
+        waiting_here = [t for t in triggers.get(instrument_id, []) if t["state"] == "open"]
         items.append({"symbol": inst.symbol, "name": inst.name, "state": state, "status": row.status if row else "not_reviewed",
                       "next_review_on": row.next_review_on.isoformat() if row and row.next_review_on else None,
-                      "days_past": (book.today - row.next_review_on).days if state == "past_due" else None,
+                      "days_past": (book.today - min(past)).days if state == "past_due" else None,
+                      "thesis_version": thesis.version if thesis else None,
+                      "thesis_review_due": thesis.review_due.isoformat() if thesis else None,
+                      "triggers_open": len(waiting_here), "triggers_past_clock": sum(1 for t in waiting_here if t["past_clock"]),
+                      "trigger_oldest_days": max((t["age_days"] for t in waiting_here), default=None),
                       "watch_since": watch_since.isoformat() if watch_since else None,
                       "watch_days": (book.today - watch_since).days if watch_since else None,
                       "mandates": len(held.get(instrument_id, ())), "scheme": _is_fund(inst),
@@ -702,7 +729,11 @@ async def research_currency(book: Book) -> dict:
         state = REVIEW_STATES[i["state"]] + (f", {i['days_past']} d" if i["days_past"] else "")
         rows.append([i["symbol"], state, i["status"].replace("_", " "), i["next_review_on"] or "",
                      f"{i['watch_days']} d, since {i['watch_since']}" if i["watch_since"] else "", str(i["mandates"]),
-                     (i["facts_as_of"] or "None on file") if i["scheme"] else ""])
+                     (i["facts_as_of"] or "None on file") if i["scheme"] else "",
+                     (f"v{i['thesis_version']}, review due {i['thesis_review_due']}" if i["thesis_version"] else "None on file")
+                     if i["scheme"] else "",
+                     f"{i['triggers_open']} open, {i['triggers_past_clock']} past clock, oldest {i['trigger_oldest_days']} d"
+                     if i["triggers_open"] else ""])
     counts = {s: sum(1 for i in items if i["state"] == s) for s in REVIEW_STATES}
     of = len(items) - counts["not_held"]
     dated = counts["current"] + counts["past_due"]
@@ -713,16 +744,35 @@ async def research_currency(book: Book) -> dict:
     schemes = [i for i in items if i["scheme"] and i["state"] != "not_held"]
     if schemes:
         chips.append(f"Scheme facts on file for {sum(1 for i in schemes if i['facts_as_of'])} of {len(schemes)} held scheme(s)")
+    every = [t for rows_ in triggers.values() for t in rows_]
+    open_ = [t for t in every if t["state"] == "open"]
+    decided_ = [t for t in every if t["within_clock"] is not None]
+    clock = {"raised": len(every), "open": len(open_), "past_clock": sum(1 for t in open_ if t["past_clock"]),
+             "oldest_open_days": max((t["age_days"] for t in open_), default=None), "decided": len(decided_),
+             "within_clock": sum(1 for t in decided_ if t["within_clock"])}
+    filed = sum(1 for i in schemes if i["thesis_version"])
+    if schemes:
+        chips.append(f"Research file on file for {filed} of {len(schemes)} held scheme(s)")
+    if every:
+        oldest = f", oldest {clock['oldest_open_days']} d" if open_ else ""
+        chips.append(f"Watch triggers open: {clock['open']}, past their clock: {clock['past_clock']}{oldest}")
+        if decided_:
+            chips.append(f"Decided within their clock: {clock['within_clock']} of {clock['decided']}")
     chips.append("Held in the managed book")
-    missing = ["Watch triggers and their dispositions on clocks (B-446)", "Manager review dates (B-447)",
-               "A review date for scheme facts: none is set, so none reads past due"]
+    missing = ["Manager review dates (B-447)", "A review date for scheme facts: none is set, so none reads past due"]
+    if schemes and filed < len(schemes):
+        missing.insert(0, f"{len(schemes) - filed} held scheme(s) have no research file, so no trigger is watched for them")
+    if not every:
+        missing.insert(0, "No watch trigger has been raised: none on a clock to measure")
     if not dated:
         missing.insert(0, "No held product has a next review date on file")
     return _metric(
         numerator=_side("Held products in date", counts["current"]), denominator=_side("Held products", of if dated else 0),
         count=f"{counts['current']} of {of} in date; {counts['past_due']} past due",
-        columns=["Product", "Review", "Shelf", "Next review", "On watch", "Mandates", "Latest scheme document"],
-        rows=rows, chips=chips, missing=missing, data={**counts, "held": of, "watch": len(watched), "items": items},
+        columns=["Product", "Review", "Shelf", "Next review", "On watch", "Mandates", "Latest scheme document", "Research file",
+                 "Triggers waiting"],
+        rows=rows, chips=chips, missing=missing,
+        data={**counts, "held": of, "watch": len(watched), "triggers": clock, "items": items},
         view="/studio/products")
 
 
@@ -751,7 +801,8 @@ METRICS: tuple[Spec, ...] = (
     Spec("exit_load", "Exit-load leakage", "Exit loads paid on advised transactions", READERS, exit_load_leakage),
     Spec("program_files", "Program-suitability files", "Households with a current program-selection file that records what was rejected",
          CLIENT_FILES, program_files),
-    Spec("research_currency", "Research currency", "Held products within their review date, and watch items by age", READERS,
+    Spec("research_currency", "Research currency",
+         "Held products within their review dates; watch items by age, and watch triggers against their clocks", READERS,
          research_currency),
 )
 

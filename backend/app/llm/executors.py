@@ -57,6 +57,7 @@ from app.llm.plan_record_executors import PlanRecordExecutors
 from app.llm.planning_fix_executors import PlanningFixExecutors
 from app.llm.scheme_executors import SchemeExecutors
 from app.llm.scheme_screen_executors import SchemeScreenExecutors
+from app.llm.research_file_executors import ResearchFileExecutors
 from app.llm.asset_mix_executors import AssetMixExecutors
 from app.llm.household_policy_executors import HouseholdPolicyExecutors
 from app.models.enums import UserRole
@@ -116,7 +117,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -474,6 +475,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._scheme_screen_map(),
             # The household's allocation policy with goal portfolios (B-430): app/llm/household_policy_executors.py.
             **self._household_policy_map(),
+            # India, the research file, its watch and the exit protocol (B-446): app/llm/research_file_executors.py.
+            **self._research_file_map(),
         }
 
         executor = executor_map.get(tool_key)
@@ -5645,6 +5648,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                 raise ExecutorError(why)
         if rec is not None and rec.firm_id == self.firm_id and str(rec.agent_key) == AgentKey.IPS_MONITORING.value:
             return self._ips_decision_preview(rec, inputs)
+        if str(rec.agent_key) == AgentKey.SCHEME_WATCH.value:
+            return await self._watch_decision_preview(rec, inputs)
         if rec is not None and rec.firm_id == self.firm_id and str(rec.agent_key) == AgentKey.PROTECTION_PLANNING.value:
             if str(rec.status) != "proposed":
                 raise ExecutorError(f"Already {rec.status}")
@@ -5844,6 +5849,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._scheme_preview(tool_key, inputs))
         if tool_key in ("record_scheme_portfolio", "record_scheme_basis"):
             return rows(*await self._scheme_screen_preview(tool_key, inputs))
+        if tool_key in ("record_segment_choice", "record_research_thesis", "disposition_watch"):
+            return rows(*await self._research_file_preview(tool_key, inputs))
         if tool_key == "record_asset_class":
             return rows(*await self._asset_mix_preview(inputs))
         if tool_key == "record_household_policy":

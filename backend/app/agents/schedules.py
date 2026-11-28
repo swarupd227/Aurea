@@ -111,6 +111,12 @@ DEFAULT_SCHEDULES: dict[str, tuple[str, str]] = {
         "Volatility and at-risk signals are time-sensitive; before the adviser's day starts.",
     ),
 
+    AgentKey.SCHEME_WATCH: (
+        "15 7 * * 1-5",
+        "Each business day, after the morning price run: a watch trigger's clock starts the day it is raised, so it is "
+        "read the day the facts show it.",
+    ),
+
     # ── Weekly ───────────────────────────────────────────────────────────────
     AgentKey.NEXT_BEST_ACTION: (
         "0 5 * * mon",
