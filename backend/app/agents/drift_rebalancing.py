@@ -15,6 +15,7 @@ from sqlalchemy import select
 from app.agents._common import firm_voice, narrate
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
 from app.aurea_core import cash_movement, consent, firm_time, gain_budget, harvest_guard, india_onboarding, ips, ips_sleeves, knowledge, licences, markets, model_governance, scheme_lines, shelf, tax_india, wash_sale
+from app.aurea_core import fund_switches
 from app.aurea_core.risk_profile import CAPACITY_EQUITY_MAX as _CAPACITY_EQUITY_MAX, model_fit, on_file
 from app.aurea_core.rebalancing import Lot, Position, WashSaleGuard, indian_unit_dp, optimise
 from app.aurea_core.valuation import latest_prices
@@ -400,6 +401,9 @@ class DriftRebalancingAgent(BaseAgent):
                 )
         if sensed.get("gain_budget"):
             payload["gain_budget"] = sensed["gain_budget"]
+        # B-438: a scheme sold and another of the same fund house bought is a sale and a purchase for tax, and the run says so.
+        if switched := await fund_switches.for_orders(ctx.session, ctx.firm, orders):
+            payload["switches"] = switched
         version = sensed.get("model_version")
         if version:       # the approved version these orders were worked to (B-431); act() places nothing if it moves
             payload["model_version"] = version

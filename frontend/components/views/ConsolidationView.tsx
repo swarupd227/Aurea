@@ -8,6 +8,7 @@ import {
   ConsolidationChips, ExitSchedule, RedeemInstead, RequestChips, decisionTone, statusTone,
 } from "@/app/workspace/components/artifacts/ConsolidationCard";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
+import { SwitchRuleChip } from "@/app/workspace/components/artifacts/SwitchRuleChip";
 import { TransitionSection } from "./TransitionSection";
 import { AllClients, ViewHeader } from "./ViewHeader";
 import { ViewLink, useViewNav } from "./ViewNav";
@@ -95,7 +96,7 @@ function One({ household }: { household: string }) {
     <div className="view-container">
       <ViewHeader title={`${data.household}: consolidation`} meta={<><ConsolidationChips summary={data.summary} /><span className="chip text-ink-muted">estimate</span></>}
         actions={<AllClients href="/studio/consolidation" />} />
-      <Card className="mb-4 space-y-2"><RequestChips summary={data.summary} /><RedeemInstead trap={data.redeem_instead} /></Card>
+      <Card className="mb-4 space-y-2"><RequestChips summary={data.summary} /><RedeemInstead trap={data.redeem_instead} /><SwitchRuleChip rules={data.law} /></Card>
 
       {data.fund_houses.length > 0 && (
         <Card className="mb-4 overflow-hidden p-0"><div className="overflow-x-auto"><table className="w-full text-sm" data-testid="consolidation-fund-houses">

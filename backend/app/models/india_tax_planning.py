@@ -18,8 +18,10 @@ class StatedReturn(Base):
     __tablename__ = "india_stated_return"
 
     firm_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("firm.id", ondelete="CASCADE"), index=True)
-    vehicle: Mapped[str] = mapped_column(String(24))         # deposit | debt_fund | arbitrage_fund | equity_fund
-    name: Mapped[str] = mapped_column(String(200))           # the deposit or scheme, or the firm's own basis, as the document names it
+    vehicle: Mapped[str] = mapped_column(String(24))         # deposit | debt_fund | arbitrage_fund | equity_savings | equity_fund
+    # The scheme on file the return belongs to, where its tax is read from the scheme's recorded tax class (B-438).
+    instrument_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("instrument.id", ondelete="SET NULL"), nullable=True)
+    name:Mapped[str] = mapped_column(String(200))           # the deposit or scheme, or the firm's own basis, as the document names it
     rate: Mapped[float] = mapped_column(Numeric(7, 4))       # percent a year, before tax, as stated
     stated_on: Mapped[date] = mapped_column(Date)            # the document's date
     source_document: Mapped[str] = mapped_column(String(300))

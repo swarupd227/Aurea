@@ -4,6 +4,7 @@ import { DecisionMemory } from "@/components/DecisionMemory";
 import { money, firmLocale } from "@/lib/format";
 import { GainBudgetChips } from "./GainBudgetCard";
 import { SchemeDrift, type SchemeRow } from "@/components/SchemeDrift";
+import { SwitchChips } from "./SwitchRuleChip";
 
 // A run narrated into the thread: published when it starts, settled when it finishes. Figures,
 // chips and the beats of the run - the sentence ("what it found, who decides") is the agent's
@@ -30,6 +31,7 @@ interface Rebalance {
   bands?: Record<string, { min: number; max: number }>;
   model_version?: { model: string; label: string } | null;
   scheme_drift?: SchemeRow[];
+  switches?: { amc: string; sells: string[]; buys: string[] }[];
 }
 
 interface Proposal {
@@ -93,6 +95,7 @@ function RebalanceFigures({ r }: { r: Rebalance }) {
         {r.harvested > 0 && <span className="chip text-ok">harvested {say(r.harvested)}</span>}
         <span className="chip">cash {say(r.cash.now)} → {say(r.cash.after)}</span>
       </div>
+      <SwitchChips switches={r.switches} />
       {r.gain_budget && <GainBudgetChips row={r.gain_budget} />}
     </div>
   );

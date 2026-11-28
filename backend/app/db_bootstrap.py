@@ -303,6 +303,8 @@ async def bootstrap() -> None:
         # B-431: a governed model changes only through an approved version; a retired one takes no new follower.
         await conn.execute(text("ALTER TABLE model_portfolio ADD COLUMN IF NOT EXISTS governed BOOLEAN NOT NULL DEFAULT FALSE"))
         await conn.execute(text("ALTER TABLE model_portfolio ADD COLUMN IF NOT EXISTS retired_on DATE"))
+        # B-438: the scheme an equity savings fund's stated return belongs to. Empty on every return before: not needed.
+        await conn.execute(text("ALTER TABLE india_stated_return ADD COLUMN IF NOT EXISTS instrument_id UUID REFERENCES instrument(id) ON DELETE SET NULL"))
 
         # Seed default segments and mandate type configs for each firm (idempotent).
         firms = (await conn.execute(text("SELECT id FROM firm"))).fetchall()

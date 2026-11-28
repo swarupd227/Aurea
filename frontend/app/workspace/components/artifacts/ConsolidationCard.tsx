@@ -1,5 +1,6 @@
 import { money } from "@/lib/format";
 import { reviewDay } from "./ReviewsCard";
+import { SwitchRuleChip } from "./SwitchRuleChip";
 
 /** The consolidation workbench, India (B-389): figures, tables and chips only. Nothing it shows has moved. */
 
@@ -195,6 +196,7 @@ export function ConsolidationCard({ result }: { result: any }) {
         <ConsolidationChips summary={result.summary} />
         <RequestChips summary={result.summary} />
         <RedeemInstead trap={result.redeem_instead} />
+        <SwitchRuleChip rules={result.law} />
       </div>
       {shown.length > 0 && <div className="divide-y divide-border-soft border-b border-border-soft">{shown.map((i) => <RequestRow key={i.item_id} item={i} />)}</div>}
       {!touched.length && waiting.length > SHOWN && <div className="px-3 py-1.5"><span className="chip text-ink-muted">+{waiting.length - SHOWN} more open</span></div>}

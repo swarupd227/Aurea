@@ -2,9 +2,11 @@
 
 import { money } from "@/lib/format";
 import { CounselChip } from "./GovernanceCard";
+import { SwitchRuleChip } from "./SwitchRuleChip";
 
-// India's tax planning (B-396): what is left after tax on stated returns, and the year's regime and harvest reviews.
-// Figures, tables and chips only: the agent's message carries the sentences, and every source and caveat is a chip's title.
+// India's tax planning (B-396, B-438): what is left after tax and after inflation on stated returns, and the year's regime
+// and harvest reviews. Figures, tables and chips only: the agent's message carries the sentences, and every source and
+// caveat is a chip's title.
 
 const rupees = (v: number) => money(v, "INR");
 const pct = (v: number) => `${Number(v.toFixed(2))}%`;
@@ -16,11 +18,66 @@ function Rates({ rates, recorded }: { rates: any[]; recorded?: any }) {
   return (
     <div className="flex flex-wrap gap-1.5 px-3 py-2" data-testid="stated-returns">
       {rates.map((r) => (
-        <span key={r.vehicle} className={`chip tabular-nums ${r.state !== "on_file" ? "text-warn" : recorded?.id === r.id ? "text-ok" : "text-ink-muted"}`}
-          title={r.state === "on_file" ? `${r.name} · ${r.document} · ${r.recorded_by}` : "No stated return on file"} data-testid="stated-return">
+        <span key={r.vehicle} className={`chip tabular-nums ${r.state !== "on_file" || r.needs ? "text-warn" : recorded?.id === r.id ? "text-ok" : "text-ink-muted"}`}
+          title={r.state === "on_file" ? [r.name, schemeSaid(r.scheme), r.needs, r.document, r.recorded_by].filter(Boolean).join(" · ") : "No stated return on file"}
+          data-testid="stated-return">
           {r.label} {r.state === "on_file" ? `${pct(r.rate)} · ${r.stated_on}` : "not on file"}
         </span>
       ))}
+    </div>
+  );
+}
+
+/** The scheme a return names and the tax class recorded on it, for a chip's title. */
+const schemeSaid = (s: any) => s && `${s.symbol}: ${s.tax_class_label ? `${s.tax_class_label} (${s.tax_class_document ?? "document not named"})` : "tax class not recorded"}`;
+
+const realTone = (v: number | null | undefined) => (v == null ? "text-ink-muted" : v < 0 ? "text-crit" : "text-ink");
+
+/** A yearly return after inflation, with the value in today's money as its title. */
+function Real({ r }: { r: any }) {
+  if (r.real_return == null) return <span className="chip text-warn" title="Inflation is not recorded">Not assessed</span>;
+  return <span className={realTone(r.real_return)} title={`${rupees(r.real_value)} in today's money`}>{pct(r.real_return)}</span>;
+}
+
+const WHOSE: Record<string, string> = { firm: "recorded", market: "market suggestion" };
+
+/** The inflation the real figures are worked on, and the debt class's recorded volatility beside it. */
+function PlanningFigures({ inflation, volatility }: { inflation?: any; volatility?: any }) {
+  if (!inflation) return null;
+  const stamp = (f: any) => (f.vintage ? ` · vintage ${f.vintage}` : f.version ? ` · assumptions v${f.version}` : "");
+  return (
+    <>
+      <span className={`chip tabular-nums ${inflation.state === "on_file" ? (inflation.whose === "firm" ? "text-ink-muted" : "text-warn") : "text-warn"}`}
+        title={inflation.state === "on_file" ? `${inflation.source}${stamp(inflation)}` : inflation.needs} data-testid="after-tax-inflation">
+        {inflation.state === "on_file" ? `Inflation ${pct(inflation.rate)} · ${WHOSE[inflation.whose]}` : "Inflation not recorded"}
+      </span>
+      {volatility && (
+        <span className={`chip tabular-nums ${volatility.state === "on_file" ? "text-ink-muted" : "text-warn"}`}
+          title={volatility.state === "on_file" ? `${volatility.source}${stamp(volatility)}` : volatility.needs} data-testid="after-tax-debt-volatility">
+          {volatility.state === "on_file" ? `Debt volatility ${pct(volatility.rate)}` : "Debt volatility not recorded"}
+        </span>
+      )}
+    </>
+  );
+}
+
+const WHERE: Record<string, string> = { managed: "managed", held_away: "held elsewhere" };
+
+/** The household's fund holdings in an IDCW option, as recorded on each scheme, and what could not be read. */
+function Options({ options }: { options?: any }) {
+  if (!options) return null;
+  const named = (rows: any[]) => rows.map((r) => `${r.symbol} (${r.owner}, ${r.account})`).join(" · ");
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 border-t border-border-soft px-3 py-2" data-testid="idcw-holdings">
+      {options.idcw.map((h: any, i: number) => (
+        <span key={`${h.symbol}-${i}`} className="chip text-warn" title={`${h.name} · ${h.account} · ${h.document} · as of ${h.as_of}`} data-testid="idcw-holding">
+          IDCW · {h.symbol} · {h.owner} · {WHERE[h.where]}
+        </span>
+      ))}
+      {options.idcw.length === 0 && <span className="chip tabular-nums text-ink-muted" title="By the option recorded on each scheme">0 recorded as IDCW</span>}
+      <span className="chip tabular-nums text-ink-muted" title="By the option recorded on each scheme">{options.growth} growth</span>
+      {options.not_recorded.length > 0 && <span className="chip tabular-nums text-warn" title={named(options.not_recorded)}>option not recorded on {options.not_recorded.length}</span>}
+      {options.unmatched_elsewhere > 0 && <span className="chip tabular-nums text-ink-muted" title="Held elsewhere and matched to no scheme on file, so no option is read">{options.unmatched_elsewhere} held elsewhere not matched</span>}
     </div>
   );
 }
@@ -45,12 +102,12 @@ function Taxpayer({ t }: { t: any }) {
             <thead>
               <tr className="text-left text-[10px] uppercase tracking-wide text-ink-muted">
                 <th className="px-2 py-1 font-medium">Held</th><th className={th}>Stated</th><th className={th}>After tax</th>
-                <th className={th}>Tax takes</th><th className={th}>A year after tax</th>
+                <th className={th}>Tax takes</th><th className={th}>A year after tax</th><th className={th}>A year after inflation</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border-soft">
               {t.held.map((h: any) => (
-                <tr key={h.vehicle} title={h.state === "assessed" ? `${h.name} · ${h.basis} at ${pct(h.rate_borne * 100)}` : h.needs}>
+                <tr key={h.vehicle} title={h.state === "assessed" ? [h.name, `${h.basis} at ${pct(h.rate_borne * 100)}`, schemeSaid(h.scheme)].filter(Boolean).join(" · ") : h.needs}>
                   <td className="px-2 py-1 text-ink-soft">{h.label}</td>
                   {h.state === "assessed" ? (
                     <>
@@ -65,8 +122,9 @@ function Taxpayer({ t }: { t: any }) {
                       </td>
                       <td className={`${td} text-ink-muted`}>{rupees(h.tax_takes)}</td>
                       <td className={`${td} text-ink`}>{pct(h.after_tax_return)}</td>
+                      <td className={td} data-testid="after-tax-real"><Real r={h} /></td>
                     </>
-                  ) : <td colSpan={4} className="px-2 py-1 text-right"><span className="chip text-warn">No stated return</span></td>}
+                  ) : <td colSpan={5} className="px-2 py-1 text-right"><span className="chip text-warn" title={h.needs}>{h.short}</span></td>}
                 </tr>
               ))}
             </tbody>
@@ -82,8 +140,16 @@ function Taxpayer({ t }: { t: any }) {
                 {t.plans.map((p: any) => (
                   <tr key={p.vehicle} title={p.name}>
                     <td className="px-2 py-1 text-ink-soft">{p.label}</td>
-                    <td className={`${td} text-ink`} title={p.growth.basis}>{rupees(p.growth.after_tax_value)}</td>
-                    <td className={`${td} text-ink`} title={p.income.basis}>{rupees(p.income.after_tax_value)}</td>
+                    {[p.growth, p.income].map((side: any, i: number) => (
+                      <td key={i} className={`${td} text-ink`} title={side.basis}>
+                        {rupees(side.after_tax_value)}
+                        {side.real_return != null && (
+                          <div className={`text-[10px] ${side.real_return < 0 ? "text-crit" : "text-ink-muted"}`} title={`${rupees(side.real_value)} in today's money`}>
+                            {pct(side.real_return)} a year after inflation
+                          </div>
+                        )}
+                      </td>
+                    ))}
                   </tr>
                 ))}
               </tbody>
@@ -106,10 +172,13 @@ export function AfterTaxRows({ data }: { data: any }) {
           {data.months} months{data.months_assumed ? " assumed" : ""}
         </span>
         <span className="chip text-warn" title={data.note}>Estimate</span>
+        <PlanningFigures inflation={data.inflation} volatility={data.debt_volatility} />
       </div>
       <Rates rates={data.rates} recorded={data.recorded} />
       {data.taxpayers.map((t: any) => <Taxpayer key={t.id} t={t} />)}
+      <Options options={data.options} />
       <div className="flex flex-wrap gap-1.5 border-t border-border-soft px-3 py-2">
+        <SwitchRuleChip rules={data.figures} />
         <span className="chip text-ink-muted" title={data.assumptions.join(" · ")}>{data.assumptions.length} assumptions</span>
         <span className="chip text-ink-muted" title={data.not_modelled.join(" · ")}>{data.not_modelled.length} things not modelled</span>
         <span className="chip text-warn" title={data.figures.map((f: any) => `${f.label} (${f.source})`).join(" | ")}>{data.figures.length} tax rules, assumed</span>

@@ -666,6 +666,12 @@ ALL: tuple[LawFigure, ...] = (
     LawFigure("in_arbitrage_equity_rule", "An arbitrage fund that holds at least 65% in listed equity is taxed as an equity-oriented fund", None, "rule",
               "ASSUMED: Income-tax Act 1961 s.112A (the meaning of an equity oriented fund) as understood, and the L200-2 India edition (Nov 2026) section 3.2; a "
               "scheme's own holding is not tested here; the Act was not re-read", date(2026, 11, 27)),
+    # B-438: what a switch is for tax. The exception is named and not applied: nothing here reads a merger of schemes.
+    LawFigure("in_switch_rule", "A switch from one mutual fund scheme or plan to another, within a fund house or not, is for tax a redemption of the units "
+              "switched out, on which a gain or loss arises, and a purchase of the units switched into. A merger of schemes or plans by the fund house is "
+              "treated differently and is not read here", None, "rule",
+              "ASSUMED: Income-tax Act 1961 s.2(47) (what a transfer is) and s.47(xviii) and (xix) (mergers of schemes and plans) as understood, and the "
+              "L200-3 India edition (Nov 2026) section 6; the Act was not re-read", date(2026, 11, 28)),
     # ── India: agreements, disclosures and the NRI checklist (B-391). Each is a practice the L200-1 India edition states; none
     # of the regulations or circulars was read for this build, so each is assumed and for counsel (counsel_review.py).
     LawFigure("in_amc_us_canada_acceptance", "Whether a fund house takes a resident of the United States or Canada is its own policy, driven by FATCA exposure and recorded per fund house or scheme", None, "rule",

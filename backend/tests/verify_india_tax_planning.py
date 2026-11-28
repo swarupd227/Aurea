@@ -217,8 +217,10 @@ async def run(s) -> None:
         from app.models.india_tax_planning import StatedReturn
 
         r = await adv.read_after_tax_comparison({"household_id": str(sharma.id)})
-        check("the demonstration's four stated returns, each with its document",
-              [(x["state"], bool(x["document"])) for x in r["rates"]], [("on_file", True)] * 4)
+        check("the demonstration's four stated returns, each with its document; no equity savings return is seeded",
+              [(x["vehicle"], x["state"], bool(x.get("document"))) for x in r["rates"]],
+              [("deposit", "on_file", True), ("debt_fund", "on_file", True), ("arbitrage_fund", "on_file", True),
+               ("equity_savings", "not_on_file", False), ("equity_fund", "on_file", True)])
         check("the amount and the period are named as assumed", (r["amount"], r["months"], r["amount_assumed"], r["months_assumed"]),
               (1_000_000, 36, True, True))
         mine = next(t for t in r["taxpayers"] if t["name"] == "Rajesh Sharma")

@@ -75,7 +75,7 @@ TAX_CLASSES = {"listed_equity": "Listed share", "equity_fund": "Equity-oriented 
                "unlisted_debt": "Unlisted debt", "unlisted": "Unlisted share", "foreign_shares": "Foreign share", "physical_gold": "Physical gold",
                "land_building": "Land or building"}
 LAW_KEYS = ["in_code_change_rule", "in_same_owner_transfer_rule", "in_stamp_duty_securities_transfer", "in_stamp_duty_no_consideration_rule",
-            "in_cg_equity_st_rate", "in_cg_equity_lt_rate", "in_cg_equity_lt_exemption", "in_cg_other_lt_rate", "in_cess"]
+            "in_cg_equity_st_rate", "in_cg_equity_lt_rate", "in_cg_equity_lt_exemption", "in_cg_other_lt_rate", "in_cess", "in_switch_rule"]
 NOT_MODELLED = [
     "Days out of the market between a redemption and a reinvestment",
     "Securities transaction tax, stamp duty and charges on a redemption and reinvestment",

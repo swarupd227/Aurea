@@ -1173,10 +1173,13 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         lines = [f"{str(o['side']).title()} {float(o['quantity'] or 0):.12g} {o['symbol']} ({say(float(o['est_value'] or 0))})"
                  for o in r["consent"].orders or []]
         given = bool(inputs.get("given"))
+        from app.aurea_core import fund_switches
+
+        switched = await fund_switches.card_rows(self.session, firm, r["consent"].orders or []) if given else []   # B-438
         return [("Proposal", rec.title), ("Mandate", rec.subject_label),
                 ("Answer", "Yes: the orders are placed now" if given else "No: nothing is placed"),
                 ("How", channel.replace("_", " ")), ("Evidence", (inputs.get("evidence_ref") or "").strip() or None),
-                ("Orders", "; ".join(lines)), ("Simulated", "Yes, for demonstration only" if r["simulated"] else None),
+                ("Orders", "; ".join(lines)), *switched, ("Simulated", "Yes, for demonstration only" if r["simulated"] else None),
                 ("Note", (inputs.get("note") or "").strip() or None)]
 
     async def record_client_consent(self, inputs: dict[str, Any]) -> dict[str, Any]:
@@ -5611,9 +5614,10 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             raise ExecutorError(" ".join(over))
         of_what = "of gain left in the budget" if any(b["amount"] is not None for b in budgets) else "budget"
         worked = trades.get("model_version")
-        from app.aurea_core import scheme_lines
+        from app.aurea_core import fund_switches, scheme_lines
 
-        return [*rows, ("Model version", f"{worked['model']} {worked['label']}" if worked else None),
+        switched = await fund_switches.card_rows(self.session, firm, orders) if action in ("approve", "modify") else []   # B-438
+        return [*rows, *switched, ("Model version", f"{worked['model']} {worked['label']}" if worked else None),
                 *scheme_lines.card_rows(rec.modified_payload or rec.payload or {}),   # what is not bought as the model names it (B-432)
                 ("Cash, before fees", f"{say(cash)} becomes {say(cash + moved)}"),
                 ("Realised gain", f"{say(float(gain))} of {'a ' if of_what == 'budget' else ''}{say(float(budget))} {of_what}"
@@ -6848,6 +6852,9 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             rows.append(("Under watch", ", ".join(a["review"]["watched"])))
         if a["review"].get("outside_target_market"):
             rows.append(("Outside its target market", "; ".join(a["review"]["outside_target_market"])))
+        from app.aurea_core import fund_switches
+
+        rows += await fund_switches.card_rows(self.session, firm, filling)      # B-438: a switch is a sale and a purchase
         for note in a["review"].get("notes") or []:
             rows.append(("Note", note))
         if a["review"].get("gain_budget"):       # B-433: what the set does to each selling taxpayer's budget

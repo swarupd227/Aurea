@@ -12,7 +12,7 @@ from typing import Any
 
 INDIA_TAX_PLANNING_TOOLS = ("read_after_tax_comparison", "record_stated_return", "read_tax_reviews", "record_tax_review",
                             "raise_harvest_tasks")
-RETURN_TERMS = ("vehicle", "name", "rate_percent", "stated_on", "document")
+RETURN_TERMS = ("vehicle", "name", "rate_percent", "stated_on", "document", "scheme")
 REVIEW_TERMS = ("person_id", "entity_id", "kind", "covered", "document", "reviewed_on", "tax_year")
 
 
@@ -50,10 +50,19 @@ class IndiaTaxPlanningExecutors:
             result["message"] = "This comparison is read for an Indian firm."
             return result
         missing = [r["label"].lower() for r in result["rates"] if r["state"] != "on_file"]
+        unread = [f"{r['label'].lower()} ({r['needs']})" for r in result["rates"] if r.get("needs") and r["state"] == "on_file"]
         assessed = sum(1 for t in result["taxpayers"] if t["state"] == "assessed")
+        inflation, options = result["inflation"], result["options"]
+        whose = {"firm": "the firm's record", "market": "the market's suggested planning figure, not reviewed"}
         result["message"] = ((f"{assessed} of {len(result['taxpayers'])} taxpayer(s) assessed. " if result["household_id"] else
                               "The stated returns only; name a household for what each leaves after tax. ")
                              + (f"No stated return on file for: {', '.join(missing)}. " if missing else "")
+                             + (f"Not assessed: {'; '.join(unread)} " if unread else "")
+                             + (f"After-inflation figures use {inflation['rate']:g}% a year, {whose[inflation['whose']]}. "
+                                if inflation["state"] == "on_file" else f"Nothing after inflation is worked: {inflation['needs']} ")
+                             + (f"IDCW option holdings: {len(options['idcw'])}; option not recorded on "
+                                f"{len(options['not_recorded'])}. " if options else "")
+                             + "A switch between schemes is for tax a sale and a purchase (in_switch_rule, assumed). "
                              + ("The amount is assumed for illustration. " if result["amount_assumed"] else "")
                              + ("The period is assumed. " if result["months_assumed"] else "")
                              + "Returns are as stated in the documents, not promised; the tax rules are assumed and unreviewed. "
@@ -136,8 +145,12 @@ class IndiaTaxPlanningExecutors:
         try:
             if tool_key == "record_stated_return":
                 p = await india_after_tax.prepare_return(self.session, firm, self.role, **_terms(inputs, RETURN_TERMS))
-                before = p["replaces"]
-                return [("Vehicle", india_after_tax.VEHICLES[p["vehicle"]]), ("Named", p["name"]),
+                before, scheme = p["replaces"], india_after_tax.scheme_tax(p["instrument"])
+                tax_class = [] if scheme is None else [
+                    ("Scheme", f"{scheme['symbol']} · {scheme['name']}"),
+                    ("Tax class on the scheme", f"{scheme['tax_class_label']} · {scheme['tax_class_document'] or 'document not named'}"
+                     if scheme["tax_class"] else "Not recorded: the comparison will read it not assessed")]
+                return [("Vehicle", india_after_tax.VEHICLES[p["vehicle"]]), ("Named", p["name"]), *tax_class,
                         ("Return a year, before tax", f"{p['rate']:g}%"), ("Stated on", firm_time.spoken(p["stated_on"])),
                         ("Replaces", f"{float(before.rate):g}% of {firm_time.spoken(before.stated_on)}" if before else "Nothing on file"),
                         ("Document", p["document"]),

@@ -228,4 +228,6 @@ def consolidation_message(v: dict, say) -> str:
         out += (f"Redeeming and reinvesting the keep and transfer holdings instead would crystallise about {say(t['gain'])} of gain, "
                 f"{say(t['tax'])} of tax and {load} on {t['assessed']} holding(s)"
                 + (f"; {t['not_assessed']} not assessed for want of cost or class" if t["not_assessed"] else "") + ". ")
+    if any(f.get("key") == "in_switch_rule" for f in v.get("law") or []):      # B-438
+        out += "A switch between schemes is for tax a sale and a purchase (in_switch_rule, assumed). "
     return out + "All tax figures are estimates; nothing here moves a holding or places an order."

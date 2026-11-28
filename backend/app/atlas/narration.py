@@ -128,6 +128,8 @@ def rebalance_figures(payload: dict[str, Any]) -> dict[str, Any] | None:
         **({"scheme_drift": _drift_of(payload)} if payload.get("scheme_drift") else {}),
         # India: the taxpayer's budget behind the cap (B-433).
         **({"gain_budget": payload["gain_budget"]} if payload.get("gain_budget") else {}),
+        # India: a scheme sold and another of the same fund house bought, a sale and a purchase for tax (B-438).
+        **({"switches": payload["switches"]} if payload.get("switches") else {}),
     }
 
 
