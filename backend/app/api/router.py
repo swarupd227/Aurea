@@ -141,3 +141,7 @@ api_router.include_router(transition_api.router)
 from app.api import research_file as research_file_api  # noqa: E402
 
 api_router.include_router(research_file_api.router)
+# India's construction anchor map: each rule's source, date and counsel status (B-450).
+from app.api import anchor_map as anchor_map_api  # noqa: E402
+
+api_router.include_router(anchor_map_api.router)

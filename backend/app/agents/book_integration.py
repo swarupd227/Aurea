@@ -151,12 +151,7 @@ class BookIntegrationAgent(BaseAgent):
         feed = batch.feed or {}
         mappings = recommendation.modified_payload or recommendation.payload or batch.mappings
         today = firm_time.today(ctx.firm)
-        # A model that is retiring or retired takes no new client (B-431).
-        closed = await model_governance.closed_to_new(s, firm_id=ctx.firm.id)
-        model = (
-            await s.execute(select(ModelPortfolio).where(
-                ModelPortfolio.firm_id == ctx.firm.id, ModelPortfolio.id.notin_(closed)).limit(1))
-        ).scalars().first()
+        model = await model_for_migrated(s, ctx.firm.id)
 
         # 1. Ensure instruments exist for every inbound security.
         inst_by_symbol: dict[str, Instrument] = {
@@ -248,8 +243,13 @@ class BookIntegrationAgent(BaseAgent):
         batch.status = BookBatchStatus.COMMITTED
         batch.committed = committed
         await s.flush()
+        on = ""
+        if new_clients:
+            on = (f" New mandates follow the {model.name} model." if model else
+                  " New mandates follow no model: none open to new clients is named balanced and there is not just one, so a "
+                  "person chooses.")
         return {"executed": True,
-                "note": f"Committed {holdings_written} holdings for {len(client_to_account)} clients as golden records.",
+                "note": f"Committed {holdings_written} holdings for {len(client_to_account)} clients as golden records.{on}",
                 "new_clients": new_clients, "created_instruments": created_instruments,
                 "holdings_written": holdings_written}
 
@@ -277,6 +277,20 @@ class BookIntegrationAgent(BaseAgent):
         await s.flush()
         return {"reversed": True, "note": f"Reversed integration of {batch.source_firm}; "
                 "committed records removed and the batch reopened."}
+
+
+async def model_for_migrated(session, firm_id) -> ModelPortfolio | None:
+    """The model a migrated client's new mandate follows, never one picked by chance (B-455). Of the models open to new
+    clients (not retiring or retired, B-431): the firm's balanced model, onboarding's default where no risk profile is on
+    file, the longest standing first; else the only one there is; else none, for a person to choose."""
+    closed = await model_governance.closed_to_new(session, firm_id=firm_id)
+    models = (await session.execute(select(ModelPortfolio).where(
+        ModelPortfolio.firm_id == firm_id, ModelPortfolio.id.notin_(closed))
+        .order_by(ModelPortfolio.created_at, ModelPortfolio.name, ModelPortfolio.id))).scalars().all()
+    balanced = [m for m in models if "balanced" in m.name.lower()]
+    if balanced:
+        return balanced[0]
+    return models[0] if len(models) == 1 else None
 
 
 async def _mandate_for_household(session, household_id):

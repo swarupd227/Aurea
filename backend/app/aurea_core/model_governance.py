@@ -610,10 +610,13 @@ async def _books(session: AsyncSession, firm: Firm, mandates: list[Mandate]) -> 
     return books, len(accounts) - len(kept)
 
 
-async def coverage(session: AsyncSession, firm: Firm) -> dict:
+async def coverage(session: AsyncSession, firm: Firm, *, mandate_ids: set[uuid.UUID] | None = None) -> dict:
     """The share of managed assets inside approved versions of models that are not retired, and the rest by name.
-    Managed holdings and cash in the firm's currency; nothing held away, and nothing converted."""
+    Managed holdings and cash in the firm's currency; nothing held away, and nothing converted. `mandate_ids` reads
+    those mandates only (the construction scoreboard: one adviser's, and none valued on a synthetic price)."""
     mandates, homes = await _clients_mandates(session, firm.id)
+    if mandate_ids is not None:
+        mandates = [m for m in mandates if m.id in mandate_ids]
     books, left_out = await _books(session, firm, mandates)
     models = {m.id: m for m in (await session.execute(select(ModelPortfolio).where(ModelPortfolio.firm_id == firm.id))).scalars().all()}
     stands = {i: await in_force(session, firm_id=firm.id, model_id=i) for i, m in models.items() if m.governed and not m.retired_on}

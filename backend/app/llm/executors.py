@@ -63,6 +63,7 @@ from app.llm.scheme_screen_executors import SchemeScreenExecutors
 from app.llm.research_file_executors import ResearchFileExecutors
 from app.llm.asset_mix_executors import AssetMixExecutors
 from app.llm.household_policy_executors import HouseholdPolicyExecutors
+from app.llm.anchor_executors import AnchorExecutors
 from app.models.enums import UserRole
 from app.models.graph import Account, Goal, Household, LegalEntity, Mandate, Person
 from app.models.portfolio import Holding, Instrument, Price
@@ -120,7 +121,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -414,6 +415,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             # Exit loads, STT and the 12-month boundary (B-434): app/llm/frictions_executors.py.
             **self._friction_map(),
             **self._new_money_map(),
+            # India's construction anchor map (B-450): app/llm/anchor_executors.py.
+            **self._anchor_map_tools(),
             # Model portfolios as versioned, committee-approved products (B-431): app/llm/model_executors.py.
             **self._model_map(),
             # India's transition glidepath (B-436): app/llm/transition_executors.py.

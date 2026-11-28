@@ -354,11 +354,19 @@ async def scenario(s) -> None:
     check("and is told which five it does not", seen["left_out"],
           ["Consent-to-execution rate", "Drift compliance", "Realised-gain budget usage", "Exit-load leakage", "Program-suitability files"])
 
-    print("\n=== 1. Model coverage is not assessed, and names what follows no model ===")
-    check("not assessed, B-431 named", (m["model_coverage"]["assessed"], "B-431" in m["model_coverage"]["missing"][0]), (False, True))
-    d = m["model_coverage"]["data"]
+    print("\n=== 1. Model coverage is worked from approved versions, and names what is outside (B-431, B-455) ===")
+    mc = m["model_coverage"]
+    check("no model is approved, so none of the priced book is inside", sides(mc), (0, 4099999, 0.0))
+    d = mc["data"]
     check("mandates with and without a model", (d["mandates"], d["with_model"], d["without_model"]), (7, 5, 2))
-    check("those with none come first, by name", [r[1] for r in m["model_coverage"]["rows"][:2]], ["Alpha PMS", "Epsilon managed"])
+    check("what is outside is named, the largest first, then what has no real price",
+          [(r[1], r[3]) for r in mc["rows"]],
+          [("Alpha advised", "Model not governed"), ("Delta managed", "Model not governed"), ("Gamma managed", "Model not governed"),
+           ("Alpha PMS", "No model"), ("Epsilon managed", "No model"), ("Delta second", "Model not governed"),
+           ("Beta advised", "No real price")])
+    check("a mandate on a synthetic price is left out of both sides and said",
+          (d["unpriced"], mc["rows"][-1][4], "synthetic price" in mc["missing"][0]), (1, "not assessed", True))
+    check("an adviser's coverage is their own households'", sides(by_key(await read(ann))["model_coverage"]), (0, 1999999, 0.0))
 
     print("\n=== 2. Consent-to-execution ===")
     c = m["consent_execution"]

@@ -720,6 +720,87 @@ ALL: tuple[LawFigure, ...] = (
     LawFigure("in_stt_equity_fund_redemption_rate", "ASSUMED: Securities transaction tax on a redemption of an equity oriented fund unit to the fund, paid by the seller, rate", 0.00001, "rate",
               "ASSUMED: research notes 'India market alignment for Astra', indian_investor_tax.md section 8 (MF redemption to the fund 0.001% seller; read here as applying to equity oriented funds only), which cites HSBC Mutual Fund's tax reckoner FY 2026-27; the STT schedule (Finance (No. 2) Act 2004), the enacted Finance Act 2026 and the exchanges' circulars were not read",
               date(2026, 10, 31), applies_from=date(2026, 4, 1)),
+    # -- India: the construction rules the product applies or the L200-3 anchor map names (B-450, `anchor_map.py`). Each rests on the
+    # research notes' account (position at 31 Oct 2026) or the L200-3 India edition; this build read no Act, Regulation or circular itself.
+    LawFigure("in_ia_risk_profile_rule", "An Investment Adviser collects age, objectives, income, assets, risk appetite and liabilities, assesses capacity for loss, "
+              "tells the client the profile, and advises only after the client consents to it by registered email or a physical document", None, "rule",
+              "ASSUMED: research notes 'India market alignment for Astra', sebi_intermediary_rules.md section 2, which cites the Investment Adviser Regulations "
+              "(amended to 25 Nov 2025) regulation 16 and the IA Master Circular (6 Feb 2026) para 2.2; this build read the notes, not those texts", date(2026, 10, 31)),
+    LawFigure("in_ia_suitability_rule", "Advice is appropriate to the client's risk profile and rests on a documented selection process and an understanding of the "
+              "product's risks, with a further assessment for a complex product", None, "rule",
+              "ASSUMED: research notes 'India market alignment for Astra', sebi_intermediary_rules.md section 2, which cites the Investment Adviser Regulations "
+              "(amended to 25 Nov 2025) regulation 17; this build read the notes, not the Regulations", date(2026, 10, 31)),
+    LawFigure("in_ia_trade_consent_rule", "An Investment Adviser places no trade for a client without that client's specific and positive consent to every trade", None, "rule",
+              "ASSUMED: research notes 'India market alignment for Astra', sebi_intermediary_rules.md section 2, which quotes MITC clause 5 from the IA Master "
+              "Circular (6 Feb 2026) Annexure B; this build read the notes, not the circular", date(2026, 10, 31)),
+    LawFigure("in_ia_direct_plan_rule", "An Investment Adviser advises direct plans only, wherever they are available, and implements only through direct schemes, "
+              "with no consideration at group or family level", None, "rule",
+              "ASSUMED: research notes 'India market alignment for Astra', sebi_intermediary_rules.md section 1, which cites the IA Master Circular (6 Feb 2026) "
+              "para 1(i)(h) and the Investment Adviser Regulations regulation 22A; this build read the notes, not those texts", date(2026, 10, 31)),
+    LawFigure("in_pms_direct_plan_rule", "A portfolio manager puts a client's money into mutual funds only through direct plans, with no distribution fee", None, "rule",
+              "ASSUMED: research notes 'India market alignment for Astra', sebi_intermediary_rules.md section 4, which cites regulation 17(1)(g) of the Portfolio "
+              "Managers Regulations 2026 (in force from 1 Apr 2027) as substantially restating the current rule; the 2020 Regulations were not re-read", date(2026, 10, 31)),
+    LawFigure("in_pms_segregation_rule", "A portfolio manager keeps each client's holdings in separate accounts, and client funds in a separate bank account", None, "rule",
+              "ASSUMED: research notes 'India market alignment for Astra', sebi_intermediary_rules.md section 4, which cites regulation 16(8) and 16(9) of the "
+              "Portfolio Managers Regulations 2026 (in force from 1 Apr 2027) as substantially restating the current rule; the 2020 Regulations were not re-read",
+              date(2026, 10, 31)),
+    LawFigure("in_pms_high_water_mark_rule", "A performance fee is charged only on increases above the highest value the client's portfolio has reached, adjusted in "
+              "proportion for money put in or taken out; it does not apply to advisory portfolios", None, "rule",
+              "ASSUMED: research notes 'India market alignment for Astra', sebi_intermediary_rules.md section 4, which cites the SEBI Master Circular for Portfolio "
+              "Managers (Jul 2025) paras 6.1.3.6 to 6.1.3.9; this build read the notes, not the circular", date(2026, 10, 31)),
+    LawFigure("in_pms_report_rule", "A portfolio manager reports to each client at least every three months: composition and value, transactions, income, expenses, "
+              "risks, defaults and the commission paid to distributors", None, "rule",
+              "ASSUMED: research notes 'India market alignment for Astra', sebi_intermediary_rules.md section 4, which cites regulation 24 of the Portfolio Managers "
+              "Regulations 2026 (in force from 1 Apr 2027); the 2020 Regulations were not re-read", date(2026, 10, 31)),
+    LawFigure("in_mf_categorisation_rule", "Mutual fund schemes are categorised as Equity, Debt, Hybrid, Life Cycle Funds and Other Schemes, one scheme a category "
+              "with exceptions for index, fund of funds and sectoral schemes", None, "rule",
+              "ASSUMED: research notes 'India market alignment for Astra', sebi_intermediary_rules.md section 5, which cites the SEBI Master Circular for Mutual Funds "
+              "(20 Mar 2026) paras 3.7 and 3.10 and lists the categorisation circular of 26 Feb 2026, whose own text was not extracted", date(2026, 10, 31)),
+    LawFigure("in_mf_overseas_securities_cap_usd", "ASSUMED: Industry-wide limit on Indian mutual funds' investment in overseas securities", 7_000_000_000, "USD",
+              "ASSUMED: research notes 'India market alignment for Astra', crossborder_estate_protection_retirement.md section 1, from secondary sources only (Value "
+              "Research; VMint, 25 Jul 2026), which conflict on sub-limits; no SEBI or RBI primary document was read, and the headroom left is not on file",
+              date(2026, 10, 31)),
+    LawFigure("in_mf_overseas_etf_cap_usd", "ASSUMED: Industry-wide limit on Indian mutual funds' investment in overseas exchange traded funds", 1_000_000_000, "USD",
+              "ASSUMED: research notes 'India market alignment for Astra', crossborder_estate_protection_retirement.md section 1, from secondary sources only (Value "
+              "Research; VMint, 25 Jul 2026); no SEBI or RBI primary document was read, and the headroom left is not on file", date(2026, 10, 31)),
+    LawFigure("in_sif_framework_rule", "A Specialised Investment Fund is a strategy inside a mutual fund, in equity, debt or hybrid categories, open, close or "
+              "interval ended, so a subscription or redemption need not be daily", None, "rule",
+              "ASSUMED: research notes 'India market alignment for Astra', market_infrastructure_products.md section 3, which reports the SEBI circular of 27 Feb 2025 "
+              "through secondary sources (TaxGuru, Groww), and sebi_intermediary_rules.md section 1; the circular's own text was not read", date(2026, 10, 31),
+              applies_from=date(2025, 4, 1)),
+    LawFigure("in_sif_derivative_statement_rule", "Specialised Investment Fund strategies use derivatives, and the client's suitability file says so", None, "rule",
+              "ASSUMED: L200-3 India edition (Nov 2026) section 4, a learning document; no official text on the funds' derivative use was read", date(2026, 11, 28)),
+    LawFigure("in_aif_category_rule", "Alternative Investment Fund categories: I early-stage or socially desirable sectors; II private equity, debt and fund of funds; "
+              "III complex trading strategies, hedge funds among them", None, "rule",
+              "ASSUMED: research notes 'India market alignment for Astra', market_infrastructure_products.md section 4, from a secondary source (Zerodha support); "
+              "the Alternative Investment Funds Regulations' definitions were not read", date(2026, 10, 31)),
+    LawFigure("in_aif_pass_through_rule", "A Category I or II fund's unit holder is taxed on its income as if they had made it directly; its business income and "
+              "business loss stay with the fund, and another loss passes only on units held at least 12 months", None, "rule",
+              "ASSUMED: research notes 'India market alignment for Astra', indian_investor_tax.md section 8, which cites Income-tax Act 2025 s.224 and, for the "
+              "categories and the fund-level business income, a secondary source (Corporate Professionals); the enacted Finance Act 2026 was not read", date(2026, 10, 31),
+              applies_from=date(2026, 4, 1)),
+    LawFigure("in_aif_cat3_tax_rule", "A Category III fund is generally taxed at the fund level, not passed through to its unit holders", None, "rule",
+              "ASSUMED: research notes 'India market alignment for Astra', indian_investor_tax.md section 8, from a secondary source (Corporate Professionals); the "
+              "fund-level character rules and tax deduction were seen at secondary level only", date(2026, 10, 31)),
+    LawFigure("in_fifo_rule", "Cost and holding period of securities held through a depository are worked first in, first out, account by account", None, "rule",
+              "ASSUMED: research notes 'India market alignment for Astra', indian_investor_tax.md section 3, which cites Income-tax Act 2025 s.67(7)(c); the account by "
+              "account reading rests on a tribunal summary, and no primary source was found for mutual fund units held outside a demat", date(2026, 10, 31),
+              applies_from=date(2026, 4, 1)),
+    LawFigure("in_no_wash_sale_rule", "No fixed window disallowing a loss on a rebuy was found. A rebuy is never called safe: the general anti-avoidance rule may "
+              "apply, and any review window is the product's own choice", None, "rule",
+              "ASSUMED: research notes 'India market alignment for Astra', indian_investor_tax.md section 5: secondary sources agree there is no wash-sale rule and the "
+              "Income-tax Act 2025 sections read there (ss.67-92, 108-121, 175) contain none; ss.179-180 are the anti-avoidance test; no ruling on an immediate "
+              "rebuy was found", date(2026, 10, 31), applies_from=date(2026, 4, 1)),
+    LawFigure("in_same_day_netting_rule", "A same-day sale and rebuy of one security in one demat nets and may be treated as speculative, so the product blocks it", None, "rule",
+              "ASSUMED: research notes 'India market alignment for Astra', indian_investor_tax.md section 5, a recommendation resting on the speculative transaction "
+              "definition (Income-tax Act 2025 ss.66 and 113); exchange netting mechanics were not verified from a primary source (marked unconfirmed)", date(2026, 10, 31)),
+    LawFigure("in_bonus_stripping_rule", "A loss is ignored where securities or units were bought within three months before a bonus record date and the original "
+              "holding is sold within nine months after it while bonus units are kept", None, "rule",
+              "ASSUMED: research notes 'India market alignment for Astra', indian_investor_tax.md section 4, which cites Income-tax Act 2025 s.175(9)-(10); this build "
+              "read the notes, not the Act", date(2026, 10, 31), applies_from=date(2026, 4, 1)),
+    LawFigure("in_gaar_threshold", "ASSUMED: Aggregate tax benefit in a year up to which the general anti-avoidance rule is not applied", 30_000_000, "INR",
+              "ASSUMED: research notes 'India market alignment for Astra', indian_investor_tax.md section 5, which cites rule 10U of the 1962 Rules through a "
+              "secondary source (TaxHeal); the 2026 Rules' equivalent was not checked (marked unconfirmed)", date(2026, 10, 31)),
 )
 
 VERSIONS: dict[str, tuple[LawFigure, ...]] = {}

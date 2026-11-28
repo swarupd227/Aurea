@@ -7,7 +7,9 @@ folded into the numerator: an accepted breach is outside its band, an excepted r
 budget with a sale nobody could work out is not "within".
 
 **The eight, and what each rests on.**
-  * Model coverage: not assessed until models are versioned and committee-approved (B-431).
+  * Model coverage: managed holdings and cash inside an approved version of a model that is not retired
+    (`model_governance.coverage`, B-431). A mandate with a holding on a synthetic price, or none, is left out of both
+    sides and named.
   * Consent-to-execution: every request for a client's consent on a proposal (`consent`), and the orders it released.
     There is no model-change campaign or window yet (B-437). A withdrawn proposal is shown and left out.
   * Drift compliance: each mandate against its IPS, else its model (`ips`). A mandate with a holding on a synthetic
@@ -206,20 +208,48 @@ def _not_assessed(missing: list[str], *, columns: list[str] | None = None, rows:
 
 # ── 1. Model coverage ───────────────────────────────────────────────────────
 
+OUTSIDE_WHY = {"no model": "No model", "model not governed": "Model not governed", "model retired": "Model retired"}
+
+
 async def model_coverage(book: Book) -> dict:
-    """Not assessed until a model is versioned and approved (B-431). What follows no model at all is named."""
+    """The share of this reading's managed assets inside approved model versions (`model_governance.coverage`), and what is
+    outside by name. A mandate with a holding on a synthetic price, or none, is left out of both sides and named."""
+    from app.aurea_core import model_governance
     from app.models.portfolio import ModelPortfolio
 
+    unpriced = {h.mandate.id for h in await _holdings(book) if not h.real}
+    got = await model_governance.coverage(book.session, book.firm, mandate_ids={m.id for m in book.mandates} - unpriced)
     models = {m.id: m.name for m in (await book.session.execute(
         select(ModelPortfolio).where(ModelPortfolio.firm_id == book.firm.id))).scalars().all()}
-    rows = [[book.client(book.home.get(m.id)), m.name, models.get(m.model_portfolio_id) or "No model"] for m in book.mandates]
-    rows.sort(key=lambda r: (r[2] != "No model", r[0], r[1]))
-    without = sum(1 for r in rows if r[2] == "No model")
-    return _not_assessed(
-        ["Versioned, committee-approved models (B-431): no model here is versioned or approved"],
-        columns=["Client", "Mandate", "Model, not versioned"], rows=rows,
-        chips=[f"{len(rows) - without} mandate(s) follow a model", f"{without} follow none"] if rows else [],
-        data={"mandates": len(rows), "with_model": len(rows) - without, "without_model": without})
+    items = [{"client": book.client(book.home.get(uuid.UUID(r["mandate_id"]))), "mandate": r["mandate"],
+              "model": r["model"] or "No model", "why": OUTSIDE_WHY[r["why"]], "value": r["value"]} for r in got["residue"]]
+    items += sorted(({"client": book.client(book.home.get(m.id)), "mandate": m.name,
+                      "model": models.get(m.model_portfolio_id) or "No model", "why": "No real price", "value": None}
+                     for m in book.mandates if m.id in unpriced), key=lambda i: (i["client"], i["mandate"]))
+    rows = [[i["client"], i["mandate"], i["model"], i["why"], book.say(i["value"]) if i["value"] is not None else NOT_ASSESSED]
+            for i in items]
+    columns = ["Client", "Mandate", "Model", "Outside because", "Value"]
+    with_model = sum(1 for m in book.mandates if m.model_portfolio_id)
+    data = {"mandates": len(book.mandates), "with_model": with_model, "without_model": len(book.mandates) - with_model,
+            "inside": got["covered_mandates"], "covered_value": got["covered_value"], "total_value": got["total_value"],
+            "unpriced": len(unpriced), "left_out_accounts": got["left_out_accounts"], "items": items}
+    chips = [f"{got['covered_mandates']} of {got['mandates']} mandate(s) inside an approved version"] if got["mandates"] else []
+    chips += [f"{label}: {n}" for label in OUTSIDE_WHY.values() if (n := sum(1 for i in items if i["why"] == label))]
+    if got["mandates"]:
+        chips.append(f"Managed holdings and cash in {got['currency']}")
+    missing = []
+    if unpriced:
+        missing.append(f"{len(unpriced)} mandate(s) with a holding on a synthetic price, or none: left out of both sides")
+    if got["left_out_accounts"]:
+        missing.append(f"{got['left_out_accounts']} account(s) in another currency: left out")
+    if got["total_value"] <= 0:
+        return _not_assessed(["No managed assets on a real price to count", *missing], columns=columns, rows=rows, chips=chips,
+                             data=data, view="/studio/models")
+    return _metric(
+        numerator=_side("Assets in approved models", got["covered_value"], book.say(got["covered_value"])),
+        denominator=_side("Managed assets", got["total_value"], book.say(got["total_value"])),
+        count=f"{book.say(got['covered_value'])} of {book.say(got['total_value'])} inside an approved model",
+        columns=columns, rows=rows, chips=chips, missing=missing, data=data, view="/studio/models")
 
 
 # ── 2. Consent-to-execution ─────────────────────────────────────────────────

@@ -66,4 +66,5 @@ Do not approve a Mehta rebalancing proposal before question 7: an approved sale 
     sales inside the budget, waiting for a person.
     Not shown: new money first (B-435); a consent campaign (B-437); a monitoring pack produced and sent.
 
-The construction scoreboard is not part of this walk: its model coverage line still reads not assessed (see the backlog).
+The construction scoreboard is not part of this walk. Its model coverage line counts managed assets inside approved
+model versions, leaving out any mandate with a holding on a synthetic price.

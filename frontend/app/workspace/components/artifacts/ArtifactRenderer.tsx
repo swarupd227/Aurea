@@ -99,6 +99,7 @@ import { MoneyInCard } from "./MoneyInCard";
 import { AccountFeaturesCard } from "./AccountFeaturesCard";
 import { OnboardingScoreboardCard } from "./OnboardingScoreboardCard";
 import { ConstructionScoreboardCard } from "./ConstructionScoreboardCard";
+import { AnchorMapCard } from "./AnchorMapCard";
 import { RepaperingCard } from "./RepaperingCard";
 import { MyDayCard } from "./MyDayCard";
 import { AdvisersCard } from "./AdvisersCard";
@@ -526,6 +527,10 @@ export function artifactCard(artifact: Artifact) {
         // India's construction scoreboard (B-448).
         if (!Array.isArray(artifact.result?.metrics)) return null;
         return <ConstructionScoreboardCard result={artifact.result as any} />;
+      case "read_anchor_map":
+        // India's construction anchor map (B-450).
+        if (!Array.isArray(artifact.result?.anchors)) return null;
+        return <AnchorMapCard result={artifact.result as any} />;
       case "read_advice_audit":
       case "draw_advice_audit":
       case "record_advice_audit":
