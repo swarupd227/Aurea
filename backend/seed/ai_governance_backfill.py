@@ -256,6 +256,13 @@ _TOOLS = [
      "The worker then buys each instalment at the real NAV if the cash is there. Confirm-gated."),
     ("end_sip", "End SIP (tool)", "tool", "Portfolio team lead", "low",
      "Ends a SIP with a reason; what it bought stays. Confirm-gated."),
+    ("read_stps", "Read STPs (tool)", "tool", "Portfolio team lead", "low",
+     "Reads each systematic transfer from a liquid fund: the two funds, the monthly amount and day, and each transfer with its gain and exit load, or why it was missed."),
+    ("record_stp", "Record STP (tool)", "tool", "Portfolio team lead", "high",
+     "Records a client's STP from the signed instruction, or simulated on a demonstration firm. The worker then redeems and buys "
+     "each month at real NAVs, both orders or neither, on the paper venue. Confirm-gated."),
+    ("end_stp", "End STP (tool)", "tool", "Portfolio team lead", "low",
+     "Ends an STP with a reason; what it bought stays. Confirm-gated."),
     ("record_pan", "Record PAN (tool)", "tool", "Head of Operations", "high",
      "Records a person's or an entity's PAN from a document, checked for form, holder and uniqueness. Shown masked. "
      "Stored unencrypted, and a PAN typed into the conversation reaches the model. Confirm-gated."),

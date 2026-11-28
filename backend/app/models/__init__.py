@@ -10,6 +10,7 @@ from app.models import (  # noqa: F401
     brief_profile,
     cash_movement,
     sip,
+    stp,
     client_file,
     client_experience,
     compliance,

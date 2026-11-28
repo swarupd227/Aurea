@@ -75,6 +75,7 @@ import { HeldAwayCard } from "./HeldAwayCard";
 import { EquityCompCard } from "./EquityCompCard";
 import { CashCard } from "./CashCard";
 import { SipCard } from "./SipCard";
+import { StpCard } from "./StpCard";
 import { GoalSizingCard } from "./GoalSizingCard";
 import { RetirementStackCard } from "./RetirementStackCard";
 import { PlanningMeasuresCard } from "./PlanningMeasuresCard";
@@ -484,6 +485,12 @@ export function artifactCard(artifact: Artifact) {
       case "end_sip":
         if (!Array.isArray(artifact.result?.sips)) return null;
         return <SipCard result={artifact.result as any} />;
+      // Systematic transfers from a liquid fund, beside SIPs (B-439).
+      case "read_stps":
+      case "record_stp":
+      case "end_stp":
+        if (!Array.isArray(artifact.result?.stps)) return null;
+        return <StpCard result={artifact.result as any} />;
       case "read_advice_file":
       case "record_recommendation":
       case "record_advice_outcome":

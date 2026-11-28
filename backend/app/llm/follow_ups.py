@@ -216,6 +216,11 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
                                     if r.get("mandate_name") else []),
     "set_new_money_months": lambda i, r: ([("read_new_money", f"What would new money close of the drift on {r['mandate_name']}?")]
                                           if r.get("mandate_name") else []),
+    # Systematic transfers from a liquid fund (B-439).
+    "read_stps": lambda i, r: [("read_sips", "Which SIPs are running, and was any instalment missed?"),
+                               ("read_gain_budget", "Who is over or nearest their gain budget?")],
+    "record_stp": lambda i, r: [("read_stps", "Which STPs are running, and was any transfer missed?")],
+    "end_stp": lambda i, r: [("read_stps", "Which STPs are running, and was any transfer missed?")],
 }
 
 

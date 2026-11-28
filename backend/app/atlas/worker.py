@@ -168,6 +168,25 @@ async def _run_sips() -> None:
                 log.warning("sip_run_failed", firm=str(firm_id), error=str(exc))
 
 
+async def _run_stps() -> None:
+    """Make the systematic transfers due today, firm by firm, on each firm's own calendar (aurea_core/stp.py)."""
+    from app.aurea_core import stp
+    from app.models.stp import Stp
+
+    async with SessionLocal() as s:
+        firm_ids = set((await s.execute(select(Stp.firm_id).where(Stp.ended_on.is_(None)))).scalars().all())
+        for firm_id in firm_ids:
+            firm = await s.get(Firm, firm_id)
+            try:
+                done = await stp.run_due(s, firm)
+                await s.commit()
+                if done["transferred"] or done["missed"]:
+                    log.info("stp_transfers", firm=firm.slug, **done)
+            except Exception as exc:  # pragma: no cover
+                await s.rollback()
+                log.warning("stp_run_failed", firm=str(firm_id), error=str(exc))
+
+
 async def _raise_india_reminders() -> None:
     """One task per India date that is overdue or within 14 days, for its owner, once (aurea_core/india_reminders.py)."""
     from app.aurea_core import india_reminders
@@ -520,6 +539,8 @@ async def main() -> None:
     scheduler.add_job(_refresh_tax_after_trades, "interval", minutes=2, id="tax_after_trades")
     # SIP instalments, hourly: each SIP is tried once a month, on or after its day on its firm's calendar.
     scheduler.add_job(_run_sips, "interval", hours=1, id="sip_instalments")
+    # Systematic transfers from a liquid fund (B-439), hourly and once a month each, like a SIP.
+    scheduler.add_job(_run_stps, "interval", hours=1, id="stp_transfers")
     scheduler.add_job(_raise_india_reminders, "interval", hours=6, id="india_reminders")
     # The February rate card for an Indian firm's compliance team: raised once for the year, in February, by this same check.
     scheduler.add_job(_run_rate_card, "interval", hours=6, id="rate_card")

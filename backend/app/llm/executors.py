@@ -31,6 +31,7 @@ from app.llm.construction_executors import ConstructionExecutors
 from app.llm.price_history_executors import PriceHistoryExecutors
 from app.llm.gain_budget_executors import GainBudgetExecutors
 from app.llm.frictions_executors import FrictionExecutors
+from app.llm.stp_executors import StpExecutors
 from app.llm.new_money_executors import NewMoneyExecutors
 from app.llm.model_executors import ModelExecutors
 from app.llm.transition_executors import TransitionExecutors
@@ -121,7 +122,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -415,6 +416,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             # Exit loads, STT and the 12-month boundary (B-434): app/llm/frictions_executors.py.
             **self._friction_map(),
             **self._new_money_map(),
+            # A systematic transfer from a liquid fund (B-439): app/llm/stp_executors.py.
+            **self._stp_map(),
             # India's construction anchor map (B-450): app/llm/anchor_executors.py.
             **self._anchor_map_tools(),
             # Model portfolios as versioned, committee-approved products (B-431): app/llm/model_executors.py.
@@ -5816,6 +5819,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._cash_preview(tool_key, inputs))
         if tool_key in ("record_sip", "end_sip"):
             return rows(*await self._sip_preview(tool_key, inputs))
+        if tool_key in ("record_stp", "end_stp"):
+            return rows(*await self._stp_preview(tool_key, inputs))
         if tool_key == "record_pan":
             return rows(*await self._pan_preview(inputs))
         if tool_key == "record_guardrail_terms":
