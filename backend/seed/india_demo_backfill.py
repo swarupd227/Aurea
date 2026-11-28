@@ -68,6 +68,10 @@ where a model has no version and still holds what the seed wrote; open rebalanci
 reported, because approving one is refused.
 The Mehtas' household allocation policy with its goal portfolios (B-430, `seed/india_household_policy.py`) is added once,
 only where the household has none on file; where it would break a ceiling or an IPS on file it is printed as SKIPPED.
+What the L200-3 construction case still lacked (B-449, `seed/india_construction.py`): a third demonstration model, Core
+Debt, as an approved version with no follower, added only while the firm's models are the two the demonstration writes; a
+thesis for the corporate bond scheme; and a demonstration shelf approval for the three core schemes, each only where none
+is on file.
 
 Run: python -m seed.india_demo_backfill
 """
@@ -285,6 +289,11 @@ async def main() -> None:
 
         policy_skipped: list[str] = []
         policy_rows = await india_household_policy.add(s, firm, policy_skipped)
+        # B-449, after the models and the research file: what the construction case still lacked.
+        from seed import india_construction
+
+        case_skipped: list[str] = []
+        case_rows = await india_construction.add(s, firm, case_skipped)
         # Last, so what the steps above added is read too: the dated scenarios back to their distance from today (B-374), and the
         # open reminder tasks raised in the older wording (B-372).
         from app.aurea_core import india_reminders
@@ -319,8 +328,8 @@ async def main() -> None:
           f"Onboarding measures: {measure_rows} record(s) added or re-dated. "
           f"Tax planning facts, stated returns and reviews: {tax_planning_rows} added. "
           f"Demonstration figures: {figure_rows} record(s). Mehta risk profile confirmation and advice bases: {mehta_confirmed}. Consent labels put right: {relabelled}. Anjali Mehta's slab put right: {slab_put_right}. Mehta family: {mehta_homes} household(s) added. "
-          f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated. Program cost documents: {cost_rows} added. Program selections: {program_rows} added. Transition records: {transition_rows} added or re-dated. Scheme facts: {scheme_rows} added. Scheme screen references: {screen_rows} added. Research file: {research_rows} demonstration record(s) added. Planning assumption vintage: {cma_versions} version(s) added. Asset mix: {mix_rows} record(s) added. Model versions: {model_versions} added. Allocation policies: {policy_rows} added.\n"
-          + "".join(f"SKIPPED. {line}\n" for line in (*cma_skipped, *model_skipped, *mehta_skipped, *agreement_skipped, *cost_skipped, *program_skipped, *transition_skipped, *mix_skipped, *policy_skipped)))
+          f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated. Program cost documents: {cost_rows} added. Program selections: {program_rows} added. Transition records: {transition_rows} added or re-dated. Scheme facts: {scheme_rows} added. Scheme screen references: {screen_rows} added. Research file: {research_rows} demonstration record(s) added. Planning assumption vintage: {cma_versions} version(s) added. Asset mix: {mix_rows} record(s) added. Model versions: {model_versions} added. Allocation policies: {policy_rows} added. Construction case: {case_rows} record(s) added.\n"
+          + "".join(f"SKIPPED. {line}\n" for line in (*cma_skipped, *model_skipped, *mehta_skipped, *agreement_skipped, *cost_skipped, *program_skipped, *transition_skipped, *mix_skipped, *policy_skipped, *case_skipped)))
     for line in old_budgets:
         print(f"REPORT. {line}")
     print(f"Construction scoreboard: {bands['opened']} band sighting(s) opened, {bands['closed']} closed.")
