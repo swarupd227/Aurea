@@ -37,6 +37,8 @@ class ProgramSelection(Base):
     gates: Mapped[dict] = mapped_column(JSON, default=dict)
     recorded_by: Mapped[str] = mapped_column(String(200))
     recorded_by_role: Mapped[str] = mapped_column(String(32))
+    # program_costs.compare as it stood the day the version was recorded (B-441). Empty on a version recorded before: not kept.
+    cost_comparison: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
 class ProgramOption(Base):

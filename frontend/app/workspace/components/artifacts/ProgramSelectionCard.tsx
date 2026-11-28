@@ -145,6 +145,16 @@ export function ProgramSelectionCard({ result }: { result: any }) {
           <>
             <ProgramFileChips view={result} />
             <ProgramLadder view={result} />
+            {result.current?.cost_comparison?.applies && (
+              <div className="flex flex-wrap gap-1.5" data-testid="program-kept-costs">
+                <span className="chip text-ink-muted">kept costs · {reviewDay(result.current.cost_comparison.as_of)}</span>
+                {result.current.cost_comparison.stacks.map((s: any) => (
+                  <span key={s.key} className={`chip ${s.total === null ? "text-ink-muted" : "text-ink"}`} title={s.provider ?? undefined}>
+                    {s.title}: {s.total === null ? "not assessed" : money(s.total, result.current.cost_comparison.currency)}
+                  </span>
+                ))}
+              </div>
+            )}
           </>
         ) : (
           <>

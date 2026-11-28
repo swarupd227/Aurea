@@ -2036,7 +2036,7 @@ TOOLS: dict[str, Tool] = {
         key="read_program_selection",
         name="Read Program Selection",
         speaking_agent="astra",
-        description="India: the program-selection file. The ladder is mutual fund model portfolios, adviser-led direct portfolios, Specialised Investment Fund (SIF), Portfolio Management Service (PMS), AIF Category I or II and AIF Category III. For one household (household_id): each program's ticket-size gate today from recorded assets (opens, below the minimum, or needs a fact first, which is not a no), whether the firm's licences let it place the program itself, where it stands on the version in force (chosen, shortlisted, deferred or declined) with each reason, product, derivative statement and quote reference, the earlier versions, and refresh: the gates whose state differs from the day that version was recorded. With no household_id: every household's version in force and which need a refresh. A program that opens is never a recommendation. No selection on file does not mean no program was ever considered. Which licence places which program is the product's reading, not reviewed by counsel; never say a selection meets SEBI's rules. Never pass any of this to a client.",
+        description="India: the program-selection file. The ladder is mutual fund model portfolios, adviser-led direct portfolios, Specialised Investment Fund (SIF), Portfolio Management Service (PMS), AIF Category I or II and AIF Category III. For one household (household_id): each program's ticket-size gate today from recorded assets (opens, below the minimum, or needs a fact first, which is not a no), whether the firm's licences let it place the program itself, where it stands on the version in force (chosen, shortlisted, deferred or declined) with each reason, product, derivative statement and quote reference, the earlier versions, the yearly cost comparison kept with the version (as read that day, not today's: compare_program_costs reads today's), and refresh: the gates whose state differs from the day that version was recorded. With no household_id: every household's version in force and which need a refresh. A program that opens is never a recommendation. No selection on file does not mean no program was ever considered. Which licence places which program is the product's reading, not reviewed by counsel; never say a selection meets SEBI's rules. Never pass any of this to a client.",
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[ToolInput("household_id", "uuid", "One household, or leave out for the firm", required=False)],
@@ -2048,7 +2048,7 @@ TOOLS: dict[str, Tool] = {
         key="record_program_selection",
         name="Record Program Selection",
         speaking_agent="astra",
-        description="India: put a household's program selection on file. programs must cover every program on the ladder (mf_model, ria_direct, sif, pms, aif_1_2, aif_3), each with a status (chosen, shortlisted, deferred or declined) and the reason in the adviser's words; a program may have extra lines for a named product or a provider's proposal. A SIF line that is chosen or shortlisted needs derivative_statement, the adviser's words for the suitability file. Take every status, reason and statement from the user: never suggest one, and ask for any program not covered. A program below its ticket-size minimum cannot be chosen; with no asset figure on file it needs a fact first and is not refused. A named product on the firm's file (symbol) answers to the shelf and, under a fee-only adviser, one that pays a third party cannot be chosen. The file is added as the next version and never edited. For a household on the Investment Adviser track it is refused while pre-advice paperwork is incomplete; say the reason and what to record. It places no order and sends nothing to the client.",
+        description="India: put a household's program selection on file. programs must cover every program on the ladder (mf_model, ria_direct, sif, pms, aif_1_2, aif_3), each with a status (chosen, shortlisted, deferred or declined) and the reason in the adviser's words; a program may have extra lines for a named product or a provider's proposal. A SIF line that is chosen or shortlisted needs derivative_statement, the adviser's words for the suitability file. Take every status, reason and statement from the user: never suggest one, and ask for any program not covered. A program below its ticket-size minimum cannot be chosen; with no asset figure on file it needs a fact first and is not refused. A named product on the firm's file (symbol) answers to the shelf and, under a fee-only adviser, one that pays a third party cannot be chosen. The file is added as the next version and never edited. For a household on the Investment Adviser track it is refused while pre-advice paperwork is incomplete; say the reason and what to record. It places no order and sends nothing to the client. The version also keeps the yearly cost comparison across programs as it stands that day (see compare_program_costs); cost_amount, cost_model or cost_lines say what it is worked on, only where the user gives one.",
         change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
         confirmation="Put this program selection on the client's file? It is added as a new version and cannot be edited.",
         inputs=[
@@ -2056,8 +2056,65 @@ TOOLS: dict[str, Tool] = {
             ToolInput("programs", "list[object]", "Each line as {program, status, reason, product?, symbol?, derivative_statement?, quote_reference?}; every program at least once", required=True),
             ToolInput("document", "string", "The signed paper, file note or meeting record that shows the selection", required=True),
             ToolInput("decided_on", "string", "When it was decided, YYYY-MM-DD. Defaults to today", required=False),
+            ToolInput("cost_amount", "number", "The amount the kept cost comparison is worked on. Leave out for the recorded assets", required=False),
+            ToolInput("cost_model", "string", "The model the kept comparison is worked on. Leave out for the models the mandates follow", required=False),
+            ToolInput("cost_lines", "list[object]", "A mix the user stated for the kept comparison, each {symbol, weight}", required=False),
         ],
         output=ToolOutput("object", "The household's ladder with the new version"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER},
+    ),
+
+    # B-441: what each program on the ladder costs a year, side by side in rupees for one household. Staff only.
+    "compare_program_costs": Tool(
+        key="compare_program_costs",
+        name="Compare Program Costs",
+        speaking_agent="astra",
+        description="India: the all-in yearly cost of each program side by side in rupees for one household (use it for 'what would PMS cost against funds', direct plus fee against regular, or a cost comparison by program). Columns: the fund model on regular plans; the same mix on direct plans plus the household's advice fee; and each SIF, PMS and AIF with a cost document on file (one empty column for a program with none). Lines: expense ratios recorded per scheme weighted over the mix, management fee, custody, other charges and the advice fee, each with its document and date; SEBI's fee cap beside the advice fee; performance terms and exit terms as stated. A line with nothing on file is not assessed and that column has no total: say what is missing, never zero, an estimate or an industry figure, and never fill a gap from memory. No performance fee is worked out. The mix is the models the household's mandates follow; model names one model, and lines is a mix the user states. The amount is the recorded assets unless the user states one. years (only when asked) compounds the direct against regular gap on the firm's assumption set: call it arithmetic, not a forecast. Never rank the programs or recommend one; a column marked not offered pays a third party and is for comparison only. Say what is in no total (GST, tax, exit charges, transaction costs unless recorded). Writes nothing. The comparison kept with a program selection is read by read_program_selection. Never pass any of this to a client.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[
+            ToolInput("household_id", "uuid", "The household, from search_households or read_program_selection", required=True),
+            ToolInput("amount", "number", "The amount to compare on, in rupees. Leave out for the recorded assets", required=False),
+            ToolInput("model", "string", "One model portfolio's name. Leave out for the models the household's mandates follow", required=False),
+            ToolInput("lines", "list[object]", "A mix the user stated, each {symbol, weight}, weights adding to 1", required=False),
+            ToolInput("years", "integer", "Compound the direct against regular gap over this many years, only if asked", required=False),
+        ],
+        output=ToolOutput("object", "The columns, their lines and sources, the gap and the fee cap"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE, UserRole.BRANCH_LEADER},
+    ),
+
+    "record_program_quote": Tool(
+        key="record_program_quote",
+        name="Record Program Cost Document",
+        speaking_agent="astra",
+        description="India: record what a program costs a year, from a provider's proposal, price sheet or agreement, for the cost comparison. Take every figure from the user or the document they give: never suggest one, and leave out anything the document does not state (give 0 only where it states none). For sif, pms, aif_1_2 and aif_3: the management fee or expense ratio, custody, other charges, performance fee with hurdle and high-water mark or its terms, exit terms, and the user's yes or no to advice_fee_applies (is the advice fee charged beside it) and pays_third_party (does it pay anyone but the client's adviser): ask, never assume. For mf_model (plan direct or regular) and ria_direct (direct): only custody, other charges and exit terms, because the product cost comes from each scheme's expense ratio (record_scheme_ter) and the advice fee from the fee agreement. Percentages are a year's, as written (1.5 means 1.5%). Added and never edited; a later document stands over an earlier one. It places no order and sends nothing to the client.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this program cost document? It is added and cannot be edited.",
+        inputs=[
+            ToolInput("program", "string", "mf_model, ria_direct, sif, pms, aif_1_2 or aif_3", required=True),
+            ToolInput("provider", "string", "The provider, as the document names it", required=True),
+            ToolInput("document", "string", "The proposal, price sheet or agreement the figures are read from", required=True),
+            ToolInput("as_of", "string", "The document's date, YYYY-MM-DD", required=True),
+            ToolInput("household_id", "uuid", "The household the document was given for; leave out for terms offered to any client", required=False),
+            ToolInput("plan", "string", "direct or regular, for mf_model", required=False),
+            ToolInput("product", "string", "The product or proposal's name", required=False),
+            ToolInput("symbol", "string", "The product's symbol, if it is on the firm's file", required=False),
+            ToolInput("fixed_pct", "number", "Management fee or expense ratio, percent a year", required=False),
+            ToolInput("fixed_amount", "number", "Fixed fee in rupees a year", required=False),
+            ToolInput("custody_pct", "number", "Custody charge, percent a year", required=False),
+            ToolInput("custody_amount", "number", "Custody charge in rupees a year", required=False),
+            ToolInput("other_pct", "number", "Other charges, percent a year", required=False),
+            ToolInput("other_amount", "number", "Other charges in rupees a year", required=False),
+            ToolInput("other_label", "string", "What the other charges are", required=False),
+            ToolInput("performance_pct", "number", "Performance fee percent; 0 only if the document states none", required=False),
+            ToolInput("hurdle_pct", "number", "Hurdle percent", required=False),
+            ToolInput("high_water_mark", "boolean", "Performance fee only above a high-water mark", required=False),
+            ToolInput("performance_terms", "string", "The performance terms in the document's words", required=False),
+            ToolInput("exit_terms", "string", "Exit loads or charges, lock-in and notice, as stated", required=False),
+            ToolInput("advice_fee_applies", "boolean", "For sif, pms and aif: the advice fee is charged beside it", required=False),
+            ToolInput("pays_third_party", "boolean", "For sif, pms and aif: it pays anyone other than the client's adviser", required=False),
+        ],
+        output=ToolOutput("object", "The recorded document"),
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER},
     ),
 
@@ -5491,7 +5548,7 @@ TOOLS: dict[str, Tool] = {
             "does, so never say a view is open unless this tool returned it. An id must come from a tool you called earlier in "
             "this turn (search_households, read_household, read_recommendations, read_billing, explain_invoice, "
             "read_onboarding_cases, read_meetings, read_reports, read_messages, read_consolidation, read_balance_sheet, read_protection, "
-            "read_client_reviews, read_risk_profiles, read_ips_monitoring, read_client_exits, read_equity_comp, read_financial_plan, read_client_file, read_advice_file, read_program_selection, read_household_policy, read_plan_record, read_cash_movements, read_tax_position, read_estate, read_family, read_behavioural, read_regulatory_countdown, read_client_canvas, screen_book, read_book_batches); an id from memory or an earlier turn is refused."
+            "read_client_reviews, read_risk_profiles, read_ips_monitoring, read_client_exits, read_equity_comp, read_financial_plan, read_client_file, read_advice_file, read_program_selection, compare_program_costs, read_household_policy, read_plan_record, read_cash_movements, read_tax_position, read_estate, read_family, read_behavioural, read_regulatory_countdown, read_client_canvas, screen_book, read_book_batches); an id from memory or an earlier turn is refused."
         ),
         change_state=ToolChangeState.NO,
         confirmation=None,

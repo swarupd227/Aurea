@@ -17,6 +17,10 @@ The gates are read on the day a version is recorded and kept with it. `raise_due
 today's and raises one task for the household's recorded adviser for each gate whose state differs, once per version.
 A gate that needs a fact today raises nothing. It changes no file, mandate or order.
 
+A version also keeps the cost comparison as it stood the day it was recorded (`program_costs.compare`, B-441), worked on
+the amount, model or mix the person gave, else the recorded assets and the models followed. A later cost document or
+expense ratio changes what is read today and never what is on a version.
+
 **Reading it from another module** (program cost stacks, the construction scoreboard):
 `current(session, household_id, firm_id=...)` is the version in force, or None; `one(session, selection_id,
 firm_id=...)` is any version. Both return `{id, household_id, version, decided_on, document, assets, gates, standing:
@@ -25,6 +29,7 @@ derivative_statement, quote_reference}], recorded_by, recorded_by_role}`. `PROGR
 """
 from __future__ import annotations
 
+import copy
 import uuid
 from datetime import date
 from typing import Any
@@ -237,7 +242,7 @@ async def _latest(session: AsyncSession, firm_id: uuid.UUID, household_id: uuid.
 
 
 async def prepare(session: AsyncSession, firm_id: uuid.UUID, *, role: str | None, household_id: Any, programs: Any, document: Any,
-                  decided_on: Any = None) -> dict:
+                  decided_on: Any = None, cost_amount: Any = None, cost_model: Any = None, cost_lines: Any = None) -> dict:
     """Everything recording would refuse, refused without writing, and what would be recorded."""
     if role is None or str(role) not in RECORDERS:
         raise ProgramError(REFUSED_ROLE)
@@ -274,7 +279,16 @@ async def prepare(session: AsyncSession, firm_id: uuid.UUID, *, role: str | None
     mandates = await _mandates(session, firm, household.id)
     for line in lines:
         await _check_line(session, firm, household.id, line, gates, mandates)
-    return {"household": household, "firm": firm, "decided_on": decided, "document": shown, "lines": lines,
+    # B-441: the comparison as it stands today, kept with the version. Imported here because program_costs reads this module.
+    from app.aurea_core import counsel_review, program_costs
+
+    try:
+        compared = await program_costs.compare(session, firm.id, household_id=household.id, amount=cost_amount, model=cost_model,
+                                               lines=cost_lines, standing=standing(lines))
+    except program_costs.CostError as exc:
+        raise ProgramError(str(exc))
+    await counsel_review.annotate(session, firm, compared)    # each law figure keeps the mark it was shown with
+    return {"costs": {k: v for k, v in compared.items() if k != "message"},"household": household, "firm": firm, "decided_on": decided, "document": shown, "lines": lines,
             "assets": {**assets, "read_on": today.isoformat()}, "gates": gates, "version": (prior.version if prior else 0) + 1,
             "prior": prior}
 
@@ -283,8 +297,8 @@ async def record(session: AsyncSession, firm_id: uuid.UUID, *, recorded_by: str,
     """Add the household's next version of the file. Edits nothing, places nothing and sends nothing."""
     ready = await prepare(session, firm_id, role=role, **terms)
     row = ProgramSelection(firm_id=firm_id, household_id=ready["household"].id, version=ready["version"], decided_on=ready["decided_on"],
-                           document=ready["document"], assets=ready["assets"], gates=ready["gates"], recorded_by=recorded_by,
-                           recorded_by_role=str(role))
+                           document=ready["document"], assets=ready["assets"], gates=ready["gates"], cost_comparison=ready["costs"],
+                           recorded_by=recorded_by, recorded_by_role=str(role))
     session.add(row)
     await session.flush()
     for position, line in enumerate(ready["lines"]):
@@ -321,6 +335,7 @@ async def _view(session: AsyncSession, row: ProgramSelection) -> dict:
                 "quote_reference": o.quote_reference} for o in rows]
     return {"id": str(row.id), "household_id": str(row.household_id), "version": row.version, "decided_on": row.decided_on.isoformat(),
             "document": row.document, "assets": row.assets, "gates": row.gates, "standing": standing(options), "options": options,
+            "cost_comparison": copy.deepcopy(row.cost_comparison),    # a reader marks its own copy, never the record
             "recorded_by": row.recorded_by, "recorded_by_role": row.recorded_by_role}
 
 

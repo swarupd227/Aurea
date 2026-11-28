@@ -6,6 +6,7 @@ import { useApi } from "@/lib/hooks";
 import { withRef } from "@/lib/refs";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 import { PROGRAM_STATUS, ProgramFileChips, ProgramHouseholds, ProgramLadder } from "@/app/workspace/components/artifacts/ProgramSelectionCard";
+import { ProgramCostTable } from "@/app/workspace/components/artifacts/ProgramCostsCard";
 import { ViewLink, useViewNav } from "./ViewNav";
 import { AllClients, ViewHeader } from "./ViewHeader";
 
@@ -60,6 +61,7 @@ export function ProgramSelectionView({ household = null, tabs }: { household?: s
             <div className="mb-3"><ProgramFileChips view={data} /></div>
             <ProgramLadder view={data} />
           </Card>
+          <Costs household={household} kept={data.current?.cost_comparison} version={data.current?.version} />
           {data.history.length > 1 && (
             <Card className="mb-4">
               <div className="space-y-1.5" data-testid="program-history">
@@ -78,5 +80,45 @@ export function ProgramSelectionView({ household = null, tabs }: { household?: s
         </>
       )}
     </div>
+  );
+}
+
+/** The yearly cost by program (B-441), inside the selection file: as it reads today, and as the version in force kept it. */
+function Costs({ household, kept, version }: { household: string; kept?: any; version?: number }) {
+  const nav = useViewNav();
+  const { data, loading, error, refetch } = useApi<any>(`/api/program-selection/costs?household=${household}`, [household]);
+  return (
+    <>
+      <Card className="mb-4">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="text-sm font-medium text-ink">Yearly cost by program</div>
+          {!!nav.say && data?.household_id === household && (
+            <div className="flex flex-wrap gap-1.5">
+              <button className="btn-outline text-xs" data-testid="program-compare-costs"
+                onClick={() => nav.say?.(withRef(`Compare the yearly cost of each program for ${data.household}.`, "household", household))}>
+                Compare costs
+              </button>
+              {data.can_record && (
+                <button className="btn-outline text-xs" data-testid="program-record-quote"
+                  onClick={() => nav.say?.(withRef(`Record a program cost document for ${data.household}.`, "household", household))}>
+                  Record cost document
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        {error ? <ErrorState what="the program costs" message={error} onRetry={refetch} />
+          : loading || !data || data.household_id !== household ? <SkeletonList count={2} />
+          : data.applies ? <ProgramCostTable view={data} /> : <Empty>Not kept for this market.</Empty>}
+      </Card>
+      {kept?.applies && (
+        <Card className="mb-4">
+          <details data-testid="program-costs-kept">
+            <summary className="cursor-pointer text-sm font-medium text-ink">Kept with version {version} · {reviewDay(kept.as_of)}</summary>
+            <div className="mt-2"><ProgramCostTable view={kept} /></div>
+          </details>
+        </Card>
+      )}
+    </>
   );
 }

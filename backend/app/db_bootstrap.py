@@ -305,6 +305,8 @@ async def bootstrap() -> None:
         await conn.execute(text("ALTER TABLE model_portfolio ADD COLUMN IF NOT EXISTS retired_on DATE"))
         # B-438: the scheme an equity savings fund's stated return belongs to. Empty on every return before: not needed.
         await conn.execute(text("ALTER TABLE india_stated_return ADD COLUMN IF NOT EXISTS instrument_id UUID REFERENCES instrument(id) ON DELETE SET NULL"))
+        # B-441: the cost comparison a program-selection version keeps. Empty on every version recorded before: not kept.
+        await conn.execute(text("ALTER TABLE program_selection ADD COLUMN IF NOT EXISTS cost_comparison JSON"))
 
         # Seed default segments and mandate type configs for each firm (idempotent).
         firms = (await conn.execute(text("SELECT id FROM firm"))).fetchall()

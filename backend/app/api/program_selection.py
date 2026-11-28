@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_firm
-from app.aurea_core import counsel_review, program_selection
+from app.aurea_core import counsel_review, program_costs, program_selection
 from app.core.db import get_db
 from app.core.security import UserRole, require_roles
 from app.models.identity import User
@@ -28,4 +28,16 @@ async def read(household: uuid.UUID | None = None, user: User = ReaderDep, firm:
     if result is None:
         raise HTTPException(status_code=404, detail="Household not found.")
     result["can_record"] = str(user.role) in program_selection.RECORDERS
+    return await counsel_review.annotate(session, firm, result)
+
+
+@router.get("/costs")
+async def costs(household: uuid.UUID, amount: float | None = None, model: str | None = None, years: int | None = None, user: User = ReaderDep,
+                firm: Firm = Depends(current_firm), session: AsyncSession = Depends(get_db)) -> dict:
+    """Each program's yearly cost for one household (B-441). Reads only: the tool compare_program_costs is the same."""
+    try:
+        result = await program_costs.compare(session, firm.id, household_id=household, amount=amount, model=model, years=years)
+    except program_costs.CostError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    result["can_record"] = str(user.role) in program_costs.RECORDERS
     return await counsel_review.annotate(session, firm, result)

@@ -488,6 +488,10 @@ async def build(s, *, quotes: dict | None = None) -> Firm:
 
     await india_figures.add(s, firm)
     await india_mehta.add(s, firm)
+    # Demonstration cost documents for the program comparison (B-441), before the selection that keeps the comparison.
+    from seed import india_program_costs
+
+    await india_program_costs.add(s, firm)
     # The Mehtas' program selection, with what was rejected (B-440).
     from seed import india_programs
 

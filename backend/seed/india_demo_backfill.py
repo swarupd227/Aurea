@@ -47,6 +47,8 @@ Every run also moves the dated demonstration scenarios back to their distance fr
 description of an open reminder task still in the older wording.
 
 The Mehtas' program selection (B-440, `seed/india_programs.py`) is added once, only where the household has none on file.
+Before it, demonstration cost documents for the program comparison (B-441, `seed/india_program_costs.py`) are added only to a
+firm with no cost document on file.
 One scheme fact for each demonstration fund with none on file, its option as AMFI's name states it (B-426,
 `seed/india_schemes.py`); no other fact about a real scheme is seeded.
 A demonstration reference for each equity fund with none on file (B-445, `seed/india_scheme_screen.py`), labelled as one;
@@ -246,6 +248,11 @@ async def main() -> None:
 
         agreement_skipped: list[str] = []
         agreement_rows = await india_agreements.add(s, firm, agreement_skipped)
+        # B-441, before the selection that keeps the comparison: demonstration cost documents, only where none is on file.
+        from seed import india_program_costs
+
+        cost_skipped: list[str] = []
+        cost_rows = await india_program_costs.add(s, firm, cost_skipped)
         # B-440, after the Mehtas, their paperwork and their accounts: their program selection, once.
         from seed import india_programs
 
@@ -312,8 +319,8 @@ async def main() -> None:
           f"Onboarding measures: {measure_rows} record(s) added or re-dated. "
           f"Tax planning facts, stated returns and reviews: {tax_planning_rows} added. "
           f"Demonstration figures: {figure_rows} record(s). Mehta risk profile confirmation and advice bases: {mehta_confirmed}. Consent labels put right: {relabelled}. Anjali Mehta's slab put right: {slab_put_right}. Mehta family: {mehta_homes} household(s) added. "
-          f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated. Program selections: {program_rows} added. Transition records: {transition_rows} added or re-dated. Scheme facts: {scheme_rows} added. Scheme screen references: {screen_rows} added. Research file: {research_rows} demonstration record(s) added. Planning assumption vintage: {cma_versions} version(s) added. Asset mix: {mix_rows} record(s) added. Model versions: {model_versions} added. Allocation policies: {policy_rows} added.\n"
-          + "".join(f"SKIPPED. {line}\n" for line in (*cma_skipped, *model_skipped, *mehta_skipped, *agreement_skipped, *program_skipped, *transition_skipped, *mix_skipped, *policy_skipped)))
+          f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated. Program cost documents: {cost_rows} added. Program selections: {program_rows} added. Transition records: {transition_rows} added or re-dated. Scheme facts: {scheme_rows} added. Scheme screen references: {screen_rows} added. Research file: {research_rows} demonstration record(s) added. Planning assumption vintage: {cma_versions} version(s) added. Asset mix: {mix_rows} record(s) added. Model versions: {model_versions} added. Allocation policies: {policy_rows} added.\n"
+          + "".join(f"SKIPPED. {line}\n" for line in (*cma_skipped, *model_skipped, *mehta_skipped, *agreement_skipped, *cost_skipped, *program_skipped, *transition_skipped, *mix_skipped, *policy_skipped)))
     for line in old_budgets:
         print(f"REPORT. {line}")
     print(f"Construction scoreboard: {bands['opened']} band sighting(s) opened, {bands['closed']} closed.")

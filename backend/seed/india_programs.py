@@ -2,8 +2,9 @@
 
 Every line is invented for the demonstration firm and says so. It is recorded through `program_selection.record`, so
 every check a person's record answers to applies. It is added only where the household has no selection on file,
-whoever recorded it, so nothing a person recorded is added to or replaced. No cost figure is typed in: the bank's
-proposal is declined for a stated reason, with no quote on file.
+whoever recorded it, so nothing a person recorded is added to or replaced. No cost figure is typed into the file: the
+version keeps the comparison `program_costs` works from what is on file that day (B-441), on the demonstration mix of
+`seed/india_program_costs.py` where its schemes are on file.
 
 Run from `seed.india_demo` when the firm is built and from `seed.india_demo_backfill` on a firm built before.
 """
@@ -32,7 +33,7 @@ LINES = (
     ("sif", "shortlisted", "A hedged sleeve to be looked at once the core is funded", None,
      "A SIF strategy uses derivatives, including short positions. It is not a yield product and is shortlisted only as a hedged sleeve"),
     ("pms", "deferred", "No strategy conviction worth the added fee layer at the family's current size", None, None),
-    ("pms", "declined", "The pitch adds a fee layer without a strategy the family asked for; no cost quote is on file", BANK_PMS, None),
+    ("pms", "declined", "The pitch adds a fee layer without a strategy the family asked for", BANK_PMS, None),
     ("aif_1_2", "declined", "No private-asset allocation in the plan, and no money set aside to meet capital calls", None, None),
     ("aif_3", "declined", "No long-short mandate is wanted, and the pooled structure is not needed for the goals on file", None, None),
 )
@@ -54,9 +55,12 @@ async def add(s: AsyncSession, firm, report: list[str] | None = None) -> int:
         return 0
     lines = [{"program": p, "status": st, "reason": f"{why}. {SOURCE}.", "product": product,
               "derivative_statement": f"{statement}. {SOURCE}." if statement else None} for p, st, why, product, statement in LINES]
+    from seed import india_program_costs
+
+    mix = await india_program_costs.mix_on_file(s, firm)
     try:
         async with s.begin_nested():
-            await program_selection.record(s, firm.id, recorded_by=BY, role="adviser", household_id=home.id, programs=lines,
+            await program_selection.record(s, firm.id, recorded_by=BY, role="adviser", household_id=home.id, programs=lines, cost_lines=mix,
                                            document=f"Program selection meeting note, signed by both ({SOURCE})")
     except program_selection.ProgramError as exc:
         if report is not None:

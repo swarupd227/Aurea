@@ -193,6 +193,10 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
     "read_construction_scoreboard": lambda i, r: [("read_gain_budget", "Who is over or nearest their gain budget?"),
                                                  ("read_program_selection", "Which households need a program-selection refresh?")],
     "record_plan_exception": lambda i, r: [("read_construction_scoreboard", "How is our book doing on portfolio construction?")],
+    # India's cost comparison by program (B-441).
+    "compare_program_costs": lambda i, r: ([("read_program_selection", f"Show the program selection on file for {_the(r['household'])}.")]
+                                           if r.get("household") else []),
+    "record_program_quote": lambda i, r: [("read_program_selection", "Which households need a program-selection refresh?")],
     "read_model": lambda i, r: [("read_assumption_set", "Show me the planning assumptions and their vintage.")],
     # India's transition glidepath (B-436).
     "draft_transition_plan": lambda i, r: ([("read_gain_budget", f"How does each of {r['household']}'s taxpayers stand against the gain budget?"),

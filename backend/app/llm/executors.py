@@ -26,6 +26,7 @@ from app.llm.retirement_stack_executors import RetirementStackExecutors
 from app.llm.planning_measures_executors import PlanningMeasureExecutors
 from app.llm.advice_file_executors import AdviceFileExecutors
 from app.llm.program_selection_executors import ProgramSelectionExecutors
+from app.llm.program_cost_executors import ProgramCostExecutors
 from app.llm.construction_executors import ConstructionExecutors
 from app.llm.price_history_executors import PriceHistoryExecutors
 from app.llm.gain_budget_executors import GainBudgetExecutors
@@ -117,7 +118,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -400,6 +401,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._advice_file_map(),
             # India's program-selection file (B-440): app/llm/program_selection_executors.py.
             **self._program_selection_map(),
+            # What each program costs a year (B-441): app/llm/program_cost_executors.py.
+            **self._program_cost_map(),
             # India's construction scoreboard (B-448): app/llm/construction_executors.py.
             **self._construction_map(),
             # Price history from a file a person supplies (B-444): app/llm/price_history_executors.py.
@@ -5799,6 +5802,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._price_history_preview(tool_key, inputs))
         if tool_key == "record_program_selection":
             return rows(*await self._program_selection_preview(inputs))
+        if tool_key == "record_program_quote":
+            return rows(*await self._program_quote_preview(inputs))
         if tool_key == "record_plan_exception":
             return rows(*await self._plan_exception_preview(inputs))
         if tool_key == "record_gain_budget":

@@ -10,7 +10,7 @@ import uuid
 from typing import Any
 
 PROGRAM_SELECTION_TOOLS = ("read_program_selection", "record_program_selection")
-_TERMS = ("household_id", "programs", "document", "decided_on")
+_TERMS = ("household_id", "programs", "document", "decided_on", "cost_amount", "cost_model", "cost_lines")
 
 
 def _error(exc):
@@ -21,7 +21,8 @@ def _error(exc):
 
 def _said(view: dict) -> str:
     """One household's file in a sentence: where each program stands, and what has been crossed since."""
-    from app.aurea_core import program_selection as ps
+    from app.aurea_core import markets, program_selection as ps
+    from app.llm.program_cost_executors import kept_rows
 
     now = view["current"]
     if now is None:
@@ -29,6 +30,13 @@ def _said(view: dict) -> str:
     else:
         by = "; ".join(f"{ps.PROGRAMS[k]['label']} {v}" for k, v in now["standing"].items())
         text = f"{view['household']}: version {now['version']}, decided {now['decided_on']}. {by}."
+        kept = now.get("cost_comparison")
+        if kept and kept.get("applies"):
+            # B-441: the comparison as it stood that day, not today's.
+            on = f" on {markets.money(kept['amount'], kept['currency'])}" if kept.get("amount") is not None else ""
+            text += f" Yearly costs kept with it, as read on {kept['as_of']}{on}: {'; '.join(kept_rows(kept))}."
+        else:
+            text += " No cost comparison is kept with this version."
     if view["refresh"]:
         text += " Refresh due: " + " ".join(f"{c['said']} (when recorded, {ps.GATE_WAS[c['was']]})." for c in view["refresh"])
     gate = view.get("pre_advice")
@@ -111,5 +119,11 @@ class ProgramSelectionExecutors:
             if any(l["program"] == key and l["status"] == "chosen" for l in r["lines"]):
                 parts.append(ps.execution(r["firm"], key)["said"])
             rows.append((spec["label"], " · ".join(parts)))
+        costs = r["costs"]
+        if costs.get("applies"):
+            from app.llm.program_cost_executors import kept_rows
+
+            on = (f"On {markets.money(costs['amount'], costs['currency'])}. " if costs.get("amount") is not None else "No amount on file. ")
+            rows.append(("Yearly costs kept with this version", on + " · ".join(kept_rows(costs))))
         rows.append(("Changes", "Adds a version to the program-selection file; edits nothing, places no order and sends nothing to the client"))
         return rows

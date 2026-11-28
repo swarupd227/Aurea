@@ -33,6 +33,7 @@ import { CareFundingChips, ProtectionCard } from "./ProtectionCard";
 import { HealthCoverCard, PolicyValuesCard } from "./HealthCoverCard";
 import { AdviceFileCard } from "./AdviceFileCard";
 import { ProgramSelectionCard } from "./ProgramSelectionCard";
+import { ProgramCostsCard } from "./ProgramCostsCard";
 import { GainBudgetCard } from "./GainBudgetCard";
 import { ModelCard } from "./ModelCard";
 import { AdviceAuditCard } from "./AdvicePracticeCard";
@@ -490,6 +491,11 @@ export function artifactCard(artifact: Artifact) {
         // India's program-selection file (B-440): one household's ladder, or every household's version in force.
         if (typeof artifact.result?.applies !== "boolean") return null;
         return <ProgramSelectionCard result={artifact.result as any} />;
+      case "compare_program_costs":
+      case "record_program_quote":
+        // What each program costs a year, side by side for one household, or one cost document recorded (B-441).
+        if (typeof artifact.result?.applies !== "boolean") return null;
+        return <ProgramCostsCard result={artifact.result as any} />;
       case "read_model":
       case "propose_model_version":
       case "decide_model_version":
