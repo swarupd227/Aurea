@@ -53,6 +53,9 @@ A demonstration reference for each equity fund with none on file (B-445, `seed/i
 no disclosure, limit or ratio is seeded.
 A first named vintage of the planning assumptions with its demonstration build-up (B-428, `seed/india_cma.py`) is added
 once, only where the firm has recorded no assumption of its own.
+Four more of the Mehtas' invented folios classified to exit, with the exit load their invented documents state (B-436,
+`seed/india_transition.py`), added once to the consolidation story, replacing none of it, and only where a folio's last
+classification is still the demonstration's; a planned day of theirs that has come due is moved ahead.
 Physical gold for the Mehtas, the class of the gold ETF as its name states it and the classes of the Mehtas' invented
 holdings (B-427, `seed/india_asset_mix.py`) are added where nothing is on file.
 The two demonstration models as committee-approved versions, v2026.4 (B-431, `seed/india_models.py`), added once, only
@@ -245,6 +248,11 @@ async def main() -> None:
 
         program_skipped: list[str] = []
         program_rows = await india_programs.add(s, firm, program_skipped)
+        # B-436, after the Mehtas: more of their folios classified to exit, so their transition runs over two years.
+        from seed import india_transition
+
+        transition_skipped: list[str] = []
+        transition_rows = await india_transition.add(s, firm, transition_skipped)
         # B-426: what is already on file about each demonstration scheme, as a record. After the funds are added.
         from seed import india_schemes
 
@@ -297,8 +305,8 @@ async def main() -> None:
           f"Onboarding measures: {measure_rows} record(s) added or re-dated. "
           f"Tax planning facts, stated returns and reviews: {tax_planning_rows} added. "
           f"Demonstration figures: {figure_rows} record(s). Mehta risk profile confirmation and advice bases: {mehta_confirmed}. Consent labels put right: {relabelled}. Anjali Mehta's slab put right: {slab_put_right}. Mehta family: {mehta_homes} household(s) added. "
-          f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated. Program selections: {program_rows} added. Scheme facts: {scheme_rows} added. Scheme screen references: {screen_rows} added. Planning assumption vintage: {cma_versions} version(s) added. Asset mix: {mix_rows} record(s) added. Model versions: {model_versions} added. Allocation policies: {policy_rows} added.\n"
-          + "".join(f"SKIPPED. {line}\n" for line in (*cma_skipped, *model_skipped, *mehta_skipped, *agreement_skipped, *program_skipped, *mix_skipped, *policy_skipped)))
+          f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated. Program selections: {program_rows} added. Transition records: {transition_rows} added or re-dated. Scheme facts: {scheme_rows} added. Scheme screen references: {screen_rows} added. Planning assumption vintage: {cma_versions} version(s) added. Asset mix: {mix_rows} record(s) added. Model versions: {model_versions} added. Allocation policies: {policy_rows} added.\n"
+          + "".join(f"SKIPPED. {line}\n" for line in (*cma_skipped, *model_skipped, *mehta_skipped, *agreement_skipped, *program_skipped, *transition_skipped, *mix_skipped, *policy_skipped)))
     for line in old_budgets:
         print(f"REPORT. {line}")
     print(f"Construction scoreboard: {bands['opened']} band sighting(s) opened, {bands['closed']} closed.")

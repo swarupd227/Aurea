@@ -8,6 +8,7 @@ import {
   ConsolidationChips, ExitSchedule, RedeemInstead, RequestChips, decisionTone, statusTone,
 } from "@/app/workspace/components/artifacts/ConsolidationCard";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
+import { TransitionSection } from "./TransitionSection";
 import { AllClients, ViewHeader } from "./ViewHeader";
 import { ViewLink, useViewNav } from "./ViewNav";
 
@@ -184,6 +185,8 @@ function One({ household }: { household: string }) {
       )}
 
       {data.schedule.length > 0 && <Card className="mb-4 overflow-hidden p-0"><ExitSchedule groups={data.schedule} /></Card>}
+
+      <TransitionSection household={data.household_id} name={data.household} />
 
       <div className="flex flex-wrap gap-1.5" data-testid="consolidation-basis">
         {data.law.map((f: any) => (

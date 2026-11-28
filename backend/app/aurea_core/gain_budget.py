@@ -273,6 +273,12 @@ async def _pending_sets(session: AsyncSession, firm: Firm, account_ids: list, ex
     return sets
 
 
+async def pending_sales(session: AsyncSession, firm: Firm, account_ids: list) -> list[dict]:
+    """Every sale order approved and not yet on the book for these accounts, so a plan does not sell the same units twice
+    (the transition glidepath, B-436)."""
+    return [o for orders in await _pending_sets(session, firm, list(account_ids), None) for o in orders]
+
+
 # -- Where a taxpayer stands -------------------------------------------------------------------------------------------
 
 async def _position(session: AsyncSession, firm: Firm, row, household: Household | None, *, year: dict, today: date,

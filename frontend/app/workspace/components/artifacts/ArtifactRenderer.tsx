@@ -46,6 +46,7 @@ import { ComplianceCalendarCard, PreAdviceCard } from "./SebiCard";
 import { PmsCard, PmsReportCard, ResidencyCard } from "./IndiaCard";
 import { AggregatorCard, EcasCard } from "./AggregatorCard";
 import { ConsolidationCard } from "./ConsolidationCard";
+import { TransitionCard } from "./TransitionCard";
 import { AdvertisingCard, ComplaintsCard } from "./ComplaintsCard";
 import { KycCard, TaxRecordsCard } from "./IndiaKycCard";
 import { KycRegistryCard, MyKycCard } from "./IndiaKycRegistryCard";
@@ -353,6 +354,12 @@ export function artifactCard(artifact: Artifact) {
       case "record_consolidation_step":
         if (!Array.isArray(artifact.result?.households) && !artifact.result?.summary && artifact.result?.applies !== false) return null;
         return <ConsolidationCard result={artifact.result as any} />;
+      // India's transition glidepath (B-436).
+      case "draft_transition_plan":
+      case "adopt_transition_plan":
+      case "read_transition_plan":
+        if (!Array.isArray(artifact.result?.households) && typeof artifact.result?.household_id !== "string") return null;
+        return <TransitionCard result={artifact.result as any} />;
       case "read_repapering":
       case "start_repapering":
       case "record_repapering":

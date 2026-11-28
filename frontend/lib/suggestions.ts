@@ -214,6 +214,7 @@ export function pageSuggestions(pathname: string, role: string, ctx: SuggestionC
         { label: "Rejected requests", prompt: "Which consolidation requests were rejected, and why?" },
         h1 ? { label: `${short(h1)}'s exits`, prompt: `Which of ${the(h1)}'s holdings are marked to exit, and how do they sit against the gain budget?` }
           : { label: "Redeem instead", prompt: "What would redeeming instead of transferring crystallise, household by household?" },
+        ...(h1 ? [{ label: `${short(h1)}'s transition`, prompt: `Draft the transition plan for ${the(h1)}: what is sold in which tax year, inside each budget?` }] : []),
       ];
     case "/studio/client-file":
       return [

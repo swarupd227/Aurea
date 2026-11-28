@@ -30,6 +30,7 @@ from app.llm.construction_executors import ConstructionExecutors
 from app.llm.price_history_executors import PriceHistoryExecutors
 from app.llm.gain_budget_executors import GainBudgetExecutors
 from app.llm.model_executors import ModelExecutors
+from app.llm.transition_executors import TransitionExecutors
 from app.llm.cma_executors import CmaExecutors, cma_rows, cma_terms
 from app.llm.advice_practice_executors import AdvicePracticeExecutors
 from app.llm.india_agreements_executors import IndiaAgreementsExecutors
@@ -115,7 +116,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -406,6 +407,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._gain_budget_map(),
             # Model portfolios as versioned, committee-approved products (B-431): app/llm/model_executors.py.
             **self._model_map(),
+            # India's transition glidepath (B-436): app/llm/transition_executors.py.
+            **self._transition_map(),
             # The workings behind the planning returns (B-428): app/llm/cma_executors.py.
             **self._cma_map(),
             # India's adviser operating model and the sample audit of advice files (B-399): app/llm/advice_practice_executors.py.
@@ -5784,6 +5787,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._plan_exception_preview(inputs))
         if tool_key == "record_gain_budget":
             return rows(*await self._gain_budget_preview(inputs))
+        if tool_key == "adopt_transition_plan":
+            return rows(*await self._transition_preview(inputs))
         if tool_key in ("propose_model_version", "decide_model_version", "record_model_review", "retire_model"):
             return rows(*await self._model_preview(tool_key, inputs))
         if tool_key in ("record_fund_acceptance", "record_order_euin", "record_scheme_document", "record_distribution_disclosure",

@@ -137,3 +137,5 @@ from app.models import scheme_screen  # noqa: F401,E402
 from app.models import model_governance  # noqa: F401,E402
 # A household's allocation policy with a portfolio per goal and a liquidity base (B-430).
 from app.models import household_policy  # noqa: F401,E402
+# The transition glidepath a person adopted, with its figures frozen (B-436).
+from app.models import transition  # noqa: F401,E402

@@ -375,6 +375,10 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "classify_holding":
     case "open_consolidation_request":
     case "record_consolidation_step":
+    // The transition glidepath (B-436) is a section of the Consolidation page, on its client.
+    case "draft_transition_plan":
+    case "adopt_transition_plan":
+    case "read_transition_plan":
       return onClient("/studio/consolidation");
     case "read_repapering":
     case "start_repapering":

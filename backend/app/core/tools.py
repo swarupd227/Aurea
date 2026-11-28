@@ -5012,6 +5012,58 @@ TOOLS: dict[str, Tool] = {
                         UserRole.BRANCH_LEADER, UserRole.ADMIN},
     ),
 
+    # ─── India: the transition glidepath (B-436, aurea_core/transition.py). It places no order and approves nothing.
+    "draft_transition_plan": Tool(
+        key="draft_transition_plan",
+        name="Draft Transition Plan",
+        speaking_agent="astra",
+        description="India: draft the transition glidepath for one household as it stands today, writing nothing. It maps the legacy book (managed holdings and holdings held elsewhere) to each mandate's approved model and gives a year-by-year sale schedule, each taxpayer alone: inside their gain budget for each tax year (read_gain_budget), never ahead of a load-free day for an exit load unless told to, losses first then the lowest gain per rupee, oldest lot first, part sales where a budget stops one; code changes and in-kind transfers listed first; what does not fit is left over; a holding missing lots, tax class, exit load or a real price is not assessed and not scheduled; and a quarterly exhibit of the gain still to be realised and the distance from model weights (by model line and by asset class), with registered SIPs counted into underweight lines. What is sold: holdings held elsewhere that an adviser classified exit (classify_holding), plus any managed-book holding the person names in exits with a product reason (the draft lists those off the model with their holding_id). Prices are held flat; say so. The distance is not a tracking error: never call it one or forecast one. It places no order, approves nothing and is no consent; never say a rebuy is safe; all figures are estimates. The result carries a draft code, which adopt_transition_plan needs. Use search_households for the household_id. Never pass any of this to a client as advice. To show it beside the conversation call open_view with view consolidation and the household_id.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[
+            ToolInput("household_id", "uuid", "The household, from search_households", required=True),
+            ToolInput("exits", "string", "Managed-book holdings the person wants sold: 'holding_id: product_reason: their reason; ...' (unsuitable, concentration, cost, performance, product_change, other_product). Never choose one or write the reason yourself", required=False),
+            ToolInput("sell_despite_load", "string", "Holding ids the person says to sell without waiting for a load-free day, or with no exit load recorded; comma separated", required=False),
+            ToolInput("years", "number", "Tax years to plan over, 1 to 10; 5 if not said", required=False),
+        ],
+        output=ToolOutput("object", "The sale schedule by taxpayer and tax year, first steps, left over, not assessed, the quarterly exhibit and the draft code"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE, UserRole.OPERATIONS,
+                        UserRole.BRANCH_LEADER, UserRole.ADMIN},
+    ),
+
+    "adopt_transition_plan": Tool(
+        key="adopt_transition_plan",
+        name="Adopt Transition Plan",
+        speaking_agent="astra",
+        description="India: freeze a drafted transition glidepath as the household's adopted plan, with the document that records the adoption and the reason. Call draft_transition_plan first and give its draft code as draft, with the same exits, sell_despite_load and years; if anything has moved since, it is refused and must be drafted again. The figures are kept as they stood and are never edited; a later adoption is a new version. It places no order, approves nothing, moves no holding or cash, changes no SIP and is not the client's consent to any trade. Ask for the document and the reason; never write them. An adviser only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Adopt this transition plan? Its figures are frozen as drafted. No order is placed or approved.",
+        inputs=[
+            ToolInput("household_id", "uuid", "The household", required=True),
+            ToolInput("draft", "string", "The draft code from draft_transition_plan", required=True),
+            ToolInput("document", "string", "The signed note, mail or minute recording the adoption", required=True),
+            ToolInput("reason", "string", "Why this plan is adopted", required=True),
+            ToolInput("exits", "string", "As given to the draft", required=False),
+            ToolInput("sell_despite_load", "string", "As given to the draft", required=False),
+            ToolInput("years", "number", "As given to the draft", required=False),
+        ],
+        output=ToolOutput("object", "The adopted plan"),
+        roles_required={UserRole.ADVISER},
+    ),
+
+    "read_transition_plan": Tool(
+        key="read_transition_plan",
+        name="Read Transition Plan",
+        speaking_agent="astra",
+        description="India: the transition glidepath adopted for a household, with its figures as frozen on the day (they do not move with prices), who adopted it and from which document, earlier versions, and what has moved since (a holding gone, units changed, no longer classified to exit, a new model version). With no household_id: the households with an adopted plan. With none adopted, say so: draft_transition_plan shows one as it stands. It places nothing. Never pass any of this to a client as advice. To show it beside the conversation call open_view with view consolidation and the household_id.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("household_id", "uuid", "One household, from search_households", required=False)],
+        output=ToolOutput("object", "The adopted plan and what has moved since, or the households with one"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE, UserRole.OPERATIONS,
+                        UserRole.BRANCH_LEADER, UserRole.ADMIN},
+    ),
+
     "record_holding_facts": Tool(
         key="record_holding_facts",
         name="Record Holding Facts",

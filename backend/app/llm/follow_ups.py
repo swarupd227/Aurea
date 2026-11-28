@@ -189,6 +189,12 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
                                                  ("read_program_selection", "Which households need a program-selection refresh?")],
     "record_plan_exception": lambda i, r: [("read_construction_scoreboard", "How is our book doing on portfolio construction?")],
     "read_model": lambda i, r: [("read_assumption_set", "Show me the planning assumptions and their vintage.")],
+    # India's transition glidepath (B-436).
+    "draft_transition_plan": lambda i, r: ([("read_gain_budget", f"How does each of {r['household']}'s taxpayers stand against the gain budget?"),
+                                            ("read_consolidation", f"Which of {r['household']}'s holdings held elsewhere are still to classify?")]
+                                           if r.get("household") else []),
+    "read_transition_plan": lambda i, r: ([("draft_transition_plan", f"Draft {r['household']}'s transition plan as it stands today.")]
+                                          if r.get("household") else []),
 }
 
 
