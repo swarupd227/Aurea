@@ -130,7 +130,6 @@ household netting, no forward tracking error, no indicative figure as a default)
 
 | ID | Item | L200-3 | Where it stands | Size |
 |---|---|---|---|---|
-| B-430 | Household allocation policy with goal portfolios and a liquidity base | 3, 10 | Not started. After B-427, B-429. Takes the glide-path part of B-408 | L |
 | B-432 | Rebalance to the model's scheme lines, with substitutions | 5, 7 | Not started. After B-431, B-433 | M |
 | B-434 | Rebalancing frictions on cards: exit load, STT, 12-month boundary, what waiting changes | 5, 6, 9, 10 | Not started. After B-426, B-432. Rates unreviewed until counsel | M |
 | B-435 | New money first: free cash and SIP flow before any sale, with a suggested redirection | 5, 6, 10 | Not started. After B-432, B-434 | M |
@@ -246,6 +245,7 @@ B-26 waits for a real custodian statement.
 
 | ID | Item | Proven so far |
 |---|---|---|
+| B-430 | Household allocation policy: targets by class, a portfolio per goal with glide steps, a liquidity base, assigned accounts, actual against policy | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_household_policy` 145. For the owner: a goal with a portfolio is projected on the policy's targets, not on holdings (the Mehtas' retirement moves from 9.7% to 37.5% in the seed's own check); the seed's gold 5 / international 5 split is the build's choice. Retirement engine unchanged. No frontend build, browser or real-model check yet |
 | B-431 | Models as versioned products: proposal pack, change class, second-person approval with minutes, quarterly review, retirement; the rebalancer works to the approved version | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_model_governance` 154. Default to confirm: research or portfolio team proposes, another of them approves. Open: no tool moves a mandate between models, so a followed model cannot finish retiring; one scheme bought per class (B-432). After deploy, rerun the rebalancer: older open proposals are refused. No frontend build, browser or real-model check yet |
 | B-445 | Scheme screen: rolling returns, drawdown, downside capture, expense trend, capacity, manager tenure and style drift | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_scheme_screen` 132. Mostly not assessed until history is loaded; month-start bars from the price feed do not count (unchecked live). Open: category minimums, index benchmarks, holdings feed. No frontend build, browser or real-model check yet |
 | B-429 | IPS class bands, sleeve limits and a debt credit floor, as the client accepted them | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_ips_construction` 123. No demonstration terms seeded (B-449). Not built: curing sales; SIPs, product match and holdings elsewhere do not read the limits. No frontend build, browser or real-model check yet |
