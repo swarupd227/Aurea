@@ -368,6 +368,10 @@ async def main() -> int:
             check("two weeks on, the open scenarios move", await india_pmla.redate(s, demo, later) > 0, True)
             moved = (await s.execute(select(AmlInvestigation).where(AmlInvestigation.firm_id == demo.id, AmlInvestigation.status == "open"))).scalar_one()
             check("the open suspicion is three working days old again", fiu_reports.working_days(moved.suspicion_on, later), 3)
+            week = [later + timedelta(days=i) for i in range(7)]
+            opened = [(day, india_pmla._investigation_days(day)[india_pmla.OPEN][0]) for day in week]
+            check("and on whichever day of the week it is shown, formed on a weekday",
+                  [(fiu_reports.working_days(formed_on, day), formed_on.weekday() < 5) for day, formed_on in opened], [(3, True)] * 7)
             moved.steps = [*moved.steps, {"step": "continuing_review", "on": later.isoformat(), "by": "a person"}]
             await s.flush()
             was = moved.suspicion_on

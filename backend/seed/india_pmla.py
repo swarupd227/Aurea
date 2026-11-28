@@ -81,11 +81,13 @@ def _entry(name, father, dob) -> dict:
 
 
 def _weekdays_back(day: date, n: int) -> date:
-    """The weekday that is n working days before `day`."""
+    """The weekday from which `fiu_reports.working_days` to `day` reads n, whether or not `day` is itself a weekday."""
     while n:
-        day -= timedelta(days=1)
         if day.weekday() < 5:
             n -= 1
+        day -= timedelta(days=1)
+    while day.weekday() >= 5:
+        day -= timedelta(days=1)
     return day
 
 

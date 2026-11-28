@@ -96,9 +96,14 @@ async def for_firm(session: AsyncSession, firm: Firm) -> dict:
 async def prepare_rule(session: AsyncSession, firm: Firm, *, rule_id: str | None, enabled=None, severity: str | None = None,
                        reason: str | None) -> dict:
     fw = framework_for(firm)
-    rule = next((r for r in fw.rules if r.id == (rule_id or "").strip() or r.code == (rule_id or "").strip()), None)
-    if rule is None:
+    wanted = (rule_id or "").strip()
+    named = [r for r in fw.rules if r.id == wanted] or [r for r in fw.rules if r.code == wanted]
+    if not named:
         raise RulebookError(f"No rule {rule_id!r} in {fw.name}; read_compliance_rules lists them.")
+    if len(named) > 1:     # a code is a section of the law, and several rules can rest on one: never take the first
+        raise RulebookError(f"{wanted} is the code of {len(named)} rules in {fw.name}: "
+                            + "; ".join(f"{r.id} ({r.title})" for r in named) + ". Give the rule's id.")
+    rule = named[0]
     reason = (reason or "").strip()
     if not reason:
         raise RulebookError("Give the reason for the change; it goes on the audit log beside the rule.")

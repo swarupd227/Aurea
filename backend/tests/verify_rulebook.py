@@ -57,7 +57,8 @@ async def main() -> int:
             await conn.run_sync(Base.metadata.create_all)
         Session = async_sessionmaker(db, expire_on_commit=False)
         async with Session() as s:
-            firm = Firm(id=uuid.uuid4(), name="T", slug="t", base_currency="NZD", jurisdiction="NZ", settings={})
+            # The regulator is said: the column's own default is SEBI, whatever the jurisdiction.
+            firm = Firm(id=uuid.uuid4(), name="T", slug="t", base_currency="NZD", jurisdiction="NZ", regulator="FMA", settings={})
             s.add(firm)
             await s.flush()
             comp = User(id=uuid.uuid4(), firm_id=firm.id, email="c@t", full_name="Cy", role=UserRole.COMPLIANCE, hashed_password="x")
@@ -83,6 +84,10 @@ async def main() -> int:
             ask = {"rule_id": grounding.code, "enabled": "false", "reason": "House research is being rewritten this quarter"}
             await refused("a reason is needed", ex(comp).preview_change("set_compliance_rule", {**ask, "reason": " "}), "reason")
             await refused("a rule that is not in the regime", ex(comp).preview_change("set_compliance_rule", {**ask, "rule_id": "made.up"}), "read_compliance_rules")
+            shared = [r.id for r in fw.rules if r.code == "Code Std 6"]
+            check("the New Zealand rules, several of them under one code", (fw.regime, len(shared) > 1), ("NZ-FMA", True))
+            await refused("a code several rules share names none of them", ex(comp).preview_change("set_compliance_rule", {**ask, "rule_id": "Code Std 6"}),
+                          "give the rule's id", *shared)
             await refused("a severity that does not exist", ex(comp).preview_change("set_compliance_rule", {"rule_id": grounding.id, "severity": "extreme", "reason": "r"}), "high, medium or low")
             card = {r["label"]: r["value"] for r in (await ex(comp).preview_change("set_compliance_rule", ask))["rows"]}
             check("the card names the rule, its law, now and after, and how often it failed",

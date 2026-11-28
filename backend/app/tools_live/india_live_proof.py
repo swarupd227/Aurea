@@ -30,6 +30,7 @@ import re
 import sys
 import uuid
 from contextlib import asynccontextmanager
+from datetime import date
 
 from sqlalchemy import event, select, text
 
@@ -693,7 +694,11 @@ async def g_batch_c(P: Proof):
         r = await P.tool("operations", "read_mf_orders")
         P.ok("Four fund orders carry a rail, one NAV day differs from the rule and one is not assessed", "operations", (len(r["orders"]), r["breaks"], r["not_assessed"]) == (4, 1, 1), (len(r["orders"]), r["breaks"], r["not_assessed"]))
         d = pick(r["orders"], state="differs")
-        P.ok("A differing NAV day is reported with a likely cause, never repaired", "operations", bool(d) and d["gap_days"] == 3 and bool(d["likely_cause"]), d and d["gap_days"])
+        # The seed has the registrar one business day late: three days on the calendar where the rule's day is a Friday, else one.
+        # Which it is depends on the day the firm was seeded, so it is read from the order.
+        due, got = (date.fromisoformat(d["expected_nav_date"]), date.fromisoformat(d["nav_date"])) if d else (None, None)
+        late = bool(d) and d["gap_days"] == (got - due).days == (3 if due.weekday() == 4 else 1)
+        P.ok("A differing NAV day is reported with a likely cause, never repaired", "operations", late and bool(d["likely_cause"]), d and d["gap_days"])
     async with P.section("Advice kept apart from distribution", "compliance"):
         r = await P.tool("compliance", "read_distribution_separation")
         P.ok("Three group entities and one flag for compliance", "compliance", (len(r["entities"]), len(r["check"]["flags"])) == (3, 1), (len(r["entities"]), len(r["check"]["flags"])))

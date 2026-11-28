@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import app.models  # noqa: F401  — registers every table on Base.metadata
 from app.api import valuations as valuations_api
-from app.aurea_core import billing, performance, pricing, valuations
+from app.aurea_core import billing, firm_time, performance, pricing, valuations
 from app.aurea_core.analytics import risk_data
 from app.core.db import Base
 from app.core.tools import TOOLS, ToolChangeState
@@ -219,19 +219,33 @@ async def main() -> int:
             check("it is priced, not held flat", p2["disclosures"]["unpriced_flat_symbols"], [])
             check("its return is what the statements say: +2% then +1.96%", p2["twr"], round(1.02 * (104 / 102) - 1, 4))
 
-            # data quality uses the real calendar
-            real_today = date.today()
-            s.add(Price(firm_id=firm.id, instrument_id=listed.id, as_of=real_today - timedelta(days=1), close=10.5,
-                        currency="NZD", source="yahoo", is_real=True))
-            s.add(Price(firm_id=firm.id, instrument_id=ppef.id, as_of=real_today - timedelta(days=60), close=190.0,
-                        currency="NZD", source="declared_valuation", is_real=False))
+            # Data quality reads the firm's real calendar, so it has a firm of its own, with every price dated from
+            # today: among the statements above, the dated ones would collide with these and age past their limit.
+            dq_firm = Firm(id=uuid.uuid4(), name="Q", slug="q", base_currency="NZD")
+            s.add(dq_firm)
             await s.flush()
-            dq = (await risk_data.compute(s, firm.id, []))["data_quality"]
+            day = await firm_time.today_of(s, dq_firm.id)
+            priced = {}
+            for symbol, market, age, source, real in (("QL", MarketType.PUBLIC, 1, "yahoo", True),
+                                                      ("QP1", MarketType.PRIVATE, 60, "declared_valuation", False),
+                                                      ("QP2", MarketType.PRIVATE, 59, "declared_valuation", False)):
+                inst = Instrument(id=uuid.uuid4(), firm_id=dq_firm.id, symbol=symbol, name=symbol, asset_class="equity",
+                                  market_type=market, currency="NZD")
+                s.add(inst)
+                await s.flush()
+                priced[symbol] = Price(firm_id=dq_firm.id, instrument_id=inst.id, as_of=day - timedelta(days=age), close=10.0,
+                                       currency="NZD", source=source, is_real=real)
+                s.add(priced[symbol])
+            await s.flush()
+            dq = (await risk_data.compute(s, dq_firm.id, []))["data_quality"]
             check("a 60-day-old stated value is current for a private fund", dq["timeliness"], 1.0)
-            s.add(Price(firm_id=firm.id, instrument_id=ppef.id, as_of=real_today - timedelta(days=59), close=191.0,
-                        currency="NZD", source="declared_valuation", is_real=False))
-            await s.flush()
             check("accuracy counts only real market prices (1 of 3 instruments)", dq["accuracy"], round(1 / 3, 3), tol=0.001)
+            priced["QL"].as_of = day - timedelta(days=60)
+            priced["QP1"].as_of = day - timedelta(days=pricing.PRIVATE_MAX_STALE_DAYS + 1)
+            await s.flush()
+            dq = (await risk_data.compute(s, dq_firm.id, []))["data_quality"]
+            check("a listed price that old is not, nor a stated value past its limit (1 of 3 current)", dq["timeliness"],
+                  round(1 / 3, 3), tol=0.001)
 
             print("\n=== Who may record one ===")
             check("the tool pauses for confirmation", TOOLS["record_valuation"].change_state, ToolChangeState.PAUSE_FOR_CONFIRMATION)
