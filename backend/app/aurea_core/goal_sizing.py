@@ -9,7 +9,9 @@ The required monthly investment is arithmetic, not a likelihood (the one answer 
              already held is counted for it, and it says so.
   return     the compound return the household's current mix is expected to earn on the firm's assumption set (the mean
              less half the variance), as `return_need` reads it: about an even chance, never a promise. No rate of this
-             module's own, and with no managed holdings to take a mix from it is not assessed.
+             module's own, and with no managed holdings to take a mix from it is not assessed. A goal the household's
+             allocation policy gives a portfolio, with a share recorded, is sized on that portfolio's return over its
+             years, as its likelihood is projected (B-430).
   level      the amount saved at the end of every month to the date that makes up the gap.
   step-up    the first year's monthly amount when it is raised once a year by the percentage the person states. There is
              no default percentage: with none stated there is no stepped figure and no comparison.
@@ -24,7 +26,7 @@ import math
 import uuid
 from datetime import date
 
-from app.aurea_core import firm_time, funded, goal_tradeoff, goal_vehicles, markets, planning, retirement
+from app.aurea_core import firm_time, funded, goal_tradeoff, goal_vehicles, household_policy, markets, planning, retirement
 from app.aurea_core.graph import household_brain
 from app.aurea_core.planning import _blended_assumptions
 from app.models.tenant import Firm
@@ -143,7 +145,10 @@ def lay_out(brain: dict, today: date, retirement_plan: dict | None, *, market, g
         on_file = round(float(p["contribution"]) / 12, 2)
         if p["schedule"] is None and a.get("monthly_contribution") is not None:
             on_file = float(a["monthly_contribution"])
-        sizing = {"status": "not_assessed", "why": "no_holdings"} if expected is None else _size(g, set_aside, expected["compound"], pct)
+        # The return it is sized on: its own portfolio's where the policy projects it on one, else the household's mix.
+        rate = (household_policy.compound(p["mix"], int(g["years"]), planning.cma_of(brain)) if p.get("mix")
+                else None if expected is None else expected["compound"])
+        sizing = {"status": "not_assessed", "why": "no_holdings"} if rate is None else _size(g, set_aside, rate, pct)
         short = round(max(sizing["level_monthly"] - on_file, 0), 2) if sizing["status"] == "assessed" and p["contribution_basis"] != "not_on_file" else None
         stepped_sips = [s for s in own.get("sips") or [] if s.get("step_up_percent")]
         rows.append({
@@ -159,7 +164,8 @@ def lay_out(brain: dict, today: date, retirement_plan: dict | None, *, market, g
             "registered_step_up": bool(stepped_sips),
             "likelihood": g["success_probability"], "on_track": g["on_track"], "band": g.get("band"),
             "funded": by_goal.get(gid), "sizing": sizing, "short_by_monthly": short,
-            "comparison": None if expected is None else _compare(g, set_aside, expected["compound"], sizing, on_file),
+            "comparison": None if rate is None else _compare(g, set_aside, rate, sizing, on_file),
+            **({"projected_on": p["projected_on"], "sized_on_return": None if rate is None else round(rate, 5)} if "projected_on" in p else {}),
             "vehicles": goal_vehicles.for_goal(g["kind"], g["years"], today) if goal_vehicles.applies(market) else None,
         })
     sized = [r for r in rows if r["sizing"]["status"] == "assessed"]

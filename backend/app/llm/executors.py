@@ -57,6 +57,7 @@ from app.llm.planning_fix_executors import PlanningFixExecutors
 from app.llm.scheme_executors import SchemeExecutors
 from app.llm.scheme_screen_executors import SchemeScreenExecutors
 from app.llm.asset_mix_executors import AssetMixExecutors
+from app.llm.household_policy_executors import HouseholdPolicyExecutors
 from app.models.enums import UserRole
 from app.models.graph import Account, Goal, Household, LegalEntity, Mandate, Person
 from app.models.portfolio import Holding, Instrument, Price
@@ -114,7 +115,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -468,6 +469,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._asset_mix_map(),
             # India, the scheme screen's measures (B-445): app/llm/scheme_screen_executors.py.
             **self._scheme_screen_map(),
+            # The household's allocation policy with goal portfolios (B-430): app/llm/household_policy_executors.py.
+            **self._household_policy_map(),
         }
 
         executor = executor_map.get(tool_key)
@@ -4918,6 +4921,13 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             household = await self.session.get(Household, await grounded("household_id", Household)) if inputs.get("household_id") else None
             return {"view": f"{route}?tab=programs" + (f"&household={household.id}" if household else ""), "kind": view,
                     "message": "The program-selection file is open beside the conversation" + (f", on {household.name} alone." if household else ".")}
+        elif view == "plan" and str(inputs.get("tab") or "").strip().lower() == "allocation":
+            # The allocation policy is a tab on one client's plan (B-430).
+            if not inputs.get("household_id"):
+                raise ExecutorError("The allocation policy is one client's: give household_id.")
+            household = await self.session.get(Household, await grounded("household_id", Household))
+            return {"view": f"{route}?household={household.id}&tab=allocation", "kind": view,
+                    "message": f"{household.name}'s allocation policy is open beside the conversation."}
         elif view in ONE_CLIENT_VIEWS and inputs.get("household_id"):
             household = await self.session.get(Household, await grounded("household_id", Household))
             route = f"{route}?household={household.id}"
@@ -5831,6 +5841,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._scheme_screen_preview(tool_key, inputs))
         if tool_key == "record_asset_class":
             return rows(*await self._asset_mix_preview(inputs))
+        if tool_key == "record_household_policy":
+            return rows(*await self._household_policy_preview(inputs))
         if tool_key in ("record_mf_figure", "record_agreement_contents", "record_family_determination", "cite_report_ad_approval"):
             return rows(*await self._india_rem_e_preview(tool_key, inputs))
         if tool_key in ("record_income_stream", "end_income_stream", "record_education_goal"):

@@ -160,7 +160,16 @@ async def household_brain(
     # The return that stands for each set of people, as a person recorded it from the document (B-183).
     returns_on_file = tax_returns.standing(await tax_returns.for_household(session, household.id, firm_id=firm_id))
 
+    # Each goal's portfolio in the household's allocation policy (B-430), which the goal engine projects it on. Absent
+    # with no policy on file, so such a household's figures are what they were.
+    allocation_policy = None
+    if goals:
+        from app.aurea_core import household_policy
+
+        allocation_policy = await household_policy.for_goals(session, household_id, firm_id=firm_id)
+
     return {
+        **({"allocation_policy": allocation_policy} if allocation_policy else {}),
         "tax_returns": returns_on_file,
         "currency": firm.base_currency if firm else None,
         # The firm's returns and inflation indexes, so every engine reading the brain projects on them (B-167).

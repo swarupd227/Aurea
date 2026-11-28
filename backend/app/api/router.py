@@ -129,3 +129,7 @@ api_router.include_router(scheme_screen_api.router)
 from app.api import model_governance as model_governance_api  # noqa: E402
 
 api_router.include_router(model_governance_api.router)
+# A household's allocation policy against actual, read for the client's Financial plan page (B-430).
+from app.api import household_policy as household_policy_api  # noqa: E402
+
+api_router.include_router(household_policy_api.router)

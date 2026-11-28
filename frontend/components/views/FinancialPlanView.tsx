@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Card, Empty, ErrorState, SkeletonList } from "@/components/ui";
 import { money } from "@/lib/format";
@@ -21,6 +21,7 @@ import { FiguresTable, FreshnessChip, PlanStateChip, ReviewNeedChip, SummaryChip
 import { AdviceHoldChips } from "@/app/workspace/components/artifacts/AdvicePracticeCard";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 import { withRef } from "@/lib/refs";
+import { HouseholdPolicyView } from "./HouseholdPolicyView";
 import { ViewLink, useViewNav } from "./ViewNav";
 import { AllClients, ViewHeader } from "./ViewHeader";
 
@@ -332,9 +333,24 @@ function PlanRecordSection({ household }: { household: string }) {
   );
 }
 
+/** The plan's page, with one client's tabs: the plan, and the allocation policy against actual (B-430). */
+export function FinancialPlanView({ household = null, tab = null }: { household?: string | null; tab?: string | null }) {
+  if (!household) return <Plan />;
+  const allocation = tab === "allocation";
+  const tabClass = (on: boolean) => `whitespace-nowrap rounded-md px-2.5 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+    on ? "bg-border-soft font-medium text-ink" : "text-ink-muted hover:bg-border-soft hover:text-ink"}`;
+  const tabs = (
+    <div className="mb-4 flex flex-wrap gap-1" data-testid="plan-tabs">
+      <ViewLink href={`/studio/plan?household=${household}`} className={tabClass(!allocation)} aria-current={allocation ? undefined : "page"} data-testid="plan-tab-plan">Plan</ViewLink>
+      <ViewLink href={`/studio/plan?household=${household}&tab=allocation`} className={tabClass(allocation)} aria-current={allocation ? "page" : undefined} data-testid="plan-tab-allocation">Allocation policy</ViewLink>
+    </div>
+  );
+  return allocation ? <HouseholdPolicyView household={household} tabs={tabs} /> : <Plan household={household} tabs={tabs} />;
+}
+
 /** One household's plan, read beside the conversation. What it works from is recorded through Astra, because
  * each figure comes from a statement; with no household it lists whom to open. */
-export function FinancialPlanView({ household = null }: { household?: string | null }) {
+function Plan({ household = null, tabs }: { household?: string | null; tabs?: ReactNode }) {
   const { data, loading, error, refetch } = useApi<any>(household ? `/api/plan?household=${household}` : "/api/plan", [household]);
   if (error) return <div className="view-container"><Card><ErrorState what="the financial plan" message={error} onRetry={refetch} /></Card></div>;
   // Moving between the list and one client, the last response is still here for a render.
@@ -365,6 +381,7 @@ export function FinancialPlanView({ household = null }: { household?: string | n
   return (
     <div className="view-container">
       <ViewHeader title={`Financial plan · ${data.household}`} actions={<AllClients href="/studio/plan" />} />
+      {tabs}
       <div className="mb-4 grid grid-cols-2 gap-3 cq-md:grid-cols-5" data-testid="plan-summary">
         <Tile label="Probability of success" value={r ? `${Math.round(r.success_probability * 100)}%` : "—"} tone={r?.on_track ? "text-ok" : "text-warn"} />
         <Tile label="Funded ratio" value={f?.ratio != null ? f.ratio.toFixed(2) : "—"} tone={f?.ratio != null && f.ratio < 1 ? "text-warn" : "text-ink"} />

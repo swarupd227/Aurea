@@ -81,6 +81,7 @@ import { ShelfCard } from "./ShelfCard";
 import { SchemeCard } from "./SchemeCard";
 import { SchemeScreenCard } from "./SchemeScreenCard";
 import { AssetMixCard } from "./AssetMixCard";
+import { HouseholdPolicyCard } from "./HouseholdPolicyCard";
 import { DistributionCard, ProductFitCard, TargetMarketCard } from "./ProductFitCard";
 import { TaxDocumentsCard, TradesCard } from "./TradesCard";
 import { AmlCard } from "./AmlCard";
@@ -333,6 +334,11 @@ export function artifactCard(artifact: Artifact) {
       case "record_asset_class":
         if (!Array.isArray(artifact.result?.classes) && typeof artifact.result?.reads_as !== "string") return null;
         return <AssetMixCard result={artifact.result as any} />;
+      // The household's allocation policy against actual, a portfolio per goal (B-430).
+      case "read_household_policy":
+      case "record_household_policy":
+        if (artifact.result?.view !== "household_policy") return null;
+        return <HouseholdPolicyCard result={artifact.result as any} />;
       // Held away, line by line, and how it is doing (B-198).
       case "read_held_away":
       case "record_held_away_holding":

@@ -496,6 +496,10 @@ async def build(s, *, quotes: dict | None = None) -> Firm:
     from seed import india_asset_mix
 
     await india_asset_mix.add(s, firm)
+    # The Mehtas' household allocation policy, after their accounts, folios and classes (B-430).
+    from seed import india_household_policy
+
+    await india_household_policy.add(s, firm)
     return firm
 
 

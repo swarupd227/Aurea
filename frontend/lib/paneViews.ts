@@ -519,6 +519,10 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
       return onClient("/studio/plan");
     case "link_sip_goal":
       return "/studio/plan";
+    // The allocation policy is a tab on the client's plan (B-430).
+    case "read_household_policy":
+    case "record_household_policy":
+      return typeof r.household_id === "string" ? `/studio/plan?household=${r.household_id}&tab=allocation` : null;
     case "read_equity_comp":
     case "record_equity_grant":
     case "end_equity_grant":

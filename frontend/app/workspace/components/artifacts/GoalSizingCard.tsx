@@ -46,6 +46,8 @@ export function GoalSizingTable({ result, selected, onSelect }: { result: any; s
                     <TierChip tier={g.tier} />
                     <span className="chip tabular-nums text-ink-muted">{g.years}y{g.horizon === "assumed" ? " assumed" : ""}</span>
                     {g.retirement_age != null && <span className="chip tabular-nums text-ink-muted">at {g.retirement_age}</span>}
+                    {/* The mix it is projected and sized on, where the allocation policy gives it a portfolio (B-430). */}
+                    {g.projected_on && <span className="chip text-ink-muted">{g.projected_on.basis === "goal_portfolio" ? "on its portfolio" : "household mix"}</span>}
                   </div>
                 </td>
                 <td className={num}>

@@ -5,7 +5,8 @@ import { useSearchParams } from "next/navigation";
 import { FinancialPlanView } from "@/components/views/FinancialPlanView";
 
 function One() {
-  return <FinancialPlanView household={useSearchParams().get("household")} />;
+  const params = useSearchParams();
+  return <FinancialPlanView household={params.get("household")} tab={params.get("tab")} />;
 }
 
 export default function FinancialPlan() {

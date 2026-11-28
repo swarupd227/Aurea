@@ -152,7 +152,7 @@ function ViewBody({ pane }: { pane: PaneMatch }) {
     case "equity_comp":
       return <EquityCompView household={pane.query.household ?? null} />;
     case "plan":
-      return <FinancialPlanView household={pane.query.household ?? null} />;
+      return <FinancialPlanView household={pane.query.household ?? null} tab={pane.query.tab ?? null} />;
     case "client_file":
       return <ClientFileView household={pane.query.household ?? null} />;
     case "advice_file":

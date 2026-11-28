@@ -105,6 +105,11 @@ def _terms_view(p: InvestmentPolicy) -> dict:
     }
 
 
+def terms_view(policy: InvestmentPolicy) -> dict:
+    """One version's terms, for another module that reads a mix against them (B-430)."""
+    return _terms_view(policy)
+
+
 def client_terms(terms: dict) -> dict:
     """The terms as a client reads them: what they accepted, and nothing the monitor found. A class band, a sleeve
     limit or a credit floor appears only where the version holds one."""

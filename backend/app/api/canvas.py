@@ -165,7 +165,8 @@ async def canvas_goals(
     )
     if not plan:
         raise HTTPException(status_code=404, detail="No goals plan available")
-    return plan
+    # The same likelihoods, without the allocation policy they are projected on (B-430).
+    return goal_tradeoff.for_client(plan) if user.role == UserRole.CLIENT else plan
 
 
 @router.get("/messages")
