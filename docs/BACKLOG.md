@@ -132,7 +132,6 @@ household netting, no forward tracking error, no indicative figure as a default)
 |---|---|---|---|---|
 | B-437 | Consented model propagation as a campaign with completion tracking | 5, 9 | Not started. After B-431, B-432. Exchange rails: membership and vendor | M |
 | B-443 | Measured tracking difference of a restriction on real history | 6, 7 | Not started. After B-442, B-444. Index series: licence | S |
-| B-447 | PMS and AIF diligence, liquidity budget, fund-level tax statement | 4, 8, 11 | Not started. After B-440. Performance feeds: vendor; tax readings: counsel | M |
 
 A new product and who to offer it to: raised 22 Nov by a prospective client. The design is `docs/03_Architecture/product-distribution.md`; five decisions in it are the firm's (outside the target market, who records it, what approving a list gives, a contact limit, India).
 
@@ -234,6 +233,7 @@ B-26 waits for a real custodian statement.
 
 | ID | Item | Proven so far |
 |---|---|---|
+| B-447 | PMS and AIF diligence from documents, verified PMS returns, an AIF illiquidity budget and fund tax statements | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_manager_diligence` 151. Defaults to confirm: the verifier differs from the recorder; the budget blocks nothing. The return-format rule rests on the learning document; no performance feed, AIF fee caps or seeded returns. Deploy also needs `ai_governance_backfill`. No frontend build, browser or real-model check yet |
 | B-442 | Values screens recorded from named documents by provider, an IPS held to required screens with substitutes, and the sector tilt shown | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_values_overlay` 143. No licensed screening or index data; nothing seeded; no page; transition plans ignore IPS substitutes. No frontend build, browser or real-model check yet |
 | B-439 | Systematic transfer from a liquid fund on the client's signed instruction: a redemption and a purchase together or neither, monthly at real NAVs, a miss recorded | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_stp` 122. Paper venue only, books no exit load or STT; no page or demonstration data; the rebalancer and new-money reading do not know about a running transfer and may sell its source. No frontend build, browser or real-model check yet |
 | B-450 | Construction anchor map for compliance: each rule with its source, as-of date and counsel status, beside the points not yet read; with the two B-455 fixes (book integration picks a model in a set order; model coverage is counted) | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_anchor_map` 85. All 21 new law figures are assumed from the research notes or the document; counsel confirmation open. No frontend build, browser or real-model check yet |
