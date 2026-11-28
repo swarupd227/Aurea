@@ -12,6 +12,7 @@ import { SchemeCard } from "@/app/workspace/components/artifacts/SchemeCard";
 import { SchemeScreenCard } from "@/app/workspace/components/artifacts/SchemeScreenCard";
 import { ResearchFileCard } from "@/app/workspace/components/artifacts/ResearchFileCard";
 import { ExitProtocolCard } from "@/app/workspace/components/artifacts/ExitProtocolCard";
+import { ManagerDiligenceCard } from "@/app/workspace/components/artifacts/ManagerDiligenceCard";
 import { useViewNav } from "./ViewNav";
 import { IndiaAcceptanceSection } from "./IndiaAgreementsSection";
 import { ViewHeader } from "./ViewHeader";
@@ -53,6 +54,24 @@ function ResearchWatchSection() {
       {files?.applies && files.schemes.length > 0 && <div className="mb-4" data-testid="shelf-research"><ResearchFileCard result={files} /></div>}
       {exits?.products?.length > 0 && <div className="mb-4" data-testid="shelf-exits"><ExitProtocolCard result={exits} /></div>}
     </>
+  );
+}
+
+/** PMS and AIF manager diligence (B-447): every product on file, or the one in focus. Hidden outside India. In the
+ * pane a button hands the conversation a sentence, so a record runs its tool behind a Confirm card. */
+function DiligenceSection({ symbol = null }: { symbol?: string | null }) {
+  const nav = useViewNav();
+  const { data } = useApi<any>(symbol ? `/api/shelf/diligence?symbol=${encodeURIComponent(symbol)}` : "/api/shelf/diligence", [symbol]);
+  if (!data?.applies || (symbol && !data.products?.length)) return null;
+  return (
+    <div className="mb-4" data-testid={symbol ? "shelf-diligence-focus" : "shelf-diligence"}>
+      {!symbol && !!nav.say && data.can_record && (
+        <div className="mb-1.5 flex justify-end">
+          <button className="btn-outline text-xs" data-testid="diligence-record" onClick={() => nav.say?.("Record a PMS or AIF manager's document.")}>Record manager document</button>
+        </div>
+      )}
+      <ManagerDiligenceCard result={data} all />
+    </div>
   );
 }
 
@@ -132,6 +151,7 @@ export function ProductsView({ symbol = null }: { symbol?: string | null } = {})
       {focus && <SchemeScreenFocus symbol={focus} />}
       {focus && <ResearchFocus symbol={focus} />}
       {focus && <ExitFocus symbol={focus} />}
+      {focus && <DiligenceSection symbol={focus} />}
       {focus && <ProductFocus symbol={focus} />}
 
       <div className="mb-4 grid grid-cols-2 gap-3 cq-md:grid-cols-4" data-testid="shelf-summary">
@@ -158,6 +178,8 @@ export function ProductsView({ symbol = null }: { symbol?: string | null } = {})
       <IndiaAcceptanceSection />
       {/* India (B-446): the research watch and the exits. Hidden where there is nothing to show. */}
       <ResearchWatchSection />
+      {/* India (B-447): PMS and AIF manager diligence. Hidden elsewhere. */}
+      <DiligenceSection />
 
       {rows.length === 0 ? <Empty>No products.</Empty> : (
         <Card className="overflow-hidden p-0">

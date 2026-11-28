@@ -232,6 +232,7 @@ export function pageSuggestions(pathname: string, role: string, ctx: SuggestionC
         ...(firmMarket() === "IN" ? [
           { label: "Program selection", prompt: h1 ? `Show the program selection on file for ${the(h1)}.` : "Which households need a program selection recorded or refreshed?" },
           ...(h1 ? [{ label: "Costs by program", prompt: `Compare the yearly cost of each program for ${the(h1)}.` }] : []),
+          { label: "AIF budget", prompt: h1 ? `Read the AIF commitments of ${the(h1)} against the illiquidity budget.` : "Which households are over their AIF illiquidity budget, or have none on file?" },
           { label: "Advice audit", prompt: "Show the advice file audit: the findings, retention and our client count against the registration line." },
           ...(role === "compliance" ? [{ label: "Draw a sample", prompt: "Draw a sample of advice files for audit." }] : []),
         ] : []),
@@ -278,7 +279,8 @@ export function pageSuggestions(pathname: string, role: string, ctx: SuggestionC
         ...(firmMarket() === "IN" ? [{ label: "US and Canada", prompt: "Which fund houses accept US or Canada residents, and which clients are barred from which schemes?" },
                                      { label: "Scheme screen", prompt: "Show the scheme screen: what history each scheme has, and which are outside a recorded limit." },
                                      { label: "Watch triggers", prompt: "Show the research file: which watch triggers are waiting, and which held schemes have no file?" },
-                                     { label: "Exits", prompt: "Which products are being exited, and who holds them?" }] : []),
+                                     { label: "Exits", prompt: "Which products are being exited, and who holds them?" },
+                                     { label: "Managers", prompt: "Show the PMS and AIF manager diligence: which fee terms are flagged, and which returns are unverified?" }] : []),
       ];
     case "/studio/exits":
       return [

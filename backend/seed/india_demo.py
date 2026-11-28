@@ -504,6 +504,10 @@ async def build(s, *, quotes: dict | None = None) -> Firm:
     from seed import india_household_policy
 
     await india_household_policy.add(s, firm)
+    # Demonstration manager diligence and an illiquidity budget (B-447), after the cost documents and the fund commitment.
+    from seed import india_diligence
+
+    await india_diligence.add(s, firm)
     return firm
 
 

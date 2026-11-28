@@ -490,6 +490,16 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "record_recommendation":
     case "record_advice_outcome":
       return onClient("/studio/advice-file");
+    // Manager diligence is a section of the product shelf; commitments against the budget a tab of the advice file (B-447).
+    case "read_manager_diligence":
+    case "record_manager_diligence":
+    case "record_manager_returns":
+    case "verify_manager_returns":
+      return "/studio/products";
+    case "read_liquidity_budget":
+    case "record_liquidity_budget":
+    case "record_fund_tax_statement":
+      return typeof r.household_id === "string" ? `/studio/advice-file?tab=illiquid&household=${r.household_id}` : "/studio/advice-file?tab=illiquid";
     // The program-selection file is a tab of the advice file (B-440).
     case "read_program_selection":
     case "record_program_selection":

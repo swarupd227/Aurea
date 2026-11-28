@@ -188,6 +188,13 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
                                          else [("read_exit_protocol", "Which products are being exited, and who holds them?")]),
     "read_exit_protocol": lambda i, r: ([("read_research_file", f"What does the research file say about {r['symbol']}?")] if r.get("symbol")
                                          else [("read_research_file", "Which watch triggers are waiting?")]),
+    # India's PMS and AIF diligence and the AIF illiquidity budget (B-447).
+    "read_manager_diligence": lambda i, r: [("read_liquidity_budget", "Which households are over their AIF illiquidity budget?"),
+                                            ("read_product_shelf", "Show me the product shelf.")],
+    "read_liquidity_budget": lambda i, r: ([("read_program_selection", f"Show the program selection on file for {_the(r['household'])}."),
+                                            ("read_manager_diligence", "What is on file about the funds' memorandum terms?")]
+                                           if r.get("household") else
+                                           [("read_manager_diligence", "Show the PMS and AIF manager diligence on file.")]),
     "read_asset_mix": _client_picture("read_asset_mix"),
     "read_household_policy": _client_picture("read_household_policy"),
     "read_construction_scoreboard": lambda i, r: [("read_gain_budget", "Who is over or nearest their gain budget?"),

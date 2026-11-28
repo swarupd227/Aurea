@@ -56,6 +56,9 @@ no disclosure, limit or ratio is seeded.
 A demonstration research file (B-446, `seed/india_research_file.py`): one segment choice and two scheme theses, each
 saying no report has been read, added only where none is on file; no watch item is seeded. The scheme watch's schedule
 comes from `seed.schedule_backfill`, and its inventory entry from `seed.ai_governance_backfill`.
+Demonstration manager diligence and an illiquidity budget (B-447, `seed/india_diligence.py`): the terms of the family
+bank's invented proposal and of the invented fund one client committed to, the day dispersion was asked of the bank, and
+one invented budget, each added only where nothing is on file; no return, dispersion figure or tax statement is seeded.
 A first named vintage of the planning assumptions with its demonstration build-up (B-428, `seed/india_cma.py`) is added
 once, only where the firm has recorded no assumption of its own.
 Four more of the Mehtas' invented folios classified to exit, with the exit load their invented documents state (B-436,
@@ -262,6 +265,11 @@ async def main() -> None:
 
         program_skipped: list[str] = []
         program_rows = await india_programs.add(s, firm, program_skipped)
+        # B-447, after the fund commitment and the cost documents: demonstration manager diligence and one illiquidity budget.
+        from seed import india_diligence
+
+        diligence_skipped: list[str] = []
+        diligence_rows = await india_diligence.add(s, firm, diligence_skipped)
         # B-436, after the Mehtas: more of their folios classified to exit, so their transition runs over two years.
         from seed import india_transition
 
@@ -328,8 +336,8 @@ async def main() -> None:
           f"Onboarding measures: {measure_rows} record(s) added or re-dated. "
           f"Tax planning facts, stated returns and reviews: {tax_planning_rows} added. "
           f"Demonstration figures: {figure_rows} record(s). Mehta risk profile confirmation and advice bases: {mehta_confirmed}. Consent labels put right: {relabelled}. Anjali Mehta's slab put right: {slab_put_right}. Mehta family: {mehta_homes} household(s) added. "
-          f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated. Program cost documents: {cost_rows} added. Program selections: {program_rows} added. Transition records: {transition_rows} added or re-dated. Scheme facts: {scheme_rows} added. Scheme screen references: {screen_rows} added. Research file: {research_rows} demonstration record(s) added. Planning assumption vintage: {cma_versions} version(s) added. Asset mix: {mix_rows} record(s) added. Model versions: {model_versions} added. Allocation policies: {policy_rows} added. Construction case: {case_rows} record(s) added.\n"
-          + "".join(f"SKIPPED. {line}\n" for line in (*cma_skipped, *model_skipped, *mehta_skipped, *agreement_skipped, *cost_skipped, *program_skipped, *transition_skipped, *mix_skipped, *policy_skipped, *case_skipped)))
+          f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated. Program cost documents: {cost_rows} added. Program selections: {program_rows} added. Manager diligence and illiquidity budget: {diligence_rows} demonstration record(s) added. Transition records: {transition_rows} added or re-dated. Scheme facts: {scheme_rows} added. Scheme screen references: {screen_rows} added. Research file: {research_rows} demonstration record(s) added. Planning assumption vintage: {cma_versions} version(s) added. Asset mix: {mix_rows} record(s) added. Model versions: {model_versions} added. Allocation policies: {policy_rows} added. Construction case: {case_rows} record(s) added.\n"
+          + "".join(f"SKIPPED. {line}\n" for line in (*cma_skipped, *model_skipped, *mehta_skipped, *agreement_skipped, *cost_skipped, *program_skipped, *diligence_skipped, *transition_skipped, *mix_skipped, *policy_skipped, *case_skipped)))
     for line in old_budgets:
         print(f"REPORT. {line}")
     print(f"Construction scoreboard: {bands['opened']} band sighting(s) opened, {bands['closed']} closed.")

@@ -10,6 +10,7 @@ import { ADVICE_CATEGORY, AdviceStatusChip, ImplementationChips, adviceRate } fr
 import { AdviceHoldChips, HeldHouseholdChips, RetentionChip, RiskBasisChips } from "@/app/workspace/components/artifacts/AdvicePracticeCard";
 import { AdviceAuditSection } from "./AdviceAuditSection";
 import { ProgramSelectionView } from "./ProgramSelectionView";
+import { IlliquidityView } from "./IlliquidityView";
 import { ViewLink, useViewNav } from "./ViewNav";
 import { AllClients, ViewHeader } from "./ViewHeader";
 
@@ -20,10 +21,12 @@ function Tile({ label, value, tone = "text-ink" }: { label: string; value: strin
   return <Card><div className="tile-label">{label}</div><div className={`font-mono text-2xl tabular-nums ${tone}`}>{value}</div></Card>;
 }
 
-/** The advice file's tabs: the recommendations, and for an Indian firm the program-selection file (B-440). */
+/** The advice file's tabs: the recommendations, and for an Indian firm the program-selection file (B-440) and AIF
+ * commitments against the illiquidity budget (B-447). */
 export function AdviceFileView({ household = null, tab = null }: { household?: string | null; tab?: string | null }) {
   if (firmMarket() !== "IN") return <Recommendations household={household} />;
   const programs = tab === "programs";
+  const illiquid = tab === "illiquid";
   const to = (name: string | null) => {
     const query = [name ? `tab=${name}` : "", household ? `household=${household}` : ""].filter(Boolean).join("&");
     return query ? `/studio/advice-file?${query}` : "/studio/advice-file";
@@ -32,10 +35,12 @@ export function AdviceFileView({ household = null, tab = null }: { household?: s
     on ? "bg-border-soft font-medium text-ink" : "text-ink-muted hover:bg-border-soft hover:text-ink"}`;
   const tabs = (
     <div className="mb-4 flex flex-wrap gap-1" data-testid="advice-tabs">
-      <ViewLink href={to(null)} className={tabClass(!programs)} aria-current={programs ? undefined : "page"} data-testid="advice-tab-recommendations">Recommendations</ViewLink>
+      <ViewLink href={to(null)} className={tabClass(!programs && !illiquid)} aria-current={programs || illiquid ? undefined : "page"} data-testid="advice-tab-recommendations">Recommendations</ViewLink>
       <ViewLink href={to("programs")} className={tabClass(programs)} aria-current={programs ? "page" : undefined} data-testid="advice-tab-programs">Program selection</ViewLink>
+      <ViewLink href={to("illiquid")} className={tabClass(illiquid)} aria-current={illiquid ? "page" : undefined} data-testid="advice-tab-illiquid">Illiquidity</ViewLink>
     </div>
   );
+  if (illiquid) return <IlliquidityView household={household} tabs={tabs} />;
   return programs ? <ProgramSelectionView household={household} tabs={tabs} /> : <Recommendations household={household} tabs={tabs} />;
 }
 

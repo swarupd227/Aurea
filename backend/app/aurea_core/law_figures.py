@@ -770,6 +770,10 @@ ALL: tuple[LawFigure, ...] = (
               applies_from=date(2025, 4, 1)),
     LawFigure("in_sif_derivative_statement_rule", "Specialised Investment Fund strategies use derivatives, and the client's suitability file says so", None, "rule",
               "ASSUMED: L200-3 India edition (Nov 2026) section 4, a learning document; no official text on the funds' derivative use was read", date(2026, 11, 28)),
+    LawFigure("in_pms_twrr_rule", "A Portfolio Manager's performance is verified as a time-weighted rate of return in the format SEBI prescribes, not as "
+              "a model or aggregate figure", None, "rule",
+              "ASSUMED: L200-3 India edition (Nov 2026) section 8, a learning document; neither the format nor the circular that sets it was read",
+              date(2026, 11, 28)),
     LawFigure("in_aif_category_rule", "Alternative Investment Fund categories: I early-stage or socially desirable sectors; II private equity, debt and fund of funds; "
               "III complex trading strategies, hedge funds among them", None, "rule",
               "ASSUMED: research notes 'India market alignment for Astra', market_infrastructure_products.md section 4, from a secondary source (Zerodha support); "

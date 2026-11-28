@@ -63,6 +63,7 @@ from app.llm.planning_fix_executors import PlanningFixExecutors
 from app.llm.scheme_executors import SchemeExecutors
 from app.llm.scheme_screen_executors import SchemeScreenExecutors
 from app.llm.research_file_executors import ResearchFileExecutors
+from app.llm.diligence_executors import DiligenceExecutors
 from app.llm.asset_mix_executors import AssetMixExecutors
 from app.llm.household_policy_executors import HouseholdPolicyExecutors
 from app.llm.anchor_executors import AnchorExecutors
@@ -123,7 +124,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -494,6 +495,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._household_policy_map(),
             # India, the research file, its watch and the exit protocol (B-446): app/llm/research_file_executors.py.
             **self._research_file_map(),
+            # India, PMS and AIF diligence, the AIF illiquidity budget and fund tax statements (B-447): app/llm/diligence_executors.py.
+            **self._diligence_map(),
         }
 
         executor = executor_map.get(tool_key)
@@ -4961,6 +4964,18 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             household = await self.session.get(Household, await grounded("household_id", Household)) if inputs.get("household_id") else None
             return {"view": f"{route}?tab=programs" + (f"&household={household.id}" if household else ""), "kind": view,
                     "message": "The program-selection file is open beside the conversation" + (f", on {household.name} alone." if household else ".")}
+        elif view == "advice_file" and str(inputs.get("tab") or "").strip().lower() == "illiquid":
+            # AIF commitments against the illiquidity budget are a tab of the advice file (B-447).
+            from app.aurea_core import illiquidity
+
+            if not illiquidity.applies(await self._firm()):
+                raise ExecutorError(illiquidity.NOT_INDIA)
+            if self.role not in illiquidity.READERS:
+                raise ExecutorError(illiquidity.REFUSED_READ)
+            household = await self.session.get(Household, await grounded("household_id", Household)) if inputs.get("household_id") else None
+            return {"view": f"{route}?tab=illiquid" + (f"&household={household.id}" if household else ""), "kind": view,
+                    "message": "AIF commitments against the illiquidity budget are open beside the conversation"
+                               + (f", on {household.name} alone." if household else ".")}
         elif view == "plan" and str(inputs.get("tab") or "").strip().lower() == "allocation":
             # The allocation policy is a tab on one client's plan (B-430).
             if not inputs.get("household_id"):
@@ -5917,6 +5932,9 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._scheme_screen_preview(tool_key, inputs))
         if tool_key in ("record_segment_choice", "record_research_thesis", "disposition_watch"):
             return rows(*await self._research_file_preview(tool_key, inputs))
+        if tool_key in ("record_manager_diligence", "record_manager_returns", "verify_manager_returns", "record_liquidity_budget",
+                        "record_fund_tax_statement"):
+            return rows(*await self._diligence_preview(tool_key, inputs))
         if tool_key == "record_asset_class":
             return rows(*await self._asset_mix_preview(inputs))
         if tool_key == "record_household_policy":

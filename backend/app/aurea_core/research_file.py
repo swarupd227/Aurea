@@ -76,7 +76,7 @@ NOT_MODELLED = [
     "A benchmark or total return index: performance is read against the instrument named as the reference",
     "A strategy's capacity: an asset trigger uses the figure research states",
     "A research report's contents: only the finding a person recorded, with its report and date",
-    "PMS and AIF manager diligence (B-447)",
+    "PMS and AIF managers: their documents are on the manager diligence file, not here",
 ]
 EVIDENCE_NOTE = "Findings are as the research team recorded them, from the report and date named"
 EXAMPLE_TRIGGERS = ('"manager change; style drift; assets up 40%; assets above 20000 crore; 3y behind reference by 2 points; '

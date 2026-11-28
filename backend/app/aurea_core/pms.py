@@ -91,6 +91,19 @@ def _pct(x) -> str:
     return f"{float(x) * 100:.2f}%"
 
 
+def opex_against_cap(rate: float, today: date) -> tuple[str, str]:
+    """A stated yearly operating-expense rate against the cap. Also read for a manager's document (B-447)."""
+    cap = law_figures.value("in_pms_opex_cap", today)
+    return (PASS if rate <= cap else FAIL, f"{_pct(rate)} a year excluding brokerage; the cap is {_pct(cap)} of average daily AUM")
+
+
+def exit_load_against_caps(loads: list, today: date) -> tuple[str, str]:
+    """The first three years' stated exit loads against their caps. Also read for a manager's document (B-447)."""
+    caps = [law_figures.value(k, today) for k in ("in_pms_exit_load_y1", "in_pms_exit_load_y2", "in_pms_exit_load_y3")]
+    over = [f"year {i + 1}: {_pct(v)} over {_pct(caps[i])}" for i, v in enumerate(loads[:3]) if float(v) > caps[i]]
+    return (FAIL if over else PASS, "; ".join(over) if over else "Stated: " + ", ".join(_pct(v) for v in loads[:3]))
+
+
 def checks(firm: Firm, mandate: Mandate, agreement: PmsAgreement | None, accounts: list[Account], value: float, today: date) -> list[dict]:
     """The agreement against the track and the Circular's figures."""
     track = licences.track_for(firm, mandate)
@@ -127,13 +140,11 @@ def checks(firm: Firm, mandate: Mandate, agreement: PmsAgreement | None, account
     else:
         out.append(_check("benchmarks", "Benchmarks named", PASS if len(agreement.benchmarks) <= cap_n else FAIL,
                           f"{len(agreement.benchmarks)} named ({', '.join(agreement.benchmarks)}); at most {cap_n}", "in_pms_benchmarks"))
-    cap = law_figures.value("in_pms_opex_cap", today)
     if agreement.operating_expense_rate is None:
         out.append(_check("opex", "Operating expenses within the cap", NA, "No rate stated", "in_pms_opex_cap"))
     else:
-        rate = float(agreement.operating_expense_rate)
-        out.append(_check("opex", "Operating expenses within the cap", PASS if rate <= cap else FAIL,
-                          f"{_pct(rate)} a year excluding brokerage; the cap is {_pct(cap)} of average daily AUM", "in_pms_opex_cap"))
+        state, detail = opex_against_cap(float(agreement.operating_expense_rate), today)
+        out.append(_check("opex", "Operating expenses within the cap", state, detail, "in_pms_opex_cap"))
     if agreement.fee_type in ("performance", "hybrid"):
         if agreement.high_water_mark is None or agreement.hurdle_rate is None or agreement.performance_rate is None:
             out.append(_check("performance_fee", "Performance fee has its rate, hurdle and high-water mark", NA,
@@ -144,10 +155,8 @@ def checks(firm: Firm, mandate: Mandate, agreement: PmsAgreement | None, account
                               f"{_pct(agreement.performance_rate)} above a {_pct(agreement.hurdle_rate)} hurdle"
                               + ("" if agreement.high_water_mark else "; charged without the client's own high-water mark"), PM_MC))
     if agreement.exit_load:
-        caps = [law_figures.value(k, today) for k in ("in_pms_exit_load_y1", "in_pms_exit_load_y2", "in_pms_exit_load_y3")]
-        over = [f"year {i + 1}: {_pct(v)} over {_pct(caps[i])}" for i, v in enumerate(agreement.exit_load[:3]) if float(v) > caps[i]]
-        out.append(_check("exit_load", "Exit load within the caps", FAIL if over else PASS,
-                          "; ".join(over) if over else "Stated: " + ", ".join(_pct(v) for v in agreement.exit_load[:3]), "in_pms_exit_load_y1"))
+        state, detail = exit_load_against_caps(list(agreement.exit_load), today)
+        out.append(_check("exit_load", "Exit load within the caps", state, detail, "in_pms_exit_load_y1"))
     return out
 
 

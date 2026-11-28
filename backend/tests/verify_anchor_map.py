@@ -53,8 +53,8 @@ READ_ROLES = {R.COMPLIANCE, R.BRANCH_LEADER, R.ADMIN}
 ANCHOR_KEYS = ["investment_adviser", "mutual_funds", "portfolio_managers", "aif_sif", "income_tax", "platforms"]
 # The modules that read an Indian construction figure. One that starts reading a new figure fails here until the map names it.
 CONSTRUCTION_MODULES = ("adviser_fees", "consolidation", "distribution_separation", "fee_cap", "frictions", "gain_budget",
-                        "india_after_tax", "lrs", "mf_orders", "pms", "product_gates", "program_costs", "program_selection",
-                        "tax_india", "transition")
+                        "illiquidity", "india_after_tax", "lrs", "manager_diligence", "mf_orders", "pms", "product_gates",
+                        "program_costs", "program_selection", "tax_india", "transition")
 ADDED = ("in_ia_risk_profile_rule", "in_ia_suitability_rule", "in_ia_trade_consent_rule", "in_ia_direct_plan_rule",
          "in_pms_direct_plan_rule", "in_pms_segregation_rule", "in_pms_high_water_mark_rule", "in_pms_report_rule",
          "in_mf_categorisation_rule", "in_mf_overseas_securities_cap_usd", "in_mf_overseas_etf_cap_usd", "in_sif_framework_rule",
@@ -117,9 +117,8 @@ def map_checks() -> None:
     texts = [p.read_text(encoding="utf-8") for p in APP.rglob("*.py") if p.name not in ("law_figures.py", "anchor_map.py")]
     idle = [r.key for a in am.ANCHORS for r in a.rules if not r.applied_in]
     check("a rule said to be applied nowhere is read nowhere", [k for k in idle if any(k in t for t in texts)], [])
-    check("the categorisation, overseas limits, SIF structure and AIF tax are applied nowhere", sorted(idle), sorted([
-        "in_mf_categorisation_rule", "in_mf_overseas_securities_cap_usd", "in_mf_overseas_etf_cap_usd", "in_sif_framework_rule",
-        "in_aif_pass_through_rule", "in_aif_cat3_tax_rule"]))
+    check("the categorisation, overseas limits and SIF structure are applied nowhere", sorted(idle), sorted([
+        "in_mf_categorisation_rule", "in_mf_overseas_securities_cap_usd", "in_mf_overseas_etf_cap_usd", "in_sif_framework_rule"]))
 
     print("\n=== What has not been read is listed, never as a rule ===")
     check("each anchor lists what is not yet read", [a.key for a in am.ANCHORS if not a.unread], [])
@@ -201,7 +200,7 @@ async def reading_checks(s) -> None:
     check("each carries source, as-of day and where it is applied",
           [k for k, r in rows.items() if not (r["source"] and r["as_of"] and isinstance(r["applied_in"], list))], [])
     check("counts add up", (got["counts"]["rules"], got["counts"]["unread"], got["counts"]["not_applied"]),
-          (len(am.KEYS), sum(len(a.unread) for a in am.ANCHORS), 6))
+          (len(am.KEYS), sum(len(a.unread) for a in am.ANCHORS), 4))
     check("it never says the firm is compliant", "nothing here says the firm is compliant" in got["note"], True)
     check("figures as a person reads them",
           (rows["in_pms_exit_load_y1"]["said"], rows["in_mf_cutoff_standard"]["said"], rows["in_fifo_rule"]["said"],

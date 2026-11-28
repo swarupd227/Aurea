@@ -146,3 +146,6 @@ from app.models import research_file  # noqa: F401,E402
 from app.models import program_quote  # noqa: F401,E402
 # What a person recorded from a named document for a values overlay: screens and sector splits (B-442).
 from app.models import values_overlay  # noqa: F401,E402
+# PMS and AIF manager diligence from documents, and each household's illiquidity budget and fund tax statements (B-447).
+from app.models import manager_diligence  # noqa: F401,E402
+from app.models import illiquidity  # noqa: F401,E402

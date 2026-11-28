@@ -7,6 +7,7 @@ in ``preview_change``. Every card is the module's ``prepare_*``: every check the
 """
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 AGREEMENT_WRITES = ("record_fund_acceptance", "record_order_euin", "record_scheme_document", "record_distribution_disclosure",
@@ -192,8 +193,11 @@ class IndiaAgreementsExecutors:
         return result
 
     async def record_aif_commitment(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import illiquidity
+
         result = await self._agreement_write("record_aif_commitment", inputs)
-        result["message"] = f"Recorded the commitment on {result['household']}'s agreement file. No money moved."
+        reads = await illiquidity.after_commitment(self.session, await self._firm(), uuid.UUID(result["household_id"]))    # B-447
+        result["message"] = f"Recorded the commitment on {result['household']}'s agreement file. No money moved. {reads}."
         return result
 
     async def record_aif_drawdown(self, inputs: dict[str, Any]) -> dict[str, Any]:
@@ -230,7 +234,7 @@ class IndiaAgreementsExecutors:
     # -- Confirm cards -----------------------------------------------------------------------------------
 
     async def _agreements_preview(self, tool: str, inputs: dict[str, Any]) -> list[tuple[str, Any]]:
-        from app.aurea_core import firm_time, fund_acceptance, india_agreements as ag, trust_owners
+        from app.aurea_core import firm_time, fund_acceptance, illiquidity, india_agreements as ag, trust_owners
 
         firm = await self._firm()
         spoken = lambda d: firm_time.spoken(d) if d else None  # noqa: E731
@@ -284,7 +288,9 @@ class IndiaAgreementsExecutors:
                 return [("Investor", p["investor"]), ("Fund", p["fund"]), ("Category", ag.CATEGORIES[p["category"]]),
                         ("Commitment", _money(p["commitment"])),
                         ("Minimum", f"Below the {_money(p['minimum'])} minimum (exceptions are not read)" if p["below_minimum"] else None),
-                        ("Agreement dated", spoken(p["committed_on"])), ("Evidence", p["document"]), ("Note", "No money moves")]
+                        ("Agreement dated", spoken(p["committed_on"])), ("Evidence", p["document"]),
+                        ("Illiquidity budget", await illiquidity.after_commitment(self.session, firm, p["household"].id, p["commitment"])),
+                        ("Note", "No money moves")]
             if tool == "record_aif_drawdown":
                 p = await ag.prepare_drawdown(self.session, firm, self.role, **_terms(inputs, tool))
                 c = p["commitment"]

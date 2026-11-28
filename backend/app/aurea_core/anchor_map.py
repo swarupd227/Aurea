@@ -62,6 +62,7 @@ def _r(key: str, topic: str, *applied_in: str) -> Rule:
 
 _GATES, _PMS, _AGREE = "Ticket-size gates", "PMS agreement checks", "Agreement checklists"
 _PLAN, _FEE = "Shelf plan rule", "Adviser fee terms"
+_DILIGENCE, _FUND_TAX = "Manager diligence", "Fund tax statements"
 _TAX, _REBAL, _CONSOL, _GLIDE, _AFTER = "Tax position", "Rebalancer", "Consolidation", "Transition glidepath", "After-tax comparison"
 _GUARD, _CARDS, _NAV = "Harvest guard", "Order and proposal cards", "Fund order NAV day"
 
@@ -96,38 +97,40 @@ ANCHORS: tuple[Anchor, ...] = (
         Unread("Overseas headroom of a scheme", "No headroom figure is held"),
     )),
     Anchor("portfolio_managers", "Portfolio Managers Regulations", (
-        _r("in_pms_min_ticket", "Minimum investment", _GATES, _PMS),
-        _r("in_pms_no_upfront_fee", "No upfront fee", _AGREE),
-        _r("in_pms_high_water_mark_rule", "Performance fee on the high water mark", _PMS, "PMS fee estimate"),
-        _r("in_pms_opex_cap", "Operating expense cap", _PMS),
-        _r("in_pms_exit_load_y1", "Exit load cap, first year", _PMS),
-        _r("in_pms_exit_load_y2", "Exit load cap, second year", _PMS),
-        _r("in_pms_exit_load_y3", "Exit load cap, third year", _PMS),
+        _r("in_pms_min_ticket", "Minimum investment", _GATES, _PMS, _DILIGENCE),
+        _r("in_pms_no_upfront_fee", "No upfront fee", _AGREE, _DILIGENCE),
+        _r("in_pms_high_water_mark_rule", "Performance fee on the high water mark", _PMS, "PMS fee estimate", _DILIGENCE),
+        _r("in_pms_opex_cap", "Operating expense cap", _PMS, _DILIGENCE),
+        _r("in_pms_exit_load_y1", "Exit load cap, first year", _PMS, _DILIGENCE),
+        _r("in_pms_exit_load_y2", "Exit load cap, second year", _PMS, _DILIGENCE),
+        _r("in_pms_exit_load_y3", "Exit load cap, third year", _PMS, _DILIGENCE),
         _r("in_pms_segregation_rule", "Separate holdings for each client", _PMS),
-        _r("in_pms_direct_onboarding", "Direct onboarding", _AGREE),
+        _r("in_pms_direct_onboarding", "Direct onboarding", _AGREE, _DILIGENCE),
         _r("in_pms_poa_scope", "Scope of the power of attorney", _AGREE),
         _r("in_pms_disclosure_document", "Disclosure document", _AGREE),
         _r("in_pms_direct_plan_rule", "Mutual funds through direct plans", _PLAN),
         _r("in_pms_benchmarks", "Benchmarks", _PMS),
         _r("in_pms_report_rule", "Client reporting", "PMS client report draft"),
+        _r("in_pms_twrr_rule", "Performance verified as time-weighted return", _DILIGENCE),
         _r("in_pm_regs_2026_start", "2026 Regulations take over", "Deadlines"),
     ), (
         Unread("Portfolio Managers Regulations 2020, clause by clause", "Checks rest on the research notes' account and the 2026 restatement"),
         Unread("Circulars implementing the 2026 Regulations", "Nothing from them is applied"),
+        Unread("Performance reporting format, in its own text", "A person checks a manager's figures against the source they name"),
     )),
     Anchor("aif_sif", "AIF Regulations and the SIF framework", (
         _r("in_sif_min_ticket", "SIF minimum", _GATES),
         _r("in_sif_framework_rule", "SIF categories and structure"),
         _r("in_sif_derivative_statement_rule", "SIF derivative statement", "Program-selection file"),
         _r("in_aif_category_rule", "AIF categories", _GATES),
-        _r("in_aif_min_ticket", "AIF minimum", _GATES, _AGREE),
+        _r("in_aif_min_ticket", "AIF minimum", _GATES, _AGREE, _DILIGENCE),
         _r("in_aif_min_ticket_employee", "AIF minimum, manager's employees", _GATES),
         _r("in_accredited_criteria", "Accredited investor", "Accredited investor record"),
-        _r("in_aif_documents", "AIF documents", _AGREE),
-        _r("in_aif_pass_through_rule", "Category I and II tax pass-through"),
-        _r("in_aif_cat3_tax_rule", "Category III tax at fund level"),
+        _r("in_aif_documents", "AIF documents", _AGREE, _DILIGENCE),
+        _r("in_aif_pass_through_rule", "Category I and II tax pass-through", _FUND_TAX),
+        _r("in_aif_cat3_tax_rule", "Category III tax at fund level", _FUND_TAX),
     ), (
-        Unread("Placement memorandum: drawdown, gate and valuation terms", "Only the memorandum's receipt is recorded (B-447)"),
+        Unread("Placement memorandum: drawdown, gate and valuation terms", "Each fund's terms are what a person recorded from its memorandum; no rule on them is read"),
         Unread("SIF derivative limits and redemption frequency", "Neither is modelled"),
         Unread("AIF category definitions, in the Regulations' own text", "Category labels rest on a secondary page"),
     )),

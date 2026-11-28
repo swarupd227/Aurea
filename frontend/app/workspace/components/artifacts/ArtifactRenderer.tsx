@@ -88,6 +88,8 @@ import { SchemeCard } from "./SchemeCard";
 import { SchemeScreenCard } from "./SchemeScreenCard";
 import { ResearchFileCard } from "./ResearchFileCard";
 import { ExitProtocolCard } from "./ExitProtocolCard";
+import { ManagerDiligenceCard } from "./ManagerDiligenceCard";
+import { IlliquidityCard } from "./IlliquidityCard";
 import { AssetMixCard } from "./AssetMixCard";
 import { HouseholdPolicyCard } from "./HouseholdPolicyCard";
 import { DistributionCard, ProductFitCard, TargetMarketCard } from "./ProductFitCard";
@@ -607,6 +609,18 @@ export function artifactCard(artifact: Artifact) {
         if (Array.isArray(artifact.result?.holders) || Array.isArray(artifact.result?.products)) return <ExitProtocolCard result={artifact.result as any} />;
         if (!Array.isArray(artifact.result?.items) && !Array.isArray(artifact.result?.schemes)) return null;
         return <ResearchFileCard result={artifact.result as any} />;
+      // India (B-447): PMS and AIF manager diligence, and AIF commitments against the illiquidity budget.
+      case "read_manager_diligence":
+      case "record_manager_diligence":
+      case "record_manager_returns":
+      case "verify_manager_returns":
+        if (!artifact.result?.applies || !Array.isArray(artifact.result?.products)) return null;
+        return <ManagerDiligenceCard result={artifact.result as any} />;
+      case "read_liquidity_budget":
+      case "record_liquidity_budget":
+      case "record_fund_tax_statement":
+        if (!artifact.result?.applies || (!artifact.result?.budget && !Array.isArray(artifact.result?.households))) return null;
+        return <IlliquidityCard result={artifact.result as any} />;
       case "add_product":
       case "record_target_market":
       case "approve_distribution":

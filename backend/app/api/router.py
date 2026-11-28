@@ -145,3 +145,7 @@ api_router.include_router(research_file_api.router)
 from app.api import anchor_map as anchor_map_api  # noqa: E402
 
 api_router.include_router(anchor_map_api.router)
+# PMS and AIF manager diligence, and AIF commitments against the illiquidity budget (B-447).
+from app.api import manager_diligence as manager_diligence_api  # noqa: E402
+
+api_router.include_router(manager_diligence_api.router)
