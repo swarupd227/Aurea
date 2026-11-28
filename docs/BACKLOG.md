@@ -134,7 +134,6 @@ household netting, no forward tracking error, no indicative figure as a default)
 | B-435 | New money first: free cash and SIP flow before any sale, with a suggested redirection | 5, 6, 10 | Not started. After B-432, B-434 | M |
 | B-437 | Consented model propagation as a campaign with completion tracking | 5, 9 | Not started. After B-431, B-432. Exchange rails: membership and vendor | M |
 | B-439 | Systematic transfer from a liquid fund on the client's signed instruction | 3, 10 | Not started. Paper venue only. Closes the STP part of B-330 and B-408 | M |
-| B-441 | All-in yearly cost by program, every line sourced | 4, 5, 10 | Not started. After B-440, B-431 | M |
 | B-442 | Values overlays: recorded screens, Shariah allow-list, substitutes, tilts | 7 | Not started. After B-426, B-429. Index and score data: licences | M |
 | B-443 | Measured tracking difference of a restriction on real history | 6, 7 | Not started. After B-442, B-444. Index series: licence | S |
 | B-447 | PMS and AIF diligence, liquidity budget, fund-level tax statement | 4, 8, 11 | Not started. After B-440. Performance feeds: vendor; tax readings: counsel | M |
@@ -241,6 +240,7 @@ B-26 waits for a real custodian statement.
 
 | ID | Item | Proven so far |
 |---|---|---|
+| B-441 | Yearly rupee cost by program for one household, every line sourced, a missing line leaving the column without a total | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_program_costs` 142. Demonstration cost documents are invented and labelled; no SIF or AIF lines; GST, tax and trading costs only where recorded. No frontend build, browser or real-model check yet |
 | B-438 | After-tax comparisons completed: equity savings funds, after inflation, IDCW holdings, and a switch stated as a sale and a purchase | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_after_tax_view` 88. The switch rule is assumed and unreviewed; no equity-savings demonstration data. No frontend build, browser or real-model check yet |
 | B-432 | Rebalancing buys a governed model's scheme lines, with the recorded substitute and drift per scheme; the fallback no longer buys what the shelf bars or the IPS restricts (B-452) | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_scheme_rebalance` 83. Not built: scheme drift alone starts no rebalance; line bands unenforced. No frontend build, browser or real-model check yet |
 | B-436 | Transition glidepath: sales by taxpayer and tax year inside gain budgets and exit-load dates, code changes first, quarterly exhibit; an adviser adopts it; exit loads in `frictions.py` | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_transition` 144. For the owner: the demonstration backfill re-classes four of the Mehtas' folios from kept to exit (appended, nothing edited) so there are five exits; budgets stay at Rs 1.5 lakh a mandate. Not built: trimming kept holdings, STT, order cards. No frontend build, browser or real-model check yet |
