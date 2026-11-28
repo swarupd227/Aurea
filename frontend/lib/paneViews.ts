@@ -12,7 +12,7 @@ export type PaneViewKey =
   | "cockpit" | "recommendations" | "clients" | "client" | "billing" | "valuations" | "onboarding" | "onboarding_case"
   | "meetings" | "meeting" | "tasks" | "reports" | "report" | "messages" | "message_thread" | "ips"
   | "reviews" | "protection" | "risk_profiles" | "reconciliation" | "net_worth" | "exits" | "products" | "equity_comp" | "plan" | "client_file" | "advice_file" | "plans" | "cash" | "trades" | "tax_documents" | "aml" | "consents" | "document_matrix" | "transfers" | "monitoring" | "money_in" | "account_features" | "onboarding_scoreboard" | "repapering" | "onboarding_queues" | "kyc_registry"
-  | "consolidation"
+  | "consolidation" | "construction"
   | "analytics" | "capacity" | "agent_history" | "provenance" | "composites" | "prices" | "beneficiary_audit" | "licences"
   | "corporate_actions" | "pipeline" | "tax" | "estate" | "family" | "behavioural" | "regulatory_countdown" | "workforce"
   | "skills" | "book_integration" | "book_batch" | "rulebook"
@@ -72,6 +72,7 @@ export const PANE_VIEWS: PaneViewDef[] = [
   { key: "repapering", pattern: /^\/studio\/repapering\/?$/, base: "/studio/repapering", label: "Repapering" },
   { key: "onboarding_queues", pattern: /^\/studio\/onboarding-queues\/?$/, base: "/studio/onboarding-queues", label: "Onboarding queues" },
   { key: "analytics", pattern: /^\/studio\/analytics\/?$/, base: "/studio/analytics", label: "Analytics" },
+  { key: "construction", pattern: /^\/studio\/construction\/?$/, base: "/studio/construction", label: "Construction scoreboard" },
   { key: "capacity", pattern: /^\/studio\/capacity\/?$/, base: "/studio/capacity", label: "Capacity & outcomes" },
   { key: "agent_history", pattern: /^\/studio\/agent-history\/?$/, base: "/studio/agent-history", label: "Agent history" },
   { key: "provenance", pattern: /^\/provenance\/?$/, base: "/provenance", label: "Provenance" },
@@ -541,6 +542,10 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
       return onClient("/studio/exits");
     case "read_analytics":
       return "/studio/analytics";
+    // India's construction scoreboard (B-448).
+    case "read_construction_scoreboard":
+    case "record_plan_exception":
+      return "/studio/construction";
     case "read_capacity":
       return "/studio/capacity";
     case "read_agent_history":

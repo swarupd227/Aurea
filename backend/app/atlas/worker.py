@@ -218,6 +218,23 @@ async def _raise_program_refresh() -> None:
                 log.warning("program_refresh_failed", firm=firm.slug, error=str(exc))
 
 
+async def _observe_bands() -> None:
+    """Which mandates are outside a band today, so the construction scoreboard can say since when each was first seen there
+    (B-448). Writes sightings only: it changes no mandate, IPS or order."""
+    from app.aurea_core import construction_scoreboard
+
+    async with SessionLocal() as s:
+        for firm in (await s.execute(select(Firm))).scalars().all():
+            try:
+                done = await construction_scoreboard.observe(s, firm)
+                await s.commit()
+                if done.get("opened") or done.get("closed"):
+                    log.info("bands_observed", firm=firm.slug, opened=done["opened"], closed=done["closed"])
+            except Exception as exc:  # pragma: no cover
+                await s.rollback()
+                log.warning("band_observation_failed", firm=firm.slug, error=str(exc))
+
+
 async def _run_evaluation() -> None:
     from app.provenance.evaluation import evaluate_firm
 
@@ -510,6 +527,8 @@ async def main() -> None:
     scheduler.add_job(_raise_harvest_tasks, "interval", hours=6, id="gain_harvest_tasks")
     # The program-selection file (B-440): a crossed ticket-size gate asks the adviser to refresh it.
     scheduler.add_job(_raise_program_refresh, "interval", hours=6, id="program_refresh")
+    # The construction scoreboard (B-448): when each mandate was first seen outside a band.
+    scheduler.add_job(_observe_bands, "interval", hours=6, id="band_observation")
     # The Foundation layer: what a connected product owns, pulled every six hours (native firms are skipped).
     scheduler.add_job(_sync_foundation_sources, "interval", hours=6, id="foundation_sync")
     # Pick up cadence changes made in Admin without needing a worker restart.

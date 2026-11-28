@@ -129,3 +129,5 @@ from app.models import price_history  # noqa: F401,E402
 from app.models import gain_budget  # noqa: F401,E402
 # What a person recorded about the asset class of an instrument or a holding held elsewhere (B-427).
 from app.models import asset_mix  # noqa: F401,E402
+# The construction scoreboard's band sightings and regular-plan exceptions (B-448).
+from app.models import construction_scoreboard  # noqa: F401,E402

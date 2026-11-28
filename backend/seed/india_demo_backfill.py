@@ -256,6 +256,12 @@ async def main() -> None:
         from app.conduit.service import sync_market_data
         priced = await sync_market_data(s, firm.id)
         await s.commit()
+        # B-448, on today's prices: the first sighting of each mandate outside a band, which the worker then keeps. A second run
+        # the same day opens nothing.
+        from app.aurea_core import construction_scoreboard
+
+        bands = await construction_scoreboard.observe(s, firm)
+        await s.commit()
         await run_agent(s, firm=firm, agent_key=AgentKey.TAX_INTELLIGENCE, trigger="seed_scan",
                         subject=Subject("firm", firm.id, firm.name), require_human=True)
         await s.commit()
@@ -273,6 +279,7 @@ async def main() -> None:
           + "".join(f"SKIPPED. {line}\n" for line in (*cma_skipped, *mehta_skipped, *agreement_skipped, *program_skipped, *mix_skipped)))
     for line in old_budgets:
         print(f"REPORT. {line}")
+    print(f"Construction scoreboard: {bands['opened']} band sighting(s) opened, {bands['closed']} closed.")
 
 
 if __name__ == "__main__":

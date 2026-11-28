@@ -42,6 +42,7 @@ import { MonitoringView } from "@/components/views/MonitoringView";
 import { MoneyInView } from "@/components/views/MoneyInView";
 import { AccountFeaturesView } from "@/components/views/AccountFeaturesView";
 import { OnboardingScoreboardView } from "@/components/views/OnboardingScoreboardView";
+import { ConstructionScoreboardView } from "@/components/views/ConstructionScoreboardView";
 import { RepaperingView } from "@/components/views/RepaperingView";
 import { OnboardingQueuesView } from "@/components/views/OnboardingQueuesView";
 import { NetWorthView } from "@/components/views/NetWorthView";
@@ -165,6 +166,8 @@ function ViewBody({ pane }: { pane: PaneMatch }) {
       return <RepaperingView />;
     case "onboarding_scoreboard":
       return <OnboardingScoreboardView />;
+    case "construction":
+      return <ConstructionScoreboardView />;
     case "account_features":
       return <AccountFeaturesView />;
     case "money_in":

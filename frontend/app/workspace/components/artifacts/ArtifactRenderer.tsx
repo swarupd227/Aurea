@@ -89,6 +89,7 @@ import { MonitoringCard } from "./MonitoringCard";
 import { MoneyInCard } from "./MoneyInCard";
 import { AccountFeaturesCard } from "./AccountFeaturesCard";
 import { OnboardingScoreboardCard } from "./OnboardingScoreboardCard";
+import { ConstructionScoreboardCard } from "./ConstructionScoreboardCard";
 import { RepaperingCard } from "./RepaperingCard";
 import { MyDayCard } from "./MyDayCard";
 import { AdvisersCard } from "./AdvisersCard";
@@ -477,6 +478,11 @@ export function artifactCard(artifact: Artifact) {
         // The annual gain budget per taxpayer (B-433).
         if (typeof artifact.result?.applies !== "boolean") return null;
         return <GainBudgetCard result={artifact.result as any} />;
+      case "read_construction_scoreboard":
+      case "record_plan_exception":
+        // India's construction scoreboard (B-448).
+        if (!Array.isArray(artifact.result?.metrics)) return null;
+        return <ConstructionScoreboardCard result={artifact.result as any} />;
       case "read_advice_audit":
       case "draw_advice_audit":
       case "record_advice_audit":

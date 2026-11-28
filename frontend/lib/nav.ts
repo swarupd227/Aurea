@@ -112,6 +112,7 @@ export const VIEWS: View[] = [
   { href: "/studio/composites", label: "Composites", icon: LineChart, roles: [A, PT, R, C], intent: "operate", keywords: ["gips", "performance"] },
   { href: "/studio/analytics", label: "Analytics", icon: BarChart3, roles: [A, PT, R, B], intent: "operate", keywords: ["book", "allocation"] },
   { href: "/studio/capacity", label: "Capacity & outcomes", icon: Gauge, roles: [B, A], intent: "operate", keywords: ["hours", "workload"] },
+  { href: "/studio/construction", label: "Construction scoreboard", icon: Target, roles: [A, P, PT, R, C, B], intent: "operate", market: "IN", keywords: ["portfolio construction", "direct plan", "drift compliance", "consent to execution", "gain budget", "program files", "research currency", "model coverage", "exit load"] },
 
   // Govern the agents
   { href: "/provenance", label: "Provenance", icon: ShieldCheck, roles: [C, B], intent: "govern", keywords: ["ledger", "audit", "decision record"] },
@@ -172,7 +173,7 @@ export const SECTIONS: Section[] = [
     "/studio/trades", "/studio/cash", "/studio/tax-documents", "/studio/reconciliation", "/studio/valuations", "/studio/prices",
     "/studio/corporate-actions", "/studio/book-integration"] },
   { key: "insights", label: "Insights", icon: BarChart3, intent: "operate", members: [
-    "/studio/analytics", "/studio/composites", "/studio/capacity"] },
+    "/studio/analytics", "/studio/composites", "/studio/capacity", "/studio/construction"] },
   { key: "compliance", label: "Compliance", icon: ShieldCheck, intent: "govern", members: [
     "/provenance", "/studio/monitoring", "/studio/repapering", "/admin/regulatory"] },
   { key: "agents", label: "Agents", icon: Workflow, intent: "govern", members: [

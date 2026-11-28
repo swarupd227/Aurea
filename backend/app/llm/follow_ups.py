@@ -182,6 +182,9 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
     "read_my_onboarding_status": lambda i, r: [MY_WEALTH],
     "read_scheme": lambda i, r: [("read_product_shelf", "Show me the product shelf.")],
     "read_asset_mix": _client_picture("read_asset_mix"),
+    "read_construction_scoreboard": lambda i, r: [("read_gain_budget", "Who is over or nearest their gain budget?"),
+                                                 ("read_program_selection", "Which households need a program-selection refresh?")],
+    "record_plan_exception": lambda i, r: [("read_construction_scoreboard", "How is our book doing on portfolio construction?")],
 }
 
 

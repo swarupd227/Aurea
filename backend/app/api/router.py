@@ -117,3 +117,7 @@ api_router.include_router(price_history_api.router)
 from app.api import gain_budget as gain_budget_api  # noqa: E402
 
 api_router.include_router(gain_budget_api.router)
+# India's construction scoreboard: the portfolio construction metric catalogue (B-448).
+from app.api import construction_scoreboard as construction_scoreboard_api  # noqa: E402
+
+api_router.include_router(construction_scoreboard_api.router)
