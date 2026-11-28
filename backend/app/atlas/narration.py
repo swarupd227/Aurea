@@ -84,6 +84,12 @@ def settle(card: dict[str, Any], *, status: str, proposals: list[dict[str, Any]]
     return card
 
 
+def _drift_of(payload: dict[str, Any]) -> list[dict]:
+    from app.aurea_core import scheme_lines
+
+    return scheme_lines.drift_of(payload)
+
+
 def rebalance_figures(payload: dict[str, Any]) -> dict[str, Any] | None:
     """What a rebalancing proposal would do, as the card shows it: each class's weight now, its target and after the
     orders, the orders, the gain against the budget and the cash before and after. Worked out from the proposal's own
@@ -118,6 +124,8 @@ def rebalance_figures(payload: dict[str, Any]) -> dict[str, Any] | None:
         **({"bands": payload["ips"]["bands"]} if (payload.get("ips") or {}).get("bands") else {}),
         # The approved model version these orders were worked to (B-431).
         **({"model_version": payload["model_version"]} if payload.get("model_version") else {}),
+        # A governed model's drift per scheme, against the orders as they now stand (B-432).
+        **({"scheme_drift": _drift_of(payload)} if payload.get("scheme_drift") else {}),
         # India: the taxpayer's budget behind the cap (B-433).
         **({"gain_budget": payload["gain_budget"]} if payload.get("gain_budget") else {}),
     }

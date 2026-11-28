@@ -7,7 +7,8 @@ This is the engine behind the Drift & Tax-Managed Rebalancing lighthouse agent. 
   * for over-weight classes, raises cash by tax-lot selection — harvesting losses first,
     then realising the smallest gains — while respecting a capital-gains-tax budget;
   * for under-weight classes, allocates buys to existing or model instruments, honouring
-    values-aligned exclusions;
+    values-aligned exclusions; on a governed model, to its scheme lines or their substitutes
+    (`scheme_lines.py`, B-432). Nothing barred is bought, whichever way it was picked;
   * reports estimated realised gain, harvested losses, turnover and any guardrail breaches.
 
 No live execution — the output is a draft, multi-custodian order set for adviser review."""
@@ -129,6 +130,10 @@ class Order:
     est_realised_gain: float = 0.0
     reason: str = ""
     gain_buckets: dict[str, float] = field(default_factory=dict)
+    # A governed model only (B-432): what the instrument is to the model (line, substitute, other_plan, off_model),
+    # and on a purchase the line it was bought for.
+    model_role: str | None = None
+    scheme: str | None = None
 
 
 @dataclass
@@ -151,6 +156,23 @@ class RebalanceResult:
     # What the wash-sale guard kept out of the order set, as figures for the proposal's card.
     wash_sale_held: list[dict] = field(default_factory=list)
     gains_by_bucket: dict[str, float] = field(default_factory=dict)
+    # A governed model's drift per scheme (B-432). Empty where the model is not governed.
+    schemes: list[dict] = field(default_factory=list)
+
+
+def _merge(orders: list[Order], since: int) -> None:
+    """One order per holding among those added from `since`: a holding sold above its scheme's target and then further."""
+    first: dict[tuple, Order] = {}
+    for o in orders[since:]:
+        kept = first.setdefault((o.instrument_id, o.account_id), o)
+        if kept is o:
+            continue
+        kept.quantity = round(kept.quantity + o.quantity, 6)
+        kept.est_value = round(kept.quantity * kept.est_price, 2)
+        kept.est_realised_gain = round(kept.est_realised_gain + o.est_realised_gain, 2)
+        kept.gain_buckets = {b: round(kept.gain_buckets.get(b, 0.0) + o.gain_buckets.get(b, 0.0), 2)
+                             for b in {*kept.gain_buckets, *o.gain_buckets}}
+    orders[since:] = list(first.values())
 
 
 def _sell_with_lots(
@@ -290,6 +312,9 @@ def optimise(
     # the sleeve limits and credit floor a purchase may not take further outside (`ips_sleeves.BuyLimits`).
     class_bands: dict[str, tuple[float, float]] | None = None,
     sleeves=None,
+    # A governed model's scheme lines (B-432, `scheme_lines.Plan`): each class target is split between them, and they
+    # alone say what is bought. Where it is given, `model_instruments` is not read.
+    schemes=None,
 ) -> RebalanceResult:
     total_value = sum(p.market_value for p in positions) + cash
     if total_value <= 0:
@@ -313,6 +338,9 @@ def optimise(
         by_class_value[p.asset_class] = by_class_value.get(p.asset_class, 0.0) + p.market_value
     by_class_value["cash"] = by_class_value.get("cash", 0.0) + cash
 
+    if schemes is not None:
+        schemes.bind(target_weights, total_value)
+        model_instruments = None
     classes = set(by_class_value) | set(target_weights)
     current_weights = {c: by_class_value.get(c, 0.0) / total_value for c in classes}
     drifts = {c: current_weights.get(c, 0.0) - target_weights.get(c, 0.0) for c in classes}
@@ -321,6 +349,8 @@ def optimise(
     # A sleeve nothing here can fill, like a private fund subscribed to outside the OMS, is reported and is
     # not a reason to rebalance: an order would not clear it, so the proposal would only come back.
     def _unfillable(cls: str) -> bool:
+        if schemes is not None and schemes.names(cls):     # a governed class is filled by its lines, not by what is held
+            return schemes.unfillable(cls)
         pick = (model_instruments or {}).get(cls)
         here = [p for p in positions if p.asset_class == cls and not p.excluded]
         return (pick is not None or bool(here)) and not any(p.tradeable for p in here) and not (pick is not None and pick.tradeable)
@@ -407,6 +437,13 @@ def optimise(
             reason = "Exit values-excluded holding & trim over-weight"
         elif policy_reason is None and lot_gain < 0:
             reason = "Harvest loss while trimming over-weight"
+        role = None
+        if schemes is not None:
+            role, line = schemes.kind_of(pos)
+            if reason == "Trim over-weight" and role == "off_model":
+                reason = "Trim over-weight, off the model"
+            elif reason == "Trim over-weight" and role != "line":
+                reason = f"Trim over-weight, held in place of {line}"
         # Value the order the way settlement will — from the quantity actually
         # carried, not the pre-rounding figure. Otherwise the card shows one number
         # and the book moves by another.
@@ -421,7 +458,7 @@ def optimise(
             est_value=round(sell_qty * round(pos.price, 4), 2),
             account_id=pos.account_id, custodian=pos.custodian,
             est_realised_gain=round(lot_gain, 2), reason=reason,
-            gain_buckets={b: round(g, 2) for b, g in sale_gains.items()},
+            gain_buckets={b: round(g, 2) for b, g in sale_gains.items()}, model_role=role,
         ))
         sold[pos.holding_id] = sold.get(pos.holding_id, 0.0) + value_sold
         return value_sold
@@ -443,10 +480,27 @@ def optimise(
                 [p for p in positions if p.asset_class == cls and not p.protected],  # never sell protected
                 key=lambda p: (not p.excluded, p.market_value - p.cost_basis),  # excluded & losses first
             )
-            for pos in cls_positions:
+            if schemes is None:
+                for pos in cls_positions:
+                    if sell_value <= 1e-6:
+                        break
+                    sell_value -= _sell(pos, min(sell_value, pos.market_value - sold.get(pos.holding_id, 0.0)))
+                continue
+            # A governed model: what stands above each scheme's target first, off the model included. Only what those
+            # cannot raise (a budget, a window, a holding kept back) comes from the rest, as a sale is never stopped.
+            mark, tried = len(orders), set()
+            for pos, above in schemes.sell_first(cls, positions, sold):
                 if sell_value <= 1e-6:
                     break
+                tried.add(pos.holding_id)
+                sell_value -= _sell(pos, min(sell_value, above, pos.market_value - sold.get(pos.holding_id, 0.0)))
+            for pos in cls_positions:
+                if sell_value < _SHORTFALL_WORTH_SAYING:
+                    break
+                if pos.holding_id in tried and (pos.instrument_id in wash.no_sell or pos.instrument_id in wash.no_loss_sale):
+                    continue     # the window held it back once, and said so
                 sell_value -= _sell(pos, min(sell_value, pos.market_value - sold.get(pos.holding_id, 0.0)))
+            _merge(orders, mark)
 
         # 2. Buy under-weight classes from proceeds + cash — and only from those.
         #
@@ -470,18 +524,167 @@ def optimise(
         cash_floor = (min_cash or 0.0) * total_value + held_back
         available = max(0.0, cash + proceeds - cash_floor)
 
+        def _fits(wanted_value: float) -> float:
+            """`wanted_value`, less whatever would not fit inside the cash left with its fee."""
+            value = min(wanted_value, available)
+            if value + _fee(value) > available:
+                value = max(0.0, (available - fee_minimum)
+                            if available * fee_rate < fee_minimum
+                            else available / (1.0 + fee_rate))
+            return value
+
+        def _buy(cls: str, target_pos: Position, buy_value: float, reason: str = "Top up under-weight",
+                 role: str | None = None, scheme: str | None = None) -> float:
+            """Add one purchase, sized to the units it trades in. Returns what it spends before fees, 0 where no unit fits."""
+            nonlocal available
+            # Size in quantity and then price it the way settlement will, stepping down a
+            # tick if the rounded quantity does not fit. Checking the value alone is not
+            # enough: the order carries the quantity, and that is what gets valued.
+            price = target_pos.price
+            qty = _carried(buy_value / price, target_pos)
+            dp = _unit_dp(target_pos)
+            tick = 1 / (10 ** (_QTY_DP if dp is None else dp))
+            while qty > 0 and (qty * price) + _fee(qty * price) > available + 1e-9:
+                qty = _carried(qty - tick, target_pos)
+            if qty <= 0:
+                return 0.0
+            buy_value = qty * price
+            orders.append(Order(
+                side="buy", symbol=target_pos.symbol, name=target_pos.name,
+                instrument_id=target_pos.instrument_id, asset_class=cls, quantity=qty,
+                est_price=round(target_pos.price, 4), est_value=round(buy_value, 2),
+                account_id=target_pos.account_id, custodian=target_pos.custodian,
+                reason=reason, model_role=role, scheme=scheme,
+            ))
+            available -= (buy_value + _fee(buy_value))
+            return buy_value
+
+        def _placed(target_pos: Position) -> Position:
+            # A model pick nobody holds yet has no account of its own. It goes where the mandate's
+            # other money is: an order with no account cannot be placed at all.
+            if not target_pos.account_id and positions:
+                return replace(target_pos, account_id=positions[0].account_id, custodian=positions[0].custodian)
+            return target_pos
+
+        def _limit_room(target_pos: Position, already: float) -> float:
+            """What the IPS position limit leaves room to buy of an instrument."""
+            if max_position is None or target_pos.instrument_id in funds:
+                return float("inf")
+            return max(0.0, max_position * total_value - already)
+
+        def _net_of(instrument_id: str) -> float:
+            held_now = sum(p.market_value for p in positions if p.instrument_id == instrument_id)
+            return held_now + sum(o.est_value if o.side == "buy" else -o.est_value
+                                  for o in orders if o.instrument_id == instrument_id)
+
+        def _blocked(position: Position, value: float):
+            """What this run bars a purchase for: (code, words, trade window or None), or None."""
+            if position.instrument_id in restricted:
+                return "ips", "restricted by the IPS", None
+            if position.instrument_id in not_buyable:
+                return "shelf", "barred by the product shelf", None
+            window = wash.no_buy.get(position.instrument_id)
+            if window:
+                return "window", window.get("say") or (
+                    f"sold at a loss on {window['on']} in {window['account']}, so buying it back before "
+                    f"{window['clear_on']} would disallow that loss"), window
+            if not position.tradeable:
+                return None
+            if position.price <= 0:
+                return "no_price", "no usable price", None
+            if _limit_room(position, _net_of(position.instrument_id)) < _SHORTFALL_WORTH_SAYING:
+                return "ips_limit", f"at the {max_position:.0%} position limit in the IPS", None
+            if sleeves is not None:
+                room, term = sleeves.room(position, value, orders)
+                if term and room < _SHORTFALL_WORTH_SAYING:
+                    return "sleeve", f"a purchase would take '{term}' further outside the IPS", None
+            return None
+
+        def _buy_schemes(cls: str, drift: float, wanted: float) -> None:
+            """A governed model's purchases in one class under its target: for each line short of its own, the line itself
+            or its recorded substitute."""
+            wants = schemes.wants(cls, wanted, positions, sold)
+            if not wants:
+                limitations.append(f"'{cls}' is {(-drift):.0%} under target, and the approved model names no scheme for it. "
+                                   f"{say_money(wanted)} to allocate - adviser to select.")
+                return
+            scale = min(1.0, available / wanted) if wanted > 0 else 0.0     # cash short of the class is shared in proportion
+            asked = funded = 0.0
+            for index, amount in wants:
+                if amount < _SHORTFALL_WORTH_SAYING:
+                    continue
+                share = amount * scale
+                kind, choice, passed = schemes.choose(index, lambda p: _blocked(p, share or amount))
+                for _, other, (_, _, window) in passed:
+                    if window:
+                        held.append({**window, "side": "buy", "symbol": other.symbol, "asset_class": cls,
+                                     "instrument_id": other.position.instrument_id, "value": round(amount, 2)})
+                line = schemes.lines[index].line.symbol
+                said = "; ".join(f"{c.symbol}: {why[1].rstrip('.')}" for _, c, why in passed)
+                if passed:
+                    schemes.note(index, why=passed[0][2][0], why_text=said)
+                if choice is None:
+                    limitations.append(f"'{cls}': {say_money(amount)} for {line} is not bought. {said}"
+                                       + ("" if len(passed) > 1 else "; the version records no substitute")
+                                       + ". Adviser to select.")
+                    continue
+                target_pos = choice.position
+                mine = [p for p in positions if p.instrument_id == target_pos.instrument_id and not p.excluded]
+                # Where it is held, it is bought; a scheme nobody holds goes where the mandate's other money is, as a pick does.
+                # With nothing held at all, the line carries the account with the most cash.
+                target_pos = (max(mine, key=lambda p: p.market_value) if mine
+                              else _placed(replace(target_pos, account_id="")) if positions else target_pos)
+                if passed:
+                    limitations.append(f"'{cls}': {line} cannot be bought ({said}), so its recorded substitute "
+                                       f"{choice.symbol} takes its place.")
+                if not target_pos.tradeable:
+                    schemes.note(index, why="private", why_text="; ".join(filter(None, (
+                        said, f"{choice.symbol}: a private holding, subscribed outside the OMS"))))
+                    limitations.append(
+                        f"'{cls}' is {(-drift):.0%} under target. The model's scheme "
+                        f"({target_pos.symbol} — {target_pos.name}) is a private-market holding, which is subscribed to "
+                        f"outside the OMS rather than traded. {say_money(amount)} to allocate — adviser to arrange.")
+                    continue
+                asked += amount
+                value, capped = _fits(share), False
+                if value <= 1e-6:
+                    continue
+                room = _limit_room(target_pos, _net_of(target_pos.instrument_id))
+                if value > room:
+                    capped, value = True, room
+                    limitations.append(f"'{cls}': {target_pos.symbol} is limited to {max_position:.0%} of this mandate. "
+                                       f"{say_money(amount - room)} to allocate - adviser to select.")
+                if sleeves is not None:
+                    room, term = sleeves.room(target_pos, value, orders)
+                    if term:
+                        capped = True
+                        limitations.append(f"'{cls}': more than {say_money(room)} of {target_pos.symbol} would take '{term}' further "
+                                           f"outside the IPS. {say_money(value - room)} to allocate - adviser to select.")
+                        value = room
+                    note = sleeves.unrecorded(target_pos) if value > 0 else None
+                    if note:
+                        limitations.append(note)
+                spent = _buy(cls, target_pos, value, "Buy the model's scheme" if kind == "line" else f"Substitute for {line}",
+                             role=kind, scheme=line)
+                funded += spent
+                if capped:
+                    asked -= amount - spent     # a limit stopped it, not the cash
+                if spent:
+                    schemes.note(index, bought=kind)
+            if asked - funded >= _SHORTFALL_WORTH_SAYING:
+                underfunded.append((cls, asked, funded))
+
         # A class may fall short only because of what the IPS made us sell, so buys read it as it now stands.
         short = {c: d - sold_of_class.get(c, 0.0) / total_value for c, d in drifts.items()}
         for cls, drift in sorted(short.items(), key=lambda kv: kv[1], reverse=True):
             if cls == "cash" or _past(cls, drift) >= 0:
                 continue
             wanted = (-drift) * total_value
+            if schemes is not None:
+                _buy_schemes(cls, drift, wanted)
+                continue
             # Size the buy so the trade *and its fee* fit inside what is left.
-            buy_value = min(wanted, available)
-            if buy_value + _fee(buy_value) > available:
-                buy_value = max(0.0, (available - fee_minimum)
-                                if available * fee_rate < fee_minimum
-                                else available / (1.0 + fee_rate))
+            buy_value = _fits(wanted)
             if buy_value <= 1e-6:
                 underfunded.append((cls, wanted, 0.0))
                 continue
@@ -491,6 +694,10 @@ def optimise(
             candidates = [p for p in positions if p.asset_class == cls and not p.excluded
                           and p.instrument_id not in not_buyable and p.instrument_id not in restricted]
             pick = (model_instruments or {}).get(cls)
+            # The fallback pick answers to what the holdings do (B-452): it may be a holding the shelf bars or the IPS
+            # restricts, and neither is bought however it was arrived at.
+            if pick is not None and (pick.instrument_id in not_buyable or pick.instrument_id in restricted):
+                pick = None
             target_pos = next((p for p in candidates if p.instrument_id not in wash.no_buy), None)
             if target_pos is None and pick is not None and pick.instrument_id not in wash.no_buy:
                 target_pos = pick
@@ -509,6 +716,10 @@ def optimise(
             if target_pos is None and any(p.asset_class == cls and p.instrument_id in not_buyable for p in positions):
                 limitations.append(f"'{cls}' is {(-drift):.0%} under target, but what is held in it is barred by the "
                                    f"product shelf. {say_money(buy_value)} to allocate - adviser to select.")
+                continue
+            if target_pos is None and any(p.asset_class == cls and p.instrument_id in restricted for p in positions):
+                limitations.append(f"'{cls}' is {(-drift):.0%} under target, but what is held in it is restricted by the "
+                                   f"IPS. {say_money(buy_value)} to allocate - adviser to select.")
                 continue
             if target_pos is None:
                 limitations.append(
@@ -538,11 +749,7 @@ def optimise(
                     f"— adviser to select manually."
                 )
                 continue
-            # A model pick nobody holds yet has no account of its own. It goes where the mandate's
-            # other money is: an order with no account cannot be placed at all.
-            if not target_pos.account_id and positions:
-                target_pos = replace(target_pos, account_id=positions[0].account_id,
-                                     custodian=positions[0].custodian)
+            target_pos = _placed(target_pos)
             capped = False
             if max_position is not None and target_pos.instrument_id not in funds:
                 already = sum(p.market_value for p in positions if p.instrument_id == target_pos.instrument_id)
@@ -566,28 +773,11 @@ def optimise(
                 note = sleeves.unrecorded(target_pos) if buy_value > 0 else None
                 if note:
                     limitations.append(note)
-            # Size in quantity and then price it the way settlement will, stepping down a
-            # tick if the rounded quantity does not fit. Checking the value alone is not
-            # enough: the order carries the quantity, and that is what gets valued.
-            price = target_pos.price
-            qty = _carried(buy_value / price, target_pos)
-            dp = _unit_dp(target_pos)
-            tick = 1 / (10 ** (_QTY_DP if dp is None else dp))
-            while qty > 0 and (qty * price) + _fee(qty * price) > available + 1e-9:
-                qty = _carried(qty - tick, target_pos)
-            if qty <= 0:
+            buy_value = _buy(cls, target_pos, buy_value)
+            if not buy_value:
                 if not capped:
                     underfunded.append((cls, wanted, 0.0))
                 continue
-            buy_value = qty * price
-            orders.append(Order(
-                side="buy", symbol=target_pos.symbol, name=target_pos.name,
-                instrument_id=target_pos.instrument_id, asset_class=cls, quantity=qty,
-                est_price=round(target_pos.price, 4), est_value=round(buy_value, 2),
-                account_id=target_pos.account_id, custodian=target_pos.custodian,
-                reason="Top up under-weight",
-            ))
-            available -= (buy_value + _fee(buy_value))
             # Flooring the quantity always leaves a buy a few cents under what was wanted. That is
             # rounding, not a shortfall, and reporting it told an adviser they were "$0 short".
             if not capped and wanted - buy_value >= _SHORTFALL_WORTH_SAYING:
@@ -629,4 +819,5 @@ def optimise(
         max_drift=round(max_drift, 4),
         wash_sale_held=held,
         gains_by_bucket={b: round(g, 2) for b, g in gains_by_bucket.items()},
+        schemes=schemes.rows(positions, orders) if schemes is not None else [],
     )

@@ -29,8 +29,8 @@ Read API, for the code that works from approved versions (B-432, B-436, B-437, B
   coverage(session, firm)                         -> dict              assets inside approved versions, and the rest
 
 An Approved carries its lines and the lines it replaced (`previous_lines`), and `class_weights_changed` and
-`schemes_changed`, so a caller knows what moved without working it out again. A line's `band` and `substitute` are
-recorded and read here; the rebalancer does not act on them yet.
+`schemes_changed`, so a caller knows what moved without working it out again. The rebalancer buys a line's `substitute`
+where the line cannot be bought (`scheme_lines.py`, B-432); a line's `band` is recorded and not acted on yet.
 """
 from __future__ import annotations
 
@@ -63,8 +63,7 @@ STEPS = ("retiring", "retired", "withdraw")
 CHANGE_CLASSES = {"first_version": "First version", "allocation": "Asset allocation", "scheme": "Scheme change",
                   "terms": "Band, benchmark, role or substitute", "restatement": "Restated, nothing moved"}
 RETIREMENT_KINDS = ("retiring", "retirement_withdrawn", "retired")
-NOT_ENFORCED = ["A line's own band is recorded; the rebalancer works to the model's band.",
-                "A line's substitute is recorded; the rebalancer does not buy it yet."]
+NOT_ENFORCED = ["A line's own band is recorded; the rebalancer works to the model's band."]
 ROLE_MAX, PACK_MIN, PACK_MAX, DOCUMENT_MAX, REASON_MAX, LABEL_MAX = 40, 20, 4000, 300, 500, 24
 WEIGHT_PLACES = 5                       # target_allocation holds five
 
@@ -359,7 +358,8 @@ async def refusal(session: AsyncSession, firm: Firm, rec) -> str | None:
 
 # -- The plan a mandate buys ------------------------------------------------------------------------------------------
 
-def _option(instrument: Instrument) -> str | None:
+def option_of(instrument: Instrument) -> str | None:
+    """Growth or IDCW, where the scheme's name says."""
     name = (instrument.name or "").lower()
     return "idcw" if "idcw" in name or "dividend" in name else "growth" if "growth" in name else None
 
@@ -377,7 +377,7 @@ def plan_of_scheme(instrument: Instrument, licence, instruments) -> tuple[Instru
             and str((i.values_tags or {}).get("scheme") or "").strip().lower() == scheme
             and (i.values_tags or {}).get("fund_plan") in licence.fund_plans and str(i.asset_class) == str(instrument.asset_class)]
     if len(same) > 1:
-        same = [i for i in same if _option(i) == _option(instrument)]
+        same = [i for i in same if option_of(i) == option_of(instrument)]
     if len(same) == 1:
         return same[0], f"the {(same[0].values_tags or {}).get('fund_plan')} plan, which the {licence.name} licence buys"
     return None, f"no single {wanted} plan of this scheme is on file for the {licence.name} licence"
@@ -1114,7 +1114,7 @@ async def view(session: AsyncSession, firm: Firm, mp: ModelPortfolio) -> dict:
         if plan else None,
         "events": [{"kind": e.kind, "on": e.happened_on.isoformat(), "by": e.by_name, "document": e.document, "reason": e.reason}
                    for e in reversed(events)],
-        "monitoring": watched, "not_enforced": NOT_ENFORCED if any(l.get("band") or l.get("substitute_id") for l in [
+        "monitoring": watched, "not_enforced": NOT_ENFORCED if any(l.get("band") for l in [
             *lines, *((waiting.lines if waiting else []))]) else []}
 
 

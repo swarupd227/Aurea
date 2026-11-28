@@ -4428,6 +4428,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
     def _proposed_trades(rec) -> dict[str, Any]:
         """The exact orders a proposal would place, and what it says they do. Nothing for a proposal
         that places none. A person's modified version is the one that would be placed."""
+        from app.aurea_core import scheme_lines
+
         payload = rec.modified_payload or rec.payload or {}
         orders = payload.get("order_set") or []
         if not orders:
@@ -4442,6 +4444,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **({"gain_budget": payload["gain_budget"]} if payload.get("gain_budget") else {}),
             # The approved model version the orders were worked to (B-431).
             **({"model_version": payload["model_version"]} if payload.get("model_version") else {}),
+            # A governed model's drift per scheme, against these orders (B-432).
+            **({"scheme_drift": scheme_lines.drift_of(payload)} if payload.get("scheme_drift") else {}),
         }
 
     def _why_not(self, agent_key) -> str:
@@ -5607,7 +5611,10 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             raise ExecutorError(" ".join(over))
         of_what = "of gain left in the budget" if any(b["amount"] is not None for b in budgets) else "budget"
         worked = trades.get("model_version")
+        from app.aurea_core import scheme_lines
+
         return [*rows, ("Model version", f"{worked['model']} {worked['label']}" if worked else None),
+                *scheme_lines.card_rows(rec.modified_payload or rec.payload or {}),   # what is not bought as the model names it (B-432)
                 ("Cash, before fees", f"{say(cash)} becomes {say(cash + moved)}"),
                 ("Realised gain", f"{say(float(gain))} of {'a ' if of_what == 'budget' else ''}{say(float(budget))} {of_what}"
                  if gain is not None and budget is not None else say(float(gain)) + unbudgeted if gain is not None else None),

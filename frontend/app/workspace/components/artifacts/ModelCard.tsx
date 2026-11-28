@@ -187,7 +187,7 @@ function ModelDetail({ result }: { result: any }) {
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           {watched.off_model_share != null && <Chip tone={watched.off_model_value ? "text-warn" : "text-ink-muted"}>outside the model {money(watched.off_model_value, result.currency)} · {pct(watched.off_model_share)}</Chip>}
           <Chip>IPS outranks the model</Chip>
-          {(result.not_enforced ?? []).length > 0 && <Chip tone="text-warn" title={result.not_enforced.join("\n")}>line bands and substitutes not enforced</Chip>}
+          {(result.not_enforced ?? []).length > 0 && <Chip tone="text-warn" title={result.not_enforced.join("\n")}>line bands not enforced</Chip>}
         </div>
       </div>
       {result.pending && <Pending pending={result.pending} currency={result.currency} />}

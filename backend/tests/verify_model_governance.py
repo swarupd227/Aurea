@@ -325,7 +325,11 @@ async def main() -> int:
             await refused("a proposal worked out before the version is not approved", approve_rec(before_rec),
                           "Nothing was approved", "Core Balanced v1")
             rec = await run(pms)
-            check("ungoverned and the same lines governed give the same orders", orders(rec), before_orders)
+            # B-432: governed, the holding on no line (OLD) is what stands above its target, so it is what is sold.
+            check("ungoverned, the class sale takes the smallest gain first", [o[1] for o in before_orders if o[0] == "sell"], ["EQ"])
+            check("governed on the same lines, the off-model holding is sold first and the same value bought",
+                  ([o[1] for o in orders(rec) if o[0] == "sell"], [o for o in orders(rec) if o[0] == "buy"]),
+                  (["OLD"], [o for o in before_orders if o[0] == "buy"]))
             stamp = rec.payload["model_version"]
             check("the proposal says which version", (stamp["model"], stamp["label"], stamp["version"]), ("Core Balanced", "v1", 1))
             check("in its summary and rationale", ("Model: Core Balanced v1." in rec.summary, "approved version v1" in rec.rationale), (True, True))
@@ -424,8 +428,8 @@ async def main() -> int:
             check("and is placed", await count(Order, Order.recommendation_id == fresh.id) > 0, True)
             _, esha = await family("Esha")
             cash_only, _ = await mandate(esha, "Esha cash", core.id, cash=100000)
-            check("an under-weight class is bought in the version's largest line of it",
-                  sorted(o[1] for o in orders(await run(cash_only))), ["DEBT", "EQ2"])
+            check("an under-weight class is bought in each of the version's lines of it, in proportion (B-432)",
+                  [(o[1], o[2]) for o in orders(await run(cash_only))], [("DEBT", 500.0), ("EQ", 200.0), ("EQ2", 300.0)])
             cash_only.is_active = False
             await s.flush()
 
@@ -489,7 +493,7 @@ async def main() -> int:
             check("followers", len(await mg.followers(s, firm_id=india.id, model_id=core.id)), 3)
             check("another firm reads none of it", (await mg.in_force(s, firm_id=other.id, model_id=core.id),
                   await mg.approved_version(s, firm_id=other.id, version_id=now.version_id)), (None, None))
-            check("a line carries its band and substitute as not enforced", len((await mg.view(s, india, core))["not_enforced"]), 2)
+            check("a line carries its band as not enforced", len((await mg.view(s, india, core))["not_enforced"]), 1)
             kept = await mg.prepare_proposal(s, india, res, **{**base, "label": "v3"})
             check("lines left out carry what stands, roles included",
                   (kept["change_class"], next(l for l in kept["lines"] if l["symbol"] == "EQ2")["role"]), ("restatement", "satellite"))

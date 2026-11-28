@@ -16,6 +16,7 @@ import { findingText, type IpsFinding } from "@/app/workspace/components/artifac
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 import { SCENARIO_TEXT } from "@/app/workspace/components/artifacts/ProtectionCard";
 import { GainBudgetChips } from "@/app/workspace/components/artifacts/GainBudgetCard";
+import { SchemeDrift } from "./SchemeDrift";
 
 const pctf = (v: number) => `${(v * 100).toFixed(1)}%`;
 
@@ -121,6 +122,8 @@ function DriftAnalysis({ payload, ev, orders }: { payload: any; ev: any; orders:
           {payload.model_version.demonstration && <span className="chip text-warn">demonstration</span>}
         </div>
       )}
+      {/* A governed model's drift per scheme (B-432). */}
+      {payload.scheme_drift?.length > 0 && <div className={panel}><SchemeDrift rows={payload.scheme_drift} /></div>}
       {/* India: the taxpayer's budget behind the headroom above (B-433). */}
       {payload.gain_budget && <GainBudgetChips row={payload.gain_budget} />}
     </div>

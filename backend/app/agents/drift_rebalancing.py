@@ -14,7 +14,7 @@ from sqlalchemy import select
 
 from app.agents._common import firm_voice, narrate
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
-from app.aurea_core import cash_movement, consent, firm_time, gain_budget, harvest_guard, india_onboarding, ips, ips_sleeves, knowledge, licences, markets, model_governance, shelf, tax_india, wash_sale
+from app.aurea_core import cash_movement, consent, firm_time, gain_budget, harvest_guard, india_onboarding, ips, ips_sleeves, knowledge, licences, markets, model_governance, scheme_lines, shelf, tax_india, wash_sale
 from app.aurea_core.risk_profile import CAPACITY_EQUITY_MAX as _CAPACITY_EQUITY_MAX, model_fit, on_file
 from app.aurea_core.rebalancing import Lot, Position, WashSaleGuard, indian_unit_dp, optimise
 from app.aurea_core.valuation import latest_prices
@@ -168,6 +168,14 @@ class DriftRebalancingAgent(BaseAgent):
                     "lots": lot_rows, "pledged": pledged.get((acc.id, h.instrument_id), 0.0),
                 })
 
+        # A governed model is bought by its scheme lines (B-432): each in the licence's plan, with its recorded substitute.
+        lines = await scheme_lines.read(
+            s, firm_id=ctx.firm.id, resolved=resolved, exclusions=exclusions, barred=off_shelf, prices=prices,
+            restricted=list((policy.restricted if policy else None) or []),
+            account=max(accounts, key=lambda a: float(a.cash_balance or 0), default=None),
+            unit_dp=lambda inst: indian_unit_dp(inst.symbol, inst.market_symbol, inst.values_tags) if india else None,
+        ) if approved else None
+
         from app.core import foundation
         pol = await foundation.for_agent(ctx.session, ctx.firm, self.key)
         drift_band = (float(ov["drift_band"]) if ov.get("drift_band") is not None
@@ -199,7 +207,8 @@ class DriftRebalancingAgent(BaseAgent):
             # B-429: a revision's band holds this run alone, class bands included; the readings serve the sleeve limits.
             "class_bands": None if ov.get("drift_band") is not None else ips_sleeves.carried(policy).get("bands"),
             "sleeve_readings": await ips_sleeves.readings_for(s, ctx.firm.id, ips_sleeves.carried(policy),
-                [p["instrument_id"] for p in (*positions, *model_picks.values())]),
+                [*(p["instrument_id"] for p in (*positions, *model_picks.values())), *scheme_lines.instrument_ids(lines)]),
+            "scheme_lines": lines,
             "cgt_budget": cgt_budget,
             "gain_budget": gain_budget.slim(taxpayer) if taxpayer else None,
             "positions": positions,
@@ -239,7 +248,9 @@ class DriftRebalancingAgent(BaseAgent):
             )
             for p in sensed["positions"]
         ]
-        # One representative instrument per class to buy into. The model's own nomination
+        # A governed model is bought by its lines, and nothing else is picked for it (B-432).
+        plan = scheme_lines.Plan.from_sensed(sensed.get("scheme_lines"))
+        # An ungoverned one: one representative instrument per class to buy into. The model's own nomination
         # wins; an existing non-excluded holding is the fallback for classes the model does
         # not name.
         model_instruments = {}
@@ -283,7 +294,7 @@ class DriftRebalancingAgent(BaseAgent):
             restricted={p["instrument_id"] for p in sensed["positions"] if p.get("ips_restricted")},
             keep_over_limit={p["instrument_id"] for p in sensed["positions"] if p.get("over_limit_accepted")},
             funds={p["instrument_id"] for p in sensed["positions"] if p.get("diversified")},
-            not_buyable=set(sensed.get("off_shelf") or []),
+            not_buyable=set(sensed.get("off_shelf") or []), schemes=plan,
         )
         if not result.needs_rebalance:
             return []
@@ -392,6 +403,8 @@ class DriftRebalancingAgent(BaseAgent):
         version = sensed.get("model_version")
         if version:       # the approved version these orders were worked to (B-431); act() places nothing if it moves
             payload["model_version"] = version
+        if result.schemes:       # drift per scheme of a governed model (B-432)
+            payload["scheme_drift"] = result.schemes
         if sensed.get("revision_note"):
             payload["revision_note"] = sensed["revision_note"]
         evidence = {
@@ -428,6 +441,9 @@ class DriftRebalancingAgent(BaseAgent):
         )
         if version:
             summary = f"{summary} Model: {version['model']} {version['label']}."
+        swapped = [f"{o.symbol} for {o.scheme}" for o in result.orders if o.model_role == "substitute"]
+        if swapped:
+            summary = f"{summary} Substitute bought: {', '.join(swapped)}."
         if india_onboarding.applies(ctx.firm):    # an order on an all-sign joint account says who must sign (B-385)
             for account in (await ctx.session.execute(select(Account).where(Account.mandate_id == ctx.subject.id))).scalars().all():
                 signers = await india_onboarding.holder_note(ctx.session, ctx.firm, account)
@@ -448,6 +464,13 @@ class DriftRebalancingAgent(BaseAgent):
         )
         say = markets.money_for(ctx.firm)
         india = sensed.get("india")
+        if result.schemes:     # a governed model: each scheme against its own target, and what is not bought as it is named
+            drift_lines += "\n  By scheme:\n" + "\n".join(
+                f"  - {r['symbol'] or r['asset_class']}: now {r['held']:.1%} vs target {r['target']:.1%}, after {r['after']:.1%}"
+                + (" (off the model: never added to)" if r["off_model"] else "")
+                + (f" ({r['why_text']}" + (f"; substitute {r['substitute']} bought" if r["bought"] == "substitute" else "") + ")"
+                   if r["why"] else "")
+                for r in result.schemes)
         order_lines = "\n".join(
             f"  - {o.side.upper()} {o.quantity:.12g} {o.symbol} (~{say(o.est_value)}; "
             f"gain {say(o.est_realised_gain)}; {o.reason})"
@@ -626,7 +649,9 @@ def _budget_words(budget, taxpayer: dict | None = None, say=None):
 
 
 def _order_dict(o) -> dict:
+    of_model = {k: v for k, v in (("model_role", o.model_role), ("scheme", o.scheme)) if v}      # a governed model only (B-432)
     return {
+        **of_model,
         "side": o.side, "symbol": o.symbol, "name": o.name, "instrument_id": o.instrument_id,
         "asset_class": o.asset_class, "quantity": o.quantity, "est_price": o.est_price,
         "est_value": o.est_value, "account_id": o.account_id, "custodian": o.custodian,

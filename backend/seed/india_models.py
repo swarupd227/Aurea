@@ -1,10 +1,10 @@
 """The Indian demonstration firm's models as governed versions, v2026.4 (B-431).
 
 The pack, the case and the minutes are INVENTED for the demonstration firm and say so. The version puts forward what
-each model already holds, so no weight moves and no proposal changes: research proposes it and the portfolio manager
-approves it through `model_governance`, so every check a person's version answers to applies. It references the
-demonstration planning vintage where `seed/india_cma.py` recorded one; otherwise the version names whatever is on file,
-or none.
+each model already holds, so no weight moves: research proposes it and the portfolio manager approves it through
+`model_governance`, so every check a person's version answers to applies. It references the demonstration planning
+vintage where `seed/india_cma.py` recorded one; otherwise the version names whatever is on file, or none. A follower's
+rebalance is then worked to the version's scheme lines (B-432).
 
 A model is left alone, and the run says so, where it has any version on record or no longer holds what the seed wrote:
 a person has changed it. No third model is added.

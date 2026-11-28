@@ -3,6 +3,7 @@ import { MeetingBrief } from "@/components/MeetingBrief";
 import { DecisionMemory } from "@/components/DecisionMemory";
 import { money, firmLocale } from "@/lib/format";
 import { GainBudgetChips } from "./GainBudgetCard";
+import { SchemeDrift, type SchemeRow } from "@/components/SchemeDrift";
 
 // A run narrated into the thread: published when it starts, settled when it finishes. Figures,
 // chips and the beats of the run - the sentence ("what it found, who decides") is the agent's
@@ -28,6 +29,7 @@ interface Rebalance {
   gain_budget?: any;
   bands?: Record<string, { min: number; max: number }>;
   model_version?: { model: string; label: string } | null;
+  scheme_drift?: SchemeRow[];
 }
 
 interface Proposal {
@@ -73,6 +75,7 @@ function RebalanceFigures({ r }: { r: Rebalance }) {
           })}
         </tbody>
       </table>
+      {(r.scheme_drift?.length ?? 0) > 0 && <SchemeDrift rows={r.scheme_drift!} />}
       {r.orders.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {r.orders.map((o, i) => (
