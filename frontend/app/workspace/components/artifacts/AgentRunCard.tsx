@@ -2,6 +2,7 @@ import { Check, CircleAlert, Loader2 } from "lucide-react";
 import { MeetingBrief } from "@/components/MeetingBrief";
 import { DecisionMemory } from "@/components/DecisionMemory";
 import { money, firmLocale } from "@/lib/format";
+import { GainBudgetChips } from "./GainBudgetCard";
 
 // A run narrated into the thread: published when it starts, settled when it finishes. Figures,
 // chips and the beats of the run - the sentence ("what it found, who decides") is the agent's
@@ -24,6 +25,7 @@ interface Rebalance {
   harvested: number;
   cash: { now: number; after: number };
   measured_against: string;
+  gain_budget?: any;
 }
 
 interface Proposal {
@@ -78,11 +80,12 @@ function RebalanceFigures({ r }: { r: Rebalance }) {
       )}
       <div className="flex flex-wrap gap-1">
         <span className="chip">drift {pct(r.max_drift)} / band {pct(r.band)} · {r.measured_against}</span>
-        <span className={`chip ${over ? "text-crit" : ""}`}>gain {say(r.gain)}{r.budget != null ? ` / budget ${say(r.budget)}` : " · no budget on file"}</span>
+        <span className={`chip ${over ? "text-crit" : ""}`}>gain {say(r.gain)}{r.budget != null ? ` / ${r.gain_budget?.amount != null ? "headroom" : "budget"} ${say(r.budget)}` : " · no budget on file"}</span>
         {atBudget && <span className="chip text-warn">at the tax budget</span>}
         {r.harvested > 0 && <span className="chip text-ok">harvested {say(r.harvested)}</span>}
         <span className="chip">cash {say(r.cash.now)} → {say(r.cash.after)}</span>
       </div>
+      {r.gain_budget && <GainBudgetChips row={r.gain_budget} />}
     </div>
   );
 }

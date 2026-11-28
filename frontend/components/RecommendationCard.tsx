@@ -15,6 +15,7 @@ import { BUCKET_TEXT } from "@/app/workspace/components/artifacts/TaxPositionCar
 import { findingText, type IpsFinding } from "@/app/workspace/components/artifacts/IpsCard";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 import { SCENARIO_TEXT } from "@/app/workspace/components/artifacts/ProtectionCard";
+import { GainBudgetChips } from "@/app/workspace/components/artifacts/GainBudgetCard";
 
 const pctf = (v: number) => `${(v * 100).toFixed(1)}%`;
 
@@ -70,7 +71,7 @@ function DriftAnalysis({ payload, ev, orders }: { payload: any; ev: any; orders:
         <div className={panel}>
           <div className="flex items-center gap-1.5 text-xs text-ink-muted mb-1"><Landmark size={13} /> Realised gain</div>
           <div className={`text-lg font-semibold tabular-nums ${overBudget ? "text-crit" : "text-ink"}`}>{money(realised)}</div>
-          <div className="text-xs text-ink-muted" data-testid="rec-gain-budget">{budget != null ? <>budget {money(budget)}</> : "no budget on file"}</div>
+          <div className="text-xs text-ink-muted" data-testid="rec-gain-budget">{budget != null ? <>{payload.gain_budget?.amount != null ? "headroom" : "budget"} {money(budget)}</> : "no budget on file"}</div>
           {budget != null && budget > 0 && (
             <div className="mt-1.5 h-1.5 rounded-full bg-border overflow-hidden">
               <div className={`h-full ${overBudget ? "bg-crit" : "bg-ok"}`} style={{ width: `${budgetUse * 100}%` }} />
@@ -108,6 +109,8 @@ function DriftAnalysis({ payload, ev, orders }: { payload: any; ev: any; orders:
           )}
         </div>
       </div>
+      {/* India: the taxpayer's budget behind the headroom above (B-433). */}
+      {payload.gain_budget && <GainBudgetChips row={payload.gain_budget} />}
     </div>
   );
 }

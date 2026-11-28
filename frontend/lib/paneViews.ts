@@ -199,6 +199,9 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "record_employer_benefit":
     case "end_employer_benefit":
     case "set_plan_tier":
+    // The annual gain budget per taxpayer (B-433): a section of the Tax page.
+    case "read_gain_budget":
+    case "record_gain_budget":
     case "read_tax_position":
     case "read_india_tax_records":
     case "record_tax_loss":

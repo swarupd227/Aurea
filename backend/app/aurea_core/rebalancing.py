@@ -58,6 +58,19 @@ def _dollars(value: float) -> str:
     return f"${value:,.0f}"
 
 
+# The tax buckets (tax_india's) whose losses set off against any gain. A long-term loss sets off against long-term gains only.
+_SHORT_BUCKETS = ("st_equity", "st_slab")
+_LONG_BUCKETS = ("lt_equity", "lt_other")
+
+
+def counted_gain(buckets: dict[str, float]) -> float:
+    """What gains by bucket count against a gain budget (B-433): the gain left after this set's losses are set off as the
+    Act allows. A short-term loss reduces any gain; a long-term loss reduces long-term gains only. Never below zero."""
+    short = sum(float(buckets.get(b) or 0) for b in _SHORT_BUCKETS)
+    long_ = sum(float(buckets.get(b) or 0) for b in _LONG_BUCKETS)
+    return max(0.0, short, short + long_)
+
+
 @dataclass
 class Lot:
     quantity: float
@@ -162,6 +175,7 @@ def _sell_with_lots(
     lots = (sorted(pos.lots, key=lambda lot: lot.acquired_on or date.min) if fifo
             else sorted(pos.lots, key=lambda lot: pos.price - lot.cost_per_unit))
     value_sold = realised_gain = qty_sold = 0.0
+    long_net = 0.0      # of that gain, what sits in a long-term bucket
     for lot in lots:
         if value_sold >= target_value - 1e-6:
             break
@@ -179,6 +193,9 @@ def _sell_with_lots(
         lot_gain = gain_per_unit * qty
         # Respect CGT budget for gain lots (losses always allowed — they free up budget).
         room = cgt_remaining - realised_gain
+        # A long-term loss taken on the way makes no room for a short-term gain.
+        if lot.bucket in _SHORT_BUCKETS:
+            room += min(long_net, 0.0)
         if bucket_left is not None and lot.bucket in bucket_left:
             room = min(room, bucket_left[lot.bucket])
         capped = lot_gain > 0 and lot_gain > room
@@ -198,6 +215,8 @@ def _sell_with_lots(
         qty_sold += qty
         if used is not None:
             used[id(lot)] = used.get(id(lot), 0.0) + qty
+        if lot.bucket in _LONG_BUCKETS:
+            long_net += lot_gain
         if lot.bucket:
             if gains is not None:
                 gains[lot.bucket] = gains.get(lot.bucket, 0.0) + lot_gain
@@ -367,7 +386,7 @@ def optimise(
             _hold_loss_lots(pos, want, window, held, limitations, say_money)
         if qty <= 1e-9:
             return 0.0
-        cgt_remaining -= max(lot_gain, 0.0)
+        cgt_remaining -= counted_gain(sale_gains) if sale_gains else max(lot_gain, 0.0)
         realised_gain += lot_gain
         if lot_gain < 0:
             harvested += -lot_gain

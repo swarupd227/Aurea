@@ -125,3 +125,5 @@ from app.models import program_selection  # noqa: F401,E402
 from app.models import scheme_facts  # noqa: F401,E402
 # Price history from a file a person supplies, kept apart from `price` so it values and fills nothing (B-444).
 from app.models import price_history  # noqa: F401,E402
+# A taxpayer's gain budget for a tax year (B-433).
+from app.models import gain_budget  # noqa: F401,E402

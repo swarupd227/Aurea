@@ -2061,6 +2061,42 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER},
     ),
 
+    # B-433: the annual realised-gain budget, per taxpayer and tax year. Staff only.
+    "read_gain_budget": Tool(
+        key="read_gain_budget",
+        name="Read Gain Budget",
+        speaking_agent="astra",
+        description="India: each taxpayer's annual realised-gain budget and where they stand against it. For one household (household_id): every person, HUF, trust or company taxed alone, with their id (person_id or entity_id), the budget for the tax year and where it comes from (recorded for the year from a document, else the mandate, else the firm's saved default, else none), used (gains realised in the managed book plus consolidation exits confirmed as redeemed, after the year's losses), pending (sales approved and awaiting consent or settlement), left or over, the long-term equity exemption used and left, sales that could not be assessed, and the earlier records. With no household_id: every taxpayer, those over or nearest their budget first. A household has no budget of its own: it is the taxpayers' budgets, and a loss never crosses between them. Proposals are sized to what is left, and approvals and direct orders past it are refused. With no budget on file nothing is held to one: say so and never assume a figure. Estimates; never pass any of this to a client as advice. To show it beside the conversation call open_view with view tax.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[
+            ToolInput("household_id", "uuid", "One household, or leave out for the firm", required=False),
+            ToolInput("tax_year", "string", "Like 2027-28. Defaults to the current tax year", required=False),
+        ],
+        output=ToolOutput("object", "Budgets, used, pending and left by taxpayer"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE, UserRole.OPERATIONS,
+                       UserRole.BRANCH_LEADER, UserRole.ADMIN},
+    ),
+
+    "record_gain_budget": Tool(
+        key="record_gain_budget",
+        name="Record Gain Budget",
+        speaking_agent="astra",
+        description="India: record one taxpayer's realised-gain budget for one tax year, from the document that states it. The taxpayer is person_id or entity_id (a husband, a wife and their HUF are separate), from read_gain_budget. A budget stated for a household is entered as each taxpayer's share: ask the user for the shares and never split a figure yourself. amount is in rupees as the document states it (0 is a budget of nothing); never suggest one. The tax year is this one or a later one. The record is added and never edited, and the latest stands. The rebalancer then sizes proposals to what is left, and approvals and direct orders past it are refused. It sells and places nothing. An adviser or paraplanner.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this gain budget? It is added to the taxpayer's record and cannot be edited.",
+        inputs=[
+            ToolInput("person_id", "uuid", "The taxpayer, if a person", required=False),
+            ToolInput("entity_id", "uuid", "The taxpayer, if an HUF, trust or company", required=False),
+            ToolInput("tax_year", "string", "The tax year, like 2026-27", required=True),
+            ToolInput("amount", "number", "The budget in rupees, as the document states it", required=True),
+            ToolInput("document", "string", "The signed note, mail or minute that states it", required=True),
+            ToolInput("reason", "string", "Why this is the budget", required=True),
+        ],
+        output=ToolOutput("object", "The household's taxpayers with the new budget"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER},
+    ),
+
     # B-399: India's adviser operating model. The registration line, retention, who is held before advice, and compliance's
     # sample audit of advice files. Staff only.
     "read_advice_audit": Tool(

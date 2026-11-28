@@ -313,6 +313,13 @@ async def decide(
         why = await kyc_india.refusal(session, firm, rec)
         if why:
             raise pre_advice.PreAdviceError(why)
+        # An approval that would take a taxpayer over their gain budget holds no headroom and places nothing (B-433).
+        from app.aurea_core import gain_budget
+
+        changed = modified_payload.get("order_set") if action == HumanAction.MODIFY and modified_payload is not None else None
+        why = await gain_budget.refusal(session, firm, rec, orders=changed)
+        if why:
+            raise pre_advice.PreAdviceError(why)
     rec.decided_by = actor_id
     rec.decided_at = utcnow()
     rec.decision_note = note

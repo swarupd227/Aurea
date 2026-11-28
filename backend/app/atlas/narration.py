@@ -114,6 +114,8 @@ def rebalance_figures(payload: dict[str, Any]) -> dict[str, Any] | None:
         "harvested": payload.get("harvested_losses") or 0,
         "cash": {"now": round(cash_now, 2), "after": round(cash_now + flow.get("cash", 0.0), 2)},
         "measured_against": "IPS" if payload.get("ips") else "model",
+        # India: the taxpayer's budget behind the cap (B-433).
+        **({"gain_budget": payload["gain_budget"]} if payload.get("gain_budget") else {}),
     }
 
 

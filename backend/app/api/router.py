@@ -113,3 +113,7 @@ api_router.include_router(program_selection_api.router)
 from app.api import price_history as price_history_api  # noqa: E402
 
 api_router.include_router(price_history_api.router)
+# The annual gain budget per taxpayer, read for the Tax page (B-433).
+from app.api import gain_budget as gain_budget_api  # noqa: E402
+
+api_router.include_router(gain_budget_api.router)

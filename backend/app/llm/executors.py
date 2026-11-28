@@ -27,6 +27,7 @@ from app.llm.planning_measures_executors import PlanningMeasureExecutors
 from app.llm.advice_file_executors import AdviceFileExecutors
 from app.llm.program_selection_executors import ProgramSelectionExecutors
 from app.llm.price_history_executors import PriceHistoryExecutors
+from app.llm.gain_budget_executors import GainBudgetExecutors
 from app.llm.advice_practice_executors import AdvicePracticeExecutors
 from app.llm.india_agreements_executors import IndiaAgreementsExecutors
 from app.llm.estate_nri_executors import EstateNriExecutors
@@ -108,7 +109,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -393,6 +394,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._program_selection_map(),
             # Price history from a file a person supplies (B-444): app/llm/price_history_executors.py.
             **self._price_history_map(),
+            # The annual gain budget per taxpayer (B-433): app/llm/gain_budget_executors.py.
+            **self._gain_budget_map(),
             # India's adviser operating model and the sample audit of advice files (B-399): app/llm/advice_practice_executors.py.
             **self._advice_practice_map(),
             # India's agreements, disclosures and the NRI checklist (B-391): app/llm/india_agreements_executors.py.
@@ -4408,6 +4411,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                         "account_id": o.get("account_id"), "reason": o.get("reason")} for o in orders],
             "estimated_realised_gain": payload.get("estimated_realised_gain"),
             "cgt_budget": payload.get("cgt_budget"),
+            # India: the taxpayer's budget as it stood when this was proposed, and what the cap was worked from (B-433).
+            **({"gain_budget": payload["gain_budget"]} if payload.get("gain_budget") else {}),
         }
 
     def _why_not(self, agent_key) -> str:
@@ -5556,9 +5561,19 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             raise ExecutorError(venue.refusal)
         # An Indian proposal with no budget says so, rather than reading as inside one (B-425).
         unbudgeted = ", no budget on file" if (rec.modified_payload or rec.payload or {}).get("india_tax") else ""
+        # Where each selling taxpayer's budget stands today, and an approval that would pass it refused before the card (B-433).
+        from app.aurea_core import gain_budget
+
+        budgets = (await gain_budget.review_orders(self.session, firm, orders, exclude_recommendation=rec.id, what="this proposal")
+                   if action in ("approve", "modify") else [])
+        over = [b["refused"] for b in budgets if b["refused"]]
+        if over:
+            raise ExecutorError(" ".join(over))
+        of_what = "of gain left in the budget" if any(b["amount"] is not None for b in budgets) else "budget"
         return [*rows, ("Cash, before fees", f"{say(cash)} becomes {say(cash + moved)}"),
-                ("Realised gain", f"{say(float(gain))} of a {say(float(budget))} budget" if gain is not None and budget is not None
-                 else say(float(gain)) + unbudgeted if gain is not None else None),
+                ("Realised gain", f"{say(float(gain))} of {'a ' if of_what == 'budget' else ''}{say(float(budget))} {of_what}"
+                 if gain is not None and budget is not None else say(float(gain)) + unbudgeted if gain is not None else None),
+                *[("Gain budget", gain_budget.said(b, say)) for b in budgets],
                 ("Venue", getattr(venue, "label", None) or (venue.key if venue.reaches_market else "Paper: real prices and book entries, no market reached")),
                 ("Note", (note or "").strip() or None)]
 
@@ -5728,6 +5743,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._price_history_preview(tool_key, inputs))
         if tool_key == "record_program_selection":
             return rows(*await self._program_selection_preview(inputs))
+        if tool_key == "record_gain_budget":
+            return rows(*await self._gain_budget_preview(inputs))
         if tool_key in ("record_fund_acceptance", "record_order_euin", "record_scheme_document", "record_distribution_disclosure",
                         "record_agreement_item", "record_aif_commitment", "record_aif_drawdown", "record_aif_payment", "record_estamp",
                         "record_trust_owners"):
@@ -6769,6 +6786,10 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             rows.append(("Outside its target market", "; ".join(a["review"]["outside_target_market"])))
         for note in a["review"].get("notes") or []:
             rows.append(("Note", note))
+        if a["review"].get("gain_budget"):       # B-433: what the set does to each selling taxpayer's budget
+            from app.aurea_core import gain_budget
+
+            rows += [("Gain budget", gain_budget.said(b, say)) for b in a["review"]["gain_budget"]]
         for flag in a["review"]["flags"]:
             rows.append((f"Review {flag['symbol']}", f"Sold at a loss in {flag['account']} on {flag['on']}"))
         venue = venue_for_firm(firm)

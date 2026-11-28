@@ -7,6 +7,7 @@ import { useApi } from "@/lib/hooks";
 import { firmMarket, money, firmLocale } from "@/lib/format";
 import { TaxPositionCard } from "@/app/workspace/components/artifacts/TaxPositionCard";
 import { AfterTaxRows, TaxReviewRows } from "@/app/workspace/components/artifacts/IndiaTaxPlanningCard";
+import { GainBudgetLaw, GainBudgetRows } from "@/app/workspace/components/artifacts/GainBudgetCard";
 import { RothWindowChips, RothWindowTable } from "@/app/workspace/components/artifacts/RothWindowCard";
 import { GivingSections } from "@/app/workspace/components/artifacts/GivingCard";
 import { ViewLink } from "./ViewNav";
@@ -226,7 +227,7 @@ function TaxBook() {
   return (
     <Shell>
       <ViewHeader title="Tax intelligence" meta={meta} actions={refresh} />
-      {india ? <><IndiaBook data={data} /><IndiaReviewsSection /><IndiaAfterTaxSection /></> : <Book data={data} />}
+      {india ? <><IndiaBook data={data} /><GainBudgetSection /><IndiaReviewsSection /><IndiaAfterTaxSection /></> : <Book data={data} />}
       <HouseholdPicker />
     </Shell>
   );
@@ -355,6 +356,21 @@ function IndiaBook({ data }: { data: any }) {
   );
 }
 
+/** Each taxpayer's annual gain budget: used, pending, left and the exemption used (B-433). Reads only. */
+function GainBudgetSection({ household }: { household?: string }) {
+  const path = `/api/gain-budget${household ? `?household=${household}` : ""}`;
+  const { data, loading, error, refetch } = useApi<any>(path, [path]);
+  if (error) return <Card className="mb-4"><ErrorState what="the gain budgets" message={error} onRetry={refetch} /></Card>;
+  if (loading || !data) return <div className="mb-4"><SkeletonList count={2} /></div>;
+  if (!data.applies) return null;
+  return (
+    <Section title="Gain budgets" count={data.taxpayers.length} testId="tax-gain-budgets" note="Per taxpayer: a loss never crosses between them"
+      chips={<><Chip>Tax Year {data.tax_year}</Chip><GainBudgetLaw law={data.law} /></>}>
+      <GainBudgetRows rows={data.taxpayers} household={!!household} />
+    </Section>
+  );
+}
+
 /** The year's regime and harvest reviews with completion shares and the gain-harvest queue (B-396). */
 function IndiaReviewsSection({ household }: { household?: string }) {
   const path = `/api/india-tax/reviews${household ? `?household_id=${household}` : ""}`;
@@ -454,7 +470,7 @@ function HouseholdTax({ id }: { id: string }) {
         <>
           {jur === "US" && <WashSaleCalendar state={wash} ccy={ccy} />}
           {jur === "IN" && <TaxPositionCard result={data} full />}
-          {jur === "IN" && <div className="mt-4"><IndiaReviewsSection household={id} /><IndiaAfterTaxSection household={id} /></div>}
+          {jur === "IN" && <div className="mt-4"><GainBudgetSection household={id} /><IndiaReviewsSection household={id} /><IndiaAfterTaxSection household={id} /></div>}
           {jur === "US" && <UnitedStates data={data} ccy={ccy} />}
           {jur === "UK" && <UnitedKingdom data={data} ccy={ccy} />}
           {jur === "NZ" && <NewZealand data={data} ccy={ccy} />}

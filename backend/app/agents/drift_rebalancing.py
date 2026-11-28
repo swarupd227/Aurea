@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from app.agents._common import firm_voice, narrate
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
-from app.aurea_core import cash_movement, consent, firm_time, harvest_guard, india_onboarding, ips, knowledge, licences, markets, shelf, tax_india, wash_sale
+from app.aurea_core import cash_movement, consent, firm_time, gain_budget, harvest_guard, india_onboarding, ips, knowledge, licences, markets, shelf, tax_india, wash_sale
 from app.aurea_core.risk_profile import CAPACITY_EQUITY_MAX as _CAPACITY_EQUITY_MAX, model_fit, on_file
 from app.aurea_core.rebalancing import Lot, Position, WashSaleGuard, indian_unit_dp, optimise
 from app.aurea_core.valuation import latest_prices
@@ -159,9 +159,15 @@ class DriftRebalancingAgent(BaseAgent):
         pol = await foundation.for_agent(ctx.session, ctx.firm, self.key)
         drift_band = (float(ov["drift_band"]) if ov.get("drift_band") is not None
                       else float(policy.drift_band if policy else model.drift_band))
-        cgt_budget = ov["cgt_budget"] if ov.get("cgt_budget") is not None else (mandate.constraints or {}).get("cgt_budget")
-        if cgt_budget is None:  # the firm-wide default where the mandate sets none; on an Indian book only one the firm saved
-            cgt_budget = await foundation.default_gain_budget(ctx.session, ctx.firm, self.key, pol, indian_household=india)
+        # A household taxed in India is held to what its taxpayer has left of the year's budget (B-433), across all their
+        # mandates; an adviser's revision may hold this run tighter, never looser. Elsewhere the mandate's own figure.
+        taxpayer = await gain_budget.for_mandate(s, ctx.firm, mandate, today=today) if india else None
+        if taxpayer and taxpayer["budget"]:
+            cgt_budget = taxpayer["room"] if ov.get("cgt_budget") is None else min(float(ov["cgt_budget"]), taxpayer["room"])
+        else:
+            cgt_budget = ov["cgt_budget"] if ov.get("cgt_budget") is not None else (mandate.constraints or {}).get("cgt_budget")
+            if cgt_budget is None:  # the firm-wide default where the mandate sets none; on an Indian book only one the firm saved
+                cgt_budget = await foundation.default_gain_budget(ctx.session, ctx.firm, self.key, pol, indian_household=india)
         # Risk capacity (financial ability to absorb loss) from suitability — used in
         # think() to apply an equity ceiling. Deliberately NOT defaulted here: "nobody
         # assessed this" and "assessed as medium" are different facts, and collapsing
@@ -176,6 +182,7 @@ class DriftRebalancingAgent(BaseAgent):
                     "max_position": float(policy.max_position) if policy.max_position is not None else None,
                     "min_cash": float(policy.min_cash) if policy.min_cash is not None else None} if policy else None,
             "cgt_budget": cgt_budget,
+            "gain_budget": gain_budget.slim(taxpayer) if taxpayer else None,
             "positions": positions,
             "model_picks": [
                 {**pick, "price": float(p.close) if (p := prices.get(uuid.UUID(pick["instrument_id"]))) else 0.0}
@@ -356,6 +363,8 @@ class DriftRebalancingAgent(BaseAgent):
                     f"The year's tax benefit from losses for {position['taxpayer']} is above the "
                     f"{say(position['benefit_limit'])} GAAR threshold. Escalate before harvesting more."
                 )
+        if sensed.get("gain_budget"):
+            payload["gain_budget"] = sensed["gain_budget"]
         if sensed.get("revision_note"):
             payload["revision_note"] = sensed["revision_note"]
         evidence = {
@@ -451,7 +460,7 @@ class DriftRebalancingAgent(BaseAgent):
             f"Proposed orders:\n{order_lines}\n\n"
             f"Estimated realised gain: {say(result.estimated_realised_gain)}; "
             f"harvested losses: {say(result.harvested_losses)}; "
-            f"CGT budget: {_budget_words(sensed.get('cgt_budget'))}\n\n"
+            f"CGT budget: {_budget_words(sensed.get('cgt_budget'), sensed.get('gain_budget'), say)}\n\n"
             f"Firm research excerpts:\n{research}\n"
         )
         return await narrate(ctx, task="advice", system=firm_voice(ctx), prompt=prompt, fallback=fallback)
@@ -484,6 +493,10 @@ class DriftRebalancingAgent(BaseAgent):
             off_shelf, _ = await shelf.order_refusals(ctx.session, ctx.firm, mandate, order_set)
             if off_shelf:
                 return {"executed": False, "note": f"Nothing was placed: {' '.join(off_shelf)} Run the agent again for a fresh set."}
+            # The taxpayer's gain budget again (B-433): a consent can take days, and other sales use the same budget.
+            over = await gain_budget.refusal(ctx.session, ctx.firm, recommendation, orders=order_set)
+            if over:
+                return {"executed": False, "note": f"Nothing was placed: {over} Run the agent again for a fresh set."}
             # Sized to the terms in force when it was proposed. The stamp comes from the agent's own
             # payload, so a modification cannot lose it.
             newer = await ips.moved_on(ctx.session, mandate, (recommendation.payload or {}).get("ips"))
@@ -558,8 +571,11 @@ class DriftRebalancingAgent(BaseAgent):
                 "already_filled": already_filled, "note": note}
 
 
-def _budget_words(budget):
+def _budget_words(budget, taxpayer: dict | None = None, say=None):
     """What the rationale's prompt is told. With none on file the model must not name or assume one."""
+    if taxpayer and taxpayer.get("amount") is not None:
+        return (f"{say(budget)} of gain left for this proposal, from {taxpayer['taxpayer']}'s {say(taxpayer['amount'])} budget for "
+                f"{taxpayer['tax_year']}: {say(taxpayer['used'])} used and {say(taxpayer['pending'])} awaiting consent or settlement")
     return "none on file; do not name or assume one" if budget is None else budget
 
 

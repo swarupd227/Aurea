@@ -81,6 +81,8 @@ export function ExitSchedule({ groups, limit }: { groups: any[]; limit?: number 
               : <span className="chip text-warn">no gain budget on file</span>}
             {g.realised_book != null && <span className="chip text-ink-muted tabular-nums" title="Realised in the managed book this year">realised {money(g.realised_book, "INR")}</span>}
             <span className="chip tabular-nums">exits {money(g.exit_gain, "INR")}</span>
+            {g.used != null && <span className="chip tabular-nums" title="Realised and scheduled, after the year's losses">used {money(g.used, "INR")}</span>}
+            {g.pending > 0 && <span className="chip text-info tabular-nums" title="Sales in the managed book approved and awaiting consent or settlement">pending {money(g.pending, "INR")}</span>}
             {g.budget && (g.over > 0 ? <span className="chip text-crit tabular-nums">over by {money(g.over, "INR")}</span>
               : g.left != null && <span className="chip text-ok tabular-nums">{money(g.left, "INR")} left</span>)}
             {g.estimated_tax != null && <span className="chip tabular-nums">tax {money(g.estimated_tax, "INR")} est.</span>}

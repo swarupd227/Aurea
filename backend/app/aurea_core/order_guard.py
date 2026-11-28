@@ -7,7 +7,8 @@ market, and the household's tax window. The rules stay
 in their own modules, so a direct order and the rebalancer cannot come to read them differently.
 
 Two more read India's own facts: a sale that needs units a lender holds a lien on (`pledges`, B-296), and a buy of an overseas product against
-the person's remittance headroom for the financial year (`lrs`, B-293).
+the person's remittance headroom for the financial year (`lrs`, B-293). A sale also answers to its taxpayer's gain budget for the year
+(`gain_budget`, B-433).
 
 A refusal covers the whole set, as it does at approval: a set is read as a whole, and a sale may be funding
 a buy. An Indian rebuy after a loss is a flag, not a refusal, as it is on a proposal.
@@ -20,7 +21,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import cash_movement, exits, firm_time, fund_acceptance, guardianship, harvest_guard, india_onboarding, ips, kyc_india, lrs, pledges, product_fit, product_gates, shelf, wash_sale
+from app.aurea_core import cash_movement, exits, firm_time, fund_acceptance, gain_budget, guardianship, harvest_guard, india_onboarding, ips, kyc_india, lrs, pledges, product_fit, product_gates, shelf, wash_sale
 from app.aurea_core import orders as order_engine
 from app.aurea_core.equity_comp import CONCENTRATED
 from app.aurea_core.risk_profile import CAPACITY_EQUITY_MAX
@@ -165,6 +166,11 @@ async def review(session: AsyncSession, *, firm: Firm, mandate: Mandate, account
             refused += [stop] if stop else []
             outside += [named] if named else []
 
+    # The taxpayer's gain budget (B-433): a sale that would add gain past it is refused, as a proposal is capped. With none
+    # on file nothing is refused, and the card says there is none.
+    budgets = await gain_budget.review_orders(session, firm, filling, what="this set", lock=True)
+    refused += [b["refused"] for b in budgets if b["refused"]]
+
     today = firm_time.today(firm)
     household_id = await wash_sale.household_of(session, mandate)
     household = await session.get(Household, household_id) if household_id else None
@@ -175,4 +181,4 @@ async def review(session: AsyncSession, *, firm: Firm, mandate: Mandate, account
         flags = harvest_guard.flags(filling, rules)
     refused += [_wash_said(c) for c in wash_sale.conflicts(filling, await wash_sale.guard(session, firm, mandate, today=today))]
     return {"refused": refused, "flags": flags, "policy": policy, "watched": watched, "concentrated": concentrated,
-            "outside_target_market": outside, "notes": notes}
+            "outside_target_market": outside, "notes": notes, "gain_budget": budgets}

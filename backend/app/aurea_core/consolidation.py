@@ -10,8 +10,8 @@ This reads the statement lines already on file (`held_away`) and keeps what peop
              needs a reason about the product itself and a planned day
   track      operations records each step of a code change, a demat transfer, a PMS transition or an exit from its
              document: requested, consented by the client, submitted, confirmed, rejected or withdrawn
-  schedule   exits by taxpayer and tax year against the gain budget recorded on the mandate, with the tax estimated by the
-             India engine (`tax_india`)
+  schedule   exits by taxpayer and tax year against the taxpayer's gain budget (`gain_budget`), counting what approved
+             sales in the managed book still hold of it, with the tax estimated by the India engine (`tax_india`)
   compare    what redeeming and reinvesting would crystallise, wherever the cost is known
 
 **It moves no holdings and no cash and places no order.** A confirmed transfer changes no line: the old statement line
@@ -34,6 +34,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aurea_core import firm_time, law_figures, markets, tax_india, tax_india_full
+from app.aurea_core.rebalancing import counted_gain
 from app.core.security import UserRole
 from app.models.aggregator import EcasStatement
 from app.models.consolidation import ConsolidationDecision, ConsolidationFacts, ConsolidationItem, ConsolidationStep
@@ -391,27 +392,59 @@ def _tax(position: dict, before: dict, adding: dict) -> tuple[float, list[str]]:
     return round(after["amount"] - was["amount"], 2), after["incomplete"]
 
 
-async def _budget(session: AsyncSession, book: dict, person_id: str | None, entity_id: str | None) -> dict | None:
-    """The taxpayer's gain budget for a year: what their mandates record, else what the firm itself set as its default.
-    Never the platform's default: with neither there is no budget on file."""
-    if not person_id and not entity_id:
-        return None
-    key = (person_id, entity_id)
+async def _budget(session: AsyncSession, book: dict, person_id: str | None, entity_id: str | None, tax_year: str) -> dict | None:
+    """The taxpayer's gain budget for a tax year, as `gain_budget` reads it everywhere (B-433): recorded for the year, else
+    what their mandates record, else what the firm itself set as its default. With none of those there is no budget on file."""
+    from app.aurea_core import gain_budget
+
+    key = (person_id, entity_id, tax_year)
     if key not in book["budgets"]:
-        owner = Mandate.person_id == uuid.UUID(person_id) if person_id else Mandate.entity_id == uuid.UUID(entity_id)
-        mandates = (await session.execute(select(Mandate).where(Mandate.firm_id == book["firm"].id, Mandate.is_active.is_(True), owner)
-                                          .order_by(Mandate.name))).scalars().all()
-        stated = [(m, (m.constraints or {}).get("cgt_budget")) for m in mandates]
-        stated = [(m, float(v)) for m, v in stated if v is not None]
-        default = ((book["firm"].settings or {}).get("foundation") or {}).get("default_cgt_budget")
-        if stated:
-            out = {"amount": round(sum(v for _, v in stated), 2), "source": "On the mandate: " + ", ".join(m.name for m, _ in stated)}
-        elif default is not None and mandates:
-            out = {"amount": float(default), "source": "The firm's default"}
-        else:
-            out = None
-        book["budgets"][key] = out
+        book["budgets"][key] = await gain_budget.budget_for(session, book["firm"], person_id=person_id, entity_id=entity_id,
+                                                            tax_year=tax_year)
     return book["budgets"][key]
+
+
+async def _awaiting(session: AsyncSession, book: dict, person_id: str | None, entity_id: str | None, tax_year: str) -> dict:
+    """The gains by bucket that sales already approved in the managed book have yet to realise: this tax year's only."""
+    from app.aurea_core import gain_budget
+
+    now = markets.tax_year(markets.MARKETS["IN"], book["today"])["label"]
+    if tax_year != now or not (person_id or entity_id):
+        return {b: 0.0 for b in tax_india.BUCKETS}
+    view = await gain_budget.position(session, book["firm"], person_id=person_id, entity_id=entity_id, today=book["today"])
+    return view["buckets"]["pending"]
+
+
+async def exits_redeemed(session: AsyncSession, firm: Firm, household: Household, *, person_id=None, entity_id=None, tax_year: str,
+                         today: date) -> dict:
+    """The gains by bucket of one taxpayer's exits confirmed as redeemed in a tax year, outside the managed book, from the
+    holding as it stood when the exit was opened. What cannot be worked out is counted, never filled in."""
+    out = {"buckets": {b: 0.0 for b in tax_india.BUCKETS}, "assessed": 0, "not_assessed": 0}
+    if not applies(firm):
+        return out
+    any_exit = (await session.execute(select(ConsolidationItem.id).where(
+        ConsolidationItem.firm_id == firm.id, ConsolidationItem.household_id == household.id,
+        ConsolidationItem.kind == "exit").limit(1))).first()
+    if any_exit is None:
+        return out
+    book = await _book(session, firm, household, today)
+    mine = (str(person_id) if person_id else None, str(entity_id) if entity_id else None)
+    for item in book["items"]:
+        if item.kind != "exit" or _status(book, item) != "confirmed":
+            continue
+        on = book["steps"][item.id][-1].happened_on
+        if markets.tax_year(markets.MARKETS["IN"], on)["label"] != tax_year:
+            continue
+        for line in item.lines:
+            if (line.get("person_id"), line.get("entity_id")) != mine:
+                continue
+            a = assess(book, line, sale_on=on, units=line.get("planned_units"))
+            if a["assessed"]:
+                out["buckets"] = tax_india._merge(out["buckets"], a["buckets"])
+                out["assessed"] += 1
+            else:
+                out["not_assessed"] += 1
+    return out
 
 
 def _stamp_duty(item: ConsolidationItem, stated: float | None, today: date) -> dict:
@@ -512,8 +545,9 @@ async def _schedule(session: AsyncSession, book: dict) -> list[dict]:
     for (pid, eid, year), rows in groups.items():
         rows.sort(key=lambda e: (e["status"] != "confirmed", e["on"], e["row"]["name"]))
         position = await _position(session, book, pid, eid, rows[0]["on"])
-        budget = await _budget(session, book, pid, eid)
+        budget = await _budget(session, book, pid, eid, year)
         realised = round(sum(position["realised"].values()), 2) if position else None
+        waiting = await _awaiting(session, book, pid, eid, year) if position else None
         before = {b: 0.0 for b in tax_india.BUCKETS}
         planned = tax_total = 0.0
         out_rows, unassessed, incomplete = [], 0, set()
@@ -528,21 +562,26 @@ async def _schedule(session: AsyncSession, book: dict) -> list[dict]:
                 planned += a["gain"]
             else:
                 unassessed += 1
-            used = max((realised or 0) + planned, 0.0)
+            taken = counted_gain(tax_india._merge(tax_india._merge(position["realised"], waiting), before)) if position else 0.0
             out_rows.append({
                 "line_id": e["row"]["line_id"], "item_id": e["item_id"], "name": e["row"]["name"], "institution": e["row"]["institution"],
                 "account_label": e["row"]["account_label"], "planned_on": e["on"].isoformat(), "status": e["status"],
                 "status_label": "Scheduled" if e["status"] == "scheduled" else _step_label("exit", e["status"]),
                 "overdue": e["status"] != "confirmed" and e["on"] < book["today"], "product_reason_label": e["product_reason_label"],
                 "reason": e["reason"], **a, "tax": tax,
-                "within_budget": (used <= budget["amount"] + 0.005) if budget and a["assessed"] and position is not None else None,
+                "within_budget": (taken <= budget["amount"] + 0.005) if budget and a["assessed"] and position is not None else None,
             })
-        used = round(max((realised or 0) + planned, 0.0), 2) if realised is not None else None
+        # Used and pending as the gain budget counts them: the year's losses set off as the Act allows.
+        used = pending = None
+        if position is not None:
+            done = tax_india._merge(position["realised"], before)
+            used = round(counted_gain(done), 2)
+            pending = round(max(counted_gain(tax_india._merge(done, waiting)) - used, 0.0), 2)
         out.append({
             "person_id": pid, "entity_id": eid, "taxpayer": rows[0]["row"]["owner"], "tax_year": year, "budget": budget,
-            "realised_book": realised, "exit_gain": round(planned, 2), "used": used,
-            "left": round(budget["amount"] - used, 2) if budget and used is not None else None,
-            "over": round(max(used - budget["amount"], 0.0), 2) if budget and used is not None else None,
+            "realised_book": realised, "exit_gain": round(planned, 2), "used": used, "pending": pending,
+            "left": round(budget["amount"] - used - pending, 2) if budget and used is not None else None,
+            "over": round(max(used + pending - budget["amount"], 0.0), 2) if budget and used is not None else None,
             "estimated_tax": round(tax_total, 2) if position is not None else None, "not_assessed": unassessed,
             "incomplete": sorted(incomplete), "rows": out_rows,
         })
@@ -822,16 +861,22 @@ async def prepare_classification(session: AsyncSession, firm: Firm, role, *, lin
         redeem.append({"row": row, **a})
     if what == "exit":
         row = redeem[0]["row"]
-        budget = await _budget(session, book, row["person_id"], row["entity_id"])
+        year = markets.tax_year(markets.MARKETS["IN"], day)["label"]
+        budget = await _budget(session, book, row["person_id"], row["entity_id"], year)
         if budget:
-            year = markets.tax_year(markets.MARKETS["IN"], day)["label"]
             groups = [g for g in await _schedule(session, book)
                       if g["person_id"] == row["person_id"] and g["entity_id"] == row["entity_id"] and g["tax_year"] == year]
-            others = sum(r["gain"] or 0 for g in groups for r in g["rows"] if r["line_id"] != row["line_id"] and r["assessed"])
             position = await _position(session, book, row["person_id"], row["entity_id"], day)
-            used = sum(position["realised"].values()) + others + (redeem[0]["gain"] or 0)
-            budget_line = {"tax_year": year, "amount": budget["amount"], "source": budget["source"],
-                           "left_after": round(budget["amount"] - max(used, 0.0), 2) if redeem[0]["assessed"] else None}
+            waiting = await _awaiting(session, book, row["person_id"], row["entity_id"], year)
+            taken = tax_india._merge(position["realised"], waiting)
+            for g in groups:
+                for r in g["rows"]:
+                    if r["line_id"] != row["line_id"] and r["assessed"]:
+                        taken = tax_india._merge(taken, r["buckets"])
+            after = counted_gain(tax_india._merge(taken, redeem[0]["buckets"])) if redeem[0]["assessed"] else None
+            pending = counted_gain(tax_india._merge(position["realised"], waiting)) - counted_gain(position["realised"])
+            budget_line = {"tax_year": year, "amount": budget["amount"], "source": budget["source"], "pending": round(max(pending, 0.0), 2),
+                           "left_after": round(budget["amount"] - after, 2) if after is not None else None}
     return {"book": book, "lines": lines, "household": book["household"], "decision": what, "reason": why, "product_reason": product,
             "planned_on": day, "units": amount, "flagged": flagged, "redeem": redeem, "budget": budget_line}
 
