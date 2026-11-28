@@ -49,6 +49,8 @@ description of an open reminder task still in the older wording.
 The Mehtas' program selection (B-440, `seed/india_programs.py`) is added once, only where the household has none on file.
 One scheme fact for each demonstration fund with none on file, its option as AMFI's name states it (B-426,
 `seed/india_schemes.py`); no other fact about a real scheme is seeded.
+A first named vintage of the planning assumptions with its demonstration build-up (B-428, `seed/india_cma.py`) is added
+once, only where the firm has recorded no assumption of its own.
 
 Run: python -m seed.india_demo_backfill
 """
@@ -204,6 +206,11 @@ async def main() -> None:
         from seed import india_tax_planning
 
         tax_planning_rows = await india_tax_planning.add(s, firm)
+        # B-428, before the Mehtas' plan of record: a first named vintage, only where no assumption of the firm's is on file.
+        from seed import india_cma
+
+        cma_skipped: list[str] = []
+        cma_versions = await india_cma.add(s, firm, cma_skipped)
         from seed import india_figures, india_mehta
 
         figure_rows = await india_figures.add(s, firm)
@@ -255,8 +262,8 @@ async def main() -> None:
           f"Onboarding measures: {measure_rows} record(s) added or re-dated. "
           f"Tax planning facts, stated returns and reviews: {tax_planning_rows} added. "
           f"Demonstration figures: {figure_rows} record(s). Mehta risk profile confirmation and advice bases: {mehta_confirmed}. Consent labels put right: {relabelled}. Anjali Mehta's slab put right: {slab_put_right}. Mehta family: {mehta_homes} household(s) added. "
-          f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated. Program selections: {program_rows} added. Scheme facts: {scheme_rows} added.\n"
-          + "".join(f"SKIPPED. {line}\n" for line in (*mehta_skipped, *agreement_skipped, *program_skipped)))
+          f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated. Program selections: {program_rows} added. Scheme facts: {scheme_rows} added. Planning assumption vintage: {cma_versions} version(s) added.\n"
+          + "".join(f"SKIPPED. {line}\n" for line in (*cma_skipped, *mehta_skipped, *agreement_skipped, *program_skipped)))
     for line in old_budgets:
         print(f"REPORT. {line}")
 

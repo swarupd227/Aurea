@@ -420,8 +420,13 @@ async def main() -> int:
             check("inflation, retirement and the horizon are India's, and say so",
                   (india["inflation"]["cpi"], india["retirement_age"], india["plan_to_age"], india["sources"]["cpi_inflation"]),
                   (0.055, 60, 90, "market"))
+            unrecorded = planning_core.assumption_set({}, "IN")
             check("so are equity and fixed income returns, the platform's volatility kept",
-                  (india["cma"]["equity"][0], india["cma"]["fixed_income"][0], india["source"]), (0.11, 0.07, "market"))
+                  (unrecorded["cma"]["equity"][0], unrecorded["cma"]["fixed_income"][0], unrecorded["source"]), (0.11, 0.07, "market"))
+            # B-428: the demonstration firm records its own build-up, invented to land on the same returns.
+            check("the demonstration vintage records them as the firm's, at the same figures",
+                  (india["cma"]["equity"], india["cma"]["fixed_income"], india["source"]),
+                  (unrecorded["cma"]["equity"], unrecorded["cma"]["fixed_income"], "firm"))
             check("each with its source, as a suggestion", all(b["source"] and b["basis"].startswith("suggested") for b in india["market_basis"]), True)
             check("a firm's own figure replaces the market's", planning_core.assumption_set({"inflation": 0.06}, "IN")["sources"]["cpi_inflation"], "firm")
             check("a market with none keeps the platform's", (planning_core.assumption_set({}, "NZ")["inflation"]["cpi"],

@@ -9,6 +9,7 @@ import { BriefProfileCard } from "./BriefProfileCard";
 import { PreferencesCard } from "./PreferencesCard";
 import { OutsideAgentsCard } from "./OutsideAgentsCard";
 import { AssumptionSetCard } from "./AssumptionSetCard";
+import { ValuationSensitivityCard } from "./CmaWorkings";
 import { ScenarioCard, ScenariosCard } from "./ScenarioCard";
 import { TaxReturnsCard } from "./TaxReturnsCard";
 import { SocialSecurityCard } from "./SocialSecurityCard";
@@ -245,6 +246,9 @@ export function artifactCard(artifact: Artifact) {
       case "record_assumption_set":
         if (!Array.isArray(artifact.result?.figures)) return null;
         return <AssumptionSetCard result={artifact.result as any} />;
+      case "read_valuation_sensitivity":
+        if (!Array.isArray(artifact.result?.rows)) return null;
+        return <ValuationSensitivityCard result={artifact.result as any} />;
       case "read_corporate_actions":
         if (!Array.isArray(artifact.result?.actions)) return null;
         return <CorporateActionsCard result={artifact.result as any} />;

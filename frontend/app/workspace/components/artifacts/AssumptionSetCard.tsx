@@ -1,11 +1,13 @@
 /** The firm's planning assumptions, one versioned record (aurea_core/assumptions.py, B-174): each figure with whose it
- * is and its source, the version standing, recent versions, and the households a new version moved. Tables and chips. */
+ * is and its source, the version standing, recent versions, and the households a new version moved. The vintage, the
+ * return build-ups and the cross-checks are B-428's (CmaWorkings). Tables and chips. */
 import { money, firmLocale } from "@/lib/format";
+import { CmaBuildUp, CmaCrossChecks, calendarDay } from "./CmaWorkings";
 
-interface Figure { key: string; label: string; unit: "rate" | "age" | "months" | "days" | "money"; value: number | null; whose: "firm" | "market" | "platform" | "none"; source: string }
+interface Figure { key: string; label: string; unit: "rate" | "age" | "months" | "days" | "money"; value: number | null; whose: "firm" | "market" | "platform" | "none"; source: string; not_local?: string; carries?: string }
 interface Moved { household: string; biggest_change: number; on_track_changed: boolean; adviser: string | null }
 interface Refresh { run?: boolean; line?: number; line_assumed?: boolean; measured?: number; not_measured?: number; moved?: Moved[]; tasks?: number }
-interface Version { version: number; made: string | null; by: string; reason: string; changed: string[]; refresh: Refresh }
+interface Version { version: number; made: string | null; by: string; reason: string; changed: string[]; refresh: Refresh; vintage?: string | null; vintage_on?: string | null }
 
 const pct = (v: number) => `${(v * 100).toFixed(2).replace(/\.?0+$/, "")}%`;
 const shown = (f: Figure, ccy?: string) => (f.value == null ? "not set" : f.unit === "rate" ? pct(f.value) : f.unit === "age" ? String(f.value)
@@ -23,6 +25,8 @@ export function AssumptionSetCard({ result }: { result: any }) {
   const recorded: Version | null = result.recorded ?? null;
   const changed = new Set<string>(recorded?.changed ?? []);
   const moved = recorded?.refresh?.moved ?? [];
+  const vintage = result.vintage ?? null;
+  const named = history.some((v) => v.vintage);
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-surface" data-testid="assumption-set-card">
       <div className="flex flex-wrap items-center gap-2 border-b border-border-soft px-3 py-2">
@@ -30,6 +34,11 @@ export function AssumptionSetCard({ result }: { result: any }) {
         <span className="chip tabular-nums text-ink">{result.version ? `v${result.version}` : "no version recorded"}</span>
         {result.by && <span className="chip text-ink-muted">{result.by} · {day(result.made)}</span>}
         <span className="chip text-ink-muted tabular-nums">{figures.filter((f) => f.whose === "firm").length}/{figures.length} firm</span>
+        {vintage?.vintage && <span className="chip tabular-nums text-ink" data-testid="cma-vintage">vintage {vintage.vintage} · {calendarDay(vintage.vintage_on)}</span>}
+        {vintage && !vintage.vintage && vintage.latest_named && (
+          <span className="chip tabular-nums text-warn" data-testid="cma-vintage">changed since vintage {vintage.latest_named.vintage}</span>
+        )}
+        {result.methodology && <span className="chip tabular-nums text-ink-muted" title={result.methodology.text} data-testid="cma-methodology">methodology · v{result.methodology.stated_in}</span>}
       </div>
 
       {recorded?.refresh?.run && (
@@ -75,7 +84,10 @@ export function AssumptionSetCard({ result }: { result: any }) {
                     {changed.has(f.key) && <span className="chip ml-2 text-ink">changed</span>}
                   </td>
                   <td className="px-3 py-1.5 whitespace-nowrap tabular-nums text-ink">{shown(f, result.currency)}</td>
-                  <td className="px-3 py-1.5"><span className={`chip ${tone[f.whose]}`}>{f.whose}</span></td>
+                  <td className="px-3 py-1.5">
+                    <span className={`chip ${f.not_local ? "text-warn" : tone[f.whose]}`}>{f.not_local ?? f.whose}</span>
+                    {f.carries && <span className="chip ml-1 text-ink-muted">carries {f.carries}</span>}
+                  </td>
                   <td className="px-3 py-1.5 text-xs text-ink-muted">{f.source}</td>
                 </tr>
               ))}
@@ -84,10 +96,13 @@ export function AssumptionSetCard({ result }: { result: any }) {
         </div>
       )}
 
+      <CmaBuildUp rows={Array.isArray(result.build_up) ? result.build_up : []} />
+      <CmaCrossChecks rows={Array.isArray(result.cross_checks) ? result.cross_checks : []} />
+
       {history.length > 1 && (
         <div className="overflow-x-auto border-t border-border-soft">
           <table className="w-full text-sm">
-            <thead><tr><Head>Version</Head><Head>Recorded</Head><Head>By</Head><Head>Figures</Head><Head>Moved</Head></tr></thead>
+            <thead><tr><Head>Version</Head><Head>Recorded</Head><Head>By</Head><Head>Figures</Head><Head>Moved</Head>{named && <Head>Vintage</Head>}</tr></thead>
             <tbody className="divide-y divide-border-soft">
               {history.map((v) => (
                 <tr key={v.version}>
@@ -96,6 +111,7 @@ export function AssumptionSetCard({ result }: { result: any }) {
                   <td className="px-3 py-1.5 text-ink-muted" title={v.reason}>{v.by}</td>
                   <td className="px-3 py-1.5 tabular-nums">{v.changed.length}</td>
                   <td className="px-3 py-1.5 tabular-nums">{v.refresh?.run ? v.refresh.tasks ?? 0 : "—"}</td>
+                  {named && <td className="px-3 py-1.5 whitespace-nowrap tabular-nums text-ink-muted">{v.vintage ?? "—"}</td>}
                 </tr>
               ))}
             </tbody>

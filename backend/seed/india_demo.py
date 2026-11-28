@@ -475,6 +475,10 @@ async def build(s, *, quotes: dict | None = None) -> Firm:
     from seed import india_tax_planning
 
     await india_tax_planning.add(s, firm)
+    # The demonstration firm's first named vintage of its planning assumptions (B-428), before any plan is frozen on them.
+    from seed import india_cma
+
+    await india_cma.add(s, firm)
     # The Mehta family and the demonstration families' figures (B-400).
     from seed import india_figures, india_mehta
 

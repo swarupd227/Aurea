@@ -28,6 +28,7 @@ from app.llm.advice_file_executors import AdviceFileExecutors
 from app.llm.program_selection_executors import ProgramSelectionExecutors
 from app.llm.price_history_executors import PriceHistoryExecutors
 from app.llm.gain_budget_executors import GainBudgetExecutors
+from app.llm.cma_executors import CmaExecutors, cma_rows, cma_terms
 from app.llm.advice_practice_executors import AdvicePracticeExecutors
 from app.llm.india_agreements_executors import IndiaAgreementsExecutors
 from app.llm.estate_nri_executors import EstateNriExecutors
@@ -109,7 +110,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -396,6 +397,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._price_history_map(),
             # The annual gain budget per taxpayer (B-433): app/llm/gain_budget_executors.py.
             **self._gain_budget_map(),
+            # The workings behind the planning returns (B-428): app/llm/cma_executors.py.
+            **self._cma_map(),
             # India's adviser operating model and the sample audit of advice files (B-399): app/llm/advice_practice_executors.py.
             **self._advice_practice_map(),
             # India's agreements, disclosures and the NRI checklist (B-391): app/llm/india_agreements_executors.py.
@@ -8024,7 +8027,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
 
         try:
             plan = await assumptions.prepare(self.session, await self._firm(), await self._me(),
-                                             changes=inputs.get("changes"), reason=inputs.get("reason"))
+                                             changes=inputs.get("changes"), reason=inputs.get("reason"), **cma_terms(inputs))
         except assumptions.AssumptionError as exc:
             raise ExecutorError(str(exc))
         out: list[tuple[str, Any]] = [("Version", str(plan["version"]))]
@@ -8033,6 +8036,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                                     f"{self._assumption_value(c['unit'], c['after'])}"))
             out.append(("Source", c["source"]))
         line = self._assumption_value("rate", plan["refresh_line"]) + (" (platform default)" if plan["refresh_line_assumed"] else "")
+        out += cma_rows(plan["workings"])
         out += [("Reason", plan["reason"]), ("Refresh line", line),
                 ("After this", "Every projection runs on this version; a household that moves past the line gets a review task")]
         return out
@@ -8042,12 +8046,14 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
 
         try:
             out = await assumptions.record(self.session, await self._firm(), await self._me(),
-                                           changes=inputs.get("changes"), reason=inputs.get("reason"))
+                                           changes=inputs.get("changes"), reason=inputs.get("reason"), **cma_terms(inputs))
         except assumptions.AssumptionError as exc:
             raise ExecutorError(str(exc))
         r = out["recorded"]["refresh"]
-        out["message"] = (f"Recorded version {out['version']}. Measured {r.get('measured', 0)} households; "
-                          f"{r.get('tasks', 0)} moved past the line and have a review task for their adviser.")
+        named = f" as vintage {out['recorded']['vintage']}" if out["recorded"]["vintage"] else ""
+        out["message"] = (f"Recorded version {out['version']}{named}. " + (
+            f"Measured {r.get('measured', 0)} households; {r.get('tasks', 0)} moved past the line and have a review task "
+            "for their adviser." if r.get("run") else "No planning figure moved, so no household was measured."))
         return out
 
     @staticmethod

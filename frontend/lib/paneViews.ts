@@ -680,6 +680,7 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     // one way to the same record, on a page only the administrator opens.
     case "read_assumption_set":
     case "record_assumption_set":
+    case "read_valuation_sensitivity":
       return null;
     case "explain_invoice":
     case "credit_invoice":

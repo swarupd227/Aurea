@@ -322,6 +322,10 @@ def prepare_cma(firm: Firm, *, asset_class: str, expected_return: float | None =
     if expected_return is None and volatility is None:
         raise AdminError("Give an expected return, a volatility or both.")
     now = list(effective_cma(firm.settings)[cls])
+    from app.aurea_core import cma_build_up
+
+    if expected_return is not None and expected_return != now[0] and cls in ((firm.settings or {}).get(cma_build_up.BUILT_SETTING) or []):
+        raise AdminError(cma_build_up.built_refusal(cls))
     after = [expected_return if expected_return is not None else now[0], volatility if volatility is not None else now[1]]
     if not -0.5 <= after[0] <= 0.5:
         raise AdminError("An expected return is a yearly fraction between -0.5 and 0.5 (0.07 for 7%).")

@@ -289,6 +289,14 @@ async def bootstrap() -> None:
         await conn.execute(text("ALTER TABLE will_status ADD COLUMN IF NOT EXISTS executor_told_on DATE"))
         # B-391: whether an NRI means to send the money abroad again, as they said at intake. Empty on every record before: not recorded.
         await conn.execute(text("ALTER TABLE residency_record ADD COLUMN IF NOT EXISTS repatriation_intent VARCHAR(20)"))
+        # B-428: a version's return build-up, methodology note, cross-checks and vintage name. Empty on every version
+        # recorded before. A vintage names one version of a firm's.
+        await conn.execute(text("ALTER TABLE assumption_set_version ADD COLUMN IF NOT EXISTS vintage VARCHAR(24)"))
+        await conn.execute(text("ALTER TABLE assumption_set_version ADD COLUMN IF NOT EXISTS vintage_on DATE"))
+        await conn.execute(text("ALTER TABLE assumption_set_version ADD COLUMN IF NOT EXISTS methodology TEXT"))
+        await conn.execute(text("ALTER TABLE assumption_set_version ADD COLUMN IF NOT EXISTS components JSON"))
+        await conn.execute(text("ALTER TABLE assumption_set_version ADD COLUMN IF NOT EXISTS cross_checks JSON"))
+        await conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_assumption_set_vintage ON assumption_set_version (firm_id, vintage)"))
 
         # Seed default segments and mandate type configs for each firm (idempotent).
         firms = (await conn.execute(text("SELECT id FROM firm"))).fetchall()

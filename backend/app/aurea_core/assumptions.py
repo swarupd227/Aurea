@@ -12,6 +12,8 @@ and says which.
   - The set belongs to research and the portfolio team (`decision_rights.ASSUMPTION_OWNERS`), as the house view and
     the model portfolios do. The administrator's capital market table writes a version through the same path.
   - Every projection names the version it ran on (`planning.version_of`).
+  - A version may carry the workings behind a class's return, a methodology note, cross-checks and a vintage name
+    (`aurea_core/cma_build_up.py`, B-428): a complete build-up is the return, a cross-check is never used.
   - Recording a version runs the refresh: each active household's goal likelihoods (`goal_tradeoff.likelihoods`, the
     one answer) on the old set and the new; a household whose likelihood moved by more than the refresh line gets one
     task, for its recorded adviser. Nothing else changes: no goal, mandate or plan is touched.
@@ -21,10 +23,12 @@ from __future__ import annotations
 import copy
 import uuid
 from dataclasses import dataclass
+from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.aurea_core import cma_build_up
 from app.core.decision_rights import ASSUMPTION_OWNERS
 from app.models.assumptions import AssumptionSetVersion
 from app.models.enums import UserRole
@@ -187,13 +191,15 @@ def figures_now(firm: Firm, recorded: AssumptionSetVersion | None, *, sources: d
             else msrc if whose == "market" \
             else "Not set: healthcare reads not assessed" if whose == "none" \
             else "Platform default: the cash return in this set" if key == "discount_rate" else "Platform default"
-        out[key] = {"key": key, "label": f.label, "unit": f.unit, "value": _num(f.unit, value), "whose": whose, "source": source}
+        out[key] = {"key": key, "label": f.label, "unit": f.unit, "value": _num(f.unit, value), "whose": whose, "source": source,
+                    **cma_build_up.local_flags(firm.jurisdiction, key, whose)}
     return out
 
 
 def _view(v: AssumptionSetVersion) -> dict:
     return {"version": v.version, "made": v.created_at.isoformat() if v.created_at else None, "by": v.made_by_name,
-            "reason": v.reason, "changed": list(v.changed or []), "refresh": v.refresh or {}}
+            "reason": v.reason, "changed": list(v.changed or []), "refresh": v.refresh or {},
+            "vintage": v.vintage, "vintage_on": v.vintage_on.isoformat() if v.vintage_on else None}
 
 
 async def read(session: AsyncSession, firm: Firm, *, history: int = 10) -> dict:
@@ -206,7 +212,8 @@ async def read(session: AsyncSession, firm: Firm, *, history: int = 10) -> dict:
             "by": latest_v.made_by_name if latest_v else None, "reason": latest_v.reason if latest_v else None,
             "currency": firm.base_currency, "figures": list(figures.values()),
             "owners": sorted(r.value for r in ASSUMPTION_OWNERS),
-            "history": [_view(v) for v in rows]}
+            "history": [_view(v) for v in rows],
+            **(await cma_build_up.view(session, firm, recorded, figures))}
 
 
 def _check_owner(actor: User, *, admin_table: bool = False) -> None:
@@ -217,11 +224,9 @@ def _check_owner(actor: User, *, admin_table: bool = False) -> None:
 
 
 def _clean(changes: list[dict] | None, now: dict[str, dict]) -> list[dict]:
-    if not changes:
-        raise AssumptionError("Name at least one figure to change, with its value and source.")
     seen: set[str] = set()
     out = []
-    for c in changes:
+    for c in changes or []:
         key = str((c or {}).get("figure") or "").strip()
         f = FIGURES.get(key)
         if f is None:
@@ -250,8 +255,11 @@ def _clean(changes: list[dict] | None, now: dict[str, dict]) -> list[dict]:
 
 
 async def prepare(session: AsyncSession, firm: Firm, actor: User, *, changes: list[dict] | None, reason: str | None,
-                  admin_table: bool = False) -> dict:
+                  admin_table: bool = False, components: list | None = None, vintage: str | None = None,
+                  vintage_on: str | None = None, methodology: str | None = None, cross_checks: list | None = None) -> dict:
     """What recording would change, checked, and nothing written."""
+    from app.aurea_core import firm_time
+
     _check_owner(actor, admin_table=admin_table)
     reason = (reason or "").strip()
     if not reason:
@@ -261,19 +269,32 @@ async def prepare(session: AsyncSession, firm: Firm, actor: User, *, changes: li
     recorded = await latest(session, firm.id)
     now = figures_now(firm, recorded)
     clean = _clean(changes, now)
+    if not (clean or components or cross_checks or str(vintage or "").strip() or str(methodology or "").strip()):
+        raise AssumptionError("Name at least one figure to change, with its value and source, or a return component, "
+                              "a methodology note, a cross-check or a vintage.")
+    workings = cma_build_up.plan(
+        recorded, now, firm_time.today(firm), taken=await cma_build_up.labels_taken(session, firm_id=firm.id),
+        direct={c["key"] for c in clean}, components=components, vintage=vintage, vintage_on=vintage_on,
+        methodology=methodology, cross_checks=cross_checks)
+    # A return its components now build is a change like any other, with the arithmetic as its source.
+    clean += workings["derived"]
     after = {k: v["value"] for k, v in now.items()} | {c["key"]: c["after"] for c in clean}
     if not after["success_ceiling"] > max(after["success_target.goals"], after["success_target.retirement"]):
         raise AssumptionError("The top of the success band must be above both success targets.")
     line = next((c["after"] for c in clean if c["key"] == "refresh_line"), now["refresh_line"]["value"])
     return {"version": (recorded.version if recorded else 0) + 1, "changes": clean, "reason": reason,
-            "refresh_line": line, "refresh_line_assumed": now["refresh_line"]["whose"] == "platform"
+            "workings": workings, "refresh_line": line, "refresh_line_assumed": now["refresh_line"]["whose"] == "platform"
             and not any(c["key"] == "refresh_line" for c in clean)}
 
 
 async def record(session: AsyncSession, firm: Firm, actor: User, *, changes: list[dict] | None, reason: str | None,
-                 admin_table: bool = False, refresh: bool = True) -> dict:
+                 admin_table: bool = False, refresh: bool = True, components: list | None = None, vintage: str | None = None,
+                 vintage_on: str | None = None, methodology: str | None = None, cross_checks: list | None = None) -> dict:
     """Add the next version, write it through to the firm's settings, and run the refresh."""
-    plan = await prepare(session, firm, actor, changes=changes, reason=reason, admin_table=admin_table)
+    plan = await prepare(session, firm, actor, changes=changes, reason=reason, admin_table=admin_table,
+                         components=components, vintage=vintage, vintage_on=vintage_on, methodology=methodology,
+                         cross_checks=cross_checks)
+    w = plan["workings"]
     recorded = await latest(session, firm.id)
     now = figures_now(firm, recorded)
     before_settings = copy.deepcopy(firm.settings or {})
@@ -281,27 +302,41 @@ async def record(session: AsyncSession, firm: Firm, actor: User, *, changes: lis
     for c in plan["changes"]:
         _set(settings, FIGURES[c["key"]].path, c["after"], now)
     settings["assumption_version"] = plan["version"]
+    if w["built"]:
+        settings[cma_build_up.BUILT_SETTING] = w["built"]
+    else:
+        settings.pop(cma_build_up.BUILT_SETTING, None)
     firm.settings = settings
-    sources = {**((recorded.sources if recorded else {}) or {}), **{c["key"]: c["source"] for c in plan["changes"]}}
+    sources = {**((recorded.sources if recorded else {}) or {}), **w["source_overrides"],
+               **{c["key"]: c["source"] for c in plan["changes"]}}
     after_now = figures_now(firm, None, sources=sources)
     row = AssumptionSetVersion(
         firm_id=firm.id, version=plan["version"], figures={k: v["value"] for k, v in after_now.items()},
         sources={k: v for k, v in sources.items() if after_now.get(k, {}).get("whose") == "firm"},
         changed=[c["key"] for c in plan["changes"]], reason=plan["reason"], made_by=actor.id,
-        made_by_name=actor.full_name or actor.email, refresh={})
+        made_by_name=actor.full_name or actor.email, refresh={}, components=w["components"], vintage=w["vintage"],
+        vintage_on=date.fromisoformat(w["vintage_on"]) if w["vintage_on"] else None, methodology=w["methodology"],
+        cross_checks=w["cross_checks"])
     session.add(row)
     await session.flush()
     session.add(AuditEvent(firm_id=firm.id, actor_id=actor.id, actor_email=actor.email, event_type="assumptions.recorded",
                            subject=f"Assumptions v{plan['version']}",
-                           detail={"version": plan["version"], "changed": row.changed, "reason": plan["reason"]}))
+                           detail={"version": plan["version"], "changed": row.changed, "reason": plan["reason"],
+                                   "components": [c["key"] for c in w["component_changes"]], "vintage": w["vintage"],
+                                   "methodology_changed": w["methodology_changed"],
+                                   "cross_checks": [c["figure"] for c in w["cross_check_changes"]]}))
+    # A version that moves no figure (a note, a cross-check, a vintage, a build-up that lands where the figure stood)
+    # has no household to measure.
+    moves = any(not c.get("built") or c["before"] != c["after"] for c in plan["changes"])
     row.refresh = await run_refresh(session, firm, actor, before_settings=before_settings, version=plan["version"],
                                     line=float(plan["refresh_line"]), line_assumed=plan["refresh_line_assumed"]) \
-        if refresh else {"run": False}
+        if refresh and moves else {"run": False}
     if any(c["key"].startswith("healthcare.") for c in plan["changes"]):
         # Healthcare moves what a retirement plan funds, not a goal's likelihood, so the refresh does not measure it.
         row.refresh = {**(row.refresh or {}), "retirement_not_measured": True}
     await session.flush()
-    return {**(await read(session, firm)), "recorded": _view(row), "changes": plan["changes"]}
+    return {**(await read(session, firm)), "recorded": _view(row), "changes": plan["changes"],
+            "component_changes": w["component_changes"], "cross_check_changes": w["cross_check_changes"]}
 
 
 async def run_refresh(session: AsyncSession, firm: Firm, actor: User, *, before_settings: dict, version: int,
@@ -366,6 +401,9 @@ async def record_cma_table(session: AsyncSession, firm: Firm, actor: User, cmas:
     removed = [cls for cls in current if cls not in cmas and cls in CMA]
     if not changes and not removed:
         return cmas
+    for cls in (firm.settings or {}).get(cma_build_up.BUILT_SETTING) or []:
+        if cls in removed or any(c["figure"] == f"return.{cls}" for c in changes):
+            raise AssumptionError(cma_build_up.built_refusal(cls))
     settings = copy.deepcopy(firm.settings or {})
     if removed:
         settings["cmas"] = {k: v for k, v in (settings.get("cmas") or {}).items() if k not in removed}
@@ -384,6 +422,6 @@ async def record_cma_table(session: AsyncSession, firm: Firm, actor: User, cmas:
                      if after_now.get(k, {}).get("whose") == "firm"},
             changed=[f"return.{c}" for c in removed] + [f"volatility.{c}" for c in removed],
             reason=reason or "The administrator's capital market table", made_by=actor.id,
-            made_by_name=actor.full_name or actor.email, refresh={"run": False}))
+            made_by_name=actor.full_name or actor.email, refresh={"run": False}, **cma_build_up.carried(recorded)))
         await session.flush()
     return (firm.settings or {}).get("cmas") or {}
