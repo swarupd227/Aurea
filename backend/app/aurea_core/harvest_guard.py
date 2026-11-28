@@ -26,7 +26,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aurea_core import markets, tax_india, wash_sale
-from app.models.corporate_actions import CorporateAction
+from app.models.corporate_actions import BONUS_ISSUE, CorporateAction
 from app.models.graph import Account, Mandate
 from app.models.portfolio import Holding, TaxLot, Transaction
 from app.models.tenant import Firm
@@ -75,7 +75,7 @@ async def guard(session: AsyncSession, firm: Firm, mandate: Mandate, *, today: d
 
     # Bonus stripping: a purchase in the three months before a record date, the nine months after it.
     bonuses = (await session.execute(
-        select(CorporateAction).where(CorporateAction.firm_id == firm.id, CorporateAction.action_type == "bonus_issue",
+        select(CorporateAction).where(CorporateAction.firm_id == firm.id, CorporateAction.action_type == BONUS_ISSUE,
                                       CorporateAction.record_date.is_not(None))
     )).scalars().all()
     for action in bonuses:

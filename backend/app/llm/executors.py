@@ -8498,32 +8498,21 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
     # ─────────────────────────────────────────────────────────────────────
 
     async def read_corporate_actions(self, inputs: dict[str, Any]) -> dict[str, Any]:
-        from app.models.corporate_actions import CorporateAction, CorporateActionEntitlement
-        from app.models.portfolio import Instrument
+        from app.aurea_core import corporate_actions as engine
 
-        query = select(CorporateAction).where(CorporateAction.firm_id == self.firm_id)
-        status = inputs.get("status")
-        if status:
-            query = query.where(CorporateAction.status == status)
-        actions = (await self.session.execute(query.order_by(CorporateAction.ex_date))).scalars().all()
+        status, named = inputs.get("status"), inputs.get("corporate_action_id")
+        try:
+            out = await engine.read(
+                self.session, firm_id=self.firm_id, status=status, client=inputs.get("client"),
+                corporate_action_id=_parse_uuid(named, "corporate_action_id") if named else None)
+        except engine.CorporateActionError as exc:
+            raise ExecutorError(str(exc))
 
-        out = []
-        for a in actions:
-            inst = await self.session.get(Instrument, a.instrument_id)
-            entitlements = (await self.session.execute(
-                select(CorporateActionEntitlement).where(CorporateActionEntitlement.corporate_action_id == a.id)
-            )).scalars().all()
-            out.append({
-                "id": str(a.id), "symbol": inst.symbol if inst else None, "action_type": a.action_type,
-                "status": a.status, "is_voluntary": a.is_voluntary,
-                "payable_date": a.payable_date.isoformat() if a.payable_date else None,
-                "entitlement_count": len(entitlements),
-                "entitlements_posted": sum(1 for e in entitlements if e.status == "posted"),
-            })
-
+        more = sum(a["entitlements_not_shown"] for a in out)
         return {
             "actions": out,
-            "message": f"{len(out)} corporate action(s)" + (f" with status '{status}'" if status else "") + ".",
+            "message": f"{len(out)} corporate action(s)" + (f" with status '{status}'" if status else "")
+                       + (f". {more} more holder(s) are not listed: name one event or one client" if more else "") + ".",
         }
 
     async def _corporate_preview(self, tool_key: str, inputs: dict[str, Any]) -> list[tuple[str, Any]]:
@@ -8547,7 +8536,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             a, row, effect = r["action"], r["row"], r["effect"]
             shares = float(row.shares_entitled)
             return [("Event", a.action_type.replace("_", " ").capitalize()), ("Instrument", r["instrument"].symbol if r["instrument"] else None),
-                    ("Account", r["account"].name if r["account"] else None), ("Shares entitled", f"{shares:g}"),
+                    ("Client", r["client"]), ("Account", r["account_name"]), ("Shares entitled", f"{shares:g}"),
                     ("Cash in", f"{markets.money(float(effect['cash']), firm.base_currency, dp=2)} at {float(effect['per_share']):g} a share" if "cash" in effect else None),
                     ("Holding", f"{shares:g} becomes {float(effect['new_quantity']):g} at {float(effect['ratio']):g} for 1" if "new_quantity" in effect else None),
                     ("Tax lots", "Reduced in cost" if a.action_type == "return_of_capital" else "Restated" if "new_quantity" in effect else None),
@@ -8562,7 +8551,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         action_id = _parse_uuid(inputs.get("corporate_action_id") or "", "corporate_action_id")
         try:
             action = (await engine.prepare_compute(self.session, action_id, firm_id=self.firm_id))["action"]
-            created = await engine.compute_entitlements(self.session, action_id)
+            created = await engine.compute_entitlements(self.session, action_id, firm_id=self.firm_id)
         except CorporateActionError as exc:
             raise ExecutorError(str(exc))
 
@@ -8573,19 +8562,25 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
 
     async def post_corporate_action_entitlement(self, inputs: dict[str, Any]) -> dict[str, Any]:
         from app.aurea_core import corporate_actions as engine
-        from app.aurea_core.corporate_actions import CorporateActionError
+        from app.models.identity import User
 
         entitlement_id = _parse_uuid(inputs.get("entitlement_id") or "", "entitlement_id")
+        user = await self.session.get(User, self.user_id)
         try:
-            await engine.prepare_post(self.session, entitlement_id, firm_id=self.firm_id)
-            posted = await engine.post_entitlement(self.session, entitlement_id)
-        except CorporateActionError as exc:
+            ready = await engine.prepare_post(self.session, entitlement_id, firm_id=self.firm_id)
+            posted = await engine.post_entitlement(self.session, entitlement_id, firm_id=self.firm_id,
+                                                   actor=user.email if user else str(self.user_id))
+        except engine.CorporateActionError as exc:
             raise ExecutorError(str(exc))
 
+        whose = ((f" for {ready['client']}" if ready["client"] else "")
+                 + (f" on {ready['account_name']}" if ready["account_name"] else ""))
         return {
-            "entitlement_id": str(posted.id), "status": posted.status,
+            "entitlement_id": str(posted.id), "status": posted.status, "client": ready["client"],
+            "account_name": ready["account_name"],
             "cash_amount": float(posted.cash_amount) if posted.cash_amount is not None else None,
-            "message": f"Posted entitlement — status {posted.status}.",
+            "share_amount": float(posted.share_amount) if posted.share_amount is not None else None,
+            "message": f"Posted the entitlement{whose}.",
         }
 
     # ─────────────────────────────────────────────────────────────────────

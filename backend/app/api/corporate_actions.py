@@ -5,20 +5,17 @@ import uuid
 from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_firm
 from app.aurea_core import corporate_actions as engine
-from app.aurea_core.corporate_actions import CorporateActionError
+from app.aurea_core.corporate_actions import CorporateActionError, CorporateActionNotFound
 from app.core.decision_rights import STAFF
 from app.core.db import get_db
 from app.core.security import UserRole, require_roles
-from app.models.corporate_actions import (
-    ACTION_STATUSES, ACTION_TYPES, CorporateAction, CorporateActionEntitlement,
-)
-from app.models.graph import Account, Household, Mandate, Person
+from app.models.corporate_actions import CorporateAction, CorporateActionEntitlement
 from app.models.identity import User
 from app.models.portfolio import Instrument
 from app.models.tenant import Firm
@@ -28,6 +25,12 @@ router = APIRouter(prefix="/api/corporate-actions", tags=["corporate-actions"])
 # team); electing on a client's behalf and reading stay open to any staff role.
 StaffDep = Depends(require_roles(*STAFF))
 OpsDep = Depends(require_roles(UserRole.OPERATIONS, UserRole.ADMIN, UserRole.COMPLIANCE))
+# Posting changes a book: the same roles as the post_corporate_action_entitlement tool.
+PostDep = Depends(require_roles(UserRole.OPERATIONS, UserRole.ADMIN))
+
+
+def _refused(exc: CorporateActionError) -> HTTPException:
+    return HTTPException(status_code=404 if isinstance(exc, CorporateActionNotFound) else 422, detail=str(exc))
 
 
 def _action_out(a: CorporateAction) -> dict:
@@ -66,7 +69,7 @@ class ActionIn(BaseModel):
     payable_date: date | None = None
     election_deadline: datetime | None = None
     details: dict = {}
-    source: str | None = None
+    source: str | None = Field(None, max_length=CorporateAction.source.type.length)
 
 
 @router.get("")
@@ -81,11 +84,15 @@ async def list_actions(status: str | None = None, user: User = StaffDep, firm: F
     for a in rows:
         inst = await db.get(Instrument, a.instrument_id)
         entitlements = (await db.execute(
-            select(CorporateActionEntitlement).where(CorporateActionEntitlement.corporate_action_id == a.id)
+            select(CorporateActionEntitlement).where(
+                CorporateActionEntitlement.corporate_action_id == a.id,
+                CorporateActionEntitlement.firm_id == firm.id,
+            )
         )).scalars().all()
         items.append({
             **_action_out(a),
-            "symbol": inst.symbol if inst else None,
+            **engine.deadline_view(firm, a.election_deadline),
+            "symbol": inst.symbol if inst and inst.firm_id == firm.id else None,
             "entitlement_count": len(entitlements),
             "entitlements_posted": sum(1 for e in entitlements if e.status == "posted"),
         })
@@ -95,49 +102,37 @@ async def list_actions(status: str | None = None, user: User = StaffDep, firm: F
 @router.post("")
 async def create_action(body: ActionIn, user: User = OpsDep, firm: Firm = Depends(current_firm),
                          db: AsyncSession = Depends(get_db)):
-    if body.action_type not in ACTION_TYPES:
-        raise HTTPException(status_code=422, detail=f"action_type must be one of {ACTION_TYPES}.")
-    row = CorporateAction(firm_id=firm.id, status="announced", **body.model_dump())
-    db.add(row)
-    await db.flush()
+    try:
+        row = await engine.create_action(db, firm_id=firm.id, **body.model_dump())
+    except CorporateActionError as exc:
+        raise _refused(exc) from exc
     return _action_out(row)
 
 
 @router.post("/{action_id}/compute-entitlements")
 async def compute_entitlements(action_id: uuid.UUID, user: User = OpsDep, firm: Firm = Depends(current_firm),
                                 db: AsyncSession = Depends(get_db)):
-    action = (await db.execute(
-        select(CorporateAction).where(CorporateAction.id == action_id, CorporateAction.firm_id == firm.id)
-    )).scalar_one_or_none()
-    if action is None:
-        raise HTTPException(status_code=404, detail="Corporate action not found.")
     try:
-        created = await engine.compute_entitlements(db, action_id)
+        created = await engine.compute_entitlements(db, action_id, firm_id=firm.id)
     except CorporateActionError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise _refused(exc) from exc
     return {"created": [_entitlement_out(e) for e in created]}
 
 
 @router.get("/{action_id}/entitlements")
 async def list_entitlements(action_id: uuid.UUID, user: User = StaffDep, firm: Firm = Depends(current_firm),
                              db: AsyncSession = Depends(get_db)):
-    rows = (await db.execute(
+    try:
+        [event] = await engine.read(db, firm_id=firm.id, corporate_action_id=action_id, limit=None)
+    except CorporateActionError as exc:
+        raise _refused(exc) from exc
+    rows = {str(e.id): e for e in (await db.execute(
         select(CorporateActionEntitlement).where(
             CorporateActionEntitlement.corporate_action_id == action_id,
             CorporateActionEntitlement.firm_id == firm.id,
         )
-    )).scalars().all()
-    return {"items": [{**_entitlement_out(e), **await _holder(db, e.account_id)} for e in rows]}
-
-
-async def _holder(db: AsyncSession, account_id: uuid.UUID) -> dict:
-    """The account and the client it belongs to, by name, so a posting can be confirmed in words."""
-    account = await db.get(Account, account_id)
-    mandate = await db.get(Mandate, account.mandate_id) if account and account.mandate_id else None
-    person = await db.get(Person, mandate.person_id) if mandate and mandate.person_id else None
-    household = await db.get(Household, person.household_id) if person and person.household_id else None
-    return {"account_name": account.name if account else None,
-            "client": household.name if household else (person.full_name if person else None)}
+    )).scalars().all()}
+    return {"items": [{**_entitlement_out(rows[v["entitlement_id"]]), **v} for v in event["entitlements"]]}
 
 
 class ElectionIn(BaseModel):
@@ -148,26 +143,26 @@ class ElectionIn(BaseModel):
 async def elect_entitlement(entitlement_id: uuid.UUID, body: ElectionIn, user: User = StaffDep,
                              firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
     try:
-        row = await engine.elect(db, entitlement_id, choice=body.choice, actor=user.email)
+        row = await engine.elect(db, entitlement_id, firm_id=firm.id, choice=body.choice, actor=user.email)
     except CorporateActionError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise _refused(exc) from exc
     return _entitlement_out(row)
 
 
 class PostIn(BaseModel):
-    cash_amount: float | None = None
-    share_amount: float | None = None
+    cash_amount: float | None = Field(None, allow_inf_nan=False)
+    share_amount: float | None = Field(None, allow_inf_nan=False)
     cost_basis_adjustment: dict | None = None
 
 
 @router.post("/entitlements/{entitlement_id}/post")
-async def post_entitlement(entitlement_id: uuid.UUID, body: PostIn, user: User = OpsDep,
+async def post_entitlement(entitlement_id: uuid.UUID, body: PostIn, user: User = PostDep,
                             firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
     try:
         row = await engine.post_entitlement(
-            db, entitlement_id, cash_amount=body.cash_amount, share_amount=body.share_amount,
-            cost_basis_adjustment=body.cost_basis_adjustment,
+            db, entitlement_id, firm_id=firm.id, actor=user.email, cash_amount=body.cash_amount,
+            share_amount=body.share_amount, cost_basis_adjustment=body.cost_basis_adjustment,
         )
     except CorporateActionError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise _refused(exc) from exc
     return _entitlement_out(row)

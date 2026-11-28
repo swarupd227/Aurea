@@ -17,9 +17,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
 
+# Named once: the capture check and India's bonus-stripping guard (harvest_guard) read the same value.
+BONUS_ISSUE = "bonus_issue"
 ACTION_TYPES = (
     "cash_dividend", "stock_dividend", "split", "reverse_split", "merger",
-    "spin_off", "rights_issue", "tender_offer", "return_of_capital",
+    "spin_off", "rights_issue", "tender_offer", "return_of_capital", BONUS_ISSUE,
 )
 ACTION_STATUSES = ("announced", "election_open", "election_closed", "posted", "verified")
 ENTITLEMENT_STATUSES = ("pending", "elected", "posted", "verified", "claim_raised")

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CalendarClock, Check, ChevronDown, ChevronRight } from "lucide-react";
 import { Card, StatTile, Empty, Spinner } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
-import { api } from "@/lib/api";
+import { api, getUser } from "@/lib/api";
 import { titleCase, money, firmLocale } from "@/lib/format";
 import { withRef } from "@/lib/refs";
 import { useViewNav } from "./ViewNav";
@@ -16,6 +16,9 @@ const STATUS_COLOR: Record<string, string> = {
   election_closed: "bg-warn-bg text-warn", posted: "bg-ok-bg text-ok", verified: "bg-ok-bg text-ok",
 };
 
+// Who may post: the roles of the post route and the post tool.
+const POSTERS = ["operations", "admin"];
+
 /** The action in words, for a sentence: "the ABC Cash dividend payable 2026-11-15". */
 const actionName = (a: any) =>
   `the ${a.symbol || "unnamed instrument"} ${titleCase(a.action_type)}${a.payable_date ? ` payable ${a.payable_date}` : ""}`;
@@ -23,6 +26,8 @@ const actionName = (a: any) =>
 function EntitlementRow({ entitlement, action, onPosted }: { entitlement: any; action: any; onPosted: () => void }) {
   const nav = useViewNav();
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const canPost = POSTERS.includes(getUser()?.role);
 
   async function post() {
     if (nav.say) {
@@ -35,9 +40,12 @@ function EntitlementRow({ entitlement, action, onPosted }: { entitlement: any; a
         "entitlement", entitlement.id));
     }
     setBusy(true);
+    setError(null);
     try {
       await api(`/api/corporate-actions/entitlements/${entitlement.id}/post`, { method: "POST", body: {} });
       onPosted();
+    } catch (e: any) {
+      setError(e.message || "Not posted");
     } finally {
       setBusy(false);
     }
@@ -53,14 +61,21 @@ function EntitlementRow({ entitlement, action, onPosted }: { entitlement: any; a
         {entitlement.shares_entitled.toLocaleString(firmLocale())} share(s)
         {entitlement.cash_amount !== null ? ` · ${money(entitlement.cash_amount)}` : ""}
       </span>
-      {entitlement.status !== "posted" && (
+      {entitlement.election_choice && <span className={chip}>Elected {entitlement.election_choice}</span>}
+      {entitlement.postable && canPost && (
         <button className="btn-outline text-xs" disabled={busy} onClick={post} data-testid="ca-post-entitlement">
           {busy ? "Posting…" : nav.say ? "Ask Astra to post" : "Post"}
         </button>
       )}
-      {entitlement.status === "posted" && (
-        <span className="inline-flex items-center gap-1 text-xs text-ok"><Check size={13} /> Posted</span>
+      {entitlement.post_block && (
+        <span className="chip text-warn" data-testid="ca-post-block">{titleCase(entitlement.post_block)}</span>
       )}
+      {entitlement.posted_on && (
+        <span className="inline-flex items-center gap-1 text-xs tabular-nums text-ok">
+          <Check size={13} /> Posted {entitlement.posted_on}
+        </span>
+      )}
+      {error && <span className="chip text-crit">{error}</span>}
     </div>
   );
 }
@@ -99,6 +114,12 @@ function ActionRow({ action, onChanged }: { action: any; onChanged: () => void }
             {action.is_voluntary && <span className="chip bg-border-soft text-ink-muted ml-2">Voluntary</span>}
           </div>
           <div className="mt-1 flex flex-wrap gap-1.5">
+            {action.record_date && <span className={`${chip} tabular-nums`}>Record {action.record_date}</span>}
+            {action.deadline_date && (
+              <span className={`${chip} tabular-nums ${action.deadline_passed ? "text-warn" : ""}`}>
+                Elect by {action.deadline_date} {action.deadline_time}{action.deadline_passed ? " · passed" : ""}
+              </span>
+            )}
             {action.payable_date
               ? <span className={`${chip} tabular-nums`}>Payable {action.payable_date}</span>
               : <span className="chip text-ink-muted">no payable date</span>}
