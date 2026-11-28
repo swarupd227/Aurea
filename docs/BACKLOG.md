@@ -131,6 +131,34 @@ household netting, no forward tracking error, no indicative figure as a default)
 | ID | Item | L200-3 | Where it stands | Size |
 |---|---|---|---|---|
 
+From an analysis on 29 Nov of `L200-4_India_Trading_Operations.docx` against the code. L200-5 to L200-8 follow, one
+document at a time.
+
+| ID | Item | Where it stands | Size |
+|---|---|---|---|
+| B-462 | **Security first.** Corporate actions are safe and reachable: the elect and post routes check no firm, with the related defects | Not started. D1 confirmed in code 29 Nov | S |
+| B-463 | **Demo.** Order records say what happened: a failed settlement is never shown or counted as settled | Not started | S |
+| B-464 | **Demo.** The NAV day is right and shown before the order | Not started. Figures assumed until counsel | S |
+| B-465 | **Demo.** No SIP dies silently: a failure queue | Not started. Live NACH and UPI results: vendor | M |
+| B-466 | **Demo.** Transaction register: rejects by cause and the straight-through rate | Not started. Rail confirmations: exchange membership, registrar | M |
+| B-467 | Broker paper for equity: contract note, auction, running account | Not started. Feeds: broker. Drop candidate | S |
+| B-468 | Exchange and fund holidays recorded from the circular | Not started. Merge candidate into B-464 | S |
+| B-469 | **Demo.** Corporate actions for an Indian direct holder | Not started. Buyback tax: counsel; event feed: licence | L |
+| B-470 | **Demo.** Reconcile an Indian statement file: registrar, depository, CAS | Not started. Live feeds: vendor and registrar agreements | M |
+| B-471 | Transaction-level matching | Not started. Merge candidate into B-470 | M |
+| B-472 | **Demo.** Break queue and reconciliation certificate | Not started. Blocking billing or reports on it: owner | M |
+| B-473 | Payout promises kept | Not started. Showing it to the client: owner | S |
+| B-474 | Cash and NAV wait for settlement; orders released in cut-off waves | Blocked: owner decision (changes the paper venue and the rebalancer) | M |
+| B-475 | Disbursement checks before a payment | Not started. Drop candidate | S |
+| B-476 | **Demo.** Error register and error account | Not started | M |
+| B-477 | Incidents, regulator clocks, playbooks and drills | Not started. Six-hour figure assumed; CSCRF clocks: counsel | M |
+| B-478 | PMS operations | Not started. APMI and benchmark data: licence | M |
+| B-479 | **Demo.** A consent request is data: expiry, the words sent, the chase | Not started. Live WhatsApp and email: vendor | M |
+| B-480 | **Demo.** Campaign impact, filters and close report | Not started. Reading SIP money in a campaign: owner | M |
+| B-481 | **Demo.** India operations scoreboard | Not started. Measures read not assessed until their item lands | M |
+| B-482 | Operations anchor map | Not started. Merge candidate | S |
+| B-483 | **Demo.** The operations story on the demonstration firm | Not started. Last | M |
+
 A new product and who to offer it to: raised 22 Nov by a prospective client. The design is `docs/03_Architecture/product-distribution.md`; five decisions in it are the firm's (outside the target market, who records it, what approving a list gives, a contact limit, India).
 
 | ID | Item | Where it stands | Size |
