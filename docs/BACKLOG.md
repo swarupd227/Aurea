@@ -130,7 +130,6 @@ household netting, no forward tracking error, no indicative figure as a default)
 
 | ID | Item | L200-3 | Where it stands | Size |
 |---|---|---|---|---|
-| B-434 | Rebalancing frictions on cards: exit load, STT, 12-month boundary, what waiting changes | 5, 6, 9, 10 | Not started. After B-426, B-432. Rates unreviewed until counsel | M |
 | B-435 | New money first: free cash and SIP flow before any sale, with a suggested redirection | 5, 6, 10 | Not started. After B-432, B-434 | M |
 | B-437 | Consented model propagation as a campaign with completion tracking | 5, 9 | Not started. After B-431, B-432. Exchange rails: membership and vendor | M |
 | B-439 | Systematic transfer from a liquid fund on the client's signed instruction | 3, 10 | Not started. Paper venue only. Closes the STP part of B-330 and B-408 | M |
@@ -240,6 +239,7 @@ B-26 waits for a real custodian statement.
 
 | ID | Item | Proven so far |
 |---|---|---|
+| B-434 | Frictions on proposal and order cards: exit load, STT, short-term lots, clearing dates and what waiting changes; an adviser may hold loaded units; exit-load leakage on the scoreboard | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_frictions` 121. STT rates come from the research notes (a secondary reckoner), delivery equity and equity-fund units only, unreviewed; direct orders are flagged, not held. No frontend build, browser or real-model check yet |
 | B-441 | Yearly rupee cost by program for one household, every line sourced, a missing line leaving the column without a total | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_program_costs` 142. Demonstration cost documents are invented and labelled; no SIF or AIF lines; GST, tax and trading costs only where recorded. No frontend build, browser or real-model check yet |
 | B-438 | After-tax comparisons completed: equity savings funds, after inflation, IDCW holdings, and a switch stated as a sale and a purchase | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_after_tax_view` 88. The switch rule is assumed and unreviewed; no equity-savings demonstration data. No frontend build, browser or real-model check yet |
 | B-432 | Rebalancing buys a governed model's scheme lines, with the recorded substitute and drift per scheme; the fallback no longer buys what the shelf bars or the IPS restricts (B-452) | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_scheme_rebalance` 83. Not built: scheme drift alone starts no rebalance; line bands unenforced. No frontend build, browser or real-model check yet |
