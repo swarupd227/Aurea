@@ -130,7 +130,6 @@ household netting, no forward tracking error, no indicative figure as a default)
 
 | ID | Item | L200-3 | Where it stands | Size |
 |---|---|---|---|---|
-| B-429 | IPS terms for Indian construction: per-class bands, sleeve ceilings, credit floor | 2, 3 | Not started. After B-426 | M |
 | B-430 | Household allocation policy with goal portfolios and a liquidity base | 3, 10 | Not started. After B-427, B-429. Takes the glide-path part of B-408 | L |
 | B-431 | **Demo.** Models as versioned, second-person-approved products with change classes, review and retirement | 4, 5, 9, 10 | Not started. Default: portfolio team or research proposes, another of them approves; the owner confirms | L |
 | B-432 | Rebalance to the model's scheme lines, with substitutions | 5, 7 | Not started. After B-431, B-433 | M |
@@ -146,7 +145,6 @@ household netting, no forward tracking error, no indicative figure as a default)
 | B-445 | Scheme screen: rolling returns, drawdown, downside capture, capacity, tenure, drift | 5, 8 | Not started. After B-426, B-444. Holdings feed and index benchmarks: vendor and licence | L |
 | B-446 | Research file, watch triggers, exit protocol, active or passive with its evidence | 8, 9, 10 | Not started. After B-445 | M |
 | B-447 | PMS and AIF diligence, liquidity budget, fund-level tax statement | 4, 8, 11 | Not started. After B-440. Performance feeds: vendor; tax readings: counsel | M |
-| B-448 | **Demo.** Construction scoreboard: the eight metrics of section 9, with numerators and names | 9 | Not started. First three metrics now, the rest as their items land | M |
 | B-449 | **Demo.** The Mehta construction case end to end | 10 | Not started. After B-428, B-430, B-431, B-436, B-440, B-441, B-446. Decided 28 Nov by the owner: **add to** the L200-2 Mehta story, replacing none of it. Defaults until the owner says otherwise: name only schemes already on the demonstration firm; the spouses' split follows L200-3 (Anjali's accounts take the debt-heavy sleeves) with no account over its own capacity ceiling; gains and loads are computed from prices, never typed to match the document | M |
 | B-450 | L200-3 legal figures and anchor map | 11 | Not started. Only texts actually read; confirmation: counsel | S |
 
@@ -250,6 +248,8 @@ B-26 waits for a real custodian statement.
 
 | ID | Item | Proven so far |
 |---|---|---|
+| B-429 | IPS class bands, sleeve limits and a debt credit floor, as the client accepted them | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_ips_construction` 123. No demonstration terms seeded (B-449). Not built: curing sales; SIPs, product match and holdings elsewhere do not read the limits. No frontend build, browser or real-model check yet |
+| B-448 | Construction scoreboard, first cut: section 9 measures with numerators, denominators and names; a regular-plan exception with its reason | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_construction_scoreboard` 148. Still not assessed: model coverage (B-431), exit-load leakage (B-434), watch triggers (B-446), campaign window (B-437), new money first (B-435). No frontend build, browser or real-model check yet |
 | B-425 | India rebalance defects: fund units carry three decimals, model weights keep their nominations, no gain budget is invented | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_india_construction_fixes` 72 on the merged branch. Left: old 10,000 budgets are reported, not changed; one nomination bought per class (B-432). Defaults to confirm: India only; an Indian gain with no budget is uncapped. No frontend build, browser or real-model check yet |
 | B-426 | Scheme master and facts: add a scheme by AMFI code; record cap segment, debt kind, credit, exit load, inflows, size, manager, benchmark and option from a document | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_scheme_facts` 103. Real scheme facts await documents; AMFI's file layout untested on the live file. No frontend build, browser or real-model check yet |
 | B-427 | Asset mix across the whole balance sheet, financial slice apart, unclassified said; physical gold as a recorded asset | Merged on branch l2003/integrate (28 Nov), not pushed or deployed. Suite `verify_asset_mix` 117. Demonstration gold added for the Mehtas. Not modelled: fund look-through. No frontend build, browser or real-model check yet |
