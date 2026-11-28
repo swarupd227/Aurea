@@ -55,6 +55,10 @@ async def _drift_summary(session: AsyncSession, firm_id: uuid.UUID) -> dict:
         max_drift = max((abs(by_class.get(c, 0.0) / total - target_w.get(c, 0.0))
                          for c in set(by_class) | set(target_w) if c != "cash"), default=0.0)
         needs = max_drift > band
+        if policy and policy.bands:     # a class's own band stands over the single one (B-429)
+            needs = any(f["kind"] == "allocation" for f in ips.findings_of(
+                {"targets": target_w, "drift_band": band, "bands": policy.bands},
+                weights={c: v / total for c, v in by_class.items()}, positions=[], profile={}))
         if needs:
             breached += 1
         rows.append({"mandate": m.name, "max_drift": round(max_drift, 4),

@@ -16,6 +16,7 @@ import { AllClients, ViewHeader } from "./ViewHeader";
 import { ChannelRequests } from "@/app/workspace/components/artifacts/IndiaRemECard";
 import { MyKycPeople } from "@/app/workspace/components/artifacts/IndiaKycRegistryCard";
 import { MyOnboardingAccounts } from "@/app/workspace/components/artifacts/MyOnboardingCard";
+import { constructionTerms } from "@/app/workspace/components/artifacts/IpsCard";
 
 const ROUTE = "/canvas";
 
@@ -322,6 +323,7 @@ function Page({ householdId }: { householdId: string | null }) {
                         {p.max_position != null && <span className="chip text-ink-muted">largest holding {pct(p.max_position, 0)}</span>}
                         {p.min_cash != null && <span className="chip text-ink-muted">cash floor {pct(p.min_cash, 0)}</span>}
                         {(p.restricted ?? []).map((r: string) => <span key={r} className="chip text-ink-muted">not {r}</span>)}
+                        {constructionTerms(p).map((t) => <span key={t} className="chip text-ink-muted" data-testid="canvas-ips-construction">{t}</span>)}
                       </div>
                     </div>
                   ))}

@@ -3770,8 +3770,10 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             result = await ips.for_mandate(self.session, mandate_id, firm_id=self.firm_id)
             if result is None:
                 raise ExecutorError(f"Mandate {mandate_id} not found or access denied")
+            unread = (f" Not assessed from what is on file: {', '.join(x['label'] for x in result['unassessed'])}."
+                      if result["unassessed"] else "")
             result["message"] = (f"{result['mandate']}: {result['status']}, {len(result['findings'])} term(s) outside IPS "
-                                 f"version {result['ips']['version']}." if result["ips"]
+                                 f"version {result['ips']['version']}.{unread}" if result["ips"]
                                  else f"{result['mandate']}: no IPS recorded here, so it is measured against its model.")
             return result
         if inputs.get("household_id"):
@@ -3810,7 +3812,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                 "targets": targets, "drift_band": self._ips_percent(inputs.get("drift_band"), "drift_band"),
                 "max_position": self._ips_percent(inputs.get("max_position"), "max_position"),
                 "min_cash": self._ips_percent(inputs.get("min_cash"), "min_cash"),
-                "restricted": inputs.get("restricted"), "reason": inputs.get("reason")}
+                "restricted": inputs.get("restricted"), "reason": inputs.get("reason"), "bands": inputs.get("bands"),
+                "sleeve_limits": inputs.get("sleeve_limits"), "credit_floor": inputs.get("credit_floor")}
 
     async def record_ips(self, inputs: dict[str, Any]) -> dict[str, Any]:
         from app.aurea_core import ips
@@ -3830,7 +3833,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
 
     async def _ips_preview(self, inputs: dict[str, Any]) -> list[tuple[str, Any]]:
         """What the IPS Confirm card names, refused for the reasons recording would be refused."""
-        from app.aurea_core import firm_time, ips
+        from app.aurea_core import firm_time, ips, ips_sleeves
 
         def share(value: float | None) -> str | None:
             return f"{value:.1%}" if value is not None else None
@@ -3845,7 +3848,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                 ("Targets", ", ".join(f"{c.replace('_', ' ')} {w:.1%}" for c, w in r["targets"].items())),
                 ("Band", f"±{r['drift_band']:.1%}"), ("Largest holding", share(r["max_position"])),
                 ("Cash floor", share(r["min_cash"])), ("Restricted", ", ".join(r["restricted"]) or None),
-                ("Reason", r["reason"])]
+                *ips_sleeves.card_rows(r), ("Reason", r["reason"])]
 
     async def read_reconciliation(self, inputs: dict[str, Any]) -> dict[str, Any]:
         from app.aurea_core import reconciliation
@@ -6472,9 +6475,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         view = await ips.for_household(self.session, hid, firm_id=self.firm_id)
         if view is None:
             raise ExecutorError("Your household could not be read.")
-        policies = [{"mandate": m["mandate"], "version": t["version"], "accepted_on": t["accepted_on"], "targets": t["targets"],
-                     "drift_band": t["drift_band"], "max_position": t["max_position"], "min_cash": t["min_cash"],
-                     "restricted": t["restricted"]} for m in view["mandates"] if (t := m["ips"])]
+        policies = [{"mandate": m["mandate"], **ips.client_terms(t)} for m in view["mandates"] if (t := m["ips"])]
         without = [m["mandate"] for m in view["mandates"] if not m["ips"]]
         return {"household_id": str(hid), "policies": policies, "without": without,
                 "message": f"{len(policies)} accepted investment policy statement(s) on file."

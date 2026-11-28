@@ -1,12 +1,12 @@
 import { titleCase } from "@/lib/format";
-import { share } from "./IpsCard";
+import { constructionTerms, share, type IpsConstruction } from "./IpsCard";
 import { reviewDay } from "./ReviewsCard";
 import { CardHead, CardShell, Chip, obj } from "./CanvasCardParts";
 
 // The investment policy terms a client accepted (`read_my_ips`): the terms only - what the monitor
 // finds goes to the adviser. A mandate with none recorded here is "not on file here", not "no IPS".
 
-export interface MyIpsPolicy {
+export interface MyIpsPolicy extends IpsConstruction {
   mandate: string;
   version: number;
   accepted_on: string;
@@ -54,6 +54,7 @@ export function MyIpsCard({ result }: { result: MyIpsPayload }) {
                 <Chip>max position {p.max_position != null ? share(p.max_position, 0) : "none set"}</Chip>
                 <Chip>min cash {p.min_cash != null ? share(p.min_cash, 0) : "none set"}</Chip>
                 {p.restricted.length > 0 && <Chip tone="text-warn">restricted {p.restricted.join(", ")}</Chip>}
+                {constructionTerms(p).map((t) => <Chip key={t}>{t}</Chip>)}
               </div>
             </li>
           ))}

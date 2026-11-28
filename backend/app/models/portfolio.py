@@ -171,6 +171,9 @@ class InvestmentPolicy(Base):
     # The guardrail spending rule the client agreed, if any (B-180): start rate, guardrails, cut and raise. Terms of the IPS
     # like the others, carried to the next version unless it gives new ones; nothing acts on it but the run beside fixed spending.
     guardrail_spending: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # A class's own range, and sleeve limits with a credit-quality floor (B-429, `aurea_core/ips_sleeves.py`). Empty: none.
+    bands: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    sleeve_limits: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # What the mandate said when this was accepted, so a later risk decision shows it is out of date.
     profile: Mapped[dict] = mapped_column(JSON, default=dict)
     document: Mapped[str] = mapped_column(String(300))  # which document these terms come from

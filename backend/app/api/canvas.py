@@ -86,10 +86,8 @@ async def canvas_ips(
     view = await ips.for_household(db, hid, firm_id=firm.id)
     if view is None:
         raise HTTPException(status_code=404, detail="Household not found")
-    return {"household_id": str(hid), "policies": [
-        {"mandate": m["mandate"], "version": t["version"], "accepted_on": t["accepted_on"], "targets": t["targets"], "drift_band": t["drift_band"],
-         "max_position": t["max_position"], "min_cash": t["min_cash"], "restricted": t["restricted"]}
-        for m in view["mandates"] if (t := m["ips"])], "without": [m["mandate"] for m in view["mandates"] if not m["ips"]]}
+    return {"household_id": str(hid), "policies": [{"mandate": m["mandate"], **ips.client_terms(t)} for m in view["mandates"] if (t := m["ips"])],
+            "without": [m["mandate"] for m in view["mandates"] if not m["ips"]]}
 
 
 @router.get("/kyc")

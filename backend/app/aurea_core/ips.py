@@ -9,6 +9,9 @@ Only a person records one, from the document, because the limits in it are the c
 worked out. The one exception is onboarding, where a person has already accepted the proposed model and
 constraints: those become the first version. Terms are added and never edited.
 
+A version may also give a class its own band, limit a sleeve (gold, an equity cap segment, international equity) and
+set a credit-quality floor (`ips_sleeves.py`). A class with its own band is held to that, not the single drift band.
+
 Reading the book against the terms reports and changes nothing. A breach is put to a person by the IPS
 monitor (`agents/ips_monitoring.py`), who fixes it or accepts it. An accepted breach is an exception: it
 lasts a limited time, holds only as far as the breach stood, and falls away with a new version of the IPS.
@@ -21,7 +24,7 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, shelf
+from app.aurea_core import firm_time, ips_sleeves, shelf
 from app.aurea_core.risk_profile import CAPACITY_EQUITY_MAX, on_file
 from app.aurea_core.valuation import latest_prices
 from app.models.enums import AssetClass
@@ -89,28 +92,45 @@ async def model_terms(session: AsyncSession, model_id: uuid.UUID | None) -> tupl
 
 
 def _terms_view(p: InvestmentPolicy) -> dict:
+    sleeves, floor = ips_sleeves.split(p.sleeve_limits)
     return {
         "id": str(p.id), "version": p.version, "accepted_on": p.accepted_on.isoformat(),
         "targets": {c: float(w) for c, w in (p.targets or {}).items()}, "drift_band": float(p.drift_band),
         "max_position": float(p.max_position) if p.max_position is not None else None,
         "min_cash": float(p.min_cash) if p.min_cash is not None else None,
         "restricted": list(p.restricted or []), "guardrail_spending": dict(p.guardrail_spending) if p.guardrail_spending else None,
+        "bands": dict(p.bands or {}), "sleeve_limits": sleeves, "credit_floor": floor,
         "profile": dict(p.profile or {}), "document": p.document,
         "reason": p.reason, "source": p.source, "recorded_by": p.recorded_by, "recorded_by_role": p.recorded_by_role,
     }
 
 
+def client_terms(terms: dict) -> dict:
+    """The terms as a client reads them: what they accepted, and nothing the monitor found. A class band, a sleeve
+    limit or a credit floor appears only where the version holds one."""
+    shown = {k: terms[k] for k in ("version", "accepted_on", "targets", "drift_band", "max_position", "min_cash", "restricted")}
+    return {**shown, **{k: terms[k] for k in ("bands", "sleeve_limits", "credit_floor") if terms.get(k)}}
+
+
 def findings_of(terms: dict, *, weights: dict[str, float], positions: list[dict], profile: dict) -> list[dict]:
     """Every term the book is outside, each with how far. `positions` are one row per instrument:
-    {symbol, weight, restricted}. Cash sits outside the band, as it does in the rebalancer, and answers
-    only to its floor. Pure, and the same test the rebalancer uses: a band is breached only past its edge."""
-    band, found = terms["drift_band"], []
-    for cls in sorted((set(terms["targets"]) | set(weights)) - {"cash"}):
+    {symbol, weight, restricted}, with its `reading` where the terms limit a sleeve or the debt's credit. Cash sits
+    outside the band, as it does in the rebalancer, and answers only to its floor. A class with its own band is held to
+    it and not to the single one. Pure, and the same test the rebalancer uses: a band is breached only past its edge."""
+    band, own, found = terms["drift_band"], terms.get("bands") or {}, []
+    for cls in sorted((set(terms["targets"]) | set(weights) | set(own)) - {"cash"}):
         target, weight = terms["targets"].get(cls, 0.0), weights.get(cls, 0.0)
-        if abs(weight - target) > band:
+        if cls in own:
+            low, high = own[cls]["min"], own[cls]["max"]
+            excess = max(low - weight, weight - high)
+            outside = excess > ips_sleeves.TOLERANCE
+        else:
+            low, high = max(target - band, 0.0), target + band
+            excess = abs(weight - target) - band
+            outside = excess > 0
+        if outside:
             found.append({"term": f"allocation:{cls}", "kind": "allocation", "asset_class": cls, "weight": round(weight, 4),
-                          "target": round(target, 4), "low": round(max(target - band, 0.0), 4), "high": round(target + band, 4),
-                          "excess": round(abs(weight - target) - band, 5)})
+                          "target": round(target, 4), "low": round(low, 4), "high": round(high, 4), "excess": round(excess, 5)})
     limit = terms.get("max_position")
     for p in positions:
         # A limit is about one issuer. A diversified fund is many, and the research team says which those are.
@@ -123,6 +143,9 @@ def findings_of(terms: dict, *, weights: dict[str, float], positions: list[dict]
     floor, cash = terms.get("min_cash"), weights.get("cash", 0.0)
     if floor is not None and cash < floor:
         found.append({"term": "cash", "kind": "cash", "weight": round(cash, 4), "limit": floor, "excess": round(floor - cash, 5)})
+    # A sleeve or the credit floor is breached only where the book is outside it whatever is not on file turns out to be.
+    if ips_sleeves.limited(terms):
+        found += ips_sleeves.findings(terms, positions)
     accepted = terms.get("profile") or {}
     if any(accepted.get(k) != profile.get(k) for k in ("risk_profile", "capacity_for_loss")):
         found.append({"term": "profile", "kind": "profile", "was": accepted, "now": profile, "excess": 0.0})
@@ -157,8 +180,9 @@ async def accepted_terms(session: AsyncSession, policy: InvestmentPolicy | None,
     return set(await _exceptions(session, policy, today))
 
 
-async def _book(session: AsyncSession, mandate: Mandate, restricted: list[str], prices: dict) -> dict:
-    """The mandate's holdings and cash as weights, on the values the rebalancer reads."""
+async def _book(session: AsyncSession, mandate: Mandate, restricted: list[str], prices: dict, read=None) -> dict:
+    """The mandate's holdings and cash as weights, on the values the rebalancer reads. `read` (ips_sleeves.reader) adds
+    each instrument's reading, for terms that need one."""
     accounts = (await session.execute(select(Account).where(Account.mandate_id == mandate.id))).scalars().all()
     by_class: dict[str, float] = {}
     by_instrument: dict[uuid.UUID, float] = {}
@@ -180,16 +204,18 @@ async def _book(session: AsyncSession, mandate: Mandate, restricted: list[str], 
         total += value
         price = prices.get(instrument_id)
         synthetic = synthetic or (price is not None and not price.is_real)
-        positions.append({"symbol": inst.symbol if inst else "?", "value": value, "restricted": restricted_by(inst, restricted), "diversified": instrument_id in funds})
+        positions.append({"symbol": inst.symbol if inst else "?", "value": value, "restricted": restricted_by(inst, restricted), "diversified": instrument_id in funds,
+                          **({"reading": read(inst)} if read else {})})
     if total <= 0:
         return {"total": 0.0, "weights": {}, "positions": [], "synthetic": False}
     return {"total": total, "weights": {c: v / total for c, v in by_class.items()}, "synthetic": synthetic,
             "positions": [{**p, "weight": p["value"] / total} for p in positions]}
 
 
-async def book_after(session: AsyncSession, mandate: Mandate, *, firm: Firm, orders: list[dict], restricted: list | tuple = ()) -> dict:
+async def book_after(session: AsyncSession, mandate: Mandate, *, firm: Firm, orders: list[dict], restricted: list | tuple = (),
+                     read=None) -> dict:
     """The mandate's weights and positions as they stand and as these orders would leave them."""
-    book = await _book(session, mandate, list(restricted), await latest_prices(session, firm.id))
+    book = await _book(session, mandate, list(restricted), await latest_prices(session, firm.id), read)
     total = book["total"]
     if total <= 0:
         return {"total": 0.0, "weights_before": {}, "weights_after": {}, "positions_before": [], "positions_after": []}
@@ -201,7 +227,8 @@ async def book_after(session: AsyncSession, mandate: Mandate, *, firm: Firm, ord
         values[cls] = values.get(cls, 0.0) + signed
         values["cash"] = values.get("cash", 0.0) - signed
         row = positions.setdefault(o["symbol"], {"symbol": o["symbol"], "value": 0.0, "restricted": restricted_by(o["instrument"], restricted),
-                                                 "diversified": o["instrument"].id in await shelf.diversified(session, firm.id)})
+                                                 "diversified": o["instrument"].id in await shelf.diversified(session, firm.id),
+                                                 **({"reading": read(o["instrument"])} if read else {})})
         row["value"] += signed
     return {"total": total, "weights_before": book["weights"], "positions_before": book["positions"], "weights_after": {cls: value / total for cls, value in values.items()},
             "positions_after": [{**p, "weight": p["value"] / total} for p in positions.values() if p["value"] > 0]}
@@ -216,7 +243,8 @@ async def orders_against(session: AsyncSession, mandate: Mandate, *, firm: Firm,
     if policy is None:
         return None, []
     terms = _terms_view(policy)
-    book = await book_after(session, mandate, firm=firm, orders=orders, restricted=terms["restricted"])
+    read = await ips_sleeves.reader(session, firm.id) if ips_sleeves.limited(terms) else None
+    book = await book_after(session, mandate, firm=firm, orders=orders, restricted=terms["restricted"], read=read)
     if book["total"] <= 0:
         return policy, []
     # The profile is left as accepted: an order does not change one, and a change is the monitor's.
@@ -227,11 +255,46 @@ async def orders_against(session: AsyncSession, mandate: Mandate, *, firm: Firm,
     return policy, [f for f in standing if f["excess"] > was.get(f["term"], 0.0)]
 
 
+async def purchases_widen(session: AsyncSession, mandate: Mandate, *, firm: Firm, orders: list[dict]) -> list[str]:
+    """For an approved order set: why its purchases may not be placed against a sleeve limit or the credit floor. The
+    book after the whole set is read against the book after its sales alone, so only what the purchases add is refused,
+    past what an exception holds and the little a price may move between proposal and approval. Writes nothing."""
+    policy = await in_force(session, mandate.id)
+    terms = _terms_view(policy) if policy else None
+    if not ips_sleeves.limited(terms):
+        return []
+    ids = [uuid.UUID(str(o["instrument_id"])) for o in orders]
+    instruments = {str(i.id): i for i in (await session.execute(
+        select(Instrument).where(Instrument.firm_id == firm.id, Instrument.id.in_(ids)))).scalars().all()}
+    known = [{**o, "instrument": instruments[str(o["instrument_id"])]} for o in orders if str(o["instrument_id"]) in instruments]
+    read = await ips_sleeves.reader(session, firm.id)
+
+    async def after(subset: list[dict]) -> list[dict]:
+        book = await book_after(session, mandate, firm=firm, orders=subset, read=read)
+        return ips_sleeves.findings(terms, book["positions_after"]) if book["total"] > 0 else []
+
+    sold = {f["term"]: f["excess"] for f in await after([o for o in known if o["side"] == "sell"])}
+    standing, _ = _split(await after(known), await _exceptions(session, policy, firm_time.today(firm)))
+    return [ips_sleeves.refusal(f, policy.version) for f in standing if f["excess"] > sold.get(f["term"], 0.0) + WORSE_BY]
+
+
+async def unread_purchases(session: AsyncSession, policy: InvestmentPolicy | None, *, firm_id: uuid.UUID,
+                           orders: list[dict]) -> list[str]:
+    """What to name on a direct order's card: a purchase a sleeve limit or the credit floor cannot read."""
+    terms = _terms_view(policy) if policy else None
+    if not ips_sleeves.limited(terms):
+        return []
+    read = await ips_sleeves.reader(session, firm_id)
+    said = [ips_sleeves.unread(terms, o["symbol"], read(o["instrument"])) for o in orders if o["side"] == "buy"]
+    return [x for x in said if x]
+
+
 async def _view(session: AsyncSession, mandate: Mandate, household: Household | None, prices: dict, today: date) -> dict:
     policy = await in_force(session, mandate.id)
     targets, band, model_name = await model_terms(session, mandate.model_portfolio_id)
     terms = _terms_view(policy) if policy else None
-    book = await _book(session, mandate, terms["restricted"] if terms else [], prices)
+    read = await ips_sleeves.reader(session, mandate.firm_id) if ips_sleeves.limited(terms) else None
+    book = await _book(session, mandate, terms["restricted"] if terms else [], prices, read)
     row = {
         "mandate_id": str(mandate.id), "mandate": mandate.name, "model": model_name,
         "household_id": str(household.id) if household else None, "household": household.name if household else None,
@@ -239,7 +302,7 @@ async def _view(session: AsyncSession, mandate: Mandate, household: Household | 
         "ips": terms, "weights": {c: round(w, 4) for c, w in book["weights"].items()},
         "targets": terms["targets"] if terms else targets, "drift_band": terms["drift_band"] if terms else band,
         "price_source": "synthetic" if book["synthetic"] else "market", "findings": [], "excepted": [],
-        "model_drift": None,
+        "model_drift": None, "limits": [], "unassessed": [],
     }
     if terms is None:
         row["status"] = "no_ips"
@@ -255,7 +318,12 @@ async def _view(session: AsyncSession, mandate: Mandate, household: Household | 
     found = findings_of(terms, weights=book["weights"], positions=book["positions"],
                         profile={"risk_profile": profile, "capacity_for_loss": capacity})
     row["findings"], row["excepted"] = _split(found, await _exceptions(session, policy, today))
-    row["status"] = "breach" if row["findings"] else "excepted" if row["excepted"] else "within"
+    if ips_sleeves.limited(terms):
+        row["limits"] = ips_sleeves.assess(terms, book["positions"])
+        row["unassessed"] = [x for x in row["limits"] if x["status"] == "not_assessed"]
+    # A term that cannot be read from what is on file keeps a mandate from reading as inside every term.
+    row["status"] = ("breach" if row["findings"] else "excepted" if row["excepted"]
+                     else "not_assessed" if row["unassessed"] else "within")
     return row
 
 
@@ -355,10 +423,12 @@ def _targets(given: dict) -> dict[str, float]:
 
 async def prepare_record(session: AsyncSession, mandate_id: uuid.UUID, *, firm_id: uuid.UUID, accepted_on: date | None,
                          document: str | None, targets: dict | None = None, drift_band=None, max_position=None,
-                         min_cash=None, restricted: list | None = None, reason: str | None = None, guardrail_spending: dict | None = None) -> dict:
+                         min_cash=None, restricted: list | None = None, reason: str | None = None, guardrail_spending: dict | None = None,
+                         bands=None, sleeve_limits=None, credit_floor: str | None = None) -> dict:
     """Everything recording would refuse, refused without writing, so a Confirm card that would only
     fail is not shown. Left out, the targets and band are the model's and the restrictions the mandate's
-    exclusions; the limits have no default, because only the document can say what they are."""
+    exclusions; the limits have no default, because only the document can say what they are. Class bands, sleeve limits
+    and the credit floor left out are carried from the version in force, and "none" removes them."""
     mandate = await session.get(Mandate, mandate_id)
     if mandate is None or mandate.firm_id != firm_id or not mandate.is_active:
         raise IpsError("Mandate not found.")
@@ -409,10 +479,16 @@ async def prepare_record(session: AsyncSession, mandate_id: uuid.UUID, *, firm_i
             raise IpsError(str(exc))
     elif was is not None and was.guardrail_spending:
         guard = dict(was.guardrail_spending)
-    ready = {"mandate": mandate, "accepted_on": accepted_on, "document": named, "targets": weights, "drift_band": band,
+    try:
+        construction = ips_sleeves.prepare_terms(bands=bands, sleeve_limits=sleeve_limits, credit_floor=credit_floor, was=was,
+                                                 targets=weights, drift_band=band, ceiling=ceiling, capacity=capacity)
+    except ips_sleeves.SleeveError as exc:
+        raise IpsError(str(exc))
+    ready = {**construction, "mandate": mandate, "accepted_on": accepted_on, "document": named, "targets": weights, "drift_band": band,
              "max_position": limit, "min_cash": floor, "restricted": barred, "reason": why, "was": was, "guardrail_spending": guard,
              "version": (was.version if was else 0) + 1, "profile": {"risk_profile": profile, "capacity_for_loss": capacity}}
-    if was and all((_terms_view(was)[k]) == ready[k] for k in ("targets", "drift_band", "max_position", "min_cash", "restricted", "guardrail_spending")):
+    if (was and all((_terms_view(was)[k]) == ready[k] for k in ("targets", "drift_band", "max_position", "min_cash", "restricted", "guardrail_spending"))
+            and (was.bands or None, was.sleeve_limits or None) == (ready["bands"], ready["sleeve_limits"])):
         raise IpsError(f"These are the terms of version {was.version}.")
     return ready
 
@@ -422,16 +498,18 @@ def _row(ready: dict, *, firm_id: uuid.UUID, by: str, role: str, source: str) ->
         firm_id=firm_id, mandate_id=ready["mandate"].id, version=ready["version"], accepted_on=ready["accepted_on"],
         targets=ready["targets"], drift_band=ready["drift_band"], max_position=ready["max_position"],
         min_cash=ready["min_cash"], restricted=ready["restricted"], guardrail_spending=ready["guardrail_spending"], profile=ready["profile"], document=ready["document"],
+        bands=ready["bands"], sleeve_limits=ready["sleeve_limits"],
         reason=ready["reason"], source=source, recorded_by=by, recorded_by_role=role)
 
 
 async def record(session: AsyncSession, mandate_id: uuid.UUID, *, firm_id: uuid.UUID, accepted_on: date | None,
                  document: str | None, by: str, role: str, targets: dict | None = None, drift_band=None,
                  max_position=None, min_cash=None, restricted: list | None = None, reason: str | None = None,
-                 guardrail_spending: dict | None = None) -> dict:
+                 guardrail_spending: dict | None = None, bands=None, sleeve_limits=None, credit_floor: str | None = None) -> dict:
     ready = await prepare_record(session, mandate_id, firm_id=firm_id, accepted_on=accepted_on, document=document,
                                  targets=targets, drift_band=drift_band, max_position=max_position, min_cash=min_cash,
-                                 restricted=restricted, reason=reason, guardrail_spending=guardrail_spending)
+                                 restricted=restricted, reason=reason, guardrail_spending=guardrail_spending, bands=bands,
+                                 sleeve_limits=sleeve_limits, credit_floor=credit_floor)
     policy = _row(ready, firm_id=firm_id, by=by, role=str(role), source="recorded")
     session.add(policy)
     await session.flush()
@@ -440,6 +518,7 @@ async def record(session: AsyncSession, mandate_id: uuid.UUID, *, firm_id: uuid.
         "accepted_on": policy.accepted_on.isoformat(), "targets": policy.targets, "drift_band": ready["drift_band"],
         "max_position": ready["max_position"], "min_cash": ready["min_cash"], "restricted": ready["restricted"],
         "guardrail_spending": ready["guardrail_spending"], "document": ready["document"], "reason": ready["reason"],
+        "bands": ready["bands"], "sleeve_limits": ready["sleeve_limits"],
     })
     return {**await for_mandate(session, mandate_id, firm_id=firm_id), "version": policy.version}
 

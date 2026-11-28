@@ -11,7 +11,7 @@ import uuid
 from app.agents._common import firm_voice, narrate
 from app.agents._follow_up import FollowUpOnApproval
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
-from app.aurea_core import ips, markets, risk_profile
+from app.aurea_core import ips, ips_sleeves, markets, risk_profile
 from app.aurea_core.graph import household_brain, list_households
 from app.models.enums import AgentKey, AutonomyTier
 
@@ -50,7 +50,8 @@ def _policy_line(row: dict) -> str:
         return "No targets on file"
     weights = ", ".join(f"{c.replace('_', ' ')} {w:.0%}" for c, w in targets.items())
     source = f"IPS version {row['ips']['version']} in force" if row.get("ips") else f"the {row.get('model') or 'mandate'} model"
-    return f"{weights}; band ±{row.get('drift_band') or 0:.1%}; from {source}"
+    more = ips_sleeves.said_terms(row.get("ips"))
+    return f"{weights}; band ±{row.get('drift_band') or 0:.1%}; {more + '; ' if more else ''}from {source}"
 
 
 def _rrttllu(brain: dict) -> dict:

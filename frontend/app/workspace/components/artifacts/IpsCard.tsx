@@ -4,7 +4,11 @@ export type IpsStatus = "breach" | "excepted" | "within" | "not_assessed" | "no_
 
 export interface IpsFinding {
   term: string;
-  kind: "allocation" | "position" | "restricted" | "cash" | "profile";
+  kind: "allocation" | "position" | "restricted" | "cash" | "profile" | "sleeve" | "credit";
+  label?: string;
+  of?: "portfolio" | "equity" | "debt";
+  side?: "over" | "under";
+  certain?: boolean;
   asset_class?: string;
   symbol?: string;
   weight?: number;
@@ -16,7 +20,27 @@ export interface IpsFinding {
   accepted_by?: string;
 }
 
-export interface IpsTerms {
+/** A class's own band, sleeve limits and a credit floor: terms a version holds only where its document states them. */
+export interface IpsConstruction {
+  bands?: Record<string, { min: number; max: number }>;
+  sleeve_limits?: Record<string, { min: number | null; max: number | null; of: "portfolio" | "equity" }>;
+  credit_floor?: { rating: string; min_share: number } | null;
+}
+
+/** One sleeve limit or the credit floor against the book: the range its share lies in on what is on file. */
+export interface IpsLimit {
+  term: string;
+  label: string;
+  of: "portfolio" | "equity" | "debt";
+  min: number | null;
+  max: number | null;
+  low: number | null;
+  high: number | null;
+  status: "within" | "breach" | "not_assessed";
+  unrecorded: string[];
+}
+
+export interface IpsTerms extends IpsConstruction {
   id: string;
   version: number;
   accepted_on: string;
@@ -44,6 +68,8 @@ export interface IpsMandate {
   price_source: string;
   findings: IpsFinding[];
   excepted: IpsFinding[];
+  limits?: IpsLimit[];
+  unassessed?: IpsLimit[];
   model_drift: { max_drift: number; band: number; outside: boolean } | null;
 }
 
@@ -61,16 +87,72 @@ export function IpsStatusChip({ status }: { status: IpsStatus }) {
 }
 
 export const share = (v: number | null | undefined, dp = 1) => (v == null ? "—" : `${(v * 100).toFixed(dp)}%`);
+/** A term as it was recorded: nothing of what the document states is rounded away. */
+const exact = (v: number | null | undefined) => (v == null ? "—" : `${Math.round(v * 10000) / 100}%`);
 
 export function findingText(f: IpsFinding): string {
-  if (f.kind === "allocation") return `${(f.asset_class ?? "").replace(/_/g, " ")} ${share(f.weight)} · ${share(f.low, 0)}-${share(f.high, 0)}`;
+  if (f.kind === "allocation") return `${(f.asset_class ?? "").replace(/_/g, " ")} ${share(f.weight)} · ${exact(f.low)}-${exact(f.high)}`;
   if (f.kind === "position") return `${f.symbol} ${share(f.weight)} · limit ${share(f.limit, 0)}`;
   if (f.kind === "restricted") return `${f.symbol} ${share(f.weight)} · restricted`;
   if (f.kind === "cash") return `cash ${share(f.weight)} · floor ${share(f.limit, 0)}`;
+  if (f.kind === "sleeve" || f.kind === "credit") {
+    const least = f.certain ? "" : f.side === "over" ? "≥" : "≤";
+    return `${f.label} ${least}${share(f.weight)}${f.of === "equity" ? " of equity" : ""} · ${f.side === "over" ? "max" : "min"} ${exact(f.limit)}`;
+  }
   return "risk profile changed";
 }
 
-export function IpsFindings({ row }: { row: Pick<IpsMandate, "findings" | "excepted"> }) {
+const SLEEVE_TEXT: Record<string, string> = {
+  gold: "gold", large: "large cap", mid: "mid cap", small: "small cap", mid_and_small: "mid and small cap", international: "international equity",
+};
+const RATING_TEXT: Record<string, string> = { sovereign: "sovereign", aaa: "AAA", aa: "AA", a: "A" };
+const bound = (low: number | null, high: number | null) =>
+  low != null && high != null ? `${exact(low)}-${exact(high)}` : high != null ? `max ${exact(high)}` : `min ${exact(low)}`;
+
+/** The construction terms of a version, one chip each. */
+export function constructionTerms(t: IpsConstruction): string[] {
+  return [
+    ...Object.entries(t.bands ?? {}).map(([c, b]) => `${c.replace(/_/g, " ")} band ${bound(b.min, b.max)}`),
+    ...Object.entries(t.sleeve_limits ?? {}).map(([s, l]) => `${SLEEVE_TEXT[s] ?? s} ${bound(l.min, l.max)}${l.of === "equity" ? " of equity" : ""}`),
+    ...(t.credit_floor ? [`debt ${RATING_TEXT[t.credit_floor.rating] ?? t.credit_floor.rating} or better min ${exact(t.credit_floor.min_share)}`] : []),
+  ];
+}
+
+const LIMIT_STATE: Record<IpsLimit["status"], [string, string]> = {
+  within: ["within", "text-ok"], breach: ["outside", "text-crit"], not_assessed: ["not assessed", "text-ink-muted"],
+};
+const onFile = (l: IpsLimit) =>
+  l.low == null ? "none held" : l.low === l.high ? share(l.low) : `${share(l.low)}-${share(l.high)}`;
+
+function Limits({ limits }: { limits: IpsLimit[] }) {
+  return (
+    <table className="w-full border-t border-border-soft text-sm" data-testid="ips-limits">
+      <thead>
+        <tr className="text-left text-[10px] uppercase tracking-wide text-ink-muted">
+          <th className="px-3 py-1.5 font-medium">Term</th>
+          <th className="px-3 py-1.5 font-medium">Limit</th>
+          <th className="px-3 py-1.5 font-medium">On file</th>
+          <th className="px-3 py-1.5 text-right font-medium">State</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-border-soft">
+        {limits.map((l) => (
+          <tr key={l.term} data-testid="ips-limit">
+            <td className="px-3 py-1.5 text-ink">
+              {l.label}
+              {l.unrecorded.length > 0 && <div className="font-mono text-[11px] text-ink-muted" title="not fully recorded">not recorded: {l.unrecorded.join(", ")}</div>}
+            </td>
+            <td className="px-3 py-1.5 font-mono text-xs text-ink-muted">{bound(l.min, l.max)}{l.of === "portfolio" ? "" : ` of ${l.of}`}</td>
+            <td className="px-3 py-1.5 font-mono text-xs tabular-nums text-ink">{onFile(l)}</td>
+            <td className="px-3 py-1.5 text-right"><span className={`chip ${LIMIT_STATE[l.status][1]}`}>{LIMIT_STATE[l.status][0]}</span></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export function IpsFindings({ row }: { row: Pick<IpsMandate, "findings" | "excepted" | "unassessed"> }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {row.findings.map((f) => <span key={f.term} className="chip text-crit" data-testid="ips-finding">{findingText(f)}</span>)}
@@ -78,6 +160,9 @@ export function IpsFindings({ row }: { row: Pick<IpsMandate, "findings" | "excep
         <span key={f.term} className="chip text-warn" title={`${f.reason ?? ""} · ${f.accepted_by ?? ""}`} data-testid="ips-excepted">
           {findingText(f)} · to {reviewDay(f.until)}
         </span>
+      ))}
+      {row.unassessed?.map((l) => (
+        <span key={l.term} className="chip text-ink-muted" title={l.unrecorded.join(", ")} data-testid="ips-unassessed">{l.label} not assessed</span>
       ))}
     </div>
   );
@@ -154,6 +239,7 @@ export function IpsCard({ result }: { result: any }) {
         </div>
       </div>
       <Rows rows={[m]} />
+      {m.limits && m.limits.length > 0 && <Limits limits={m.limits} />}
       {m.ips && (
         <div className="flex flex-wrap gap-1.5 border-t border-border-soft px-3 py-2">
           {Object.entries(m.ips.targets).map(([c, w]) => <span key={c} className="chip text-ink-muted">{c.replace(/_/g, " ")} {share(w, 0)}</span>)}
@@ -161,6 +247,7 @@ export function IpsCard({ result }: { result: any }) {
           {m.ips.max_position != null && <span className="chip text-ink-muted">largest holding {share(m.ips.max_position, 0)}</span>}
           {m.ips.min_cash != null && <span className="chip text-ink-muted">cash floor {share(m.ips.min_cash, 0)}</span>}
           {m.ips.restricted.map((r) => <span key={r} className="chip text-ink-muted">restricted {r}</span>)}
+          {constructionTerms(m.ips).map((t) => <span key={t} className="chip text-ink-muted" data-testid="ips-construction-term">{t}</span>)}
           <span className="chip text-ink-muted" title={m.ips.document}>accepted {reviewDay(m.ips.accepted_on)}</span>
         </div>
       )}

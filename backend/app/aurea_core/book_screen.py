@@ -48,6 +48,8 @@ async def _equity(session: AsyncSession, brain: dict) -> list[dict]:
         if policy:
             target = float((policy.targets or {}).get("equity", 0.0))
             band, against = float(policy.drift_band), "ips"
+            if own := (policy.bands or {}).get("equity"):      # equity's own band stands over the single one (B-429)
+                band = round(own["max"] - target, 6)
         elif mandate and mandate.model_portfolio_id:
             model = await session.get(ModelPortfolio, mandate.model_portfolio_id)
             target = await model_equity(session, mandate.model_portfolio_id)

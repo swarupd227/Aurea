@@ -26,6 +26,7 @@ interface Rebalance {
   cash: { now: number; after: number };
   measured_against: string;
   gain_budget?: any;
+  bands?: Record<string, { min: number; max: number }>;
 }
 
 interface Proposal {
@@ -57,7 +58,9 @@ function RebalanceFigures({ r }: { r: Rebalance }) {
         </tr></thead>
         <tbody className="divide-y divide-border-soft font-mono tabular-nums">
           {r.classes.map((c) => {
-            const off = c.target != null && r.band != null && Math.abs(c.after - c.target) > r.band;
+            const own = r.bands?.[c.class];
+            const off = own ? c.after > own.max + 1e-4 || c.after < own.min - 1e-4
+              : c.target != null && r.band != null && Math.abs(c.after - c.target) > r.band;
             return (
               <tr key={c.class}>
                 <td className="py-1 font-sans text-ink">{label(c.class)}</td>
@@ -79,7 +82,7 @@ function RebalanceFigures({ r }: { r: Rebalance }) {
         </div>
       )}
       <div className="flex flex-wrap gap-1">
-        <span className="chip">drift {pct(r.max_drift)} / band {pct(r.band)} · {r.measured_against}</span>
+        <span className="chip">drift {pct(r.max_drift)} / band {pct(r.band)}{r.bands ? " · class bands" : ""} · {r.measured_against}</span>
         <span className={`chip ${over ? "text-crit" : ""}`}>gain {say(r.gain)}{r.budget != null ? ` / ${r.gain_budget?.amount != null ? "headroom" : "budget"} ${say(r.budget)}` : " · no budget on file"}</span>
         {atBudget && <span className="chip text-warn">at the tax budget</span>}
         {r.harvested > 0 && <span className="chip text-ok">harvested {say(r.harvested)}</span>}

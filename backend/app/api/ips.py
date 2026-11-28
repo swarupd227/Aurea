@@ -34,6 +34,10 @@ class RecordIn(BaseModel):
     min_cash: float | None = None
     restricted: list[str] | None = None
     reason: str | None = None
+    # B-429, as record_ips takes them: "commodity 5-10", "mid_and_small max 30 of equity", "AAA 80"; "none" removes.
+    bands: list[str] | None = None
+    sleeve_limits: list[str] | None = None
+    credit_floor: str | None = None
 
 
 def _rights(user: User) -> dict:

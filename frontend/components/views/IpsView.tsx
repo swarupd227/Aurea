@@ -22,11 +22,24 @@ interface Panel {
   min_cash: string;
   restricted: string;
   reason: string;
+  /** Construction terms, written as record_ips takes them. */
+  bands: string;
+  sleeves: string;
+  floor: string;
 }
 
 const percent = (v: number | null | undefined) => (v == null ? "" : String(Math.round(v * 10000) / 100));
 const fraction = (v: string) => (v.trim() === "" ? null : Number(v) / 100);
 const given = (targets: Record<string, string>) => Object.entries(targets).filter(([, v]) => Number(v) > 0);
+const written = (low: number | null, high: number | null) =>
+  low != null && high != null ? `${percent(low)}-${percent(high)}` : high != null ? `max ${percent(high)}` : `min ${percent(low)}`;
+const writtenBands = (m: IpsMandate) => Object.entries(m.ips?.bands ?? {}).map(([c, b]) => `${c} ${written(b.min, b.max)}`).join("; ");
+const writtenSleeves = (m: IpsMandate) => Object.entries(m.ips?.sleeve_limits ?? {})
+  .map(([s, l]) => `${s} ${written(l.min, l.max)}${s === "gold" ? "" : ` of ${l.of}`}`).join("; ");
+const writtenFloor = (m: IpsMandate) => (m.ips?.credit_floor ? `${m.ips.credit_floor.rating} ${percent(m.ips.credit_floor.min_share)}` : "");
+/** Left empty, a construction term is removed: the form is prefilled with what the version in force holds. */
+const lines = (v: string) => (v.trim() ? v.split(/[;,]/).map((x) => x.trim()).filter(Boolean) : ["none"]);
+const said = (name: string, v: string, before: string) => (v.trim() ? `${name}: ${v.trim()}.` : before ? `Remove the ${name.toLowerCase()}.` : "");
 
 /** The whole record in words, so the conversation's Confirm card has every term to name. */
 function spoken(p: Panel): string {
@@ -36,6 +49,8 @@ function spoken(p: Panel): string {
     p.max_position.trim() ? `Position limit ${p.max_position}%.` : "No position limit.",
     p.min_cash.trim() ? `Cash floor ${p.min_cash}%.` : "No cash floor.",
     p.restricted.trim() ? `Restricted: ${p.restricted.trim()}.` : "Nothing restricted.",
+    said("Class bands", p.bands, writtenBands(p.m)), said("Sleeve limits", p.sleeves, writtenSleeves(p.m)),
+    said("Credit floor", p.floor, writtenFloor(p.m)),
     p.reason.trim() ? `Reason: ${p.reason.trim()}.` : "",
   ].filter(Boolean).join(" ");
 }
@@ -66,6 +81,7 @@ export function IpsView({ household = null }: { household?: string | null }) {
     targets: Object.fromEntries(classes.map((c) => [c, percent(m.targets[c])])),
     band: percent(m.drift_band), max_position: percent(m.ips?.max_position), min_cash: percent(m.ips?.min_cash),
     restricted: (m.ips?.restricted ?? []).join(", "),
+    bands: writtenBands(m), sleeves: writtenSleeves(m), floor: writtenFloor(m),
   });
 
   async function send() {
@@ -85,6 +101,7 @@ export function IpsView({ household = null }: { household?: string | null }) {
           targets: Object.fromEntries(given(panel.targets).map(([c, v]) => [c, Number(v) / 100])),
           drift_band: fraction(panel.band), max_position: fraction(panel.max_position), min_cash: fraction(panel.min_cash),
           restricted: panel.restricted.split(",").map((x) => x.trim()).filter(Boolean),
+          bands: lines(panel.bands), sleeve_limits: lines(panel.sleeves), credit_floor: panel.floor.trim() || "none",
         },
       });
       setMsg(`${r.mandate}: IPS v${r.version}, ${r.status.replace(/_/g, " ")}`);
@@ -207,6 +224,13 @@ export function IpsView({ household = null }: { household?: string | null }) {
                                   <input className="input min-w-48 flex-1 text-xs" aria-label="Reason" placeholder="Reason" value={open.reason}
                                     onChange={(e) => setPanel({ ...open, reason: e.target.value })} />
                                 )}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2" data-testid="ips-construction">
+                                {([["bands", "Class bands", "commodity 5-10"], ["sleeves", "Sleeve limits", "gold 5-10; mid_and_small max 30 of equity"],
+                                  ["floor", "Credit floor", "AAA 80"]] as const).map(([key, label, form]) => (
+                                  <input key={key} className="input min-w-48 flex-1 text-xs" aria-label={label} title={`as: ${form}`} placeholder={label}
+                                    data-testid={`ips-${key}`} value={open[key]} onChange={(e) => setPanel({ ...open, [key]: e.target.value })} />
+                                ))}
                               </div>
                               <div className="flex gap-2">
                                 <button className="btn-primary text-xs" data-testid="ips-confirm-yes" disabled={busy || !ready} onClick={send}>

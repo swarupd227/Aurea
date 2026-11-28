@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from app.agents._common import firm_voice, narrate
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
-from app.aurea_core import cash_movement, consent, firm_time, gain_budget, harvest_guard, india_onboarding, ips, knowledge, licences, markets, shelf, tax_india, wash_sale
+from app.aurea_core import cash_movement, consent, firm_time, gain_budget, harvest_guard, india_onboarding, ips, ips_sleeves, knowledge, licences, markets, shelf, tax_india, wash_sale
 from app.aurea_core.risk_profile import CAPACITY_EQUITY_MAX as _CAPACITY_EQUITY_MAX, model_fit, on_file
 from app.aurea_core.rebalancing import Lot, Position, WashSaleGuard, indian_unit_dp, optimise
 from app.aurea_core.valuation import latest_prices
@@ -180,7 +180,12 @@ class DriftRebalancingAgent(BaseAgent):
             "target_weights": target_weights,
             "ips": {**ips.stamp(policy),
                     "max_position": float(policy.max_position) if policy.max_position is not None else None,
-                    "min_cash": float(policy.min_cash) if policy.min_cash is not None else None} if policy else None,
+                    "min_cash": float(policy.min_cash) if policy.min_cash is not None else None,
+                    **ips_sleeves.carried(policy)} if policy else None,
+            # B-429: a revision's band holds this run alone, class bands included; the readings serve the sleeve limits.
+            "class_bands": None if ov.get("drift_band") is not None else ips_sleeves.carried(policy).get("bands"),
+            "sleeve_readings": await ips_sleeves.readings_for(s, ctx.firm.id, ips_sleeves.carried(policy),
+                [p["instrument_id"] for p in (*positions, *model_picks.values())]),
             "cgt_budget": cgt_budget,
             "gain_budget": gain_budget.slim(taxpayer) if taxpayer else None,
             "positions": positions,
@@ -244,7 +249,10 @@ class DriftRebalancingAgent(BaseAgent):
         say = markets.money_for(ctx.firm)
         stcg_budget = (india or {}).get("stcg_budget")
         policy = sensed.get("ips") or {}
+        limits = ips_sleeves.BuyLimits.for_run(policy, sensed.get("sleeve_readings") or {}, sensed["positions"], sensed["cash"])
+        class_bands = sensed.get("class_bands") or {}
         result = optimise(
+            class_bands={c: (b["min"], b["max"]) for c, b in class_bands.items()}, sleeves=limits,
             wash=WashSaleGuard(no_loss_sale=rules.get("no_loss_sale") or {}, no_buy=rules.get("no_buy") or {},
                                no_sell=rules.get("no_sell") or {}),
             fifo=bool(india), whole_units=bool(india), say_money=say,
@@ -265,6 +273,8 @@ class DriftRebalancingAgent(BaseAgent):
         )
         if not result.needs_rebalance:
             return []
+        if limits:
+            result.limitations.extend(limits.after(result.orders))
 
         # Risk capacity guardrail (F1): the proposed equity weight must sit inside what
         # the client can financially absorb.
@@ -389,7 +399,8 @@ class DriftRebalancingAgent(BaseAgent):
 
         title = (
             f"Rebalance {sensed['mandate']['name']}: max drift "
-            f"{result.max_drift:.1%} exceeds {result.drift_band:.0%} band"
+            + (f"{result.max_drift:.1%}, outside its IPS bands" if class_bands
+               else f"{result.max_drift:.1%} exceeds {result.drift_band:.0%} band")
         ) if result.drifted else f"Sell down {sensed['mandate']['name']}: holdings outside its IPS"
         summary = (
             f"{len(sells)} sell / {len(buys)} buy orders, turnover "
@@ -427,9 +438,13 @@ class DriftRebalancingAgent(BaseAgent):
         policy = sensed.get("ips")
         measured = (f"its accepted IPS (version {policy['version']})" if policy
                     else f"the {sensed['model']['name']} model, as no IPS is on file")
+        banded = sensed.get("class_bands")
+        tolerance = "the bands its IPS sets" if banded else f"its {result.drift_band:.0%} tolerance"
+        if banded:
+            drift_lines += f"\n  Class bands in the IPS: {ips_sleeves.said_bands(banded)}; other classes within the single band"
         fallback = (
-            (f"The {sensed['mandate']['name']} mandate has drifted beyond its "
-             f"{result.drift_band:.0%} tolerance against {measured} (max drift {result.max_drift:.1%}). The proposed "
+            (f"The {sensed['mandate']['name']} mandate has drifted beyond "
+             f"{tolerance} against {measured} (max drift {result.max_drift:.1%}). The proposed "
              f"order set realigns the portfolio to target while managing tax: estimated realised "
              if result.drifted else
              f"The {sensed['mandate']['name']} mandate holds positions its IPS does not allow. The proposed order set "
@@ -504,6 +519,10 @@ class DriftRebalancingAgent(BaseAgent):
                 return {"executed": False,
                         "note": (f"Nothing was placed: IPS version {newer.version} has been recorded since this was "
                                  f"proposed. Run the agent again for a fresh set.")}
+            # A modified set, or a fact recorded since, may leave a purchase outside a sleeve limit or the credit floor (B-429).
+            widened = await ips.purchases_widen(ctx.session, mandate, firm=ctx.firm, orders=order_set)
+            if widened:
+                return {"executed": False, "note": f"Nothing was placed: {' '.join(widened)} Run the agent again for a fresh set."}
             household_id = await wash_sale.household_of(ctx.session, mandate)
             household = await ctx.session.get(Household, household_id) if household_id else None
             if harvest_guard.applies(ctx.firm, household.values if household else None):

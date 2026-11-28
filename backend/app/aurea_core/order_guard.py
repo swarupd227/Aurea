@@ -21,7 +21,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import cash_movement, exits, firm_time, fund_acceptance, gain_budget, guardianship, harvest_guard, india_onboarding, ips, kyc_india, lrs, pledges, product_fit, product_gates, shelf, wash_sale
+from app.aurea_core import cash_movement, exits, firm_time, fund_acceptance, gain_budget, guardianship, harvest_guard, india_onboarding, ips, ips_sleeves, kyc_india, lrs, pledges, product_fit, product_gates, shelf, wash_sale
 from app.aurea_core import orders as order_engine
 from app.aurea_core.equity_comp import CONCENTRATED
 from app.aurea_core.risk_profile import CAPACITY_EQUITY_MAX
@@ -91,6 +91,8 @@ async def _fit(session: AsyncSession, firm: Firm, mandate: Mandate, filling: lis
 
 def _said(found: dict, policy: InvestmentPolicy) -> str:
     v = f"IPS version {policy.version}"
+    if found["kind"] in ("sleeve", "credit"):
+        return ips_sleeves.refusal(found, policy.version)
     if found["kind"] == "restricted":
         return f"{found['symbol']} is restricted by {v}."
     if found["kind"] == "position":
@@ -145,6 +147,9 @@ async def review(session: AsyncSession, *, firm: Firm, mandate: Mandate, account
                 and ips.restricted_by(instruments[o["symbol"]], excluded)
                 and not ips.restricted_by(instruments[o["symbol"]], in_ips)]
     refused += [_said(found, policy) for found in breaches]
+    # A purchase a sleeve limit or the credit floor cannot read goes ahead and is named (B-429).
+    notes = [*(notes or []), *await ips.unread_purchases(session, policy, firm_id=firm.id, orders=[
+        {**o, "instrument": instruments[o["symbol"]]} for o in filling])]
     fit, concentrated = await _fit(session, firm, mandate, filling, instruments)
     refused += fit
     off_shelf, watched = await shelf.order_refusals(session, firm, mandate, filling)

@@ -16,7 +16,7 @@ from datetime import timedelta
 from sqlalchemy import select
 
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
-from app.aurea_core import firm_time, ips
+from app.aurea_core import firm_time, ips, ips_sleeves
 from app.models.enums import AgentKey, AutonomyTier, RecommendationStatus
 from app.models.governance import Recommendation
 from app.models.graph import Mandate
@@ -25,6 +25,8 @@ from app.models.identity import User
 
 def _words(f: dict) -> str:
     kind = f["kind"]
+    if kind in ("sleeve", "credit"):
+        return ips_sleeves.words(f)
     if kind == "allocation":
         return (f"{f['asset_class'].replace('_', ' ')} {f['weight']:.1%} against a range of "
                 f"{f['low']:.1%} to {f['high']:.1%}")

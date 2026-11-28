@@ -258,6 +258,9 @@ async def bootstrap() -> None:
         await conn.execute(text("ALTER TABLE income_stream ADD COLUMN IF NOT EXISTS end_age INTEGER"))
         # B-180: the guardrail spending terms a client agreed, on the IPS. Empty on every version recorded before.
         await conn.execute(text("ALTER TABLE investment_policy ADD COLUMN IF NOT EXISTS guardrail_spending JSON"))
+        # B-429: per-class bands, sleeve limits and a credit floor on the IPS. Empty on every version recorded before.
+        await conn.execute(text("ALTER TABLE investment_policy ADD COLUMN IF NOT EXISTS bands JSON"))
+        await conn.execute(text("ALTER TABLE investment_policy ADD COLUMN IF NOT EXISTS sleeve_limits JSON"))
         # B-255: the currency a segment's minimum is stated in. Empty on every row before, which was US dollars.
         await conn.execute(text("ALTER TABLE firm_segment ADD COLUMN IF NOT EXISTS currency VARCHAR(8)"))
         # B-290: the ticket-size category a product sits in (SIF, PMS, AIF). Empty on every decision recorded before: not gated.

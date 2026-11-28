@@ -412,6 +412,12 @@ async def prepare_decision(session: AsyncSession, firm_id: uuid.UUID, mandate_id
                 raise RiskProfileError(
                     f"IPS version {policy.version} holds {equity:.0%} equity, above the {ceiling:.0%} ceiling for "
                     f"{row.capacity} capacity. Record a new IPS within the ceiling first.")
+            # An equity band of its own (B-429) says how far the book may go, so its top is held to the ceiling too.
+            most = float(((policy.bands or {}).get("equity") or {}).get("max", 0.0))
+            if most > ceiling:
+                raise RiskProfileError(
+                    f"IPS version {policy.version} allows up to {most:.0%} equity, above the {ceiling:.0%} ceiling for "
+                    f"{row.capacity} capacity. Record a new IPS within the ceiling first.")
         else:
             equity = await model_equity(session, mandate.model_portfolio_id)
             if equity is not None and equity > ceiling:

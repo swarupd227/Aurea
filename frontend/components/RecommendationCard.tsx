@@ -40,8 +40,13 @@ function DriftAnalysis({ payload, ev, orders }: { payload: any; ev: any; orders:
   const mandateType: string = payload.mandate?.type || "";
   const drifts: Record<string, number> = payload.drifts || {};
   const targets: Record<string, number> = payload.target_weights || {};
+  // A class the IPS gives its own band is read against that, not the single one.
+  const bands: Record<string, { min: number; max: number }> = payload.ips?.bands ?? {};
+  const outside = (c: string) => bands[c]
+    ? (targets[c] ?? 0) + (drifts[c] ?? 0) > bands[c].max + 1e-4 || (targets[c] ?? 0) + (drifts[c] ?? 0) < bands[c].min - 1e-4
+    : Math.abs(drifts[c] ?? 0) > band;
   const breaching = Object.keys(targets)
-    .filter((c) => c !== "cash" && Math.abs(drifts[c] ?? 0) > band)
+    .filter((c) => c !== "cash" && outside(c))
     .sort((a, b) => Math.abs(drifts[b] ?? 0) - Math.abs(drifts[a] ?? 0));
   const budgetUse = budget && budget > 0 ? Math.min(Math.max(realised / budget, 0), 1) : 0;
   const overBudget = budget != null && realised > budget;
@@ -53,7 +58,7 @@ function DriftAnalysis({ payload, ev, orders }: { payload: any; ev: any; orders:
         <div className={panel}>
           <div className="flex items-center gap-1.5 text-xs text-ink-muted mb-1"><Target size={13} /> Max drift</div>
           <div className="text-lg font-semibold text-ink tabular-nums">{pctf(maxDrift)}</div>
-          <div className="text-xs text-ink-muted">band {pctf(band)}</div>
+          <div className="text-xs text-ink-muted">band {pctf(band)}{Object.keys(bands).length > 0 && " · class bands in the IPS"}</div>
           {breaching.length > 0 && (
             <div className="mt-1.5 text-xs text-ink-soft">
               {breaching.slice(0, 3).map((c) => (

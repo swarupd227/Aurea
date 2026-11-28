@@ -286,6 +286,10 @@ def optimise(
     held_back: float = 0.0,
     # Instruments the product shelf bars. They stay where they are and are never added to.
     not_buyable: set[str] | frozenset[str] = frozenset(),
+    # An IPS's terms of construction (B-429): a class's own (lowest, highest) share, which stands over `drift_band`, and
+    # the sleeve limits and credit floor a purchase may not take further outside (`ips_sleeves.BuyLimits`).
+    class_bands: dict[str, tuple[float, float]] | None = None,
+    sleeves=None,
 ) -> RebalanceResult:
     total_value = sum(p.market_value for p in positions) + cash
     if total_value <= 0:
@@ -321,8 +325,16 @@ def optimise(
         here = [p for p in positions if p.asset_class == cls and not p.excluded]
         return (pick is not None or bool(here)) and not any(p.tradeable for p in here) and not (pick is not None and pick.tradeable)
 
+    def _past(cls: str, drift: float) -> int:
+        """1 where a class is over its band, -1 where it is under, 0 inside it."""
+        if cls not in (class_bands or {}):
+            return 1 if drift > drift_band else -1 if drift < -drift_band else 0
+        low, high = class_bands[cls]
+        weight = target_weights.get(cls, 0.0) + drift
+        return 1 if weight > high + 1e-6 else -1 if weight < low - 1e-6 else 0
+
     cannot_fill = {c for c, d in drifts.items() if c != "cash" and d < 0 and _unfillable(c)}
-    drifted = max((abs(d) for c, d in drifts.items() if c != "cash" and c not in cannot_fill), default=0.0) > drift_band
+    drifted = any(_past(c, d) for c, d in drifts.items() if c != "cash" and c not in cannot_fill)
     needs = drifted
 
     cgt_remaining = cgt_budget if cgt_budget is not None else float("inf")
@@ -424,7 +436,7 @@ def optimise(
 
         # 1. Sell over-weight classes.
         for cls, drift in sorted(drifts.items(), key=lambda kv: kv[1]):
-            if cls == "cash" or drift <= drift_band:
+            if cls == "cash" or _past(cls, drift) <= 0:
                 continue
             sell_value = drift * total_value - sold_of_class.get(cls, 0.0)  # amount over target
             cls_positions = sorted(
@@ -461,7 +473,7 @@ def optimise(
         # A class may fall short only because of what the IPS made us sell, so buys read it as it now stands.
         short = {c: d - sold_of_class.get(c, 0.0) / total_value for c, d in drifts.items()}
         for cls, drift in sorted(short.items(), key=lambda kv: kv[1], reverse=True):
-            if cls == "cash" or drift >= -drift_band:
+            if cls == "cash" or _past(cls, drift) >= 0:
                 continue
             wanted = (-drift) * total_value
             # Size the buy so the trade *and its fee* fit inside what is left.
@@ -504,6 +516,11 @@ def optimise(
                     f"buy and no account holds one — adviser to select manually."
                 )
                 continue
+            if sleeves is not None:
+                # A sleeve limit or the credit floor: where the first choice will not take it all, the one that takes most.
+                others = [p for p in (*candidates, pick) if p is not None and p.tradeable and p.price > 0
+                          and p.instrument_id not in {*wash.no_buy, *not_buyable, *restricted}]
+                target_pos = sleeves.prefer(target_pos, others, buy_value, orders)
             if not target_pos.tradeable:
                 # A private fund is subscribed to, not bought on a venue. Saying so is the
                 # difference between an adviser knowing what to do and an order that would
@@ -538,6 +555,17 @@ def optimise(
                         f"{max_position:.0%} of this mandate. {say_money(wanted - room)} to allocate to "
                         f"another instrument - adviser to select."
                     )
+            if sleeves is not None:
+                room, term = sleeves.room(target_pos, buy_value, orders)
+                if term:
+                    capped = True
+                    limitations.append(f"'{cls}' is {(-drift):.0%} under target, but more than {say_money(room)} of {target_pos.symbol} "
+                                       f"would take '{term}' further outside the IPS. {say_money(buy_value - room)} to allocate "
+                                       f"to another instrument - adviser to select.")
+                    buy_value = room
+                note = sleeves.unrecorded(target_pos) if buy_value > 0 else None
+                if note:
+                    limitations.append(note)
             # Size in quantity and then price it the way settlement will, stepping down a
             # tick if the rounded quantity does not fit. Checking the value alone is not
             # enough: the order carries the quantity, and that is what gets valued.
