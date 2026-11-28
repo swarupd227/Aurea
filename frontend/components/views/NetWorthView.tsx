@@ -13,6 +13,7 @@ import {
 import { ViewLink, useViewNav } from "./ViewNav";
 import { AllClients, ViewHeader } from "./ViewHeader";
 import { HeldAwaySection } from "./HeldAwaySection";
+import { AssetMixSection } from "./AssetMixSection";
 
 interface Panel {
   b: BalanceSheet;
@@ -154,6 +155,9 @@ export function NetWorthView({ household = null }: { household?: string | null }
         </div>
       </Card>
 
+      {/* The asset mix across everything on file (B-427), for one household. Re-read when the balance sheet changes. */}
+      {one && <AssetMixSection key={`${one.household_id}:${one.assets.total}`} householdId={one.household_id} />}
+
       {/* Held away, line by line, and how it is doing (B-198), for one household. */}
       {one && <HeldAwaySection householdId={one.household_id} household={one.household} canRecord={canRecord} asOf={data.as_of} />}
 
@@ -190,7 +194,7 @@ export function NetWorthView({ household = null }: { household?: string | null }
                           <>
                             <td className="px-4 py-2 text-right font-mono text-xs tabular-nums text-ink-muted">{money(b.assets.managed)}</td>
                             <td className="px-4 py-2 text-right font-mono text-xs tabular-nums text-ink-muted"
-                              title={`held away ${money(b.assets.held_away)} · retirement ${money(b.assets.retirement_accounts)} · cash ${money(b.assets.cash)} · property ${money(b.assets.property)}`}>{money(outsideBook(b))}</td>
+                              title={`held away ${money(b.assets.held_away)} · retirement ${money(b.assets.retirement_accounts)} · cash ${money(b.assets.cash)} · property ${money(b.assets.property)} · physical gold ${money(b.assets.gold)}`}>{money(outsideBook(b))}</td>
                             <td className="px-4 py-2 text-right font-mono text-xs tabular-nums text-ink-muted">{b.basis === "assets_only" ? "—" : money(b.liabilities.total)}</td>
                             <td className="px-4 py-2 text-right font-mono text-xs tabular-nums text-ink">{money(b.net_worth)}</td>
                           </>

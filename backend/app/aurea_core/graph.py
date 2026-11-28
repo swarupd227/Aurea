@@ -39,11 +39,15 @@ def held_away_of(persons, items, lines=()) -> float:
     recorded = sum(float(i.amount) for i in items
                    if i.kind == "held_away_investment" and not (lines and itemised_by(lines, i.person_id, i.name)))
     listed = sum(float(l.value) for l in lines)
+    return recorded + listed + sum(amount for _, amount in profile_held_away(persons, items, lines))
 
+
+def profile_held_away(persons, items, lines=()) -> list[tuple]:
+    """(person, amount) for each profile figure that counts: nothing recorded, line or total, stands in for it."""
     def covered(p) -> bool:
         return replaced_by(items, "held_away_investment", p) or any(
             l.entity_id is None and l.person_id in (None, p.id) for l in lines)
-    return recorded + listed + sum(float((p.profile or {}).get("held_away") or 0) for p in persons if not covered(p))
+    return [(p, float((p.profile or {}).get("held_away") or 0)) for p in persons if not covered(p)]
 
 
 async def household_brain(

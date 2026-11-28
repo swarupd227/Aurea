@@ -488,6 +488,10 @@ async def build(s, *, quotes: dict | None = None) -> Firm:
     from seed import india_programs
 
     await india_programs.add(s, firm)
+    # Physical gold for the Mehtas and the classes of the demonstration gold ETF and invented holdings (B-427).
+    from seed import india_asset_mix
+
+    await india_asset_mix.add(s, firm)
     return firm
 
 

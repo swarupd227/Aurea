@@ -53,6 +53,7 @@ from app.llm.india_governance_executors import IndiaGovernanceExecutors
 from app.llm.plan_record_executors import PlanRecordExecutors
 from app.llm.planning_fix_executors import PlanningFixExecutors
 from app.llm.scheme_executors import SchemeExecutors
+from app.llm.asset_mix_executors import AssetMixExecutors
 from app.models.enums import UserRole
 from app.models.graph import Account, Goal, Household, LegalEntity, Mandate, Person
 from app.models.portfolio import Holding, Instrument, Price
@@ -110,7 +111,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -456,6 +457,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             "set_kyc_review": self.set_kyc_review,
             # India, mutual fund schemes and their facts (B-426): app/llm/scheme_executors.py.
             **self._scheme_map(),
+            # The asset mix across the whole balance sheet (B-427): app/llm/asset_mix_executors.py.
+            **self._asset_mix_map(),
         }
 
         executor = executor_map.get(tool_key)
@@ -5799,6 +5802,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._india_batch_c_preview(tool_key, inputs))
         if tool_key in ("add_scheme", "record_scheme_facts"):
             return rows(*await self._scheme_preview(tool_key, inputs))
+        if tool_key == "record_asset_class":
+            return rows(*await self._asset_mix_preview(inputs))
         if tool_key in ("record_mf_figure", "record_agreement_contents", "record_family_determination", "cite_report_ad_approval"):
             return rows(*await self._india_rem_e_preview(tool_key, inputs))
         if tool_key in ("record_income_stream", "end_income_stream", "record_education_goal"):

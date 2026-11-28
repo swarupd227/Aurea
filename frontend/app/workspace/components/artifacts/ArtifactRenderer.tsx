@@ -78,6 +78,7 @@ import { ExitsCard } from "./ExitsCard";
 import { PlanCard } from "./PlanCard";
 import { ShelfCard } from "./ShelfCard";
 import { SchemeCard } from "./SchemeCard";
+import { AssetMixCard } from "./AssetMixCard";
 import { DistributionCard, ProductFitCard, TargetMarketCard } from "./ProductFitCard";
 import { TaxDocumentsCard, TradesCard } from "./TradesCard";
 import { AmlCard } from "./AmlCard";
@@ -324,6 +325,11 @@ export function artifactCard(artifact: Artifact) {
       case "end_balance_item":
         if (!Array.isArray(artifact.result?.households) && typeof artifact.result?.net_worth !== "number") return null;
         return <BalanceSheetCard result={artifact.result as any} />;
+      // The asset mix across the whole balance sheet, and a class recorded from a document (B-427).
+      case "read_asset_mix":
+      case "record_asset_class":
+        if (!Array.isArray(artifact.result?.classes) && typeof artifact.result?.reads_as !== "string") return null;
+        return <AssetMixCard result={artifact.result as any} />;
       // Held away, line by line, and how it is doing (B-198).
       case "read_held_away":
       case "record_held_away_holding":

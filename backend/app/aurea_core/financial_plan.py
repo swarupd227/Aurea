@@ -190,7 +190,7 @@ def _debts(items: list[dict], mu: float) -> list[dict]:
 def _projection(sheet: dict, debts: list[dict], mu: float, today: date) -> list[dict]:
     a = sheet["assets"]
     growing = a["managed"] + a["held_away"] + a["retirement_accounts"] + a["cash"]
-    fixed = a["property"] + a["business"] + a["other"]
+    fixed = a["property"] + a["business"] + a["gold"] + a["other"]
     surplus = sheet["cash_flow"]["surplus"] or 0.0
     balances = [dict(d) for d in debts]
     rows = []

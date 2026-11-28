@@ -22,7 +22,7 @@ export interface BalanceSheet {
   household: string;
   currency: string | null;
   people: { person_id: string; name: string }[];
-  assets: { managed: number; held_away: number; retirement_accounts: number; cash: number; property: number; business: number; other: number; total: number };
+  assets: { managed: number; held_away: number; retirement_accounts: number; cash: number; property: number; business: number; gold: number; other: number; total: number };
   liquid: number;
   liabilities: { total: number; by_kind: Record<string, number> };
   net_worth: number;

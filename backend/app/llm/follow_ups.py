@@ -181,6 +181,7 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
     "read_my_kyc_status": lambda i, r: [MY_WEALTH],
     "read_my_onboarding_status": lambda i, r: [MY_WEALTH],
     "read_scheme": lambda i, r: [("read_product_shelf", "Show me the product shelf.")],
+    "read_asset_mix": _client_picture("read_asset_mix"),
 }
 
 

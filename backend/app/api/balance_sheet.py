@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_firm
-from app.aurea_core import balance_sheet
+from app.aurea_core import asset_mix, balance_sheet
 from app.core.db import get_db
 from app.core.security import UserRole, require_roles
 from app.models.identity import User
@@ -69,6 +69,16 @@ async def read_household(household_id: uuid.UUID, user: User = ReaderDep, firm: 
     if view is None:
         raise HTTPException(status_code=404, detail="Household not found.")
     return {**view, **_rights(user)}
+
+
+@router.get("/households/{household_id}/asset-mix")
+async def read_asset_mix(household_id: uuid.UUID, user: User = ReaderDep, firm: Firm = Depends(current_firm),
+                         db: AsyncSession = Depends(get_db)):
+    """The household's asset mix across everything on file (B-427), as the tool `read_asset_mix` reads it. Staff only."""
+    view = await asset_mix.for_household(db, household_id, firm_id=firm.id)
+    if view is None:
+        raise HTTPException(status_code=404, detail="Household not found.")
+    return view
 
 
 @router.post("/households/{household_id}")

@@ -339,7 +339,11 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "read_balance_sheet":
     case "record_balance_item":
     case "end_balance_item":
+    // The asset mix sits on the client's net worth page (B-427); a class recorded for an instrument names no client.
+    case "read_asset_mix":
       return onClient("/studio/net-worth");
+    case "record_asset_class":
+      return typeof r.household_id === "string" ? onClient("/studio/net-worth") : null;
     // Held away, line by line (B-198): one household's lines sit on its net worth page.
     case "read_held_away":
     case "record_held_away_holding":

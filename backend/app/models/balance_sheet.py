@@ -15,7 +15,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
 
-ASSET_KINDS = ("held_away_investment", "pension", "cash", "property", "business", "other_asset")
+# `gold` is physical gold (jewellery, coins, bars) from a valuer's or the owner's document; gold held as a security is a holding.
+ASSET_KINDS = ("held_away_investment", "pension", "cash", "property", "business", "gold", "other_asset")
 LIABILITY_KINDS = ("mortgage", "personal_loan", "credit_card", "student_loan", "tax_owed", "other_debt")
 EXPENSE_KINDS = ("essential_spending", "discretionary_spending")
 

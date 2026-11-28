@@ -169,7 +169,7 @@ async def skipping() -> None:
 
 
 async def run(s) -> None:
-    from app.aurea_core import (advice_file, aml_risk, balance_sheet, consents, consolidation, financial_plan, firm_time, goal_tradeoff,
+    from app.aurea_core import (advice_file, aml_risk, asset_mix, balance_sheet, consents, consolidation, financial_plan, firm_time, goal_tradeoff,
                                 identity_checks, india_money, kyc_registry, plan_record, planning_measures as pm, policy_values, pre_advice,
                                 protection, residency, retirement, risk_profile, sip_mandates, tax_habits, tax_india_full)
     from app.aurea_core.graph import household_brain
@@ -488,7 +488,11 @@ async def run(s) -> None:
               (58, 1_200_000, "stated"))
         check("the goals are tiered, the wedding a wish", (sorted({g["tier"] for g in edu}), goals["Retirement at 58"]["tier"],
                                                           goals["Rhea's wedding"]["tier"]), (["needs"], "needs", "wishes"))
-        not_shown("equity as 22% of financial assets on a screen", "not built: no view reads the asset mix across folios and deposits")
+        mix = await asset_mix.for_household(s, mehta.id, firm_id=firm.id)
+        equity = next(c for c in mix["classes"] if c["key"] == "equity")
+        print(f"  equity: {equity['share_of_financial']:.1%} of financial assets, {equity['share_of_assets']:.1%} of all")
+        check("equity reads as about a fifth of financial assets, a smaller share of all assets, across folios and deposits (B-427)",
+              (0.15 <= equity["share_of_financial"] <= 0.25, equity["share_of_assets"] < equity["share_of_financial"]), (True, True))
         life = await protection.for_household(s, mehta.id, firm_id=firm.id)
         need = {p["name"]: p["death"] for p in life["people"]}
         print("  term need and cover:", {n: (v.get("need"), v.get("cover"), v.get("gap")) for n, v in need.items()})

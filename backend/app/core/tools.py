@@ -3555,7 +3555,7 @@ TOOLS: dict[str, Tool] = {
         key="read_balance_sheet",
         name="Read Balance Sheet",
         speaking_agent="astra",
-        description="What a household owns, owes and spends: the managed book, what is held away, retirement accounts, cash, property and business, each debt, net worth, and cash flow. Cash flow's surplus is income before tax less spending and debt payments: tax is not taken off, so always say before tax. Give a household_id for one household with its items, or none for the whole book. 'basis' of 'assets_only' means no debt is recorded here, which does not mean the client has none, so call it a figure before any debts and never say they are debt free. Cash flow with status 'not_assessed' lists what is missing; never work out a figure in its place. Items under 'not_converted' are in another currency and are left out of every total. 'liquid' leaves out property and business, which cannot be drawn on.",
+        description="What a household owns, owes and spends: the managed book, what is held away, retirement accounts, cash, property, business and physical gold, each debt, net worth, and cash flow. Cash flow's surplus is income before tax less spending and debt payments: tax is not taken off, so always say before tax. Give a household_id for one household with its items, or none for the whole book. 'basis' of 'assets_only' means no debt is recorded here, which does not mean the client has none, so call it a figure before any debts and never say they are debt free. Cash flow with status 'not_assessed' lists what is missing; never work out a figure in its place. Items under 'not_converted' are in another currency and are left out of every total. 'liquid' leaves out property and business, which cannot be drawn on, and physical gold.",
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[
@@ -3575,7 +3575,7 @@ TOOLS: dict[str, Tool] = {
         confirmation="Record this? It changes the household's net worth, and a debt changes its protection gap.",
         inputs=[
             ToolInput("household_id", "uuid", "The household", required=True),
-            ToolInput("kind", "string", "One of: held_away_investment, pension, cash, property, business, other_asset, mortgage, personal_loan, credit_card, student_loan, tax_owed, other_debt, essential_spending, discretionary_spending", required=True),
+            ToolInput("kind", "string", "One of: held_away_investment, pension, cash, property, business, gold (physical gold, from a valuer's or the owner's document; gold held as a security is a held-away holding), other_asset, mortgage, personal_loan, credit_card, student_loan, tax_owed, other_debt, essential_spending, discretionary_spending", required=True),
             ToolInput("name", "string", "The institution, lender or what it is", required=True),
             ToolInput("amount", "number", "The value, the balance owed, or the amount a year for spending", required=True),
             ToolInput("as_of", "string", "The date the figure was true, YYYY-MM-DD", required=True),
@@ -5395,7 +5395,7 @@ TOOLS: dict[str, Tool] = {
             "messages; give household_id), ips (each mandate against its accepted IPS), reviews (when each client was last "
             "reviewed and is next due), protection (each household's protection gaps and policies), risk_profiles "
             "(questionnaire results beside what is on file), reconciliation (the book against custodian statements, and "
-            "its breaks), net_worth (what each household owns, owes and spends) exits (clients leaving and estates being "
+            "its breaks), net_worth (what each household owns, owes and spends, and on one client its asset mix) exits (clients leaving and estates being "
             "settled), products (the approved product list) equity_comp (grants and concentrated stock) plan (one client's financial plan) client_file (trusted contacts, estate documents, life events) advice_file (the recommendations advisers made, what became of each, and the implementation rate; for India give tab programs for the program-selection file) plans (the firm's plans of record: coverage, freshness, QC pass rate, scenario depth and each household's state) cash (payments out, RMDs, phasing), trades (the blotter), tax_documents (what a tax year should produce), aml (screening hits and EDD files waiting on a person), consolidation (India: holdings held elsewhere being brought together), consents (the consent registry and disclosures due again), document_matrix (documents and detail each registration needs, by state and custodian), transfers (transfers into the firm and their files), monitoring (transaction monitoring alerts and investigations), money_in (bank links, deposits, holds, returns and standing instructions), account_features (margin, options, checkwriting and senior holds), onboarding_scoreboard (onboarding measured: days to invest, stalls, NPS, rejects, capacity), repapering (bulk repapering campaigns and consent), onboarding_queues (the state of each account, the exception queues and the three clocks), kyc_registry (India: the KYC registry status mix, the re-KYC backlog, on-hold remediation and the identity and bank check queue), analytics (the firm's headline figures), capacity (runs, decisions and hours reclaimed), agent_history (past agent runs), provenance (the ledger, surveillance flags and agent quality), composites (performance composites), prices (how fresh each price is, and price history loaded from files), beneficiary_audit (accounts missing beneficiaries), licences (the firm's SEBI licences and consents awaited), corporate_actions (splits, dividends and entitlements), pipeline (prospects and opportunities), tax (the book's tax position, or one client's tax intelligence and wash-sale calendar), estate (one client's estate and succession), family (a family across households), behavioural (one client's behavioural profile), regulatory_countdown (deadlines in law that change what a client should do), workforce (the firm's agents), skills (the firm's own skills), rulebook (the regime's rules as the firm runs them, and the agent controls), book_integration (acquired books), book_batch (one acquired book; give batch_id), canvas (a client's home page as they see it), canvas_retirement (their retirement page), canvas_goals (their goals page), canvas_next_gen (a next-gen member's journey), canvas_questionnaire (their risk questionnaire, to record answers), admin (the firm's settings, users and agents; give tab to open one tab: firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage) or connectors (the firm's connectors and feeds). ips, reviews, protection, risk_profiles, net_worth and "
             "exits, equity_comp, plan, client_file, advice_file, cash, trades, tax_documents, consents, consolidation, kyc_registry, tax, estate, family, behavioural, regulatory_countdown and the canvas views show every client unless given household_id: when the conversation is about one client, look them up "
             "this turn and give it, so the view opens on that client alone. It returns no data and states nothing - answer "
@@ -7215,6 +7215,40 @@ TOOLS: dict[str, Tool] = {
         ],
         output=ToolOutput("object", "The scheme with its facts"),
         roles_required={UserRole.RESEARCH_CIO, UserRole.PORTFOLIO_TEAM},
+    ),
+    # The asset mix across a household's whole balance sheet (B-427).
+    "read_asset_mix": Tool(
+        key="read_asset_mix",
+        name="Read Asset Mix",
+        speaking_agent="astra",
+        description="One household's asset mix across everything on file, counted as net worth counts it: equity (large, mid, small, international or size not recorded), debt (by duration kind, and 'debt_credit' by rating), gold, REIT and InvIT, cash, property, business and unclassified. Each class has 'amount' over all assets and 'financial' over the financial assets only (property held directly, business, physical gold and other assets are not financial), with 'share_of_assets' and 'share_of_financial': always say which of the two a percentage is. Debts are not taken off. 'unclassified' lists what has no class and why: never assign it one, split a hybrid fund or read a class from a name; offer record_asset_class from a document. Funds are not looked through. 'not_converted' is left out of every figure. 'synthetic' means some price is invented: say so. For staff, never advice to send a client. The net_worth view shows it for one household.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("household_id", "uuid", "The household, as search_households returned it", required=True)],
+        output=ToolOutput("object", "Totals, classes with both shares, debt by credit, positions and what is unclassified"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE,
+                        UserRole.OPERATIONS, UserRole.BRANCH_LEADER},
+    ),
+
+    "record_asset_class": Tool(
+        key="record_asset_class",
+        name="Record Asset Class",
+        speaking_agent="astra",
+        description="Record from a named document which asset class something is, or a hybrid fund's split, so the asset mix can read it. Name ONE target: symbol (an instrument, research or portfolio team only; every holding of it reads the record) or holding_id (one holding held elsewhere, its line_id from read_asset_mix; adviser, paraplanner or operations). Give asset_class (with sub_class for equity or debt), or split, or credit_profile. Record only what the person gives from the document: never work a class, share or rating out from a name or from knowledge. For a mutual fund scheme its cap segment, debt kind and credit profile go through record_scheme_facts. It adds to what is on file and never contradicts the class already there. Added and never edited.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this from the document? It changes how the asset mix reads, and no holding or price.",
+        inputs=[
+            ToolInput("symbol", "string", "The instrument's symbol, ISIN or name. Leave out when naming one holding", required=False),
+            ToolInput("holding_id", "uuid", "One holding held elsewhere: its line_id from read_asset_mix", required=False),
+            ToolInput("asset_class", "string", "equity, debt, gold, reit_invit, cash, property, alternatives or commodity (not gold)", required=False),
+            ToolInput("sub_class", "string", "For equity: large, mid, small, large_and_mid, mid_and_small, flexi_or_multi or international. For debt: overnight, liquid, money_market, ultra_short, low_duration, short_duration, medium_duration, long_duration, dynamic, corporate_bond, banking_psu, gilt, target_maturity, credit_risk, floater or other", required=False),
+            ToolInput("split", "string", "For a hybrid, as the document states it: 'equity 65%; debt 30%; cash 5%', with a subclass as 'equity: large 40%'. What it leaves out of 100% stays unclassified", required=False),
+            ToolInput("credit_profile", "string", "Debt shares by rating in percent, e.g. 'sovereign 80%; AAA 20%' (sovereign, aaa, aa, a, below_a, unrated, cash)", required=False),
+            ToolInput("document", "string", "The factsheet, statement or scheme document it is read from", required=True),
+            ToolInput("as_of", "string", "The document's date, YYYY-MM-DD", required=True),
+        ],
+        output=ToolOutput("object", "How it now reads"),
+        roles_required={UserRole.RESEARCH_CIO, UserRole.PORTFOLIO_TEAM, UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS},
     ),
 }
 

@@ -286,6 +286,7 @@ export function pageSuggestions(pathname: string, role: string, ctx: SuggestionC
         { label: "Debts on file", prompt: "Which households have debts on file, and how much do they owe?" },
         { label: "Assets only", prompt: "Which households have no debts recorded, so their net worth is assets only?" },
         h1 ? { label: `${short(h1)}'s net worth`, prompt: `What is ${the(h1)}'s net worth, and what is it made of?` } : { label: "Cash flow", prompt: "Which households have a cash flow we can assess?" },
+        ...(h1 ? [{ label: "Asset mix", prompt: `What is ${the(h1)}'s asset mix across everything on file, financial assets apart?` }] : []),
       ];
     case "/studio/ips":
       return [

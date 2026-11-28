@@ -38,9 +38,9 @@ RETIREMENT_ACCOUNTS = ("pension_pot", "isa_value", "ira_value", "roth_value")
 SHOWN_ENDED = 10
 # The bucket of `assets` each recorded asset counts in, and what a bucket's money with no line of its own is called.
 BUCKET_OF = {"held_away_investment": "held_away", "pension": "retirement_accounts", "cash": "cash", "property": "property",
-             "business": "business", "other_asset": "other"}
+             "business": "business", "gold": "gold", "other_asset": "other"}
 BUCKET_LABELS = {"held_away": "Held elsewhere", "retirement_accounts": "Retirement accounts", "cash": "Cash", "property": "Property",
-                 "business": "Business", "other": "Other assets"}
+                 "business": "Business", "gold": "Physical gold", "other": "Other assets"}
 CLIENT_KEYS = ("id", "side", "kind", "name", "amount", "currency", "person", "as_of")
 
 
@@ -68,7 +68,8 @@ def assets_on_file(persons: list[Person], items: list[BalanceItem], lines=()) ->
     holdings) are current and in the firm's currency. Recorded figures replace the profile's, person by person."""
     pots = _sum(items, "pension") + sum(retirement_accounts_of(p) for p in persons if not replaced_by(items, "pension", p))
     return {"held_away": held_away_of(persons, items, lines), "retirement_accounts": pots, "cash": _sum(items, "cash"),
-            "property": _sum(items, "property"), "business": _sum(items, "business"), "other": _sum(items, "other_asset")}
+            "property": _sum(items, "property"), "business": _sum(items, "business"), "gold": _sum(items, "gold"),
+            "other": _sum(items, "other_asset")}
 
 
 def counted_items(usable: list[BalanceItem], lines=()) -> list[BalanceItem]:
@@ -100,8 +101,8 @@ def for_client(sheet: dict) -> dict:
 
 
 def liquid_of(assets: dict[str, float]) -> float:
-    """What could be drawn on to meet a claim, of what `assets_on_file` found. A family home or a
-    business cannot pay one."""
+    """What could be drawn on to meet a claim, of what `assets_on_file` found. A family home, a business
+    or the family's physical gold is not counted to pay one."""
     return assets["held_away"] + assets["retirement_accounts"] + assets["cash"]
 
 

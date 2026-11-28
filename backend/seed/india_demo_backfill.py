@@ -51,6 +51,8 @@ One scheme fact for each demonstration fund with none on file, its option as AMF
 `seed/india_schemes.py`); no other fact about a real scheme is seeded.
 A first named vintage of the planning assumptions with its demonstration build-up (B-428, `seed/india_cma.py`) is added
 once, only where the firm has recorded no assumption of its own.
+Physical gold for the Mehtas, the class of the gold ETF as its name states it and the classes of the Mehtas' invented
+holdings (B-427, `seed/india_asset_mix.py`) are added where nothing is on file.
 
 Run: python -m seed.india_demo_backfill
 """
@@ -235,6 +237,11 @@ async def main() -> None:
         from seed import india_schemes
 
         scheme_rows = await india_schemes.add(s, firm)
+        # B-427, after the Mehtas: their gold and the classes the asset mix reads, where nothing is on file.
+        from seed import india_asset_mix
+
+        mix_skipped: list[str] = []
+        mix_rows = await india_asset_mix.add(s, firm, mix_skipped)
         # Last, so what the steps above added is read too: the dated scenarios back to their distance from today (B-374), and the
         # open reminder tasks raised in the older wording (B-372).
         from app.aurea_core import india_reminders
@@ -262,8 +269,8 @@ async def main() -> None:
           f"Onboarding measures: {measure_rows} record(s) added or re-dated. "
           f"Tax planning facts, stated returns and reviews: {tax_planning_rows} added. "
           f"Demonstration figures: {figure_rows} record(s). Mehta risk profile confirmation and advice bases: {mehta_confirmed}. Consent labels put right: {relabelled}. Anjali Mehta's slab put right: {slab_put_right}. Mehta family: {mehta_homes} household(s) added. "
-          f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated. Program selections: {program_rows} added. Scheme facts: {scheme_rows} added. Planning assumption vintage: {cma_versions} version(s) added.\n"
-          + "".join(f"SKIPPED. {line}\n" for line in (*cma_skipped, *mehta_skipped, *agreement_skipped, *program_skipped)))
+          f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated. Program selections: {program_rows} added. Scheme facts: {scheme_rows} added. Planning assumption vintage: {cma_versions} version(s) added. Asset mix: {mix_rows} record(s) added.\n"
+          + "".join(f"SKIPPED. {line}\n" for line in (*cma_skipped, *mehta_skipped, *agreement_skipped, *program_skipped, *mix_skipped)))
     for line in old_budgets:
         print(f"REPORT. {line}")
 

@@ -127,3 +127,5 @@ from app.models import scheme_facts  # noqa: F401,E402
 from app.models import price_history  # noqa: F401,E402
 # A taxpayer's gain budget for a tax year (B-433).
 from app.models import gain_budget  # noqa: F401,E402
+# What a person recorded about the asset class of an instrument or a holding held elsewhere (B-427).
+from app.models import asset_mix  # noqa: F401,E402
