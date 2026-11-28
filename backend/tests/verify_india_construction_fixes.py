@@ -12,7 +12,9 @@ Against a throwaway SQLite database, with the model and the research store stubb
   - an Indian mandate with no gain budget recorded is proposed with none and breaches nothing, a budget the mandate or
     the firm saved is applied, and a firm elsewhere takes the platform's default as before;
   - onboarding writes an Indian mandate no budget the intake did not give;
-  - the backfill names old 10,000 budgets and changes none.
+  - the backfill removes an old 10,000 budget only where the onboarding that wrote it records none and nothing shows a
+    person setting it, leaves every other one with its reason, touches only the Indian demonstration firm, and a second
+    run changes nothing (B-459).
 """
 from __future__ import annotations
 
@@ -38,13 +40,14 @@ from app.core.security import hash_password
 from app.llm.embeddings import embedding_service
 from app.llm.executors import ExecutorError, ToolExecutors
 from app.models.compliance import ComplianceCheck
-from app.models.enums import AgentKey, HumanAction, MarketType, UserRole
-from app.models.governance import Recommendation
+from app.models.enums import AgentKey, AutonomyTier, HumanAction, MarketType, UserRole
+from app.models.governance import AgentRun, LedgerEntry, Recommendation
 from app.models.graph import Account, Household, Mandate, Person
-from app.models.identity import User
+from app.models.identity import AuditEvent, User
 from app.models.onboarding import OnboardingCase
 from app.models.portfolio import Holding, Instrument, ModelPortfolio, Price, TargetAllocation, TaxLot
 from app.models.tenant import AgentConfig, Firm
+from app.provenance import ledger
 from seed import india_b425
 
 PASS, FAIL = [], []
@@ -447,15 +450,80 @@ async def main() -> int:
             check("elsewhere, as before", await proposed(nz, "Tama Reid", {"risk_profile": "balanced"}),
                   {"cgt_budget": 10000, "values_exclusions": []})
 
-            # ── The backfill's report ────────────────────────────────────────────────────────
-            print("\n=== The backfill reports old budgets and changes none ===")
-            before = {m.id: dict(m.constraints or {}) for m in (await s.execute(select(Mandate))).scalars().all()}
-            lines = await india_b425.report(s, india)
-            check("the mandate carrying 10,000 is named", (len(lines), lines[0].startswith("Asha mandate"), "₹" in lines[0]), (1, True, True))
-            check("a second run says the same", await india_b425.report(s, india), lines)
-            check("nothing is changed", ({m.id: dict(m.constraints or {}) for m in (await s.execute(select(Mandate))).scalars().all()},
-                                         bool(s.new or s.dirty or s.deleted)), (before, False))
-            check("a firm elsewhere is not read", await india_b425.report(s, nz), [])
+            # ── The backfill and the old budgets (B-459) ─────────────────────────────────────
+            print("\n=== The backfill clears only a budget proven invented ===")
+
+            async def onboarded(name, intake, *, wrote=10000, constraints=None, modified=False, approval=True, firm=None):
+                firm = firm or india
+                _, m, _ = await client(firm, name, core.id, constraints or {"cgt_budget": 10000, "values_exclusions": []})
+                case = OnboardingCase(id=uuid.uuid4(), firm_id=firm.id, prospect_name=name, intake=intake, segment="private_wealth",
+                                      materialized={"mandate_id": str(m.id)})
+                s.add(case)
+                await s.flush()
+                if approval:
+                    payload = {"proposal": {"mandate": {"constraints": {"cgt_budget": wrote, "values_exclusions": []}}},
+                               "execution_result": {"executed": True, "mandate_id": str(m.id)}}
+                    run = AgentRun(id=uuid.uuid4(), firm_id=firm.id, agent_key=AgentKey.ONBOARDING_KYC_AML)
+                    s.add(run)
+                    await s.flush()
+                    s.add(Recommendation(firm_id=firm.id, run_id=run.id, agent_key=AgentKey.ONBOARDING_KYC_AML, title=f"Onboard {name}",
+                                         summary="", rationale="", subject_type="onboarding_case", subject_id=case.id,
+                                         subject_label=name, status="executed", tier=AutonomyTier.TIER_2, payload=payload,
+                                         modified_payload=payload if modified else None))
+                    await s.flush()
+                return m
+
+            invented = await onboarded("Invented", {"risk_profile": "balanced"})
+            blank = await onboarded("Blank", {"cgt_budget": ""})
+            given = await onboarded("Given", {"cgt_budget": 10000})
+            changed = await onboarded("Modified", {}, modified=True)
+            unshown = await onboarded("Unshown", {}, approval=False)
+            otherwise = await onboarded("Otherwise", {}, wrote=250000)
+            audited = await onboarded("Audited", {})
+            s.add(AuditEvent(firm_id=india.id, actor_email="a@t.test", event_type="mandate.updated", subject=audited.name,
+                             detail={"changed": {"cgt_budget": [None, 10000]}}))
+            ledgered = await onboarded("Ledgered", {})
+            await ledger.append_entry(s, firm_id=india.id, event_type="mandate_changed", actor="a@t.test",
+                                      content={"mandate_id": str(ledgered.id), "cgt_budget": 10000})
+            retyped = await onboarded("Retyped", {})
+            s.add(AuditEvent(firm_id=india.id, actor_email="a@t.test", event_type="mandate.updated", subject=retyped.name,
+                             detail={"mandate_type": "advisory"}))
+            synced = await onboarded("Synced", {})
+            synced.source_system = "crm.dynamics"
+            another = await onboarded("Another", {}, constraints={"cgt_budget": 12000})
+            await s.flush()
+            held = {m.id: dict(m.constraints or {}) for m in (await s.execute(select(Mandate))).scalars().all()}
+            check("a firm that is not a demonstration is not touched", await india_b425.clear(s, india), [])
+            india.settings = {**(india.settings or {}), "demonstration": True}
+            nz.settings = {**(nz.settings or {}), "demonstration": True}
+            check("a firm elsewhere is not read", await india_b425.clear(s, nz), [])
+            lines = await india_b425.clear(s, india)
+            await s.flush()
+            now = {m.id: dict(m.constraints or {}) for m in (await s.execute(select(Mandate))).scalars().all()}
+            check("only the proven ones are cleared", sorted(m.name for m in (invented, blank, retyped) if "cgt_budget" not in now[m.id]),
+                  ["Blank mandate", "Invented mandate", "Retyped mandate"])
+            check("the rest of their constraints stay", now[invented.id], {"values_exclusions": []})
+            check("no other mandate is changed", {k for k in held if held[k] != now[k]}, {invented.id, blank.id, retyped.id})
+            check("it prints what it cleared", sorted(l.split(".")[1].strip() for l in lines if l.startswith("Cleared.")),
+                  ["Blank mandate: the gain budget of ₹10,000 is removed", "Invented mandate: the gain budget of ₹10,000 is removed",
+                   "Retyped mandate: the gain budget of ₹10,000 is removed"])
+            why = {l.split(" carries ")[0].removeprefix("Left. "): l for l in lines if l.startswith("Left.")}
+            for name, said_ in (("Asha", "no onboarding case"), ("Given", "intake records a budget"), ("Modified", "approved as modified"),
+                                ("Unshown", "no onboarding approval"), ("Otherwise", "did not write this figure"),
+                                ("Audited", "changed since"), ("Ledgered", "changed since"), ("Synced", "crm.dynamics")):
+                check(f"{name} is left, with the reason", said_ in why.get(f"{name} mandate", ""), True)
+            check("another figure is not read", any("Another mandate" in l for l in lines), False)
+            check("each removal is on the ledger", len((await s.execute(select(LedgerEntry).where(
+                LedgerEntry.firm_id == india.id, LedgerEntry.event_type == "gain_budget_default_cleared"))).scalars().all()), 3)
+            again = await india_b425.clear(s, india)
+            await s.flush()
+            check("a second run clears nothing more", ([l for l in again if l.startswith("Cleared.")], sorted(again)),
+                  ([], sorted(l for l in lines if l.startswith("Left."))))
+            check("and changes nothing", {m.id: dict(m.constraints or {}) for m in (await s.execute(select(Mandate))).scalars().all()}, now)
+
+            # What onboarding itself writes and an approval stores is what the proof reads.
+            kept = await proposed(nz, "Ari Tane", {})
+            check("the old onboarding's figure sits where the proof looks", kept["cgt_budget"], 10000)
     finally:
         await db.dispose()
 

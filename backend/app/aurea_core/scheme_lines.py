@@ -314,6 +314,11 @@ class Plan:
                 kept.append(f"{p.symbol} is replaced by the new version, and it "
                             f"{'was kept back by the adviser' if p.protected else 'is not traded here'}, so it was left.")
                 continue
+            if p.transfers and not p.excluded:
+                # A systematic transfer draws from it (B-458): the rebalancer holds the sale back and says so, and it
+                # takes none of the room the other replacements are sold into.
+                sales.append((p, amount, reason))
+                continue
             take = min(amount, room)
             if take >= _NOTHING:
                 sales.append((p, take, reason))

@@ -19,6 +19,7 @@ import { GainBudgetChips } from "@/app/workspace/components/artifacts/GainBudget
 import { SchemeDrift } from "./SchemeDrift";
 import { LoadHeld, SaleFrictions } from "./SaleFrictions";
 import { NewMoney } from "./NewMoney";
+import { TransferHold } from "./TransferHold";
 
 const pctf = (v: number) => `${(v * 100).toFixed(1)}%`;
 
@@ -130,6 +131,8 @@ function DriftAnalysis({ payload, ev, orders }: { payload: any; ev: any; orders:
       {payload.gain_budget && <GainBudgetChips row={payload.gain_budget} />}
       {/* India: exit load, STT, short-term lots and what waiting changes, as worked when proposed (B-434). */}
       <LoadHeld hold={payload.load_hold} />
+      {/* The fund a running systematic transfer draws from: held back, or sold as required (B-458). */}
+      <TransferHold hold={payload.transfer_hold} />
       {payload.frictions && <div className={panel}><SaleFrictions found={payload.frictions} /></div>}
       {/* India: free cash and SIP flow read before any trim sale, and the suggested redirection (B-435). */}
       {payload.new_money && <div className={panel}><NewMoney found={payload.new_money} /></div>}
@@ -237,8 +240,8 @@ export default function RecommendationCard({
   const payload = rec.payload || {};
   const orders: any[] = payload.order_set || [];
   const ev = rec.evidence || {};
-  // A rebalance that waits for new money may carry no order, and is still read as one (B-435).
-  const isDrift = !!(payload.drifts && payload.target_weights && (orders.length || payload.new_money));
+  // A rebalance that waits for new money, or holds back a transfer's fund, may carry no order (B-435, B-458).
+  const isDrift = !!(payload.drifts && payload.target_weights && (orders.length || payload.new_money || payload.transfer_hold));
   // What the caller's role may do here, from the server (decision_rights). A proposal fetched from
   // somewhere that does not send it keeps every button, and the server still refuses.
   const may = (d: string) => !rec.rights || !!rec.rights[d];
@@ -532,7 +535,7 @@ export default function RecommendationCard({
 
           {orders.length === 0 && payload.brief && <MeetingBriefView brief={payload.brief} />}
 
-          {orders.length === 0 && !payload.brief && !payload.new_money && !["ips_breach", "protection_gap", "product_match", "scheme_watch"].includes(payload.signal) && Object.keys(payload).length > 0 && (
+          {orders.length === 0 && !payload.brief && !payload.new_money && !payload.transfer_hold && !["ips_breach", "protection_gap", "product_match", "scheme_watch"].includes(payload.signal) && Object.keys(payload).length > 0 && (
             <PayloadView payload={payload} shown={`${rec.summary ?? ""}\n${rec.rationale ?? ""}`} />
           )}
 

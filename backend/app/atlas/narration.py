@@ -139,6 +139,8 @@ def rebalance_figures(payload: dict[str, Any]) -> dict[str, Any] | None:
         # India: each order's frictions, and what a hold on loaded units kept back (B-434).
         **({"frictions": _frictions_of(payload)} if payload.get("frictions") else {}),
         **({"load_hold": payload["load_hold"]} if payload.get("load_hold") else {}),
+        # A running systematic transfer: what was held back, and what a required sale leaves it (B-458).
+        **({"transfer_hold": payload["transfer_hold"]} if payload.get("transfer_hold") else {}),
         # India: free cash and SIP flow read before any trim, and the suggested redirection (B-435).
         **({"new_money": payload["new_money"]} if payload.get("new_money") else {}),
     }

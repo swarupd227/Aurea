@@ -4470,7 +4470,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         # India: free cash and SIP flow read before any trim, with or without an order (B-435).
         waiting = {"new_money": payload["new_money"]} if payload.get("new_money") else {}
         if not orders:
-            return waiting
+            # With every sale held back for a systematic transfer there may be no order, and that is said too (B-458).
+            return {**waiting, **({"transfer_hold": payload["transfer_hold"]} if payload.get("transfer_hold") else {})}
         return {
             **waiting,
             "orders": [{"side": o.get("side"), "symbol": o.get("symbol"), "quantity": o.get("quantity"),
@@ -4487,6 +4488,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             # India: exit load, STT and short-term lots as worked when proposed, and what a hold kept back (B-434).
             **({"frictions": frictions.brief(frictions.stored(payload))} if payload.get("frictions") else {}),
             **({"load_hold": payload["load_hold"]} if payload.get("load_hold") else {}),
+            # A running systematic transfer: what was held back, and what a required sale leaves it (B-458).
+            **({"transfer_hold": payload["transfer_hold"]} if payload.get("transfer_hold") else {}),
         }
 
     def _why_not(self, agent_key) -> str:
@@ -5644,11 +5647,12 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                                 else "Approve: the order is placed now" if len(orders) == 1
                                 else f"Approve: {len(orders)} orders are placed now" if orders else "Approve")}[action]
         rows: list[tuple[str, Any]] = [("Decision", decision), ("Proposal", rec.title), ("Client", rec.subject_label)]
-        from app.aurea_core import new_money
+        from app.aurea_core import new_money, stp_holds
 
         if not orders:
             return [*rows, ("Agent", str(rec.agent_key).replace("_", " ")),
                     *new_money.card_rows(rec.modified_payload or rec.payload or {}, say, with_approval=False),   # B-435
+                    *await stp_holds.card_rows(self.session, firm, rec.modified_payload or rec.payload or {}, []),   # B-458
                     ("On approval", self._on_approval(rec) if action in ("approve", "modify") else None), ("Note", (note or "").strip() or None)]
 
         for n, o in enumerate(orders, 1):
@@ -5676,9 +5680,14 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         # What these orders cost besides tax, worked today, and an approval a hold on loaded units would stop (B-434).
         from app.aurea_core import frictions
 
-        costs = None
+        costs, drawn_rows = None, []
         if action in ("approve", "modify"):
             placed = (rec.modified_payload or rec.payload or {}).get("order_set") or []     # the orders whole, ids included
+            # A systematic transfer (B-458): the rebalancer's own sale of its source is not approved; the rest is shown.
+            drawn = await stp_holds.refusals(self.session, firm, rec, placed)
+            if drawn:
+                raise ExecutorError(f"{' '.join(drawn)} Run the agent again for a fresh set.")
+            drawn_rows = await stp_holds.card_rows(self.session, firm, rec.modified_payload or rec.payload or {}, placed)
             if mandate is not None and mandate.firm_id == self.firm_id:
                 loaded = await frictions.hold_conflicts(self.session, firm, mandate, placed)
                 if loaded:
@@ -5699,6 +5708,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                  if gain is not None and budget is not None else say(float(gain)) + unbudgeted if gain is not None else None),
                 *[("Gain budget", gain_budget.said(b, say)) for b in budgets],
                 *frictions.card_rows(costs, say),
+                *drawn_rows,
                 ("Venue", getattr(venue, "label", None) or (venue.key if venue.reaches_market else "Paper: real prices and book entries, no market reached")),
                 ("Note", (note or "").strip() or None)]
 
@@ -6946,6 +6956,10 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         from app.aurea_core import fund_switches
 
         rows += await fund_switches.card_rows(self.session, firm, filling)      # B-438: a switch is a sale and a purchase
+        from app.aurea_core import stp_holds
+
+        # B-458: a sale of a fund a systematic transfer draws from is a person's to make; the card names what it leaves.
+        rows += [(stp_holds.LABEL, stp_holds.sale_words(r, say)) for r in await stp_holds.sales(self.session, firm, filling)]
         for note in a["review"].get("notes") or []:
             rows.append(("Note", note))
         if a["review"].get("gain_budget"):       # B-433: what the set does to each selling taxpayer's budget

@@ -40,8 +40,9 @@ household, PMS, AIF, demat, e-stamp and scheme-document records and two onboardi
 drawdown's date is moved ahead. Called from this backfill only, not from `seed.india_demo`, so a freshly built firm has it
 after one run of this.
 
-A gain budget of 10,000 on a mandate, which onboarding used to write when none was given, is reported on every run and
-never changed (B-425, `seed/india_b425.py`).
+A gain budget of 10,000 on a mandate, which onboarding used to write when none was given, is removed only where the
+onboarding that created the mandate records none and nothing shows a person setting it; every other one is named with why
+it is left (B-425, B-459, `seed/india_b425.py`).
 
 Every run also moves the dated demonstration scenarios back to their distance from today (`seed/india_redate.py`) and rewrites the
 description of an open reminder task still in the older wording.
@@ -311,7 +312,7 @@ async def main() -> None:
         reworded = await india_reminders.correct_open_details(s, firm.id)
         from seed import india_b425
 
-        old_budgets = await india_b425.report(s, firm)    # B-425: reports, writes nothing
+        old_budgets = await india_b425.clear(s, firm)    # B-459: clears only what is proven invented, and names the rest
         stale_rebalances = await india_models.unversioned_proposals(s, firm)    # B-431: reports, writes nothing
         await s.commit()
         from app.conduit.service import sync_market_data
@@ -339,7 +340,7 @@ async def main() -> None:
           f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated. Program cost documents: {cost_rows} added. Program selections: {program_rows} added. Manager diligence and illiquidity budget: {diligence_rows} demonstration record(s) added. Transition records: {transition_rows} added or re-dated. Scheme facts: {scheme_rows} added. Scheme screen references: {screen_rows} added. Research file: {research_rows} demonstration record(s) added. Planning assumption vintage: {cma_versions} version(s) added. Asset mix: {mix_rows} record(s) added. Model versions: {model_versions} added. Allocation policies: {policy_rows} added. Construction case: {case_rows} record(s) added.\n"
           + "".join(f"SKIPPED. {line}\n" for line in (*cma_skipped, *model_skipped, *mehta_skipped, *agreement_skipped, *cost_skipped, *program_skipped, *diligence_skipped, *transition_skipped, *mix_skipped, *policy_skipped, *case_skipped)))
     for line in old_budgets:
-        print(f"REPORT. {line}")
+        print(f"GAIN BUDGET. {line}")
     print(f"Construction scoreboard: {bands['opened']} band sighting(s) opened, {bands['closed']} closed.")
     if stale_rebalances:
         print(f"REPORT. {stale_rebalances} open rebalancing proposal(s) predate their model version, so approving one is "

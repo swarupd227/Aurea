@@ -11,6 +11,7 @@ This is the engine behind the Drift & Tax-Managed Rebalancing lighthouse agent. 
     (`scheme_lines.py`, B-432). Nothing barred is bought, whichever way it was picked;
   * with `trim=False`, buys from free cash and sells only what the IPS or an exclusion requires, so new money can be
     read before any trim (`new_money.py`, B-435);
+  * never trims or swaps the holding a running systematic transfer draws from (`stp_holds.py`, B-458);
   * reports estimated realised gain, harvested losses, turnover and any guardrail breaches.
 
 No live execution — the output is a draft, multi-custodian order set for adviser review."""
@@ -108,6 +109,9 @@ class Position:
     # and why the rest is held. None: nothing is held. A sale the IPS or an exclusion requires is never held.
     load_cap: float | None = None
     load_note: str | None = None
+    # The running systematic transfers that draw from this holding (B-458, `stp_holds.running`). No trim or swap sells it;
+    # a sale the IPS or an exclusion requires does.
+    transfers: list[dict] | None = None
 
 
 @dataclass
@@ -142,6 +146,8 @@ class Order:
     scheme: str | None = None
     # A sale the IPS or an exclusion requires, on a holding whose loaded units are otherwise held (B-434).
     load_exempt: bool = False
+    # A sale the IPS or an exclusion requires, on a holding a running systematic transfer draws from (B-458).
+    transfer_exempt: bool = False
 
 
 @dataclass
@@ -168,6 +174,8 @@ class RebalanceResult:
     schemes: list[dict] = field(default_factory=list)
     # What a mandate that holds loaded units kept out of the order set (B-434), by holding.
     load_held: list[dict] = field(default_factory=list)
+    # What a running systematic transfer kept out of the order set (B-458), by holding.
+    transfer_held: list[dict] = field(default_factory=list)
     # Classes under target that nothing here can fill: reported, and no reason to rebalance.
     cannot_fill: list[str] = field(default_factory=list)
 
@@ -191,6 +199,7 @@ def _merge(orders: list[Order], since: int) -> None:
         if kept is o:
             continue
         kept.load_exempt = kept.load_exempt or o.load_exempt
+        kept.transfer_exempt = kept.transfer_exempt or o.transfer_exempt
         kept.quantity = round(kept.quantity + o.quantity, 6)
         kept.est_value = round(kept.quantity * kept.est_price, 2)
         kept.est_realised_gain = round(kept.est_realised_gain + o.est_realised_gain, 2)
@@ -424,7 +433,8 @@ def optimise(
                 excess, reason = value - max_position * total_value, f"Sell down to the IPS limit of {max_position:.0%}"
             else:
                 continue
-            for p in sorted(rows, key=lambda r: -r.market_value):
+            # Where another account can give what the term needs, a holding a transfer draws from goes last (B-458).
+            for p in sorted(rows, key=lambda r: (bool(r.transfers), -r.market_value)):
                 if p.protected or not p.tradeable:
                     limitations.append(f"{p.symbol} is outside the IPS, and it {'was kept back by the adviser' if p.protected else 'is not traded here'}, so it was left.")
                     continue
@@ -435,6 +445,7 @@ def optimise(
 
     used_lots: dict[int, float] = {}
     load_held: dict[str, dict] = {}         # by holding: what a trim wanted from behind the load-free front
+    transfer_held: dict[str, dict] = {}     # by holding: what a trim or swap wanted from a systematic transfer's source
     sold: dict[str, float] = {}             # by holding: a position sold down may still be trimmed, but not sold twice
     sold_of_class: dict[str, float] = {}
 
@@ -442,6 +453,13 @@ def optimise(
         """Raise up to `want` from one position and add the order. Returns what the sale raised. `said` names a sale a
         campaign makes, which a hold on loaded units still binds."""
         nonlocal cgt_remaining, realised_gain, harvested
+        if pos.transfers and policy_reason is None and not pos.excluded:      # B-458: only a required sale takes it
+            value = round(min(want, pos.market_value - sold.get(pos.holding_id, 0.0)), 2)
+            if value >= _SHORTFALL_WORTH_SAYING and value > transfer_held.get(pos.holding_id, {}).get("value", 0.0):
+                transfer_held[pos.holding_id] = {
+                    "holding_id": pos.holding_id, "instrument_id": pos.instrument_id, "symbol": pos.symbol,
+                    "account_id": pos.account_id, "asset_class": pos.asset_class, "value": value, "transfers": pos.transfers}
+            return 0.0
         barred = wash.no_sell.get(pos.instrument_id)
         if barred and barred.get("account_id") in (None, pos.account_id):
             held.append({"side": "sell", "symbol": pos.symbol, "instrument_id": pos.instrument_id,
@@ -508,6 +526,7 @@ def optimise(
             est_realised_gain=round(lot_gain, 2), reason=reason,
             gain_buckets={b: round(g, 2) for b, g in sale_gains.items()}, model_role=role,
             load_exempt=pos.load_cap is not None and cap is None,
+            transfer_exempt=bool(pos.transfers),          # reached only by a sale the IPS or an exclusion requires
         ))
         sold[pos.holding_id] = sold.get(pos.holding_id, 0.0) + value_sold
         return value_sold
@@ -882,6 +901,10 @@ def optimise(
             if not capped and wanted - buy_value >= _SHORTFALL_WORTH_SAYING:
                 underfunded.append((cls, wanted, buy_value))
 
+    for row in transfer_held.values():
+        drawn = "; ".join(f"{say_money(t['amount'])} into {t['into']}" for t in row["transfers"])
+        limitations.append(f"{row['symbol']} held back from the sale ({say_money(row['value'])}): a running systematic "
+                           f"transfer draws from it ({drawn}).")
     for row in load_held.values():
         limitations.append(f"{row['units']:.12g} {row['symbol']} held back from the trim ({say_money(row['value'])}): {row['why']}, "
                            f"and this mandate holds loaded units.")
@@ -898,7 +921,8 @@ def optimise(
             f"'{cls}' needs {say_money(wanted)} to reach target but only {say_money(funded)} could be "
             f"funded from cash and sale proceeds — {say_money(shortfall)} short. Raising more "
             f"would exceed the CGT budget or the available cash"
-            f"{', or sell units held for an exit load' if load_held else ''}."
+            f"{', or sell units held for an exit load' if load_held else ''}"
+            f"{', or sell a fund a systematic transfer draws from' if transfer_held else ''}."
         )
     if min_cash and underfunded:
         limitations.append(f"Buys stop at {say_money(min_cash * total_value)} of cash, the floor in the IPS.")
@@ -929,5 +953,6 @@ def optimise(
         gains_by_bucket={b: round(g, 2) for b, g in gains_by_bucket.items()},
         schemes=schemes.rows(positions, orders) if schemes is not None else [],
         load_held=list(load_held.values()),
+        transfer_held=list(transfer_held.values()),
         cannot_fill=sorted(cannot_fill),
     )

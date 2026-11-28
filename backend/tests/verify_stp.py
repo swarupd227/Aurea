@@ -12,13 +12,17 @@ Against a throwaway SQLite database, this checks that:
   - a transfer is two orders or neither, once a month, first-in first-out on the liquid fund, spending no other cash;
   - a missing or synthetic NAV, too few units, pledged units, cash held back, a closed fund, a same-day trade, the gain
     budget, the capacity ceiling, a guardian and a departure each miss it, recorded and not retried;
-  - an order that fails after the first filled leaves neither on the book.
+  - an order that fails after the first filled leaves neither on the book;
+  - while a transfer runs the rebalancer trims and swaps nothing out of its source and says so (B-458); a sale the IPS or
+    an exclusion requires goes ahead and says what it leaves the transfer; an ended one holds nothing; a set worked before
+    the transfer was recorded places nothing; a direct order is named and not blocked.
 """
 from __future__ import annotations
 
 import asyncio
 import sys
 import uuid
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -26,18 +30,22 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import app.models  # noqa: F401  - registers every table on Base.metadata
-from app.aurea_core import exits, firm_time, law_figures, pledges, sip, stp
+from app.atlas import narration, runtime
+from app.atlas.base import Subject
+from app.aurea_core import exits, firm_time, law_figures, pledges, scheme_lines, sip, stp, stp_holds
+from app.aurea_core.rebalancing import Lot, Position, optimise
 from app.conduit import execution
 from app.core.db import Base
 from app.core.tools import TOOLS, ToolChangeState, tools_for_role
 from app.llm.executors import ExecutorError, ToolExecutors
 from app.llm.follow_ups import derive
 from app.models.cash_movement import CashRequest
-from app.models.enums import MarketType, UserRole
-from app.models.governance import LedgerEntry
+from app.models.enums import AgentKey, HumanAction, MarketType, UserRole
+from app.models.governance import LedgerEntry, Recommendation
 from app.models.graph import Account, Household, Mandate, Person
 from app.models.identity import User
-from app.models.portfolio import Holding, Instrument, Price, TaxLot, Transaction
+from app.models.portfolio import (Holding, Instrument, InvestmentPolicy, ModelPortfolio, Price, TargetAllocation, TaxLot,
+                                  Transaction)
 from app.models.scheme_facts import SchemeFact
 from app.models.stp import Stp
 from app.models.tenant import Firm
@@ -72,7 +80,78 @@ async def refused(label: str, coro, *contains: str) -> None:
         print(f"  FAIL  {label}: was not refused")
 
 
+def optimiser() -> None:
+    """The holding a transfer draws from, with no database: a trim, a swap, a required sale and two accounts."""
+    print("\n=== B-458: the optimiser ===")
+    drawn = [{"stp_id": "x", "into": "EQ", "amount": 50_000.0, "next": "2027-01-01"}]
+    old = date(2020, 1, 1)
+
+    def pos(key, symbol, cls, value, *, transfers=None, account="a", excluded=False, unit_dp=3):
+        return Position(key, symbol, symbol, symbol, cls, value, 100.0, value * 0.9, account, "CAMS",
+                        lots=[Lot(value / 100, 90.0, old)], transfers=transfers, excluded=excluded, unit_dp=unit_dp)
+
+    pick = {"equity": Position("", "EQ", "EQ", "EQ", "equity", 0.0, 50.0, 0.0, "a", "CAMS", unit_dp=3)}
+
+    def run(positions, **more):
+        return optimise(positions=positions, target_weights={"equity": 0.8, "fixed_income": 0.2}, cash=0.0, fifo=True,
+                        whole_units=True, fee_rate=0, fee_minimum=0, model_instruments=pick, **more)
+
+    free = run([pos("l", "LIQ", "fixed_income", 100_000)])
+    check("with no transfer the trim sells it", [(o.side, o.symbol, o.transfer_exempt) for o in free.orders],
+          [("sell", "LIQ", False), ("buy", "EQ", False)])
+    held = run([pos("l", "LIQ", "fixed_income", 100_000, transfers=drawn)])
+    check("a trim does not sell a transfer's source", (held.orders, held.needs_rebalance), ([], True))
+    check("  held back by value", [(h["symbol"], h["value"], h["transfers"]) for h in held.transfer_held], [("LIQ", 80_000.0, drawn)])
+    says("  and says why", " ".join(held.limitations), "LIQ held back from the sale", "systematic transfer", "into EQ",
+         "or sell a fund a systematic transfer draws from")
+    other = run([pos("l", "LIQ", "fixed_income", 60_000, transfers=drawn), pos("d", "DEBT", "fixed_income", 40_000)])
+    check("another holding of the class is trimmed instead", sorted((o.side, o.symbol) for o in other.orders),
+          [("buy", "EQ"), ("sell", "DEBT")])
+    for label, more in (("an IPS restriction", {"restricted": {"LIQ"}}),):
+        got = run([pos("l", "LIQ", "fixed_income", 100_000, transfers=drawn)], **more)
+        check(f"{label} still sells it, marked", [(o.symbol, o.transfer_exempt, o.est_value) for o in got.orders if o.side == "sell"],
+              [("LIQ", True, 100_000.0)])
+    limit = run([pos("l", "LIQ", "fixed_income", 100_000, transfers=drawn)], max_position=0.7, funds={"EQ"})
+    check("a position limit sells down to the limit and no further",
+          ([(o.symbol, o.transfer_exempt, o.est_value) for o in limit.orders if o.side == "sell"],
+           [h["symbol"] for h in limit.transfer_held]), ([("LIQ", True, 30_000.0)], ["LIQ"]))
+    out = run([pos("l", "LIQ", "fixed_income", 100_000, transfers=drawn, excluded=True)])
+    check("an exclusion still sells it, marked", [(o.symbol, o.transfer_exempt) for o in out.orders if o.side == "sell"], [("LIQ", True)])
+    check("new money's run (no trim) holds nothing back and sells nothing",
+          (lambda r: (r.orders, r.transfer_held))(run([pos("l", "LIQ", "fixed_income", 100_000, transfers=drawn)], trim=False)),
+          ([], []))
+    no_trim = run([pos("l", "LIQ", "fixed_income", 100_000, transfers=drawn)], trim=False, restricted={"LIQ"})
+    check("and still sells what the IPS requires", [(o.symbol, o.transfer_exempt) for o in no_trim.orders if o.side == "sell"],
+          [("LIQ", True)])
+    two = run([pos("big", "LIQ", "fixed_income", 70_000, transfers=drawn),
+               replace(pos("small", "LIQ", "fixed_income", 30_000, account="b"), instrument_id="LIQ")], max_position=0.8, funds={"EQ"})
+    check("a limit one other account can meet leaves the transfer's account", [(o.account_id, o.est_value) for o in two.orders
+                                                                              if o.side == "sell" and "limit" in o.reason], [("b", 20_000.0)])
+
+    def rows(new, substitute=None):
+        line = {"asset_class": "fixed_income", "weight": 1.0, "role": "core", "substitute": substitute,
+                "line": {"instrument_id": new, "symbol": new, "name": new, "price": 100.0, "unit_dp": 3, "account_id": "a"},
+                "family": [new], "stand_ins": []}
+        return scheme_lines.Plan.from_sensed([line])
+
+    def swap(position):
+        return optimise(positions=[position], target_weights={"fixed_income": 1.0}, cash=0.0, fifo=True, whole_units=True,
+                        fee_rate=0, fee_minimum=0, schemes=rows("NEW"), swap={"leaving": ["LIQ"], "moved": []})
+
+    check("a campaign swaps a replaced scheme", [(o.side, o.symbol) for o in swap(pos("l", "LIQ", "fixed_income", 100_000)).orders],
+          [("sell", "LIQ"), ("buy", "NEW")])
+    kept = swap(pos("l", "LIQ", "fixed_income", 100_000, transfers=drawn))
+    check("but not a transfer's source", (kept.orders, [h["symbol"] for h in kept.transfer_held]), ([], ["LIQ"]))
+    says("  and the outcome says why", " ".join(kept.limitations), "LIQ held back", "systematic transfer")
+    governed = optimise(positions=[pos("l", "LIQ", "fixed_income", 100_000, transfers=drawn)],
+                        target_weights={"equity": 0.8, "fixed_income": 0.2}, cash=0.0, fifo=True, whole_units=True, fee_rate=0,
+                        fee_minimum=0, schemes=rows("NEW"))
+    check("a governed model's trim holds it too", ([o for o in governed.orders if o.side == "sell"],
+                                                   [h["symbol"] for h in governed.transfer_held]), ([], ["LIQ"]))
+
+
 async def main() -> int:
+    optimiser()
     db = create_async_engine("sqlite+aiosqlite:///:memory:")
     try:
         async with db.begin() as conn:
@@ -442,6 +521,161 @@ async def main() -> int:
             check("ended: nothing more", await stp.run_due(s, india, today=first), {"transferred": 0, "missed": 0})
             check("what it bought stays (two transfers' orders and trades)", (await state(c))[3:], (4, 4))
             await refused("ending it again", ex(users["ann"]).preview_change("end_stp", {"stp_id": str(r.id), "reason": "again"}), "already ended")
+
+            print("\n=== B-458: the rebalancer and a running transfer ===")
+            model = ModelPortfolio(id=uuid.uuid4(), firm_id=india.id, name="Core Growth", drift_band=0.05)
+            s.add(model)
+            await s.flush()
+            s.add_all([TargetAllocation(firm_id=india.id, model_id=model.id, asset_class="equity", target_weight=0.9, instrument_id=eq.id),
+                       TargetAllocation(firm_id=india.id, model_id=model.id, asset_class="fixed_income", target_weight=0.1,
+                                        instrument_id=liq.id)])
+            await s.flush()
+
+            async def drifted(name, **more):
+                household, mandate, account = await book(name, **more)
+                mandate.model_portfolio_id = model.id
+                await s.flush()
+                return household, mandate, account
+
+            async def rebalance(mandate) -> Recommendation:
+                await runtime.run_agent(s, firm=india, agent_key=AgentKey.DRIFT_REBALANCING,
+                                        subject=Subject("mandate", mandate.id, mandate.name), trigger="manual", require_human=True)
+                await s.flush()
+                # One open proposal per subject: a later run brings it up to date.
+                return (await s.execute(select(Recommendation).where(
+                    Recommendation.subject_id == mandate.id, Recommendation.status == "proposed"))).scalar_one()
+
+            def sells(rec):
+                return [o["symbol"] for o in rec.payload["order_set"] if o["side"] == "sell"]
+
+            async def approval(rec) -> dict:
+                return await card("decide_recommendation", {"recommendation_id": str(rec.id), "action": "approve"})
+
+            _, pm, pa = await drifted("Pillai")
+            plain = await rebalance(pm)
+            check("with no transfer it trims the liquid fund", (sells(plain), "transfer_hold" in plain.payload), (["LIQ"], False))
+
+            _, qm, qa = await drifted("Qureshi")
+            later = (today + timedelta(days=60)).isoformat()
+            running_one = await record(qa, starts_on=later)
+            held = await rebalance(qm)
+            check("one recorded to start later already holds its source", sells(held), [])
+            h_rows = held.payload["transfer_hold"]
+            check("the proposal says what was held and for which transfer",
+                  ([(h["symbol"], h["transfers"][0]["into"], h["transfers"][0]["amount"]) for h in h_rows["held"]], h_rows["sold"]),
+                  ([("LIQ", "EQ", 50_000.0)], []))
+            says("in its limitations", " ".join(held.evidence["limitations"]), "LIQ held back from the sale", "systematic transfer")
+            says("and its rationale", held.rationale, "LIQ held back from the sale", "systematic transfer draws from it")
+            check("the run card carries it", narration.proposal_row(held)["rebalance"]["transfer_hold"], h_rows)
+            read_rows = (await ex(users["ann"]).read_recommendations({"subject": qm.name}))["recommendations"]
+            check("so does the proposals read", [r.get("transfer_hold") for r in read_rows], [h_rows])
+            says("the approval card says it", (await approval(held)).get("Systematic transfer"), "LIQ held back", "into EQ")
+
+            await stp.end(s, india, running_one.id, by="ann@t.test", reason="Client's instruction")
+            after_end = await rebalance(qm)
+            check("an ended transfer holds nothing", (sells(after_end), "transfer_hold" in after_end.payload), (["LIQ"], False))
+
+            _, _, ra = await drifted("Raman")
+            done_row = await record(ra, starts_on=(today - timedelta(days=40)).isoformat())
+            done_row.ends_on = today - timedelta(days=1)
+            await s.flush()
+            check("one whose dates have passed holds nothing",
+                  await stp_holds.running(s, firm_id=india.id, account_ids=[ra.id], today=today), {})
+            check("another firm reads none", await stp_holds.running(s, firm_id=other.id, account_ids=[a.id for a in (qa, ra)],
+                                                                     today=today), {})
+
+            # A set worked before the transfer was recorded places nothing.
+            _, sm, sa = await drifted("Sen")
+            stale = await rebalance(sm)
+            check("worked with no transfer", sells(stale), ["LIQ"])
+            newer = await record(sa)
+            await refused("its approval card is refused", approval(stale), "LIQ is sold", "systematic transfer", "fresh set")
+            before_sen = await state(sa)
+            await runtime.decide(s, firm=india, recommendation=stale, action=HumanAction.APPROVE, actor_id=users["ann"].id,
+                                 actor_label="ann@t.test")
+            await s.flush()
+            check("approved by the page's path, nothing is placed", (await state(sa), stale.payload["execution_result"]["executed"]),
+                  (before_sen, False))
+            says("  and says why", stale.payload["execution_result"]["note"], "Nothing was placed", "systematic transfer")
+            await stp.end(s, india, newer.id, by="ann@t.test", reason="Next case")
+
+            # A sale the exclusion requires goes ahead, and the card says the transfer will then miss.
+            _, tm, ta = await drifted("Thomas")
+            excluded_row = await record(ta)
+            tm.constraints = {**tm.constraints, "values_exclusions": ["LIQ"]}
+            await s.flush()
+            required = await rebalance(tm)
+            leg_ = [o for o in required.payload["order_set"] if o["side"] == "sell"]
+            check("the required sale is made, marked", [(o["symbol"], o["transfer_exempt"], o["quantity"] > 100) for o in leg_],
+                  [("LIQ", True, True)])
+            sold = required.payload["transfer_hold"]["sold"]
+            left = round(130 - leg_[0]["quantity"], 3)
+            check("with what it leaves the transfer", [(r["symbol"], r["units_left"], r["transfers"][0]["misses"]) for r in sold],
+                  [("LIQ", left, left < 50)])
+            says("the limitation", " ".join(required.evidence["limitations"]), "LIQ sold from", "will then miss")
+            shown = await approval(required)
+            says("the approval card", shown.get("Systematic transfer"), "into EQ", "will then miss")
+            await ex(users["ann"]).decide_recommendation({"recommendation_id": str(required.id), "action": "approve"})
+            await s.flush()
+            check("it is placed", str(required.status), "executed")
+            first_due = excluded_row.first_on
+            await stp.run_due(s, india, today=first_due)
+            check("and the transfer then misses, as said", excluded_row.history[-1]["status"], "missed")
+            await stp.end(s, india, excluded_row.id, by="ann@t.test", reason="Next case")
+
+            # An IPS restriction, and a limit that leaves enough for some transfers.
+            def policy(mandate, **terms):
+                s.add(InvestmentPolicy(firm_id=india.id, mandate_id=mandate.id, version=1, accepted_on=today,
+                                       targets={"equity": 0.9, "fixed_income": 0.1}, drift_band=0.05, profile={}, document="IPS",
+                                       source="adviser", recorded_by="ann", recorded_by_role="adviser",
+                                       **{"restricted": [], **terms}))
+
+            _, um, ua = await drifted("Uthra")
+            r_ = await record(ua)
+            policy(um, restricted=["LIQ"])
+            await s.flush()
+            restricted_rec = await rebalance(um)
+            check("an IPS restriction sells it all", [(x["units_left"], x["transfers"][0]["misses"])
+                                                      for x in restricted_rec.payload["transfer_hold"]["sold"]], [(0.0, True)])
+            await stp.end(s, india, r_.id, by="ann@t.test", reason="Next case")
+
+            _, vm, va = await drifted("Varma", lots=((130, 900, 400),))
+            r_ = await record(va, amount=20_000)
+            policy(vm, max_position=0.5)
+            await s.flush()
+            limited = await rebalance(vm)
+            row_ = limited.payload["transfer_hold"]["sold"][0]
+            check("a limit's sale that leaves enough does not say it will miss",
+                  (row_["transfers"][0]["misses"], row_["covers"] >= 1, [h["symbol"] for h in limited.payload["transfer_hold"]["held"]]),
+                  (False, True, ["LIQ"]))
+            says("  it says what is left pays", (await approval(limited)).get("Systematic transfer", ""), "held back")
+            says("  and how far", " ".join(limited.evidence["limitations"]), "still finds its units", "month(s)")
+            await stp.end(s, india, r_.id, by="ann@t.test", reason="Next case")
+
+            print("\n=== B-458: a person's own sale is named, not stopped ===")
+            _, wm, wa = await drifted("Wadia")
+            r_ = await record(wa)
+            order = {"mandate_id": str(wm.id), "reason": "Client asked for cash",
+                     "orders": [{"symbol": "LIQ", "side": "sell", "quantity": 100}]}
+            shown = await card("execute_orders", order)
+            says("the direct order card names it", shown.get("Systematic transfer"), "LIQ sold from", "leaving 30 units", "will then miss")
+            small = await card("execute_orders", {**order, "orders": [{"symbol": "LIQ", "side": "sell", "quantity": 10}]})
+            says("a small sale says it still finds its units", small.get("Systematic transfer"), "still finds its units")
+            check("the transfer's own card does not name itself",
+                  "Systematic transfer" in await card("record_stp", terms(wa, target="CASHPLUS")), False)
+            modified = await rebalance(wm)
+            check("the rebalancer holds it", sells(modified), [])
+            own = {"side": "sell", "account_id": str(wa.id), "instrument_id": str(liq.id), "quantity": 5, "est_price": 1000.0,
+                   "symbol": "LIQ"}
+            check("a sale a person adds by modifying is not refused", await stp_holds.refusals(s, india, modified, [own]), [])
+            says("but is named", " ".join(v for _, v in await stp_holds.card_rows(s, india, modified.payload, [own])), "held back",
+                 "LIQ sold from")
+            await ex(users["ann"]).execute_orders(order)
+            check("the order is placed", (await state(wa))[3] >= 1, True)
+            await stp.end(s, india, r_.id, by="ann@t.test", reason="Next case")
+            check("ended: nothing is named",
+                  "Systematic transfer" in await card("execute_orders", {**order, "orders": [{"symbol": "LIQ", "side": "sell", "quantity": 1}]}),
+                  False)
 
             print("\n=== Wiring ===")
             offered = derive(R.ADVISER, [{"tool_key": "record_stp", "inputs": {}, "result": {}}])

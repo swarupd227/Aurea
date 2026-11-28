@@ -9,6 +9,9 @@ Tier 2. On approval it routes the draft order set to the (mock) OMS — no live 
 A screen the IPS requires and the substitutes it names are read from `values_overlay.py` (B-442): what is recorded
 non-compliant is sold as restricted, what is not screened is kept and not added to.
 
+A fund a running systematic transfer draws from is never trimmed or swapped (`stp_holds.py`, B-458): a sale the IPS or
+an exclusion requires still goes ahead, and the proposal says what it leaves the transfer.
+
 For an Indian household, new money is read first (`new_money.py`, B-435): where the months an adviser recorded are enough
 for the SIP flow to close the drift, no holding is trimmed, and approving raises one task. No SIP is ever changed here."""
 from __future__ import annotations
@@ -20,7 +23,7 @@ from sqlalchemy import select
 
 from app.agents._common import firm_voice, narrate
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
-from app.aurea_core import cash_movement, consent, firm_time, frictions, fund_switches, gain_budget, harvest_guard, india_onboarding, ips, ips_sleeves, knowledge, licences, markets, model_governance, new_money, scheme_lines, shelf, tax_india, values_overlay, wash_sale
+from app.aurea_core import cash_movement, consent, firm_time, frictions, fund_switches, gain_budget, harvest_guard, india_onboarding, ips, ips_sleeves, knowledge, licences, markets, model_governance, new_money, scheme_lines, shelf, stp_holds, tax_india, values_overlay, wash_sale
 from app.aurea_core.risk_profile import CAPACITY_EQUITY_MAX as _CAPACITY_EQUITY_MAX, model_fit, on_file
 from app.aurea_core.rebalancing import Lot, Position, WashSaleGuard, indian_unit_dp, optimise
 from app.aurea_core.valuation import latest_prices
@@ -140,6 +143,8 @@ class DriftRebalancingAgent(BaseAgent):
         from app.aurea_core import pledges
 
         pledged = await pledges.pledged_map(s, ctx.firm.id, [a.id for a in accounts]) if pledges.in_force(ctx.firm) else {}
+        # The holdings running systematic transfers draw from (B-458): no trim or swap sells them.
+        drawn = await stp_holds.running(s, firm_id=ctx.firm.id, account_ids=[a.id for a in accounts], today=today)
         positions: list[dict] = []
         cash = 0.0
         for acc in accounts:
@@ -190,6 +195,7 @@ class DriftRebalancingAgent(BaseAgent):
                     "unit_dp": indian_unit_dp(inst.symbol, inst.market_symbol, inst.values_tags) if india and inst else None,
                     "confidence": float(h.confidence or 1.0),
                     "lots": lot_rows, "pledged": pledged.get((acc.id, h.instrument_id), 0.0),
+                    **({"transfers": drawn[(acc.id, h.instrument_id)]} if (acc.id, h.instrument_id) in drawn else {}),
                 })
 
         # A mandate that holds loaded units (B-434): each holding may be trimmed only as far as its queue is free of load.
@@ -308,7 +314,7 @@ class DriftRebalancingAgent(BaseAgent):
                 price=p["price"], cost_basis=p["cost_basis"], account_id=p["account_id"],
                 custodian=p["custodian"], excluded=p["excluded"], protected=p.get("protected", False),
                 tradeable=p.get("tradeable", True), unit_dp=p.get("unit_dp"),
-                load_cap=p.get("load_cap"), load_note=p.get("load_note"),
+                load_cap=p.get("load_cap"), load_note=p.get("load_note"), transfers=p.get("transfers"),
                 lots=[Lot(l["quantity"], l["cost_per_unit"],
                           acquired_on=date.fromisoformat(l["acquired_on"]) if l.get("acquired_on") else None,
                           bucket=l.get("bucket")) for l in p["lots"]],
@@ -478,6 +484,11 @@ class DriftRebalancingAgent(BaseAgent):
         )
 
         orders = [_order_dict(o) for o in result.orders]
+        # B-458: what a running systematic transfer kept back, and what a required sale leaves it.
+        required = (await stp_holds.sales(ctx.session, ctx.firm, orders)
+                    if any(p.get("transfers") for p in positions) else [])
+        result.limitations.extend(stp_holds.sale_words(r, say) for r in required)
+        transfer_hold = {"held": result.transfer_held, "sold": required} if result.transfer_held or required else None
         sells = [o for o in orders if o["side"] == "sell"]
         buys = [o for o in orders if o["side"] == "buy"]
 
@@ -537,6 +548,8 @@ class DriftRebalancingAgent(BaseAgent):
             payload["new_money"] = waiting
             if waiting["deferred"]:
                 result.limitations.append(f"{new_money.outcome(waiting)}. {waiting['basis_note']}")
+        if transfer_hold:
+            payload["transfer_hold"] = transfer_hold
         if sensed.get("load_hold"):       # what the mandate's hold on loaded units kept out of this set (B-434)
             payload["load_hold"] = {"reason": sensed["load_hold"].get("reason"), "held": result.load_held}
         if india:                         # each order's exit load, STT, short-term lots and what waiting changes (B-434)
@@ -564,7 +577,7 @@ class DriftRebalancingAgent(BaseAgent):
         if suitability_gaps:
             payload["suitability_gaps"] = suitability_gaps
 
-        rationale = await self._rationale(ctx, sensed, result, citations, waiting)
+        rationale = await self._rationale(ctx, sensed, result, citations, waiting, transfer_hold)
         # A gap is not a breach, but it does mean a control could not be applied — so it
         # costs confidence rather than stopping the recommendation.
         penalty = 0.6 if result.guardrail_breaches else (0.85 if suitability_gaps else 1.0)
@@ -609,7 +622,8 @@ class DriftRebalancingAgent(BaseAgent):
             payload=payload, evidence=evidence, citations=citations,
         )]
 
-    async def _rationale(self, ctx, sensed, result, citations, waiting: dict | None = None) -> str:
+    async def _rationale(self, ctx, sensed, result, citations, waiting: dict | None = None,
+                         transfer_hold: dict | None = None) -> str:
         drift_lines = "\n".join(
             f"  - {c}: now {result.current_weights.get(c,0):.1%} vs target {result.target_weights.get(c,0):.1%} "
             f"(drift {result.drifts.get(c,0):+.1%})"
@@ -697,6 +711,12 @@ class DriftRebalancingAgent(BaseAgent):
                         f"{say(result.turnover)} turnover. The adviser should review and approve, modify or dismiss.")
             prompt += (f"\nThis proposal carries a model change: {said} Say that the orders move the mandate to the new version, "
                        "whether or not a class is outside its band. Never say the client has been told, asked or has consented.\n")
+        if transfer_hold:      # B-458: the words must say what a systematic transfer kept back or will miss
+            said = " ".join([*(stp_holds.held_words(r, say) for r in transfer_hold["held"]),
+                             *(stp_holds.sale_words(r, say) for r in transfer_hold["sold"])])
+            fallback = f"{fallback} {said}"
+            prompt += (f"\nSystematic transfers: {said}\nSay this as it is: never say a holding that was held back is sold, "
+                       "and never say a transfer was changed or ended.\n")
         return await narrate(ctx, task="advice", system=firm_voice(ctx), prompt=prompt, fallback=fallback)
 
     async def act(self, ctx: AgentContext, recommendation) -> dict:
@@ -756,6 +776,10 @@ class DriftRebalancingAgent(BaseAgent):
             loaded = await frictions.hold_conflicts(ctx.session, ctx.firm, mandate, order_set)
             if loaded:
                 return {"executed": False, "note": f"Nothing was placed: {' '.join(loaded)} Run the agent again for a fresh set."}
+            # A systematic transfer may be newer than the set (B-458): the rebalancer sells nothing it draws from.
+            drawn = await stp_holds.refusals(ctx.session, ctx.firm, recommendation, order_set)
+            if drawn:
+                return {"executed": False, "note": f"Nothing was placed: {' '.join(drawn)} Run the agent again for a fresh set."}
             # The taxpayer's gain budget again (B-433): a consent can take days, and other sales use the same budget.
             over = await gain_budget.refusal(ctx.session, ctx.firm, recommendation, orders=order_set)
             if over:
@@ -855,7 +879,8 @@ def _budget_words(budget, taxpayer: dict | None = None, say=None):
 
 def _order_dict(o) -> dict:
     of_model = {k: v for k, v in (("model_role", o.model_role), ("scheme", o.scheme),         # a governed model only (B-432)
-                                  ("load_exempt", o.load_exempt)) if v}                        # a hold on loaded units only (B-434)
+                                  ("load_exempt", o.load_exempt),                               # a hold on loaded units only (B-434)
+                                  ("transfer_exempt", o.transfer_exempt)) if v}                 # an STP's source only (B-458)
     return {
         **of_model,
         "side": o.side, "symbol": o.symbol, "name": o.name, "instrument_id": o.instrument_id,

@@ -4,6 +4,7 @@
 import { units as fmtUnits } from "@/lib/format";
 import { FrictionTotals, LoadHeld } from "@/components/SaleFrictions";
 import { NewMoney } from "@/components/NewMoney";
+import { TransferHold } from "@/components/TransferHold";
 
 interface RecOrder {
   side: string;
@@ -26,6 +27,7 @@ interface RecRow {
   frictions?: any;
   load_hold?: any;
   new_money?: any;
+  transfer_hold?: any;
 }
 
 interface RecsPayload {
@@ -67,6 +69,7 @@ export function RecommendationsCard({ result }: { result: RecsPayload }) {
               {r.frictions && <div className="mt-1"><FrictionTotals found={r.frictions} /></div>}
               {r.load_hold && <div className="mt-1"><LoadHeld hold={r.load_hold} /></div>}
               {r.new_money && <div className="mt-1"><NewMoney found={r.new_money} compact /></div>}
+              {r.transfer_hold && <div className="mt-1"><TransferHold hold={r.transfer_hold} /></div>}
             </div>
             <div className="shrink-0 text-right font-mono text-xs tabular-nums">
               <div className={PRIORITY_COLOR[r.priority] || "text-ink-muted"} title="Priority">P{r.priority}</div>

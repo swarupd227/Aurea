@@ -7,6 +7,7 @@ import { SchemeDrift, type SchemeRow } from "@/components/SchemeDrift";
 import { SwitchChips } from "./SwitchRuleChip";
 import { LoadHeld, SaleFrictions } from "@/components/SaleFrictions";
 import { NewMoney } from "@/components/NewMoney";
+import { TransferHold } from "@/components/TransferHold";
 
 // A run narrated into the thread: published when it starts, settled when it finishes. Figures,
 // chips and the beats of the run - the sentence ("what it found, who decides") is the agent's
@@ -37,6 +38,7 @@ interface Rebalance {
   frictions?: any;
   load_hold?: any;
   new_money?: any;
+  transfer_hold?: any;
 }
 
 interface Proposal {
@@ -103,6 +105,7 @@ function RebalanceFigures({ r }: { r: Rebalance }) {
       <SwitchChips switches={r.switches} />
       {r.gain_budget && <GainBudgetChips row={r.gain_budget} />}
       <LoadHeld hold={r.load_hold} />
+      <TransferHold hold={r.transfer_hold} />
       {r.new_money && <NewMoney found={r.new_money} />}
       {r.frictions && <SaleFrictions found={r.frictions} />}
     </div>
