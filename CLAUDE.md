@@ -677,6 +677,94 @@ pages are artifact views the agents open. Full guideline, including what is buil
 - **Honesty.** Nothing fills on a synthetic price, and a valuation that uses one carries
   `price_source: "synthetic"`; the paper venue never claims a market was reached; a filled order is
   offset, never reversed.
+- **Program selection is advice, with its rejections on file.** `aurea_core/program_selection.py` takes a status and
+  reason for every program, added never edited. A program below its ticket minimum is never chosen; no asset figure
+  needs a fact. A crossed gate raises one adviser task per version and changes nothing.
+- **No gain budget is invented for India.** An Indian book takes a gain budget from the mandate or a figure the firm
+  saved, else none, and says so. Fund scheme units carry three decimals; anything listed stays whole. Setting a
+  model's weights keeps its nominations and refuses a change that would guess one.
+- **A scheme is added by AMFI code and its facts are what a person recorded from a document**
+  (`aurea_core/scheme_facts.py`), added and never edited; unrecorded is "not assessed", an empty exit load means the
+  document states none, and a tax class is never guessed. Suspended inflows bar purchases through `shelf.barred`,
+  never sales.
+- **History from a file is kept apart from prices.** `aurea_core/price_history.py` holds who loaded it, when and from
+  what; only `read_series` reads it, so it values, fills and overwrites nothing. A real price wins and a differing
+  figure is listed; points are added, never edited, a file is withdrawn with a reason, and nothing is downloaded or
+  interpolated.
+- **A gain budget is one taxpayer's.** `aurea_core/gain_budget.py` reads the year's record, else the mandates', else
+  the firm's saved figure, else none, and never nets a family. Proposals are sized to what is left; approval, placing
+  and direct orders adding gain past it are refused. With none, nothing is refused and the card says so.
+- **A class's return is its recorded build-up only while every component is on file**, and then nobody types over it
+  (`aurea_core/cma_build_up.py`). Components, exit multiples and cross-checks are a person's, never supplied; a
+  cross-check is never used. A vintage names one version, dated, with a methodology note.
+- **The asset mix counts what net worth counts.** `aurea_core/asset_mix.py` classifies only from what is on file,
+  never a name; a hybrid without a recorded split stays unclassified. Records are added, never edited, and never
+  contradict the class on file. Staff only.
+- **The construction scoreboard is worked out, never set.** `aurea_core/construction_scoreboard.py` counts the section
+  9 measures; an empty denominator is not assessed, and an accepted breach, excepted regular holding, unworked sale or
+  unpriced holding never passes. Breach age runs from the worker's first sighting; a role reads only measures whose
+  source it may read.
+- **An IPS class band, sleeve limit or credit floor** (`ips_sleeves.py`) is only what an adviser recorded from the
+  document. A sleeve or floor is breached only where the book is outside it whatever is unrecorded; otherwise
+  unsettled reads "not assessed". Purchases never take one further outside; an equity band stays within capacity.
+- **The scheme screen measures; it does not rank.** `aurea_core/scheme_screen.py` reads returns only from
+  `read_series` month-ends; too little is "not assessed". A reference is a listed instrument research or the portfolio
+  team names, never the benchmark; held-away uses it instead of the class one, in place of SPY, AGG or VNQ above.
+  Drift is flagged only against limits recorded from the scheme document.
+- **A governed model changes only through a version research or the portfolio team proposes and a different person of
+  those roles approves** (`aurea_core/model_governance.py`). The rebalancer works to that version and places nothing
+  if it moved; the IPS outranks it.
+- **An allocation policy changes no likelihood.** `aurea_core/household_policy.py` holds what a client accepted, added
+  and never edited. No assigned account may exceed its capacity ceiling or IPS, money due within three years holds no
+  equity, and assigning moves nothing. `goal_tradeoff.likelihoods` works from current holdings; the "on policy
+  targets" figure sits beside it for staff only, with its assumptions, feeding nothing and never called the goal's
+  likelihood.
+- **A transition plan dates sales and places none.** `aurea_core/transition.py` sells only classified or reasoned
+  exits, each taxpayer alone, inside their gain budget and never ahead of a load-free day unless a person says; what
+  lacks a fact is "not assessed". Only an adviser adopts it, frozen. Its distance from model weights is at flat
+  prices, never a tracking error; exit loads are read through `frictions.py`, and unrecorded is never zero.
+- **A thesis carries its evidence, and a watch trigger runs on a clock.** `aurea_core/research_file.py`: active or
+  passive is recorded only with report, date and finding. A trigger fires only on recorded facts; only research or the
+  portfolio team dispositions it, at any tier. Nothing is traded; `product_exit.py` lists holders.
+- **A governed model is bought by its scheme lines:** class targets split pro rata, each line else its recorded
+  substitute else nothing. An off-model holding is never added to. No purchase, fallback included, buys what the shelf
+  bars or the IPS restricts.
+- **After-tax figures use returns a person recorded;** an equity savings fund is taxed by its scheme's recorded tax
+  class, else "not assessed". After-inflation figures name whose inflation they use, never a platform default; an IDCW
+  holding is read from the recorded option. A switch between schemes is stated as a sale and a purchase from
+  `in_switch_rule`, unreviewed.
+- **A cost by program is what is on file, line by line.** `aurea_core/program_costs.py`: a line with nothing recorded
+  is "not assessed", never zero, and its column has no total; no indicative figure is used, and a performance fee is
+  shown as terms, never worked out. A column paying a third party is not offered by a fee-only adviser, nothing is
+  ranked, and a selection version keeps the comparison it was recorded with.
+- **Frictions are shown, never assumed** (`frictions.py`, India): an unrecorded exit load or uncited STT rate is "not
+  assessed", never nil, and waiting holds today's price flat. Only an adviser records that a mandate holds loaded
+  units; the rebalancer then trims only the load-free front, never holding an IPS or exclusion sale.
+- **The construction case shows what is worked from file.** Its seed never types a gain, load, budget or scheme fact
+  to match the document; a difference or missing step is said (`docs/India_L200-3_mehta_case.md`).
+- **New money is read before a trim, and a SIP is never touched.** `aurea_core/new_money.py` (India) counts registered
+  SIPs only, never a missed or unfit one, at flat prices. Trims wait only within months an adviser recorded; IPS and
+  exclusion sales, the capacity ceiling and the cash floor do not wait. Approval raises a task.
+- **The anchor map says what was read.** `aurea_core/anchor_map.py` holds no figure: each Indian construction rule is
+  a `law_figures` row with counsel's status, and an unread point is listed, never as a rule. A module reading a new
+  construction figure adds it there.
+- **An STP is the client's signed instruction, two orders or neither.** `aurea_core/stp.py` redeems a recorded liquid
+  fund into another scheme of the same fund house once a month, on the paper venue at real NAVs, after every check a
+  direct order answers to; a miss is recorded, not retried. Each is a sale and a purchase for tax; the exit load is
+  shown, not booked.
+- **A screen is what a person recorded.** `aurea_core/values_overlay.py` keeps results by provider and document; not
+  screened is never compliant or excluded. A required screen buys only recorded-compliant, treats only non-compliant
+  as restricted, and never stops a sale for itself.
+- **Manager diligence is what a person read off a document** (`aurea_core/manager_diligence.py`): caps are read only
+  on stated terms, missing dispersion is "not provided", and only a PMS's TWRR is stated to a client, once a second
+  person verifies it. AIF commitments are read against the adviser-recorded budget (`illiquidity.py`); none is "not
+  assessed", a breach blocks nothing, and a fund tax statement feeds no tax figure.
+- **A model campaign proposes and never places** (`aurea_core/model_campaign.py`). The portfolio team states its
+  window; every run stops at a proposal; an IPS mandate gets scheme changes only. One per version, nobody proposed
+  twice; non-responders become adviser tasks. Only the mandate's adviser moves it between models.
+- **A restriction's tracking difference is measured, never forecast.** `aurea_core/tracking.py` reads today's
+  restricted and unrestricted mixes over month-ends every line holds as real history; anything unfilled, cash, short
+  or in another currency is "not assessed", naming it. It writes nothing.
 
 ## Working in this repo
 
@@ -688,7 +776,7 @@ pages are artifact views the agents open. Full guideline, including what is buil
   on the SQLite-backed suites below; verify live behaviour through the deployed API.
 - **Checks**, from `backend/` with `.venv\Scripts\python.exe -m tests.<name>`:
   `verify_decision_rights`, `verify_tenant_scope`, `verify_orders`, `verify_funding`,
-  `verify_model_instruments`, `verify_capacity`, `verify_schedules`, `verify_proposals`, `verify_price_freshness`, `verify_reconciliation`, `verify_reconciliation_agent`, `verify_wash_sale_guard`, `verify_tasks`, `verify_reports`, `verify_messages`, `verify_protection`, `verify_protection_agent`, `verify_supervision`, `verify_risk_profile`, `verify_client_reviews`, `verify_ips`, `verify_direct_orders`, `verify_exits`, `verify_shelf`, `verify_equity_comp`, `verify_financial_plan`, `verify_client_file`, `verify_cash_movement`, `verify_trades`, `verify_ips_limits`, `verify_agent_decisions`, `verify_aml_reviews`, `verify_onboarding_states`, `verify_aml_risk`, `verify_consents`, `verify_document_matrix`, `verify_transfer_files`, `verify_transaction_monitoring`, `verify_money_in`, `verify_account_features`, `verify_onboarding_scoreboard`, `verify_repapering`, `verify_advisers`, `verify_stalled_onboarding`, `verify_demo_cards`, `verify_rulebook`, `verify_start_onboarding`, `verify_overpromise`, `verify_admin_controls`, `verify_admin_tools`, `verify_client_search`, `verify_confirm_cards`, `verify_balance_sheet`, `verify_markets`, `verify_india_tax`, `verify_licences`, `verify_india_demo`, `verify_book_screen`, `verify_studio_views`, `verify_client_canvas`, `verify_goal_likelihood`, `verify_firm_dates`, `verify_book_scan_route`, `verify_fees`, `verify_wash_sale`, `verify_ledger`, `verify_pipeline_funnel`, `verify_approval_tasks`, `verify_skill_reruns`, `verify_lapsed_confirmations`, `verify_platform_secrets`, `verify_introductions`, `verify_meeting_briefs`, `verify_foundation_contract`, `verify_foundation_dynamics`, `verify_persona`, `verify_network_map`, `verify_held_away`, `verify_simulations`, `verify_decision_memory`, `verify_ops_skills`, `verify_foundation_mcp`, `verify_sim_wealth_platform`, `verify_rmd_roth`, `verify_planning_bugs`, `verify_model_inventory`, `verify_planning_inputs`, `verify_estate_care`, `verify_outside_agents`, `verify_product_distribution`, `verify_agent_subjects`, `verify_assumption_set`, `verify_funded_ratio`, `verify_plan_scenarios`, `verify_goal_tiers`, `verify_advice_file`, `verify_plan_record`, `verify_plan_summary`, `verify_tax_returns`, `verify_social_security`, `verify_roth_window`, `verify_india_planning_fixes`, `verify_healthcare`, `verify_giving`, `verify_discovery_notes`, `verify_plan_triggers`, `verify_employer_benefits`, `verify_return_need`, `verify_guardrails`, `verify_india_nri`, `verify_india_pms`, `verify_india_aa`, `verify_india_complaints`, `verify_india_family`, `verify_india_governance`, `verify_india_tax_full`, `verify_india_kyc`, `verify_india_polish`, `verify_india_l100a`, `verify_india_batch_b`, `verify_india_batch_a`, `verify_india_batch_c`, `verify_india_rem_e`, `verify_india_live_proof`, `verify_india_rem_d`, `verify_india_terms`, `verify_india_money`, `verify_india_goals`, `verify_india_protection`. From the repo root:
+  `verify_model_instruments`, `verify_capacity`, `verify_schedules`, `verify_proposals`, `verify_price_freshness`, `verify_reconciliation`, `verify_reconciliation_agent`, `verify_wash_sale_guard`, `verify_tasks`, `verify_reports`, `verify_messages`, `verify_protection`, `verify_protection_agent`, `verify_supervision`, `verify_risk_profile`, `verify_client_reviews`, `verify_ips`, `verify_direct_orders`, `verify_exits`, `verify_shelf`, `verify_equity_comp`, `verify_financial_plan`, `verify_client_file`, `verify_cash_movement`, `verify_trades`, `verify_ips_limits`, `verify_agent_decisions`, `verify_aml_reviews`, `verify_onboarding_states`, `verify_aml_risk`, `verify_consents`, `verify_document_matrix`, `verify_transfer_files`, `verify_transaction_monitoring`, `verify_money_in`, `verify_account_features`, `verify_onboarding_scoreboard`, `verify_repapering`, `verify_advisers`, `verify_stalled_onboarding`, `verify_demo_cards`, `verify_rulebook`, `verify_start_onboarding`, `verify_overpromise`, `verify_admin_controls`, `verify_admin_tools`, `verify_client_search`, `verify_confirm_cards`, `verify_balance_sheet`, `verify_markets`, `verify_india_tax`, `verify_licences`, `verify_india_demo`, `verify_book_screen`, `verify_studio_views`, `verify_client_canvas`, `verify_goal_likelihood`, `verify_firm_dates`, `verify_book_scan_route`, `verify_fees`, `verify_wash_sale`, `verify_ledger`, `verify_pipeline_funnel`, `verify_approval_tasks`, `verify_skill_reruns`, `verify_lapsed_confirmations`, `verify_platform_secrets`, `verify_introductions`, `verify_meeting_briefs`, `verify_foundation_contract`, `verify_foundation_dynamics`, `verify_persona`, `verify_network_map`, `verify_held_away`, `verify_simulations`, `verify_decision_memory`, `verify_ops_skills`, `verify_foundation_mcp`, `verify_sim_wealth_platform`, `verify_rmd_roth`, `verify_planning_bugs`, `verify_model_inventory`, `verify_planning_inputs`, `verify_estate_care`, `verify_outside_agents`, `verify_product_distribution`, `verify_agent_subjects`, `verify_assumption_set`, `verify_funded_ratio`, `verify_plan_scenarios`, `verify_goal_tiers`, `verify_advice_file`, `verify_plan_record`, `verify_plan_summary`, `verify_tax_returns`, `verify_social_security`, `verify_roth_window`, `verify_program_selection`, `verify_india_construction_fixes`, `verify_scheme_facts`, `verify_price_history`, `verify_gain_budget`, `verify_cma_build_up`, `verify_asset_mix`, `verify_construction_scoreboard`, `verify_ips_construction`, `verify_scheme_screen`, `verify_model_governance`, `verify_household_policy`, `verify_transition`, `verify_research_file`, `verify_scheme_rebalance`, `verify_after_tax_view`, `verify_program_costs`, `verify_frictions`, `verify_india_construction_case`, `verify_new_money`, `verify_anchor_map`, `verify_stp`, `verify_values_overlay`, `verify_manager_diligence`, `verify_model_campaign`, `verify_tracking`, `verify_india_planning_fixes`, `verify_healthcare`, `verify_giving`, `verify_discovery_notes`, `verify_plan_triggers`, `verify_employer_benefits`, `verify_return_need`, `verify_guardrails`, `verify_india_nri`, `verify_india_pms`, `verify_india_aa`, `verify_india_complaints`, `verify_india_family`, `verify_india_governance`, `verify_india_tax_full`, `verify_india_kyc`, `verify_india_polish`, `verify_india_l100a`, `verify_india_batch_b`, `verify_india_batch_a`, `verify_india_batch_c`, `verify_india_rem_e`, `verify_india_live_proof`, `verify_india_rem_d`, `verify_india_terms`, `verify_india_money`, `verify_india_goals`, `verify_india_protection`. From the repo root:
   `node e2e/check-testids.mjs`.
 - **Seed changes need a backfill.** `seed/run.py` skips a firm that already exists, so changing what it
   writes does nothing to a deployed database. Ship a `seed/<name>_backfill.py` alongside, and say so.
