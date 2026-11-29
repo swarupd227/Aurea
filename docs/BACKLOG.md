@@ -140,7 +140,6 @@ document at a time.
 | B-468 | Exchange and fund holidays recorded from the circular | Not started. Merge candidate into B-464 | S |
 | B-469 | **Demo.** Corporate actions for an Indian direct holder | Not started. Buyback tax: counsel; event feed: licence | L |
 | B-471 | Transaction-level matching | Not started. Merge candidate into B-470 | M |
-| B-472 | **Demo.** Break queue and reconciliation certificate | Not started. Blocking billing or reports on it: owner | M |
 | B-473 | Payout promises kept | Not started. Showing it to the client: owner | S |
 | B-474 | Cash and NAV wait for settlement; orders released in cut-off waves | Blocked: owner decision (changes the paper venue and the rebalancer) | M |
 | B-475 | Disbursement checks before a payment | Not started. Drop candidate | S |
@@ -245,6 +244,7 @@ A new product and who to offer it to: raised 22 Nov by a prospective client. The
 | B-488 | Rolling back a proposal that still awaits the client's answer leaves its mandate blocked | B-479 | 29 Nov, seen while building; not fixed |
 | B-489 | What the SIP failure queue left: a systematic transfer still runs on a weekend and on a NAV of any age, and a SIP order sent to a wealth platform reads missed until the sync brings its trade back | B-465 | 29 Nov, seen while building |
 | B-491 | What the incident register left: a mistyped noticing time cannot be corrected, and there is no demonstration incident or drill | B-477 | 29 Nov, seen while building |
+| B-492 | What the break queue left: nothing reminds anyone of the weekly review, and the match rate counts holdings and not cash | B-472 | 29 Nov, reported by the build |
 
 ## Parked until a client needs it
 
@@ -275,6 +275,7 @@ B-26 waits for a real custodian statement.
 
 | ID | Item | Proven so far |
 |---|---|---|
+| B-472 | Break queue and reconciliation certificate: owners, status notes and expected days on breaks, age bands, match rate, a recorded weekly review, and a certificate per source and period that is refused while a break lacks a status and names what it does not cover | Built 29 Nov, merged locally, **not deployed**. Suite `verify_recon_queue` 105 (on its branch). Shown beside bills and reports and blocks nothing: whether it should block is an **owner decision**. With no age line recorded every standing break needs a status; advisers, paraplanners and research read figures only. No demonstration certificate (B-483), production frontend build or real-model check yet. Left: B-492 |
 | B-490 | The general admin settings route and its tool can no longer write the reconciliation tolerances: only their own tool does, with a reason on the audit log | Fixed 29 Nov, merged locally, **not deployed**. Suites `verify_statement_files` 157, reconciliation 104, admin controls 40, admin tools 267, India money 142, India remainder D 125 |
 | B-477 | Incidents and their steps, playbook versions, drills and change-freeze windows, recorded by compliance behind cards, with the CERT-In clock from noticing for an incident classified cyber | Built 29 Nov, merged locally, **not deployed**. Suite `verify_incidents` 159 (on its branch). Deploy needs `python -m seed.ai_governance_backfill`. The CERT-In hours are assumed and unreviewed; CSCRF and exchange clocks: counsel; nothing is filed or sent; a freeze enforces nothing. Left: B-491. No production frontend build or real-model check yet |
 | B-470 | Reconcile an Indian statement file: a registrar, depository or CAS file pasted as CSV, matched by folio or demat and ISIN, with NAV-date and not-yet-in-feed causes, outside lines offered as held away, and firm tolerances | Built 29 Nov, merged locally, **not deployed**. Suite `verify_statement_files` 156 after the merge. Live feeds and native file formats: vendor and registrar; no tool records an ISIN, and demonstration shares have none ("not comparable"). **Owner call before deploy:** its demonstration backfill spends Rs 90,000 of one household's cash on invented purchases, and the statement goes stale after 7 days. Line matching is B-471. No production frontend build, browser or real-model check yet |
