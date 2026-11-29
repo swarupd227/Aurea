@@ -136,7 +136,6 @@ document at a time.
 
 | ID | Item | Where it stands | Size |
 |---|---|---|---|
-| B-465 | **Demo.** No SIP dies silently: a failure queue | Not started. Live NACH and UPI results: vendor | M |
 | B-466 | **Demo.** Transaction register: rejects by cause and the straight-through rate | Not started. Rail confirmations: exchange membership, registrar | M |
 | B-467 | Broker paper for equity: contract note, auction, running account | Not started. Feeds: broker. Drop candidate | S |
 | B-468 | Exchange and fund holidays recorded from the circular | Not started. Merge candidate into B-464 | S |
@@ -147,10 +146,8 @@ document at a time.
 | B-473 | Payout promises kept | Not started. Showing it to the client: owner | S |
 | B-474 | Cash and NAV wait for settlement; orders released in cut-off waves | Blocked: owner decision (changes the paper venue and the rebalancer) | M |
 | B-475 | Disbursement checks before a payment | Not started. Drop candidate | S |
-| B-476 | **Demo.** Error register and error account | Not started | M |
 | B-477 | Incidents, regulator clocks, playbooks and drills | Not started. Six-hour figure assumed; CSCRF clocks: counsel | M |
 | B-478 | PMS operations | Not started. APMI and benchmark data: licence | M |
-| B-479 | **Demo.** A consent request is data: expiry, the words sent, the chase | Not started. Live WhatsApp and email: vendor | M |
 | B-480 | **Demo.** Campaign impact, filters and close report | Not started. Reading SIP money in a campaign: owner | M |
 | B-481 | **Demo.** India operations scoreboard | Not started. Measures read not assessed until their item lands | M |
 | B-482 | Operations anchor map | Not started. Merge candidate | S |
@@ -243,12 +240,14 @@ A new product and who to offer it to: raised 22 Nov by a prospective client. The
 | B-461 | The superadmin API stores SEBI as the regulator for a firm outside India that is sent without one (the form sends one) | - | Seen 28 Nov while tracing B-451, from the code; a product fault to fix |
 | B-460 | 57 test files build New Zealand firms without a regulator, so they likely run under SEBI rules and prove less than they say | - | Seen 28 Nov while tracing B-451; `verify_rulebook` was the one that showed it |
 | B-457 | Revising a rebalance from the studio likely refreshes the open proposal and then dismisses the original, leaving none | - | Seen 28 Nov while building B-437, from reading the code; not reproduced |
-| B-456 | `sip.run_due` can buy an instalment this month although the registration card showed next month as the first | - | Seen 28 Nov while building B-439, from reading the code; not reproduced |
 | B-454 | Check with counsel: `tax_india` gives fund units classed `other_listed` a 12-month long-term period, even where they are unlisted | - | Seen 28 Nov while building B-438, from the code; the law has not been read |
 | B-453 | An ungoverned mandate holding only cash gets orders that name no account | - | Seen 28 Nov while building B-432; not reproduced here |
 | B-452 | `verify_guardrails` fetches live prices from Yahoo, so a test run calls an outside service | - | Seen 28 Nov. The other half of this row, the rebalancer's fallback buying a barred holding, was real and is fixed with B-432 |
 | B-485 | `verify_india_batch_a` fails one of its 156 checks on code that had not changed, so it depends on the date | - | Seen 29 Nov by the B-462 and B-463 builds (155 passed, 1 failed on both the build and the unchanged head); not traced |
 | B-486 | What the order-records fix left: nothing resolves a settlement break, and a break does not block closing an exit | B-463 | 29 Nov. Also for the owner: seeded demonstration purchases that were never booked now read "not booked" |
+| B-487 | Other yes-or-no tool inputs are still advertised to the model as text | B-479 | 29 Nov. On consent a "false" was read as yes, fixed there; the other tools have not been checked one by one |
+| B-488 | Rolling back a proposal that still awaits the client's answer leaves its mandate blocked | B-479 | 29 Nov, seen while building; not fixed |
+| B-489 | What the SIP failure queue left: a systematic transfer still runs on a weekend and on a NAV of any age, and a SIP order sent to a wealth platform reads missed until the sync brings its trade back | B-465 | 29 Nov, seen while building |
 
 ## Parked until a client needs it
 
@@ -279,6 +278,9 @@ B-26 waits for a real custodian statement.
 
 | ID | Item | Proven so far |
 |---|---|---|
+| B-476 | Error register and error account: operations records an error by hand or from a settlement, NAV-day or reconciliation break, with root cause, orders and a documented cost; compliance closes, returns or reopens, never the same person; rate per 10,000 booked orders, same-day finding and repeats | Built 29 Nov, merged locally, **not deployed**. Suite `verify_error_register` 128 after the merge. Deploy needs `python -m seed.ai_governance_backfill`. Places no order and resolves no break (B-486); advisers cannot read it; no task on awaiting review; no demonstration errors (B-483). No production frontend build or real-model check yet |
+| B-465, B-456 | No SIP dies silently: missed, never-tried and bounced instalments queued with cause, age, owner, task and days to recovery; later debit results, follow-ups and pauses behind Confirm cards. B-456 was real: a SIP could buy a month before the card's first | Built 29 Nov, merged locally, **not deployed**. Suites `verify_sip_failures` 119 and `verify_india_demo` 224 after the merge. Weekends wait for the next weekday and a NAV over 5 days old is a miss; a bounce closes only on a confirmed debit. Live NACH and UPI results: vendor; holidays are B-468; pauses are not in goal projections; left: B-489. No production frontend build or real-model check yet |
+| B-479 | A consent request is data: a stated last day and chase days, the exact trades, tax estimate and reason sent in a person's name behind a card, "wants changes", a trade-requests tab; a late answer is refused and the sweep only raises adviser tasks. Fixed on the way: a "false" was read as a yes on consent | Built 29 Nov, merged locally, **not deployed**. Suite `verify_consent_requests` 112 after the merge. Nothing is defaulted; WhatsApp only inside 24 hours; email and live WhatsApp: vendor; no demonstration requests (B-483); left: B-487, B-488. No production frontend build or real-model check yet |
 | B-463 | Order records say what happened (D9 to D12): each filled order reads settled, unsettled, settlement break or not booked; a break is never counted as settled or executed; no venue fee on a mutual fund unit for an Indian firm; order date, NAV date and rail shown; the US cost-basis days apply to a US firm only | Built 29 Nov, merged locally, **not deployed**. Suites `verify_order_records` 55, confirm cards 210, open view 144, orders 37, trades 42, STP 170, model campaign 135, types and test ids. Not run: India walkthrough, live proof, drift deep, after-tax view, a production frontend build, a real-model check. Left: B-486 |
 | B-464 | Every fund purchase follows the realisation day (D13: the Rs 2 lakh line is retired), and the NAV day if sent now, with the time funds must be realised, shows on the direct-order, approval and consent cards; a purchase with no realisation day on file is not assessed | Built 29 Nov, merged locally, **not deployed**. Suite `verify_nav_day`. After the deploy, `python -m seed.india_demo_backfill`. Cut-offs read assumed until recorded; the realisation rule is a law figure marked assumed and unreviewed, with a counsel point on the liquid-scheme NAV. Holidays are B-468 |
 | B-462 | Corporate actions are the firm's and post once: the elect, post, compute and create paths refuse another firm's record (D1 to D6); an empty voluntary or complex post is refused; events read with their entitlements and why a row cannot post | Deployed on its own 29 Nov (f62b001), live proof 181 pass, 0 fail (its checks are older than this item); suite `verify_corporate_actions` 106; not yet checked on screen. Open: D18, a project-rule wording point for the owner; election takes no card or deadline check (B-469); compliance lost the post route to match the tool |
