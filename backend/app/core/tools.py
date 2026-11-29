@@ -845,6 +845,82 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS, UserRole.COMPLIANCE, UserRole.BRANCH_LEADER},
     ),
 
+    # The error register and error account (B-476): aurea_core/error_register.py.
+    "read_errors": Tool(
+        key="read_errors",
+        name="Read Error Register",
+        speaking_agent="astra",
+        description="The error register and error account: each error the firm recorded (wrong scheme, wrong plan, missed cut-off, no recorded consent, duplicate, wrong folio, other) by reference ERR-YYYY-NNNN, with its status worked from its steps, found the same day or later (from its dates; not assessed with no day it happened), the root cause and whether it repeats, linked orders, the cost from a document (otherwise not assessed: never work one out), compliance's review, and the break it was opened from with what that break shows now. Also errors per ten thousand booked orders over a window (days, default 365) and the error account's totals. An empty register does not mean no error happened: say so. It does not say the firm handles errors in good order. Give reference for one error with its numbered steps. To show it beside the conversation call open_view with view errors.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[
+            ToolInput("reference", "string", "One error, by its reference", required=False),
+            ToolInput("days", "number", "The window the rate is read over. Defaults to 365", required=False),
+        ],
+        output=ToolOutput("object", "The register, the rate, the error account and repeating causes"),
+        roles_required={UserRole.OPERATIONS, UserRole.COMPLIANCE, UserRole.BRANCH_LEADER, UserRole.PORTFOLIO_TEAM, UserRole.ADMIN},
+    ),
+
+    "record_error": Tool(
+        key="record_error",
+        name="Record Error",
+        speaking_agent="astra",
+        description="Opens an error on the register, from what the person said: error_class (wrong_scheme, wrong_plan, missed_cut_off, no_consent, duplicate, wrong_folio, other) and summary (what happened, in their words; never invent it). To open it from a break give break_reference: a settlement break's or NAV-day break's order id or confirmation (read_trades, read_mf_orders), or a reconciliation break's id (read_reconciliation); break_kind (settlement_break, nav_break, recon_break) only when an order is both. Optionally order_reference (the order in error), occurred_on (YYYY-MM-DD; taken from the break's own record, otherwise left unknown), found_on (default today), household_id. Opening an error resolves no break and writes no order, holding or cash. Operations only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Open this error?",
+        inputs=[
+            ToolInput("error_class", "string", "wrong_scheme, wrong_plan, missed_cut_off, no_consent, duplicate, wrong_folio or other", required=True),
+            ToolInput("summary", "string", "What happened", required=True),
+            ToolInput("break_reference", "string", "The order id or confirmation of a settlement or NAV-day break, or a reconciliation break's id", required=False),
+            ToolInput("break_kind", "string", "settlement_break, nav_break or recon_break", required=False),
+            ToolInput("order_reference", "string", "The order in error: its id or confirmation", required=False),
+            ToolInput("occurred_on", "string", "The day it happened, YYYY-MM-DD", required=False),
+            ToolInput("found_on", "string", "The day it was found, YYYY-MM-DD", required=False),
+            ToolInput("household_id", "uuid", "The client affected, if one", required=False),
+        ],
+        output=ToolOutput("object", "The register after recording"),
+        roles_required={UserRole.OPERATIONS},
+    ),
+
+    "record_error_step": Tool(
+        key="record_error_step",
+        name="Record Error Step",
+        speaking_agent="astra",
+        description="Adds one step to an open error (error: its reference), never editing an earlier one. kind root_cause (root_cause: instruction_capture, reference_data, check_missed, timing, system, third_party or other, with a note of what led to it); order (order_reference and order_role: in_error, offset for the opposite side of the same instrument in the same account, or replacement; it places no order: an order is placed with execute_orders or a proposal first, and a filled order is offset, never reversed); cost (amount exactly as a document states it, document naming it, cost_kind cost or recovery; never work an amount out, and with no document there is no cost); note (what else was done); withdraw (step_number from read_errors, with the reason in note). Writes no order, holding or cash. Operations only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Add this step?",
+        inputs=[
+            ToolInput("error", "string", "The error's reference", required=True),
+            ToolInput("kind", "string", "root_cause, order, cost, note or withdraw", required=True),
+            ToolInput("root_cause", "string", "instruction_capture, reference_data, check_missed, timing, system, third_party or other", required=False),
+            ToolInput("note", "string", "What led to it, what was done, or why a step is withdrawn", required=False),
+            ToolInput("order_reference", "string", "An order's id or confirmation", required=False),
+            ToolInput("order_role", "string", "in_error, offset or replacement", required=False),
+            ToolInput("amount", "number", "The amount the document states, in the firm's currency", required=False),
+            ToolInput("cost_kind", "string", "cost (default) or recovery", required=False),
+            ToolInput("document", "string", "The document that states it, and where it is filed", required=False),
+            ToolInput("step_number", "number", "For withdraw: the step", required=False),
+        ],
+        output=ToolOutput("object", "The error after the step"),
+        roles_required={UserRole.OPERATIONS},
+    ),
+
+    "review_error": Tool(
+        key="review_error",
+        name="Review Error",
+        speaking_agent="astra",
+        description="Compliance's review of an error (error: its reference): outcome closed (needs a root cause on file), returned (back to operations), not_an_error (kept on the register, left out of the rate; any cost line withdrawn first) or reopened (a closed one), with a note of what the review found. Never by a person who recorded the error or a step on it. It resolves no break and writes no order, holding or cash.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this review?",
+        inputs=[
+            ToolInput("error", "string", "The error's reference", required=True),
+            ToolInput("outcome", "string", "closed, returned, not_an_error or reopened", required=True),
+            ToolInput("note", "string", "What the review found", required=True),
+        ],
+        output=ToolOutput("object", "The error after the review"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+
     "check_advertising": Tool(
         key="check_advertising",
         name="Check Client-Facing Words",
@@ -5657,7 +5733,7 @@ TOOLS: dict[str, Tool] = {
             "messages; give household_id), ips (each mandate against its accepted IPS), reviews (when each client was last "
             "reviewed and is next due), protection (each household's protection gaps and policies), risk_profiles "
             "(questionnaire results beside what is on file), reconciliation (the book against custodian statements, and "
-            "its breaks), net_worth (what each household owns, owes and spends, and on one client its asset mix) exits (clients leaving and estates being "
+            "its breaks), errors (the error register and error account), net_worth (what each household owns, owes and spends, and on one client its asset mix) exits (clients leaving and estates being "
             "settled), products (the approved product list, and for India PMS and AIF manager diligence) equity_comp (grants and concentrated stock) plan (one client's financial plan; with household_id give tab allocation for the allocation policy against actual) client_file (trusted contacts, estate documents, life events) advice_file (the recommendations advisers made, what became of each, and the implementation rate; for India give tab programs for the program-selection file, or tab illiquid for AIF commitments against the illiquidity budget) plans (the firm's plans of record: coverage, freshness, QC pass rate, scenario depth and each household's state) cash (payments out, RMDs, phasing), trades (the blotter), tax_documents (what a tax year should produce), aml (screening hits and EDD files waiting on a person), consolidation (India: holdings held elsewhere being brought together), consents (the consent registry and disclosures due again; tab requests for the requests for a client's consent to trades), document_matrix (documents and detail each registration needs, by state and custodian), transfers (transfers into the firm and their files), monitoring (transaction monitoring alerts and investigations), money_in (bank links, deposits, holds, returns, standing instructions and the SIP failure queue), account_features (margin, options, checkwriting and senior holds), onboarding_scoreboard (onboarding measured: days to invest, stalls, NPS, rejects, capacity), repapering (bulk repapering campaigns and consent), onboarding_queues (the state of each account, the exception queues and the three clocks), kyc_registry (India: the KYC registry status mix, the re-KYC backlog, on-hold remediation and the identity and bank check queue), analytics (the firm's headline figures), models (the model portfolios: versions, reviews and coverage; tab campaigns for the model-change campaigns), capacity (runs, decisions and hours reclaimed), construction (India: the portfolio construction scoreboard), anchor_map (India: each construction rule's source, date and counsel status), agent_history (past agent runs), provenance (the ledger, surveillance flags and agent quality), composites (performance composites), prices (how fresh each price is, and price history loaded from files), beneficiary_audit (accounts missing beneficiaries), licences (the firm's SEBI licences and consents awaited), corporate_actions (splits, dividends and entitlements), pipeline (prospects and opportunities), tax (the book's tax position, or one client's tax intelligence and wash-sale calendar), estate (one client's estate and succession), family (a family across households), behavioural (one client's behavioural profile), regulatory_countdown (deadlines in law that change what a client should do), workforce (the firm's agents), skills (the firm's own skills), rulebook (the regime's rules as the firm runs them, and the agent controls), book_integration (acquired books), book_batch (one acquired book; give batch_id), canvas (a client's home page as they see it), canvas_retirement (their retirement page), canvas_goals (their goals page), canvas_next_gen (a next-gen member's journey), canvas_questionnaire (their risk questionnaire, to record answers), admin (the firm's settings, users and agents; give tab to open one tab: firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage) or connectors (the firm's connectors and feeds). ips, reviews, protection, risk_profiles, net_worth and "
             "exits, equity_comp, plan, client_file, advice_file, cash, trades, tax_documents, consents, consolidation, kyc_registry, tax, estate, family, behavioural, regulatory_countdown and the canvas views show every client unless given household_id: when the conversation is about one client, look them up "
             "this turn and give it, so the view opens on that client alone. It returns no data and states nothing - answer "
@@ -5670,7 +5746,7 @@ TOOLS: dict[str, Tool] = {
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[
-            ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, models, capacity, construction, anchor_map, agent_history, provenance, composites, prices, beneficiary_audit, licences, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
+            ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, errors, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, models, capacity, construction, anchor_map, agent_history, provenance, composites, prices, beneficiary_audit, licences, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
             ToolInput("tab", "string", "For admin: the tab to open on - firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage. For advice_file: programs, the program-selection file, or illiquid, AIF commitments against the illiquidity budget (India)", required=False),
             ToolInput("household_id", "uuid", "For client or message_thread, and for kyc_registry, ips, reviews, protection, risk_profiles, net_worth, exits, equity_comp, plan, client_file, advice_file, cash, trades, tax_documents, consents, consolidation, tax, estate, family, behavioural, regulatory_countdown, canvas, canvas_retirement, canvas_goals, canvas_next_gen or canvas_questionnaire to open on one client: the household, as a tool returned it this turn", required=False),
             ToolInput("recommendation_id", "uuid", "For recommendations: the proposal to bring to the top, as read_recommendations returned it this turn", required=False),
@@ -8190,6 +8266,7 @@ OPEN_VIEWS: dict[str, tuple[str, str, set[UserRole]]] = {
     "protection": ("/studio/protection", "Protection", {_A, _P, _PT, _C, _O, _B}),
     "risk_profiles": ("/studio/risk-profiles", "Risk profiles", {_A, _P, _PT, _C, _O, _B}),
     "reconciliation": ("/studio/reconciliation", "Reconciliation", {_PT, _C, _O, _B}),
+    "errors": ("/studio/errors", "Error register", {_PT, _C, _O, _B}),
     "net_worth": ("/studio/net-worth", "Net worth", {_A, _P, _PT, _C, _O, _B}),
     "exits": ("/studio/exits", "Departures and estates", {_A, _P, _PT, _C, _O, _B}),
     "products": ("/studio/products", "Product shelf", {_A, _P, _PT, _C, _O, _B, _R}),

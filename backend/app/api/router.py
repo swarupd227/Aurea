@@ -157,3 +157,8 @@ api_router.include_router(manager_diligence_api.router)
 from app.api import consent_requests as consent_requests_api  # noqa: E402
 
 api_router.include_router(consent_requests_api.router)
+
+# The error register (B-476).
+from app.api import error_register as error_register_api  # noqa: E402
+
+api_router.include_router(error_register_api.router)

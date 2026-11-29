@@ -12,7 +12,7 @@ import {
   BarChart3, Workflow, PiggyBank, Scale, Wand2, History, UserCircle, Landmark, Target, Receipt,
   Brain, Timer, TrendingUp, Repeat, UserCheck, LineChart, Banknote, Building2, ArrowLeftRight, Umbrella,
   SlidersHorizontal, BadgeCheck, CalendarCheck, ScrollText, Wallet, DoorOpen, PackageCheck, Gem, Compass, FolderOpen,
-  Sprout, ClipboardList, Lightbulb,
+  Sprout, ClipboardList, Lightbulb, TriangleAlert,
 } from "lucide-react";
 
 export type ViewIntent = "decide" | "clients" | "operate" | "govern" | "configure" | "platform";
@@ -107,6 +107,7 @@ export const VIEWS: View[] = [
   { href: "/studio/billing", label: "Billing", icon: Banknote, roles: [A, C, O, B], intent: "operate", keywords: ["fees", "invoices", "run", "revenue"] },
   { href: "/studio/prices", label: "Prices", icon: Activity, roles: [A, P, PT, R, C, O, B], intent: "operate", keywords: ["freshness", "stale", "quote", "feed", "market data", "refresh"] },
   { href: "/studio/reconciliation", label: "Reconciliation", icon: ArrowLeftRight, roles: [PT, O, C, B], intent: "operate", keywords: ["custodian", "statement", "breaks", "positions", "cash", "match"] },
+  { href: "/studio/errors", label: "Error register", icon: TriangleAlert, roles: [PT, O, C, B], intent: "operate", keywords: ["error account", "wrong scheme", "wrong plan", "root cause", "missed cut-off", "wrong folio", "duplicate"] },
   { href: "/studio/valuations", label: "Valuations", icon: Landmark, roles: [PT, O, C, B], intent: "operate", keywords: ["private", "nav", "statement", "fund", "stated value"] },
   { href: "/studio/corporate-actions", label: "Corporate actions", icon: Repeat, roles: [O, C], intent: "operate", keywords: ["splits", "dividends", "entitlements"] },
   { href: "/studio/composites", label: "Composites", icon: LineChart, roles: [A, PT, R, C], intent: "operate", keywords: ["gips", "performance"] },
@@ -173,7 +174,7 @@ export const SECTIONS: Section[] = [
     "/studio/money-in", "/studio/account-features", "/studio/aml", "/studio/onboarding-scoreboard"] },
   { key: "money", label: "Money & trades", icon: ArrowLeftRight, intent: "operate", members: [
     "/studio/trades", "/studio/cash", "/studio/tax-documents", "/studio/reconciliation", "/studio/valuations", "/studio/prices",
-    "/studio/corporate-actions", "/studio/book-integration"] },
+    "/studio/corporate-actions", "/studio/book-integration", "/studio/errors"] },
   { key: "insights", label: "Insights", icon: BarChart3, intent: "operate", members: [
     "/studio/analytics", "/studio/composites", "/studio/capacity", "/studio/construction", "/studio/models"] },
   { key: "compliance", label: "Compliance", icon: ShieldCheck, intent: "govern", members: [

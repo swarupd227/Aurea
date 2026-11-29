@@ -438,6 +438,15 @@ _TOOLS = [
      "Sets the expected return and volatility every plan uses for one asset class, with a reason. Confirm-gated."),
     ("set_model_routing", "Set Model Routing (tool)", "tool", "Head of Compliance", "medium",
      "Sets the model a task runs on, refused while the enforced eval gates are not green, with a reason. Confirm-gated."),
+    # The error register and error account (B-476).
+    ("read_errors", "Read Error Register (tool)", "tool", "Head of Operations", "low",
+     "Reads recorded errors, the rate per ten thousand booked orders, the error account and repeating root causes. Staff only."),
+    ("record_error", "Record Error (tool)", "tool", "Head of Operations", "medium",
+     "Opens an error, by hand or from a break, which it does not resolve. Writes no order, holding or cash. Confirm-gated, operations only."),
+    ("record_error_step", "Record Error Step (tool)", "tool", "Head of Operations", "medium",
+     "Adds a root cause, a linked order, a cost from its document, a note or a withdrawal to an error. Confirm-gated, operations only."),
+    ("review_error", "Review Error (tool)", "tool", "Head of Compliance", "medium",
+     "Compliance closes, returns or reopens an error, never one the reviewer recorded; closing needs a root cause. Confirm-gated."),
 ]
 
 # The planning engines (B-189): owned by the head of advice, who sets the assumptions they run on. Retirement and

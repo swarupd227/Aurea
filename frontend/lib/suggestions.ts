@@ -301,6 +301,12 @@ export function pageSuggestions(pathname: string, role: string, ctx: SuggestionC
         { label: "No IPS on file", prompt: "Which mandates have no IPS on file, and how do they sit against their model?" },
         { label: "Check the book", prompt: "Run the IPS monitor over the book." },
       ];
+    case "/studio/errors":
+      return [
+        { label: "Error register", prompt: "What errors are on the register, and which are waiting for compliance's review?" },
+        { label: "Rate and cost", prompt: "How many errors per ten thousand booked orders, and what does the error account show?" },
+        { label: "Repeats", prompt: "Which root causes have repeated?" },
+      ];
     case "/studio/reconciliation":
       return [
         { label: "Do we reconcile", prompt: "Do we reconcile against the custodians? Which accounts have breaks or no statement?" },

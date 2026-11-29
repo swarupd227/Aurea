@@ -150,3 +150,5 @@ from app.models import values_overlay  # noqa: F401,E402
 # PMS and AIF manager diligence from documents, and each household's illiquidity budget and fund tax statements (B-447).
 from app.models import manager_diligence  # noqa: F401,E402
 from app.models import illiquidity  # noqa: F401,E402
+# The error register and error account (B-476).
+from app.models import error_register  # noqa: F401,E402
