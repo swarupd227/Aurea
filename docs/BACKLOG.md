@@ -136,7 +136,6 @@ document at a time.
 
 | ID | Item | Where it stands | Size |
 |---|---|---|---|
-| B-462 | **Security first.** Corporate actions are safe and reachable: the elect and post routes check no firm, with the related defects | Not started. D1 confirmed in code 29 Nov | S |
 | B-463 | **Demo.** Order records say what happened: a failed settlement is never shown or counted as settled | Not started | S |
 | B-464 | **Demo.** The NAV day is right and shown before the order | Not started. Figures assumed until counsel | S |
 | B-465 | **Demo.** No SIP dies silently: a failure queue | Not started. Live NACH and UPI results: vendor | M |
@@ -259,6 +258,7 @@ B-26 waits for a real custodian statement.
 
 | ID | Item | Proven so far |
 |---|---|---|
+| B-462 | Corporate actions are the firm's and post once: the elect, post, compute and create paths refuse another firm's record (D1 to D6); an empty voluntary or complex post is refused; events read with their entitlements and why a row cannot post | Built 29 Nov (suite `verify_corporate_actions` 106; frontend build). Approved to deploy on its own. Open: D18, a project-rule wording point for the owner; election takes no card or deadline check (B-469); compliance lost the post route to match the tool |
 | B-451 | Four suites that failed on older code: a rule code shared by several rules now names them instead of changing the first (a product fault); the demonstration's open suspicion is the same working days old on any day; the live proof and the valuations suite no longer depend on the weekday or date | Deployed 29 Nov (d53b078), backfills run and the live proof 181 pass, 0 fail (the proof's checks are older than this item); not yet checked on screen. Suites rulebook 21, PMLA 105, live proof 16, valuations 53 |
 | B-458 | While a systematic transfer runs, the rebalancer neither trims nor swaps the fund it draws from; an IPS or exclusion sale still goes and says what the transfer is left; a direct order is named, not blocked | Deployed 29 Nov (d53b078), backfills run and the live proof 181 pass, 0 fail (the proof's checks are older than this item); not yet checked on screen. Suite `verify_stp` 170. Transition and consolidation sale paths do not read transfers |
 | B-459 | Invented 10,000 gain budgets are cleared by the India backfill where it can be proven nobody gave one; the rest are printed with why they stay | Deployed 29 Nov (d53b078), backfills run and the live proof 181 pass, 0 fail (the proof's checks are older than this item); not yet checked on screen. Suite `verify_india_construction_fixes` 87. Needs the deploy and `python -m seed.india_demo_backfill` |
