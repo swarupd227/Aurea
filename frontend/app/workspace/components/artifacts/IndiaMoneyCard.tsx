@@ -8,17 +8,19 @@ import { reviewDay } from "./ReviewsCard";
 // reason and source is a chip's title.
 
 const rupees = (v: number) => money(v, "INR");
-const QUEUE_TONE: Record<string, string> = { requested: "text-warn", unconfirmed: "text-warn", none: "text-warn", paused: "text-warn", over_limit: "text-warn" };
+const QUEUE_TONE: Record<string, string> = { requested: "text-warn", unconfirmed: "text-warn", none: "text-warn", paused: "text-warn", over_limit: "text-warn", instalment_not_tried: "text-warn" };
 
 /** Everything that would let a SIP die silently, with its age, owner and task. */
 export function MandateQueueRows({ queue }: { queue: any[] }) {
   return (
     <div className="divide-y divide-border-soft" data-testid="mandate-queue">
       {queue.map((e) => (
-        <div key={`${e.account_id}-${e.state}-${e.reference ?? e.sips?.[0]?.sip_id}`} className="flex flex-wrap items-center gap-1.5 px-3 py-1.5" data-testid="mandate-queue-item" title={e.reason ?? e.title}>
+        <div key={e.failure_key ?? `${e.account_id}-${e.state}-${e.reference ?? e.sips?.[0]?.sip_id}`} className="flex flex-wrap items-center gap-1.5 px-3 py-1.5" data-testid="mandate-queue-item" title={e.reason ?? e.title}>
           <span className="mr-auto min-w-0 text-sm text-ink">{e.account}{e.reference ? <span className="ml-1.5 text-xs text-ink-muted">{e.reference}</span> : null}</span>
           {e.rail_label && <span className="chip text-ink-muted">{e.rail_label}</span>}
-          {e.monthly > 0 && <span className="chip tabular-nums text-ink-muted" title={e.sips.map((s: any) => s.fund).join(", ")}>{rupees(e.monthly)} a month</span>}
+          {e.monthly > 0 && <span className="chip tabular-nums text-ink-muted" title={e.sips.map((s: any) => s.fund).join(", ")}>{rupees(e.monthly)}{e.month ? ` for ${e.month}` : " a month"}</span>}
+          {e.cause && <span className="chip text-warn" title={e.reason}>{e.cause}</span>}
+          {e.follow_up && <span className="chip text-ink-muted" title={e.follow_up.done} data-testid="mandate-queue-follow-up">Followed up {reviewDay(e.follow_up.on)}</span>}
           <span className={`chip ${QUEUE_TONE[e.state] ?? "text-crit"}`} data-testid="mandate-queue-state">{e.label}</span>
           <span className={`chip tabular-nums ${e.overdue ? "text-crit" : "text-ink-muted"}`} title={`Since ${e.since}; chased after ${e.chase_after_days} days`}>{e.age_days} d</span>
           <span className={`chip ${e.owner ? "text-ink-muted" : "text-warn"}`}>{e.owner ?? "No owner"}</span>

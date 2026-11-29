@@ -345,7 +345,9 @@ async def run(s) -> None:
         level_sip = await sip_core.record(s, firm, account.id, by="adviser", instrument=fund.symbol, amount=4000, day_of_month=25,
                                           starts_on=today - timedelta(days=800), ends_on=None, evidence_ref=None, simulated=True)
         # The next 25th on or after today: the seeded debit mandate starts on the day the seed ran.
-        day = sip_core.next_instalment(25, today, today)
+        day = sip_core.try_day(sip_core.next_instalment(25, today, today))      # a weekday (B-465)
+        if day - timedelta(days=1) > today:                                     # and a NAV no older than the day before it
+            s.add(Price(firm_id=firm.id, instrument_id=fund.id, as_of=day - timedelta(days=1), close=80, currency="INR", source="test", is_real=True))
         for other in (await s.execute(select(Sip).where(Sip.firm_id == firm.id, Sip.id.notin_([seeded_sip.id, level_sip.id])))).scalars().all():
             other.last_month = day.strftime("%Y-%m")
         seeded_sip.last_month = level_sip.last_month = None

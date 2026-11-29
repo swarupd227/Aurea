@@ -2657,7 +2657,7 @@ TOOLS: dict[str, Tool] = {
         key="read_sips",
         name="Read SIPs",
         speaking_agent="astra",
-        description="The SIPs on file, the firm's or one household's: each fund and its plan, the amount and day each month, what it has bought, the last instalment and whether it was missed, and the next, with any step-up on its registration and the goal it saves towards. A SIP is a client's standing instruction to buy a mutual fund monthly.",
+        description="The SIPs on file, the firm's or one household's: each fund and its plan, the amount and day each month, what it has bought, the last instalment and whether it was missed, and the next, with any pause, any step-up on its registration and the goal it saves towards. A SIP is a client's standing instruction to buy a mutual fund monthly.",
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[ToolInput("household_id", "uuid", "One household, else the firm's", required=False)],
@@ -2668,7 +2668,7 @@ TOOLS: dict[str, Tool] = {
         key="record_sip",
         name="Record SIP",
         speaking_agent="astra",
-        description="Record a SIP from the client's signed registration: a fixed amount into one mutual fund in one account, monthly on a day from 1 to 28, from a start date to an optional end. Only a plan the account's licence buys is accepted (direct for an adviser or a portfolio manager). On a demonstration firm the registration may be simulated, and is marked so. Each instalment is then bought at that day's NAV if the cash is there. A step-up is recorded only when the signed registration states it: its percentage, how often (every 12 or 6 months) and any cap; each later instalment then rises as registered. Never add or suggest a step-up the person did not say is on the registration. goal_id records which goal it saves towards.",
+        description="Record a SIP from the client's signed registration: a fixed amount into one mutual fund in one account, monthly on a day from 1 to 28, from a start date to an optional end. Only a plan the account's licence buys is accepted (direct for an adviser or a portfolio manager). On a demonstration firm the registration may be simulated, and is marked so. Each instalment is then tried once, on its day or the next weekday after a weekend, at the latest published NAV (not older than 5 days) if the cash is there; otherwise it is a miss in the failure queue and is not retried. The first is on or after both the start and the day it is recorded. A step-up is recorded only when the signed registration states it: its percentage, how often (every 12 or 6 months) and any cap; each later instalment then rises as registered. Never add or suggest a step-up the person did not say is on the registration. goal_id records which goal it saves towards.",
         change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
         confirmation="Record this SIP?",
         inputs=[
@@ -4799,7 +4799,7 @@ TOOLS: dict[str, Tool] = {
         key="record_first_debit",
         name="Record First Debit",
         speaking_agent="astra",
-        description="India: records what happened to the first debit under a registered SIP mandate, from the bank's or fund's notice: confirmed, or failed with the return reason. A failure goes to the mandate queue and raises a task for the household's adviser. Nothing is presented or retried and nothing is sent to the client.",
+        description="India: records what happened to the first debit under a registered SIP mandate, from the bank's or fund's notice: confirmed, or failed with the return reason. A later month's debit is record_sip_debit. A failure goes to the mandate queue and raises a task for the household's adviser. Nothing is presented or retried and nothing is sent to the client.",
         change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
         confirmation="Record this debit?",
         inputs=[
@@ -4830,11 +4830,82 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.ADMIN},
     ),
 
+    # ── No SIP dies silently (B-465): app/aurea_core/sip_failures.py ─────────────────
+    "read_sip_failures": Tool(
+        key="read_sip_failures",
+        name="Read SIP Failures",
+        speaking_agent="astra",
+        description="India: the SIP failure queue, the firm's or one household's: every instalment missed (with its recorded cause: cash, mandate, stale NAV, plan or account), never tried, or whose bank debit bounced, and every failed first debit, each with its key, age, owner, task, what a person did about it, whether it is open, recovered (with the days it took), closed by a person or ended with its SIP; and the counts with the median days to recovery. A bounce is only what a person recorded from the notice: no bank or UPI feed is connected.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("household_id", "uuid", "One household (from search_households), else the firm's", required=False)],
+        output=ToolOutput("object", "The failure queue"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE,
+                       UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.ADMIN},
+    ),
+
+    "record_sip_debit": Tool(
+        key="record_sip_debit",
+        name="Record SIP Debit Result",
+        speaking_agent="astra",
+        description="India: records what happened to a LATER month's SIP debit under a registered mandate, from the bank's or fund's notice: failed (a bounce, with the return reason as stated) or confirmed (including the bank's own re-presentation of a bounced one). The first debit under a mandate is record_first_debit. A bounce joins the failure queue and raises a task for the household's adviser; a later confirmed debit closes it with the days counted. Nothing is presented or retried, no purchase is reversed and nothing is sent to the client.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this debit?",
+        inputs=[
+            ToolInput("account_id", "uuid", "The account the mandate belongs to", required=True),
+            ToolInput("reference", "string", "The mandate's reference (from read_sip_mandates)", required=True),
+            ToolInput("instalment_month", "string", "The instalment the debit was for, YYYY-MM", required=True),
+            ToolInput("outcome", "string", "confirmed or failed", required=True),
+            ToolInput("debited_on", "string", "The day of the debit, YYYY-MM-DD", required=True),
+            ToolInput("amount", "number", "Rupees presented", required=True),
+            ToolInput("document", "string", "The notice, and where it is filed", required=True),
+            ToolInput("reason", "string", "For a bounce: the bank's return reason, as stated", required=False),
+            ToolInput("sip_id", "uuid", "From read_sips, where several SIPs ran on the account that month", required=False),
+        ],
+        output=ToolOutput("object", "The failure queue"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS},
+    ),
+
+    "record_sip_follow_up": Tool(
+        key="record_sip_follow_up",
+        name="Record SIP Follow-up",
+        speaking_agent="astra",
+        description="India: records what a person did about one failed SIP instalment or debit (failure is its key from read_sip_failures), in their words, added and never edited. close=true closes it as needing nothing more, only when the person says so: it is never counted as recovered, and a failed first debit cannot be closed. Never record an action the person did not say they took. It retries nothing, moves no money and tells the client nothing.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record what was done?",
+        inputs=[
+            ToolInput("failure", "string", "The failure's key, from read_sip_failures", required=True),
+            ToolInput("done", "string", "What was done, as the person said it", required=True),
+            ToolInput("document", "string", "A note or reply on file, if any", required=False),
+            ToolInput("close", "boolean", "True to close it as needing nothing more", required=False),
+        ],
+        output=ToolOutput("object", "The failure queue"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS},
+    ),
+
+    "record_sip_pause": Tool(
+        key="record_sip_pause",
+        name="Record SIP Pause",
+        speaking_agent="astra",
+        description="India: records the client's instruction to pause a SIP, from their document: the first and last paused day. Instalments dated inside it are not bought and are not misses. It starts today or later, and needs a last day (a stop with none is end_sip). resume=true, with the pause's first day as from_on, ends a pause early. A change of debit day is a new registration: end_sip, then record_sip. It tells no bank or fund and changes no debit mandate.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this?",
+        inputs=[
+            ToolInput("sip_id", "uuid", "From read_sips", required=True),
+            ToolInput("from_on", "string", "The first paused day, YYYY-MM-DD", required=True),
+            ToolInput("to_on", "string", "The last paused day, YYYY-MM-DD, as the instruction states it", required=False),
+            ToolInput("document", "string", "The client's instruction, and where it is filed", required=True),
+            ToolInput("resume", "boolean", "True to end the pause that starts on from_on", required=False),
+        ],
+        output=ToolOutput("object", "SIPs"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM},
+    ),
+
     "read_sip_mandates": Tool(
         key="read_sip_mandates",
         name="Read SIP Mandates",
         speaking_agent="astra",
-        description='India: the UPI Autopay, NACH e-mandate and paper NACH mandates behind SIP debits, each with its reference, bank account, per-debit limit, start and expiry, where it stands (requested, registration failed, in force, not yet in force, expired, paused, rejected or cancelled) and whether its first debit was confirmed or failed; each active SIP against the mandate behind it; and the queue of everything that would let a SIP die silently (not registered, failed, lapsed, no mandate on file, first debit failed or not recorded) with its age, owner and task. A SIP with no mandate on file is warned, never stopped. A mandate that is not in force, or an instalment above its limit, is named as the reason an instalment was missed.',
+        description='India: the UPI Autopay, NACH e-mandate and paper NACH mandates behind SIP debits, each with its reference, bank account, per-debit limit, start and expiry, where it stands (requested, registration failed, in force, not yet in force, expired, paused, rejected or cancelled) and whether its first debit was confirmed or failed; each active SIP against the mandate behind it; and the queue of everything that would let a SIP die silently (not registered, failed, lapsed, no mandate on file, first debit failed or not recorded, an instalment missed or never tried, a later debit bounced) with its age, owner and task. A SIP with no mandate on file is warned, never stopped. A mandate that is not in force, or an instalment above its limit, is named as the reason an instalment was missed.',
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[ToolInput("household_id", "uuid", "One household (from search_households)", required=False)],
@@ -5587,7 +5658,7 @@ TOOLS: dict[str, Tool] = {
             "reviewed and is next due), protection (each household's protection gaps and policies), risk_profiles "
             "(questionnaire results beside what is on file), reconciliation (the book against custodian statements, and "
             "its breaks), net_worth (what each household owns, owes and spends, and on one client its asset mix) exits (clients leaving and estates being "
-            "settled), products (the approved product list, and for India PMS and AIF manager diligence) equity_comp (grants and concentrated stock) plan (one client's financial plan; with household_id give tab allocation for the allocation policy against actual) client_file (trusted contacts, estate documents, life events) advice_file (the recommendations advisers made, what became of each, and the implementation rate; for India give tab programs for the program-selection file, or tab illiquid for AIF commitments against the illiquidity budget) plans (the firm's plans of record: coverage, freshness, QC pass rate, scenario depth and each household's state) cash (payments out, RMDs, phasing), trades (the blotter), tax_documents (what a tax year should produce), aml (screening hits and EDD files waiting on a person), consolidation (India: holdings held elsewhere being brought together), consents (the consent registry and disclosures due again; tab requests for the requests for a client's consent to trades), document_matrix (documents and detail each registration needs, by state and custodian), transfers (transfers into the firm and their files), monitoring (transaction monitoring alerts and investigations), money_in (bank links, deposits, holds, returns and standing instructions), account_features (margin, options, checkwriting and senior holds), onboarding_scoreboard (onboarding measured: days to invest, stalls, NPS, rejects, capacity), repapering (bulk repapering campaigns and consent), onboarding_queues (the state of each account, the exception queues and the three clocks), kyc_registry (India: the KYC registry status mix, the re-KYC backlog, on-hold remediation and the identity and bank check queue), analytics (the firm's headline figures), models (the model portfolios: versions, reviews and coverage; tab campaigns for the model-change campaigns), capacity (runs, decisions and hours reclaimed), construction (India: the portfolio construction scoreboard), anchor_map (India: each construction rule's source, date and counsel status), agent_history (past agent runs), provenance (the ledger, surveillance flags and agent quality), composites (performance composites), prices (how fresh each price is, and price history loaded from files), beneficiary_audit (accounts missing beneficiaries), licences (the firm's SEBI licences and consents awaited), corporate_actions (splits, dividends and entitlements), pipeline (prospects and opportunities), tax (the book's tax position, or one client's tax intelligence and wash-sale calendar), estate (one client's estate and succession), family (a family across households), behavioural (one client's behavioural profile), regulatory_countdown (deadlines in law that change what a client should do), workforce (the firm's agents), skills (the firm's own skills), rulebook (the regime's rules as the firm runs them, and the agent controls), book_integration (acquired books), book_batch (one acquired book; give batch_id), canvas (a client's home page as they see it), canvas_retirement (their retirement page), canvas_goals (their goals page), canvas_next_gen (a next-gen member's journey), canvas_questionnaire (their risk questionnaire, to record answers), admin (the firm's settings, users and agents; give tab to open one tab: firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage) or connectors (the firm's connectors and feeds). ips, reviews, protection, risk_profiles, net_worth and "
+            "settled), products (the approved product list, and for India PMS and AIF manager diligence) equity_comp (grants and concentrated stock) plan (one client's financial plan; with household_id give tab allocation for the allocation policy against actual) client_file (trusted contacts, estate documents, life events) advice_file (the recommendations advisers made, what became of each, and the implementation rate; for India give tab programs for the program-selection file, or tab illiquid for AIF commitments against the illiquidity budget) plans (the firm's plans of record: coverage, freshness, QC pass rate, scenario depth and each household's state) cash (payments out, RMDs, phasing), trades (the blotter), tax_documents (what a tax year should produce), aml (screening hits and EDD files waiting on a person), consolidation (India: holdings held elsewhere being brought together), consents (the consent registry and disclosures due again; tab requests for the requests for a client's consent to trades), document_matrix (documents and detail each registration needs, by state and custodian), transfers (transfers into the firm and their files), monitoring (transaction monitoring alerts and investigations), money_in (bank links, deposits, holds, returns, standing instructions and the SIP failure queue), account_features (margin, options, checkwriting and senior holds), onboarding_scoreboard (onboarding measured: days to invest, stalls, NPS, rejects, capacity), repapering (bulk repapering campaigns and consent), onboarding_queues (the state of each account, the exception queues and the three clocks), kyc_registry (India: the KYC registry status mix, the re-KYC backlog, on-hold remediation and the identity and bank check queue), analytics (the firm's headline figures), models (the model portfolios: versions, reviews and coverage; tab campaigns for the model-change campaigns), capacity (runs, decisions and hours reclaimed), construction (India: the portfolio construction scoreboard), anchor_map (India: each construction rule's source, date and counsel status), agent_history (past agent runs), provenance (the ledger, surveillance flags and agent quality), composites (performance composites), prices (how fresh each price is, and price history loaded from files), beneficiary_audit (accounts missing beneficiaries), licences (the firm's SEBI licences and consents awaited), corporate_actions (splits, dividends and entitlements), pipeline (prospects and opportunities), tax (the book's tax position, or one client's tax intelligence and wash-sale calendar), estate (one client's estate and succession), family (a family across households), behavioural (one client's behavioural profile), regulatory_countdown (deadlines in law that change what a client should do), workforce (the firm's agents), skills (the firm's own skills), rulebook (the regime's rules as the firm runs them, and the agent controls), book_integration (acquired books), book_batch (one acquired book; give batch_id), canvas (a client's home page as they see it), canvas_retirement (their retirement page), canvas_goals (their goals page), canvas_next_gen (a next-gen member's journey), canvas_questionnaire (their risk questionnaire, to record answers), admin (the firm's settings, users and agents; give tab to open one tab: firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage) or connectors (the firm's connectors and feeds). ips, reviews, protection, risk_profiles, net_worth and "
             "exits, equity_comp, plan, client_file, advice_file, cash, trades, tax_documents, consents, consolidation, kyc_registry, tax, estate, family, behavioural, regulatory_countdown and the canvas views show every client unless given household_id: when the conversation is about one client, look them up "
             "this turn and give it, so the view opens on that client alone. It returns no data and states nothing - answer "
             "first, then open the view when seeing it would help. Reading a view's figures does not open it: only this tool "

@@ -16,8 +16,9 @@ deposit hold threshold are not applied: an Indian firm has no hold unless it set
 account keeps the bank certificate's reference.
 
 **No SIP dies silently.** A mandate that is requested, failed or no longer in force, a first debit that failed or was never recorded,
-and an active SIP with no mandate on file sit in a queue with their age and owner, and become a task for the household's recorded
-adviser (at once on a recorded failure, otherwise past the chase line). Nothing here writes cash, places an order, presents or retries
+an active SIP with no mandate on file, an instalment missed or never tried and a later debit that bounced (`sip_failures`, B-465) sit
+in a queue with their age and owner, and become a task for the household's recorded adviser (at once on a recorded failure, otherwise
+past the chase line). Nothing here writes cash, places an order, presents or retries
 a debit, or tells the client anything.
 """
 from __future__ import annotations
@@ -639,8 +640,8 @@ async def record_remittance(session: AsyncSession, firm: Firm, role, *, by: str,
 # ── A mandate's first debit ───────────────────────────────────────────────────
 
 async def debits(session: AsyncSession, firm_id: uuid.UUID, account_ids: list[uuid.UUID] | None = None) -> dict[tuple, MandateDebit]:
-    """The latest first-debit record for each mandate (account, reference)."""
-    stmt = select(MandateDebit).where(MandateDebit.firm_id == firm_id)
+    """The latest first-debit record for each mandate (account, reference). A later month's result is `sip_failures`'."""
+    stmt = select(MandateDebit).where(MandateDebit.firm_id == firm_id, MandateDebit.instalment_month.is_(None))
     if account_ids is not None:
         stmt = stmt.where(MandateDebit.account_id.in_(account_ids or [uuid.uuid4()]))
     out: dict[tuple, MandateDebit] = {}
@@ -705,11 +706,16 @@ async def record_first_debit(session: AsyncSession, firm: Firm, role, *, by: str
 
 QUEUE_STATES = {"requested": "Requested, not registered", "failed": "Registration failed", "rejected": "Rejected by the bank", "first_debit_failed": "First debit failed",
                 "unconfirmed": "First debit not recorded", "none": "No mandate on file", "expired": "Mandate expired", "paused": "Mandate paused",
-                "cancelled": "Mandate cancelled", "over_limit": "Instalment above the limit"}
+                "cancelled": "Mandate cancelled", "over_limit": "Instalment above the limit", "instalment_missed": "Instalment missed",
+                "instalment_not_tried": "Instalment not tried", "debit_bounced": "Debit bounced"}
+# A failure's kind (`sip_failures`) as the queue names it. A failed first debit already has its own state above.
+FAILURE_STATES = {"missed": "instalment_missed", "not_tried": "instalment_not_tried", "debit_bounced": "debit_bounced"}
 
 
 def _label(entry: dict) -> str:
     """The task's title after "India: ". Stable while the item stays as it is, so one task is raised for it."""
+    if entry.get("failure_title"):
+        return entry["failure_title"]
     what = {"requested": "requested and still not registered", "failed": "registration failed", "rejected": "rejected by the bank",
             "unconfirmed": "registered, but no first debit is recorded", "expired": "has expired", "paused": "is paused", "cancelled": "is cancelled",
             "over_limit": "limit is below the instalment"}
@@ -724,7 +730,7 @@ async def queue(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID | 
                 owners_and_tasks: bool = True) -> list[dict]:
     """Everything that stands between a SIP and its debit, oldest first, with its age, its owner and its task. The reminders job reads
     it per household and names the owner itself, so it asks for neither."""
-    from app.aurea_core import india_reminders, sip as sip_engine, sip_mandates
+    from app.aurea_core import india_reminders, sip as sip_engine, sip_failures, sip_mandates
 
     if not applies(firm):
         return []
@@ -737,7 +743,9 @@ async def queue(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID | 
     rows = await sip_mandates.standing(session, firm.id, ids)
     sips = [s for s in (await session.execute(select(Sip).where(Sip.firm_id == firm.id, Sip.ended_on.is_(None)))).scalars().all()
             if s.account_id in set(ids) and (s.ends_on is None or s.ends_on >= today)]
-    if not rows and not sips:
+    failures = await sip_failures.find(session, firm, household_id=household_id, account_id=account_id)
+    first_failures = {f["key"]: f for f in failures if f["kind"] == "first_debit_failed"}
+    if not rows and not sips and not any(f["state"] == "open" for f in failures):
         return []
     first = await debits(session, firm.id, ids)
     funds = {}
@@ -811,6 +819,8 @@ async def queue(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID | 
         if sip_engine.amount_due(s, today) > float(row.per_debit_limit) + 1e-9:
             attach(add((s.account_id, row.reference, "limit"), account, "over_limit", recorded(row), row=row, chase=0), s)
         debit = first.get((s.account_id, row.reference))
+        if debit is not None and debit.outcome == "failed" and first_failures.get(f"first|{s.account_id}|{row.reference}", {}).get("state") == "recovered":
+            continue                       # a later debit confirmed under it: nothing of this mandate waits
         if debit is not None and debit.outcome == "failed":
             entry = add((s.account_id, row.reference, "debit"), account, "first_debit_failed", debit.debited_on, row=row, chase=0,
                         extra={"debit_on": debit.debited_on.isoformat()})
@@ -824,9 +834,26 @@ async def queue(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID | 
     # A failed first debit is chased even where no SIP is on file against it.
     for (aid, ref), debit in first.items():
         row = next((r for r in rows if r.account_id == aid and r.reference == ref), None)
-        if row is not None and debit.outcome == "failed" and sip_mandates.state_of(row, today) == "active" and (aid, ref, "debit") not in items:
+        if (row is not None and debit.outcome == "failed" and sip_mandates.state_of(row, today) == "active" and (aid, ref, "debit") not in items
+                and first_failures.get(f"first|{aid}|{ref}", {}).get("state") != "recovered"):
             entry = add((aid, ref, "debit"), accounts[aid], "first_debit_failed", debit.debited_on, row=row, chase=0, extra={"debit_on": debit.debited_on.isoformat()})
             entry["reason"] = debit.reason
+
+    # What a person did about a failed first debit, and every other failure still open (B-465).
+    for (aid, ref, *rest), entry in items.items():
+        if rest == ["debit"]:
+            found = first_failures.get(f"first|{aid}|{ref}")
+            if found is not None:
+                entry.update(failure_key=found["key"], follow_up=found["follow_up"])
+    for f in failures:
+        if f["state"] != "open" or f["kind"] not in FAILURE_STATES:
+            continue
+        account = accounts[uuid.UUID(f["account_id"])]
+        entry = add((account.id, "failure", f["key"]), account, FAILURE_STATES[f["kind"]], date.fromisoformat(f["failed_on"]), chase=0,
+                    extra={"failure_key": f["key"], "failure_title": f["title"], "month": f["month"], "cause": f["cause_label"],
+                           "follow_up": f["follow_up"]})
+        entry.update(reason=f["reason"], reference=f["reference"], monthly=f["amount"],
+                     sips=[{"sip_id": f["sip_id"], "fund": f["fund"], "amount": f["amount"]}])
 
     if not owners_and_tasks:
         return [{**entry, "title": _label(entry)} for entry in items.values()]
@@ -850,9 +877,14 @@ async def queue(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID | 
 
 def chase_item(entry: dict, today: date) -> dict:
     """The queue entry as the reminders job raises it."""
+    from app.aurea_core import sip_failures
+
     due = date.fromisoformat(entry["due_on"])
-    return {"kind": "mandate_chase", "label": entry["title"], "due_on": due.isoformat(), "state": "overdue" if due < today else "due_soon",
+    item = {"kind": "mandate_chase", "label": entry["title"], "due_on": due.isoformat(), "state": "overdue" if due < today else "due_soon",
             "source": CHASE_SOURCE_NOTE, "assumed": None, "days": (due - today).days}
+    if entry.get("cause"):
+        item.update(source=sip_failures.SOURCE_NOTE, checklist=f"Cause: {entry['reason']}")
+    return item
 
 
 async def chase_items(session: AsyncSession, firm: Firm, household_id: uuid.UUID, today: date) -> list[dict]:
@@ -865,7 +897,8 @@ async def chase_now(session: AsyncSession, firm: Firm, account: Account) -> list
     from app.aurea_core import india_reminders
 
     hid = await household_of(session, firm, account)
-    entries = [e for e in await queue(session, firm, household_id=hid, account_id=account.id) if e["state"] in ("failed", "rejected", "first_debit_failed")]
+    at_once = ("failed", "rejected", "first_debit_failed", "instalment_missed", "debit_bounced")
+    entries = [e for e in await queue(session, firm, household_id=hid, account_id=account.id) if e["state"] in at_once]
     today = firm_time.today(firm)
     return await india_reminders.raise_items(session, firm, hid, [chase_item(e, today) for e in entries])
 
@@ -880,7 +913,9 @@ async def task_owner_said(session: AsyncSession, firm: Firm, account: Account) -
 # ── The view ──────────────────────────────────────────────────────────────────
 
 async def overview(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID | None = None) -> dict:
-    """The firm's (or a household's) registered banks, exceptions, credits, remittances and mandate queue."""
+    """The firm's (or a household's) registered banks, exceptions, credits, remittances, mandate queue and SIP failures."""
+    from app.aurea_core import sip_failures
+
     today = firm_time.today(firm)
     if not applies(firm):
         return {"applies": False, "as_of": today.isoformat()}
@@ -924,6 +959,7 @@ async def overview(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID
                              "remitter": r.remitter_name, "remitter_match": r.remitter_match, "certificate": r.certificate_reference,
                              "document": r.source_document} for r in remits],
             "queue": await queue(session, firm, household_id=household_id), "line": line,
+            "failures": await sip_failures.view(session, firm, household_id=household_id),
             "note": "Recorded from documents. Nothing here writes cash, places an order, presents or retries a debit, or tells a client."}
 
 

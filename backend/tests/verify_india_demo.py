@@ -360,11 +360,15 @@ async def main() -> int:
             check("it is recorded as simulated, with nothing bought yet", (row.simulated, row.history), (True, []))
             nav = float(next(p.close for p in navs if p.instrument_id == fund_ids["PPFAS-FLEXI-DIRECT"]))
             check("nothing before its day", await sip_core.run_due(s, firm, today=_date(2030, 1, 4)), {"bought": 0, "missed": 0})
-            check("on its day the instalment is bought", await sip_core.run_due(s, firm, today=_date(2030, 1, 5)), {"bought": 1, "missed": 0})
+            s.add(Price(firm_id=firm.id, instrument_id=fund_ids["PPFAS-FLEXI-DIRECT"], as_of=_date(2030, 1, 4), close=nav, currency="INR",
+                        source="amfi", is_real=True))
+            await s.flush()
+            check("5 January is a Saturday: nothing on it", await sip_core.run_due(s, firm, today=_date(2030, 1, 5)), {"bought": 0, "missed": 0})
+            check("on the Monday the instalment is bought", await sip_core.run_due(s, firm, today=_date(2030, 1, 7)), {"bought": 1, "missed": 0})
             first = row.history[-1]
             check("in units for the amount at the real NAV, to three decimals",
                   (first["status"], first["units"], first["reaches_market"]), ("bought", float(int(10000 / nav * 1000) / 1000), False))
-            check("once a month", await sip_core.run_due(s, firm, today=_date(2030, 1, 20)), {"bought": 0, "missed": 0})
+            check("once a month", await sip_core.run_due(s, firm, today=_date(2030, 1, 21)), {"bought": 0, "missed": 0})
             account.cash_balance = 500
             await s.flush()
             check("short of cash, the month is missed and says so", await sip_core.run_due(s, firm, today=_date(2030, 2, 5)), {"bought": 0, "missed": 1})

@@ -34,6 +34,7 @@ export function SipCard({ result }: { result: any }) {
                         {r.simulated && <span className="chip text-warn">simulated</span>}
                         {r.status === "ended" && <span className="chip text-ink-muted">ended</span>}
                         {missed && <span className="chip text-crit" title={r.last.reason}>missed {r.last.month}</span>}
+                        {r.pause && <span className="chip text-warn" data-testid="sip-pause" title={r.pause.document}>{r.pause.running ? "paused" : `pause from ${r.pause.from_on}`} to {r.pause.to_on}</span>}
                       </div>
                     </td>
                     <td className="px-3 py-1.5 text-right font-mono text-xs tabular-nums text-ink-muted">

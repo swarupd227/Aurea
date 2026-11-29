@@ -279,7 +279,7 @@ async def verification(session: AsyncSession, firm: Firm) -> dict:
 
 # ── 5: mandates (B-388) ──────────────────────────────────────────────────────────────────────────────────────────
 async def mandates(session: AsyncSession, firm: Firm) -> dict:
-    from app.aurea_core import india_money, sip_mandates
+    from app.aurea_core import india_money, sip_failures, sip_mandates
     from app.models.india_batch_a import DebitMandate
     from app.models.india_money import MandateDebit
 
@@ -291,7 +291,8 @@ async def mandates(session: AsyncSession, firm: Firm) -> dict:
     replaced = {(r.account_id, r.supersedes_reference) for r in every if r.supersedes_reference and r.supersedes_reference != r.reference}
     first: dict = {}
     for d in await _rows(session, MandateDebit, firm.id):
-        first.setdefault((d.account_id, d.reference), d)
+        if not d.instalment_month:          # a later month's debit is a SIP failure or its recovery, not a first debit
+            first.setdefault((d.account_id, d.reference), d)
 
     rows, data = [], {}
     for key, label in sip_mandates.TYPES.items():
@@ -326,7 +327,12 @@ async def mandates(session: AsyncSession, firm: Firm) -> dict:
     overdue = sum(1 for q in queue if q.get("overdue"))
     data["all"] = {**sums, "registration_pct": _pct(sums["registered"], sums["registered"] + sums["failed"]),
                    "first_debit_pct": _pct(sums["first_confirmed"], sums["first_confirmed"] + sums["first_failed"]), "queue": len(queue), "past_chase_line": overdue}
-    chips = [f"{len(queue)} in the mandate queue, {overdue} past the chase line", f"{sums['first_not_recorded']} registered with no first debit recorded"]
+    lost = sip_failures.summary(await sip_failures.find(session, firm))
+    data["all"]["recovery"] = {k: lost[k] for k in ("total", "open", "recovered", "median_days_to_recover")}
+    median = lost["median_days_to_recover"]
+    chips = [f"{len(queue)} in the mandate queue, {overdue} past the chase line", f"{sums['first_not_recorded']} registered with no first debit recorded",
+             (f"{lost['open']} failed instalment(s) or debit(s) open; {lost['recovered']} recovered, median {median:g} day(s)" if median is not None
+              else f"{lost['open']} failed instalment(s) or debit(s) open; recovery time not assessed")]
     return _metric("mandates", "Mandate and first-debit success", "Registrations succeeded out of those decided, and first debits confirmed out of those recorded",
                    assessed=bool(latest), count=f"{sums['registered']} of {sums['registered'] + sums['failed']} registered; "
                    f"{sums['first_confirmed']} of {sums['first_confirmed'] + sums['first_failed']} first debit(s) confirmed",

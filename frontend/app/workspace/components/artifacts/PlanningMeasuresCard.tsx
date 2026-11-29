@@ -121,6 +121,12 @@ function Household({ result }: { result: any }) {
           <span className="chip tabular-nums text-ink-muted">mandate in force {s.mandate_in_force} of {s.active}</span>
           <span className={`chip tabular-nums ${s.failures.open ? "text-warn" : "text-ink-muted"}`}>failures {s.failures.ever} · put right {s.failures.recovered} · open {s.failures.open}</span>
           <span className={`chip tabular-nums ${s.missed_last_year ? "text-warn" : "text-ink-muted"}`}>missed in a year {s.missed_last_year}</span>
+          {s.instalment_failures?.total > 0 && (
+            <span className={`chip tabular-nums ${s.instalment_failures.open ? "text-warn" : "text-ink-muted"}`} data-testid="measures-sip-recovery">
+              failed instalments open {s.instalment_failures.open} · recovered {s.instalment_failures.recovered}
+              {s.instalment_failures.median_days_to_recover != null ? ` · median ${s.instalment_failures.median_days_to_recover} d` : ""}
+            </span>
+          )}
         </>}>
         {s.goals.length > 0 && (
           <Table cols={["Goal", ["Planned a month", "right"], ["Registered", "right"], ["Share", "right"]]}>

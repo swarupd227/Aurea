@@ -320,6 +320,9 @@ async def bootstrap() -> None:
         await conn.execute(text("ALTER TABLE trade_consent ADD COLUMN IF NOT EXISTS wants_changes BOOLEAN"))
         await conn.execute(text("ALTER TABLE model_campaign ADD COLUMN IF NOT EXISTS consent_expires_on DATE"))
         await conn.execute(text("ALTER TABLE model_campaign ADD COLUMN IF NOT EXISTS chase_days JSON"))
+        # B-465: a later month's debit result. Empty on every row recorded before, which are first debits.
+        await conn.execute(text("ALTER TABLE mandate_debit ADD COLUMN IF NOT EXISTS instalment_month VARCHAR(7)"))
+        await conn.execute(text("ALTER TABLE mandate_debit ADD COLUMN IF NOT EXISTS sip_id UUID REFERENCES sip(id) ON DELETE SET NULL"))
 
         # Seed default segments and mandate type configs for each firm (idempotent).
         firms = (await conn.execute(text("SELECT id FROM firm"))).fetchall()

@@ -87,6 +87,7 @@ async def flows(session: AsyncSession, firm: Firm, mandate: Mandate, *, barred: 
     debits = await sip_mandates.standing(session, firm.id, list(accounts)) if sip_mandates.applies(firm) and accounts else []
     counted: list[dict] = []
     left_out: list[dict] = []
+    held = await sip.pauses(session, firm.id, [r.id for r in rows])      # a pause the client asked for buys nothing (B-465)
     for row in rows:
         if row.ends_on is not None and row.ends_on < today:
             continue
@@ -112,8 +113,13 @@ async def flows(session: AsyncSession, firm: Firm, mandate: Mandate, *, barred: 
         mine = [d for d in debits if d.account_id == row.account_id]
         schedule: list[dict] = []
         unfit: list[str] = []
+        paused = 0
         on = sip.next_instalment(row.day_of_month, row.starts_on, today, row.last_month)
         while month_of(on, today) <= MAX_MONTHS and (row.ends_on is None or on <= row.ends_on):
+            if sip.paused_by(held.get(row.id), on) is not None:
+                paused += 1
+                on = _add_months(on, 1)
+                continue
             amount = sip_step_up.amount_on(terms, on)
             reason = None
             if mine:     # as the worker reads it on the day: the mandate nearest to paying, then whether it would
@@ -126,11 +132,14 @@ async def flows(session: AsyncSession, firm: Firm, mandate: Mandate, *, barred: 
                 schedule.append({"month": month_of(on, today), "on": on.isoformat(), "amount": amount})
             on = _add_months(on, 1)
         if not schedule:
-            left_out.append({**base, "why": unfit[0] if unfit else "no instalment falls due in the months read"})
+            left_out.append({**base, "why": unfit[0] if unfit else "it is paused on the client's instruction" if paused
+                             else "no instalment falls due in the months read"})
             continue
         notes = []
         if unfit:
             notes.append(f"{len(unfit)} instalment(s) not counted: {unfit[0]}")
+        if paused:
+            notes.append(f"{paused} instalment(s) paused on the client's instruction")
         if sip_mandates.applies(firm) and not mine:
             notes.append("debit mandate not on file")
         counted.append({**base, "amount": schedule[0]["amount"], "schedule": schedule, "note": "; ".join(notes) or None,

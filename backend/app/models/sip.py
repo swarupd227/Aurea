@@ -39,3 +39,32 @@ class Sip(Base):
     step_up_cap: Mapped[float | None] = mapped_column(Numeric(20, 2))
     # The goal a person recorded this SIP as saving towards: that goal's contributions in every projection are this schedule.
     goal_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("goal.id", ondelete="SET NULL"), index=True)
+
+
+class SipPause(Base):
+    """The client's instruction not to buy for a time, between two days, from their document (B-465). Added and never edited:
+    the latest row for the same first day stands, and a pause ended early is a later row with an earlier last day."""
+
+    __tablename__ = "sip_pause"
+
+    firm_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("firm.id", ondelete="CASCADE"), index=True)
+    sip_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sip.id", ondelete="CASCADE"), index=True)
+    from_on: Mapped[date] = mapped_column(Date)
+    to_on: Mapped[date] = mapped_column(Date)                         # the last paused day
+    document: Mapped[str] = mapped_column(String(300))
+    recorded_by: Mapped[str] = mapped_column(String(200))
+
+
+class SipFollowUp(Base):
+    """What a person did about one failed instalment or debit (B-465), added and never edited. `closes` is the person's
+    decision that nothing more is to be done: it is not a recovery and is never counted as one."""
+
+    __tablename__ = "sip_follow_up"
+
+    firm_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("firm.id", ondelete="CASCADE"), index=True)
+    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("account.id", ondelete="CASCADE"), index=True)
+    failure_key: Mapped[str] = mapped_column(String(200), index=True)
+    done: Mapped[str] = mapped_column(String(300))
+    document: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    closes: Mapped[bool] = mapped_column(Boolean, default=False)
+    recorded_by: Mapped[str] = mapped_column(String(200))

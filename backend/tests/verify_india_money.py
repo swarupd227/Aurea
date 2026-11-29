@@ -208,7 +208,8 @@ async def main() -> int:
                                       reason="The client cancelled it at the bank")
             check("a cancelled mandate behind a running SIP is queued", [e["state"] for e in await india_money.queue(s, firm) if e["account_id"] == str(meera.id)], ["cancelled"])
             asked = await count(s, Order, Order.firm_id == firm.id)
-            await sip_core.run_due(s, firm, today=today.replace(day=28))
+            # The first instalment the registration owes (B-456), on a weekday (B-465).
+            await sip_core.run_due(s, firm, today=sip_core.try_day(sip_core.next_instalment(meera_sip.day_of_month, meera_sip.starts_on, today)))
             by_sip_run = await count(s, Order, Order.firm_id == firm.id) - asked
             await s.refresh(meera_sip)
             check("and the instalment is missed for it", (meera_sip.history[-1]["status"], "cancelled" in meera_sip.history[-1]["reason"]), ("missed", True))

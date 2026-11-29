@@ -12,9 +12,16 @@ may record which goal a SIP saves towards, and that goal's projections then read
 
 Each month the worker places one instalment, on or after the day the SIP names: an order for the amount, in units
 at the latest real NAV (`execution._units_for_amount`), on the firm's venue. It is tried once a month, as a bank
-debit is: before it, the licence and the plan are read again (`shelf.barred`), and the cash the account may spend
-(after `cash_movement.held_back`) must cover it. An instalment that cannot go is recorded as missed, with why, and
-the shortfall is shown, not solved.
+debit is: before it, the licence and the plan are read again (`shelf.barred`), the cash the account may spend
+(after `cash_movement.held_back`) must cover it, and the latest real NAV must be no older than
+`pricing.PRICE_FRESH_DAYS`. An instalment that cannot go is recorded as missed, with why, and the shortfall is shown,
+not solved: it joins the failure queue (`sip_failures`, B-465) with a task for the household's adviser. It is never
+retried.
+
+The first instalment is the first one on or after both the start and the day the SIP was recorded (B-456), as the
+registration's card says. A day that falls on a Saturday or Sunday waits for the next weekday, into the next month
+where it must; exchange and fund holidays are not modelled. A pause the client asked for, recorded from their document
+with its last day, buys nothing and is not a miss.
 """
 from __future__ import annotations
 
@@ -25,9 +32,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aurea_core import firm_time, licences, markets, shelf, sip_mandates, sip_step_up
+from app.aurea_core.pricing import PRICE_FRESH_DAYS
+from app.core.db import utcnow
 from app.models.graph import Account, Goal, Mandate
-from app.models.portfolio import Instrument
-from app.models.sip import Sip
+from app.models.portfolio import Instrument, Price
+from app.models.sip import Sip, SipPause
 from app.models.tenant import Firm
 from app.provenance import ledger
 
@@ -48,6 +57,136 @@ def next_instalment(sip_day: int, starts_on: date, today: date, last_month: str 
     if candidate < on or (last_month and candidate.strftime("%Y-%m") <= last_month):
         candidate = due_on(sip_day, (first + timedelta(days=32)).replace(day=1))
     return candidate
+
+
+def month_after(on: date, months: int = 1) -> date:
+    y, m = divmod(on.month - 1 + months, 12)
+    return on.replace(year=on.year + y, month=m + 1)       # an instalment day is 1 to 28, so every month has it
+
+
+def try_day(on: date) -> date:
+    """The day an instalment dated `on` is tried: a Saturday or Sunday waits for the Monday. Holidays are not modelled."""
+    return on + timedelta(days={5: 2, 6: 1}.get(on.weekday(), 0))
+
+
+def first_instalment(row: Sip, firm: Firm) -> date:
+    """The first instalment this registration owes: on or after its start and the day it was recorded (B-456)."""
+    recorded = firm_time.today(firm, row.created_at) if row.created_at else row.starts_on
+    return next_instalment(row.day_of_month, row.starts_on, recorded)
+
+
+def pending(row: Sip, first: date, today: date) -> date | None:
+    """The instalment to try today, or None: this month's once its day has come, or last month's where its day fell on a
+    weekend that ran into this month. Nothing is tried on a weekend, and nothing twice."""
+    if today.weekday() >= 5:
+        return None
+    on = due_on(row.day_of_month, today.replace(day=1))
+    if on > today:
+        on = month_after(on, -1)
+        if try_day(on).month == on.month:
+            return None
+    if on < first or (row.ends_on is not None and on > row.ends_on) or (row.last_month and on.strftime("%Y-%m") <= row.last_month):
+        return None
+    return on if try_day(on) <= today else None
+
+
+# -- Pauses ------------------------------------------------------------------------------------------------------------
+
+async def pauses(session: AsyncSession, firm_id: uuid.UUID, sip_ids: list[uuid.UUID] | None = None) -> dict[uuid.UUID, list[SipPause]]:
+    """Each SIP's standing pauses: the latest row for each first day."""
+    stmt = select(SipPause).where(SipPause.firm_id == firm_id)
+    if sip_ids is not None:
+        stmt = stmt.where(SipPause.sip_id.in_(sip_ids or [uuid.uuid4()]))
+    latest: dict[tuple, SipPause] = {}
+    for r in (await session.execute(stmt.order_by(SipPause.created_at, SipPause.id))).scalars().all():
+        latest[(r.sip_id, r.from_on)] = r
+    out: dict[uuid.UUID, list[SipPause]] = {}
+    for r in sorted(latest.values(), key=lambda r: r.from_on):
+        if r.to_on >= r.from_on:           # a pause ended before it began stops nothing
+            out.setdefault(r.sip_id, []).append(r)
+    return out
+
+
+def paused_by(rows: list[SipPause] | None, on: date) -> SipPause | None:
+    return next((r for r in rows or [] if r.from_on <= on <= r.to_on), None)
+
+
+def upcoming(row: Sip, first: date, today: date, paused: list[SipPause] | None = None) -> date | None:
+    """The next instalment date still to be bought: one waiting out a weekend first, and none that a pause stops."""
+    on = next_instalment(row.day_of_month, max(row.starts_on, first), today, row.last_month)
+    before = month_after(on, -1)
+    if before >= first and before < today <= try_day(before) and not (row.last_month and before.strftime("%Y-%m") <= row.last_month):
+        on = before
+    while paused_by(paused, on) is not None:
+        on = month_after(on)
+    return None if row.ends_on is not None and on > row.ends_on else on
+
+
+async def prepare_pause(session: AsyncSession, firm: Firm, sip_id: uuid.UUID, *, from_on: date | None, to_on: date | None = None,
+                        document: str | None = None, resume: bool = False) -> dict:
+    """A pause, or a change to its days still to come, checked with nothing written. Nothing already due is rewritten: a
+    new pause starts today or later."""
+    row = await session.get(Sip, sip_id)
+    if row is None or row.firm_id != firm.id:
+        raise SipError("No such SIP at this firm.")
+    if row.ended_on:
+        raise SipError(f"This SIP ended on {row.ended_on.isoformat()}: there is nothing to pause.")
+    named = " ".join((document or "").split())
+    if not 5 <= len(named) <= 300:
+        raise SipError("Say where the client's pause or resume instruction is on file, in up to 300 characters.")
+    if from_on is None:
+        raise SipError("Give the first day of the pause.")
+    today = firm_time.today(firm)
+    standing = (await pauses(session, firm.id, [row.id])).get(row.id, [])
+    before = next((p for p in standing if p.from_on == from_on), None)
+    if resume:
+        if before is None or before.to_on < today:
+            raise SipError("There is no pause starting that day that is still running or to come.")
+        to_on = today - timedelta(days=1)
+    else:
+        if to_on is None:
+            raise SipError("Give the last day of the pause, as the instruction states it. A stop with no last day is the end of the SIP.")
+        if before is None and from_on < today:
+            raise SipError("A pause starts today or later: an instalment already due is not rewritten.")
+        if before is None and to_on < from_on:
+            raise SipError("The pause cannot end before it starts.")
+        if before is not None and before.to_on == to_on:
+            raise SipError("That pause is already recorded.")
+        if before is not None and (before.to_on < today or to_on < max(from_on, today - timedelta(days=1))):
+            raise SipError("Only the days still to come of a pause can be changed. To end it now, record a resume.")
+        other = next((p for p in standing if p.from_on != from_on and p.from_on <= to_on and from_on <= p.to_on), None)
+        if other is not None:
+            raise SipError(f"It overlaps the pause from {other.from_on.isoformat()} to {other.to_on.isoformat()}.")
+    first = first_instalment(row, firm)
+    others = [p for p in standing if p.from_on != from_on]
+    changed = max(to_on, before.to_on) if before is not None else to_on
+    stops, resumes = [], []
+    on = upcoming(row, first, today, others)
+    while on is not None and on <= changed and (row.ends_on is None or on <= row.ends_on):
+        if on >= from_on and paused_by(others, on) is None:
+            if on <= to_on:
+                stops.append(on)
+            elif before is not None and on <= before.to_on:
+                resumes.append(on)
+        on = month_after(on)
+    if before is None and not stops:
+        raise SipError("No instalment still to come falls between those days, so the pause would stop nothing.")
+    after = [*others, *([SipPause(sip_id=row.id, from_on=from_on, to_on=to_on)] if to_on >= from_on else [])]
+    return {"sip": row, "account": await session.get(Account, row.account_id), "instrument": await session.get(Instrument, row.instrument_id),
+            "from_on": from_on, "to_on": to_on, "document": named, "resume": bool(resume), "before": before, "stops": stops,
+            "resumes": resumes, "next": upcoming(row, first, today, after)}
+
+
+async def pause(session: AsyncSession, firm: Firm, sip_id: uuid.UUID, *, by: str, **terms) -> SipPause:
+    ready = await prepare_pause(session, firm, sip_id, **terms)
+    row = SipPause(created_at=utcnow(), firm_id=firm.id, sip_id=sip_id, from_on=ready["from_on"], to_on=ready["to_on"],
+                   document=ready["document"], recorded_by=by[:200])
+    session.add(row)
+    await session.flush()
+    await ledger.append_entry(session, firm_id=firm.id, event_type="sip_pause_recorded", actor=by, content={
+        "sip_id": str(sip_id), "from_on": row.from_on.isoformat(), "to_on": row.to_on.isoformat(), "resume": ready["resume"],
+        "document": row.document})
+    return row
 
 
 async def _account_mandate(session: AsyncSession, firm: Firm, account_id: uuid.UUID) -> tuple[Account, Mandate]:
@@ -192,7 +331,7 @@ async def prepare(session: AsyncSession, firm: Firm, account_id: uuid.UUID, *, i
 
 async def record(session: AsyncSession, firm: Firm, account_id: uuid.UUID, *, by: str, **terms) -> Sip:
     ready = await prepare(session, firm, account_id, **terms)
-    row = Sip(firm_id=firm.id, account_id=account_id, instrument_id=ready["instrument"].id, amount=ready["amount"],
+    row = Sip(created_at=utcnow(), firm_id=firm.id, account_id=account_id, instrument_id=ready["instrument"].id, amount=ready["amount"],
               day_of_month=ready["day"], starts_on=ready["starts_on"], ends_on=ready["ends_on"], evidence_ref=ready["evidence"],
               simulated=ready["simulated"], recorded_by=by, history=[], goal_id=ready["goal"].id if ready["goal"] else None,
               **ready["step"])
@@ -266,76 +405,115 @@ def _active(row: Sip, today: date) -> bool:
     return row.ended_on is None and row.starts_on <= today and (row.ends_on is None or today <= row.ends_on)
 
 
+async def _fresh_nav(session: AsyncSession, inst: Instrument, today: date) -> None:
+    """No instalment is bought on an old NAV. With no real NAV at all the venue refuses the order itself."""
+    latest = (await session.execute(select(Price.as_of).where(Price.instrument_id == inst.id, Price.is_real.is_(True))
+                                    .order_by(Price.as_of.desc()).limit(1))).scalars().first()
+    if latest is not None and (today - latest).days > PRICE_FRESH_DAYS:
+        raise SipError(f"no NAV from the last {PRICE_FRESH_DAYS} days: the latest real one on file is dated {latest.isoformat()}")
+
+
 async def run_due(session: AsyncSession, firm: Firm, today: date | None = None) -> dict:
-    """Place this month's instalment of every SIP that has reached its day and not yet been tried this month."""
+    """Place the instalment of every SIP that is due and not yet tried. A miss is recorded with its cause and raised as a
+    task for the household's adviser (`sip_failures`); it is not tried again."""
     from app.aurea_core import cash_movement
     from app.conduit import execution
 
     today = today or firm_time.today(firm)
-    month = today.strftime("%Y-%m")
     rows = (await session.execute(select(Sip).where(Sip.firm_id == firm.id, Sip.ended_on.is_(None)))).scalars().all()
+    held = await pauses(session, firm.id)
     out = {"bought": 0, "missed": 0}
+    missed_in: dict[uuid.UUID, Account] = {}
     for row in rows:
-        if not _active(row, today) or today.day < row.day_of_month or row.last_month == month:
+        on = pending(row, first_instalment(row, firm), today)
+        if on is None:
             continue
+        month = on.strftime("%Y-%m")
         row.last_month = month
         # This month's instalment as registered: the amount, raised only by the step-up on the registration (B-394).
         terms = sip_step_up.terms(row)
-        due = sip_step_up.amount_on(terms, today)
+        due = sip_step_up.amount_on(terms, on)
         entry = {"month": month, "on": today.isoformat(), "amount": due}
-        if sip_step_up.steps_by(terms, today):
-            entry["step_ups"] = sip_step_up.steps_by(terms, today)
+        if on != today:
+            entry["due_on"] = on.isoformat()
+        if sip_step_up.steps_by(terms, on):
+            entry["step_ups"] = sip_step_up.steps_by(terms, on)
         account = await session.get(Account, row.account_id)
         inst = await session.get(Instrument, row.instrument_id)
+        stop = paused_by(held.get(row.id), on)
+        cause = "account"
         try:
-            _, mandate = await _account_mandate(session, firm, row.account_id)
-            await _may_buy(session, firm, mandate, inst)
-            # The debit mandate behind the SIP (B-295): one that lapsed, expired or is below the instalment is the reason it is missed. None on file
-            # is a warning on the SIP and not a no, because SIPs recorded before mandates were a record went ahead.
-            behind = await sip_mandates.for_sip(session, row, today) if sip_mandates.applies(firm) else None
-            if behind and behind["row"] is not None:
-                unfit = sip_mandates.reason_unfit(behind["row"], due, today)
-                if unfit:
-                    raise SipError(unfit)
-            elif behind:
-                entry["warning"] = "mandate not on file"
-            spendable = float(account.cash_balance or 0) - (await cash_movement.held_back(session, firm, mandate))["total"]
-            if spendable < due:
-                raise SipError(f"short of cash: {markets.money_for(firm)(max(spendable, 0))} free for a "
-                               f"{markets.money_for(firm)(due)} instalment")
-            result = await execution.execute_order_set(session, firm=firm, mandate_id=mandate.id, actor="sip", order_set=[{
-                "account_id": str(account.id), "instrument_id": str(inst.id), "side": "buy", "amount": due,
-                "symbol": inst.symbol, "asset_class": inst.asset_class, "custodian": account.custodian,
-                "reason": f"SIP instalment, {month}"}])
-            settled = result["settled"][0] if result["settled"] else None
-            if settled is None:
-                why = (result["failed"][0]["reason"] if result["failed"] else
-                       result["breaks"][0]["reason"] if result["breaks"] else "the order did not settle")
-                raise SipError(why)
-            entry.update(status="bought", units=settled["quantity"], nav=settled["price"], order_id=settled["order_id"],
-                         venue=result["venue"], reaches_market=result["reaches_market"])
-            out["bought"] += 1
+            if stop is not None:
+                entry.update(status="paused", reason=f"paused from {stop.from_on.isoformat()} to {stop.to_on.isoformat()} "
+                                                     "on the client's instruction")
+                out["paused"] = out.get("paused", 0) + 1
+            else:
+                _, mandate = await _account_mandate(session, firm, row.account_id)
+                cause = "plan"
+                await _may_buy(session, firm, mandate, inst)
+                # The debit mandate behind the SIP (B-295): one that lapsed, expired or is below the instalment is the reason it is missed. None on
+                # file is a warning on the SIP and not a no, because SIPs recorded before mandates were a record went ahead.
+                cause = "mandate"
+                behind = await sip_mandates.for_sip(session, row, today) if sip_mandates.applies(firm) else None
+                if behind and behind["row"] is not None:
+                    unfit = sip_mandates.reason_unfit(behind["row"], due, today)
+                    if unfit:
+                        raise SipError(unfit)
+                elif behind:
+                    entry["warning"] = "mandate not on file"
+                cause = "cash"
+                spendable = float(account.cash_balance or 0) - (await cash_movement.held_back(session, firm, mandate))["total"]
+                if spendable < due:
+                    raise SipError(f"short of cash: {markets.money_for(firm)(max(spendable, 0))} free for a "
+                                   f"{markets.money_for(firm)(due)} instalment")
+                cause = "nav"
+                await _fresh_nav(session, inst, today)
+                cause = "order"
+                result = await execution.execute_order_set(session, firm=firm, mandate_id=mandate.id, actor="sip", order_set=[{
+                    "account_id": str(account.id), "instrument_id": str(inst.id), "side": "buy", "amount": due,
+                    "symbol": inst.symbol, "asset_class": inst.asset_class, "custodian": account.custodian,
+                    "reason": f"SIP instalment, {month}"}])
+                settled = result["settled"][0] if result["settled"] else None
+                if settled is None:
+                    why = (result["failed"][0]["reason"] if result["failed"] else
+                           result["breaks"][0]["reason"] if result["breaks"] else "the order did not settle")
+                    raise SipError(why)
+                entry.update(status="bought", units=settled["quantity"], nav=settled["price"], order_id=settled["order_id"],
+                             venue=result["venue"], reaches_market=result["reaches_market"])
+                out["bought"] += 1
         except SipError as exc:
-            entry.update(status="missed", reason=str(exc))
+            entry.update(status="missed", reason=str(exc), cause=cause)
             out["missed"] += 1
+            missed_in[account.id] = account
         row.history = [*(row.history or []), entry]
         await ledger.append_entry(session, firm_id=firm.id, event_type="sip_instalment", actor="sip",
                                   content={"sip_id": str(row.id), **entry})
     await session.flush()
+    if missed_in and sip_mandates.applies(firm):
+        from app.aurea_core import india_money
+
+        for account in missed_in.values():
+            await india_money.chase_now(session, firm, account)
     return out
 
 
-def _row(row: Sip, inst: Instrument | None, account: Account | None, firm: Firm, today: date, goal: Goal | None = None) -> dict:
+def _row(row: Sip, inst: Instrument | None, account: Account | None, firm: Firm, today: date, goal: Goal | None = None,
+         paused: list[SipPause] | None = None) -> dict:
     tags = (inst.values_tags or {}) if inst else {}
     last = (row.history or [])[-1] if row.history else None
     active = _active(row, today) or (row.ended_on is None and row.starts_on > today)
     terms = sip_step_up.terms(row)
+    coming = upcoming(row, first_instalment(row, firm), today, paused) if active else None
     due = amount_due(row, today) if active else float(row.amount)
+    if coming is not None and paused:
+        due = sip_step_up.amount_on(terms, coming)
+    stop = next((p for p in paused or [] if p.to_on >= today), None) if active else None
+    tried = [h for h in (row.history or []) if h.get("status") != "paused"]
     stepped = None
     if row.step_up_percent is not None:
-        upcoming = sip_step_up.next_step(terms, next_instalment(row.day_of_month, row.starts_on, today, row.last_month)) if active else None
+        stepping = sip_step_up.next_step(terms, next_instalment(row.day_of_month, row.starts_on, today, row.last_month)) if active else None
         stepped = {"percent": terms["step_up_percent"], "every_months": terms["step_up_every_months"], "cap": terms["step_up_cap"],
-                   "label": sip_step_up.label(terms, markets.money_for(firm)), "next": upcoming}
+                   "label": sip_step_up.label(terms, markets.money_for(firm)), "next": stepping}
     return {
         "id": str(row.id), "fund": inst.name if inst else None, "symbol": inst.symbol if inst else None,
         "plan": tags.get("fund_plan"), "scheme": tags.get("scheme"), "account": account.name if account else None,
@@ -346,8 +524,10 @@ def _row(row: Sip, inst: Instrument | None, account: Account | None, firm: Firm,
         "starts_on": row.starts_on.isoformat(), "ends_on": row.ends_on.isoformat() if row.ends_on else None,
         "status": "active" if active else "ended", "ended_on": row.ended_on.isoformat() if row.ended_on else None,
         "end_reason": row.end_reason, "simulated": row.simulated, "evidence_ref": row.evidence_ref,
-        "next_instalment": next_instalment(row.day_of_month, row.starts_on, today, row.last_month).isoformat() if active else None,
-        "instalments": len(row.history or []),
+        "next_instalment": coming.isoformat() if coming else None,
+        "pause": {"from_on": stop.from_on.isoformat(), "to_on": stop.to_on.isoformat(), "running": stop.from_on <= today,
+                  "document": stop.document} if stop else None,
+        "instalments": len(tried),
         "bought": sum(1 for h in (row.history or []) if h.get("status") == "bought"),
         "units": round(sum(float(h.get("units") or 0) for h in (row.history or []) if h.get("status") == "bought"), 3),
         "last": last,
@@ -365,8 +545,9 @@ async def for_firm(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID
         stmt = stmt.where(Sip.account_id.in_(ids)) if ids else stmt.where(Sip.id.is_(None))
     rows = (await session.execute(stmt.order_by(Sip.starts_on))).scalars().all()
     today = firm_time.today(firm)
+    held = await pauses(session, firm.id, [r.id for r in rows])
     out = [_row(r, await session.get(Instrument, r.instrument_id), await session.get(Account, r.account_id), firm, today,
-                await session.get(Goal, r.goal_id) if r.goal_id else None)
+                await session.get(Goal, r.goal_id) if r.goal_id else None, held.get(r.id))
            for r in rows]
     if sip_mandates.applies(firm):
         for view, r in zip(out, rows):

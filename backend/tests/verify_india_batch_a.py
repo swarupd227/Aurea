@@ -213,7 +213,8 @@ async def main() -> int:
                                       starts_on=today - timedelta(days=200), expires_on=today - timedelta(days=1), last4="4821", status="active", document="The bank's note of the expiry")
             await sip_mandates.record(s, firm, UserRole.ADVISER, by="adviser", account_id=k_account.id, reference="UPI-DEMO-IYER-1", cancel=True, document="Bank's cancellation notice",
                                       reason="The client moved to the NACH mandate")
-            late = today.replace(day=28)
+            # A weekday 28th two months or more on: every registration made today owes an instalment by then (B-456, B-465).
+            late = next(d for d in (sip_core.month_after(today.replace(day=28), n) for n in range(2, 24)) if d.weekday() < 5)
             await s.execute(Price.__table__.update().values(is_real=True))
             ran = await sip_core.run_due(s, firm, today=late)
             check("every SIP is tried and missed (no NAV in the demonstration)", (ran["bought"], ran["missed"]), (0, 5))

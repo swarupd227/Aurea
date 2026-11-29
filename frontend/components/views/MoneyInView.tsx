@@ -5,6 +5,7 @@ import { useApi } from "@/lib/hooks";
 import { money } from "@/lib/format";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 import { BankRows, CoolingChip, CreditRows, ExceptionRows, MandateQueueRows, RemittanceRows } from "@/app/workspace/components/artifacts/IndiaMoneyCard";
+import { SipFailureRows, SipFailureSummary } from "@/app/workspace/components/artifacts/SipFailureCard";
 import { ViewHeader } from "./ViewHeader";
 
 const th = "px-4 py-2 font-medium";
@@ -111,6 +112,10 @@ function IndiaMoneyIn({ data }: { data: any }) {
         <span className="chip text-warn" title={india.line.source}>Minor payer line {money(india.line.value, "INR")}, assumed</span>
       </div></Card>
       <Block title="Mandate queue" count={india.queue.length} empty="Nothing is waiting."><MandateQueueRows queue={india.queue} /></Block>
+      <Block title="SIP failures" count={india.failures?.failures.length ?? 0} empty="No failed instalment or debit on file.">
+        <div className="flex flex-wrap gap-1.5 border-b border-border-soft px-3 py-2">{india.failures?.summary && <SipFailureSummary summary={india.failures.summary} />}</div>
+        <SipFailureRows failures={india.failures?.failures ?? []} />
+      </Block>
       <Block title="Credits" count={data.deposits.length} empty="No credits recorded."><CreditRows deposits={data.deposits} /></Block>
       <Block title="Registered banks" count={india.banks.length} empty="No bank accounts recorded."><BankRows banks={india.banks} /></Block>
       <Block title="Payer exceptions" count={india.exceptions.length} empty="No exceptions recorded."><ExceptionRows items={india.exceptions} /></Block>

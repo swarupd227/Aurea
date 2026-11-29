@@ -426,6 +426,9 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "record_india_credit":
     case "record_inward_remittance":
     case "set_bank_cooling_off":
+    case "read_sip_failures":
+    case "record_sip_debit":
+    case "record_sip_follow_up":
       return "/studio/money-in";
     case "read_transaction_monitoring":
     case "decide_monitoring_alert":

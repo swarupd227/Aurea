@@ -54,6 +54,7 @@ from app.llm.india_batch_b_executors import IndiaBatchBExecutors
 from app.llm.india_batch_a_executors import IndiaBatchAExecutors
 from app.llm.india_tax_planning_executors import IndiaTaxPlanningExecutors
 from app.llm.india_money_executors import IndiaMoneyExecutors
+from app.llm.sip_failure_executors import SipFailureExecutors
 from app.llm.identity_check_executors import IdentityCheckExecutors
 from app.llm.kyc_registry_executors import KycRegistryExecutors
 from app.llm.client_onboarding_executors import ClientOnboardingExecutors
@@ -127,7 +128,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -464,6 +465,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._india_batch_a_map(),
             # India money in and bank rules (B-388): app/llm/india_money_executors.py.
             **self._india_money_map(),
+            # No SIP dies silently (B-465): app/llm/sip_failure_executors.py.
+            **self._sip_failure_map(),
             # India, the KYC registry status (B-386): app/llm/kyc_registry_executors.py.
             **self._kyc_registry_map(),
             # India onboarding, a client's own reading (B-392): app/llm/client_onboarding_executors.py.
@@ -2508,7 +2511,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         account_id = _parse_uuid(inputs.get("account_id") or "", "account_id")
         args = self._sip_args(inputs)
         return await self._sip_write(lambda e, firm, by: e.record(self.session, firm, account_id, by=by, **args),
-                                     "Recorded. Each instalment is bought at that day's NAV if the cash is there.")
+                                     "Recorded. Each instalment is tried once at the latest published NAV if the cash is there; "
+                                     "a miss joins the failure queue.")
 
     async def end_sip(self, inputs: dict[str, Any]) -> dict[str, Any]:
         sip_id = _parse_uuid(inputs.get("sip_id") or "", "sip_id")
@@ -2536,7 +2540,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                         ("Ends", firm_time.spoken(r["ends_on"]) if r["ends_on"] else "Not set"),
                         ("Licence", r["licence"].name if r["licence"] else None),
                         ("Registration", "Simulated, demonstration firm" if r["simulated"] else r["evidence"]),
-                        ("Then", "Each instalment bought at that day's NAV if the cash is there")]
+                        ("Then", "Each instalment tried once at the latest NAV if the cash is there; a weekend waits for Monday")]
             r = await e.prepare_end(self.session, firm, _parse_uuid(inputs.get("sip_id") or "", "sip_id"), reason=inputs.get("reason"))
             return [("Account", r["account"].name if r["account"] else None), ("Fund", r["instrument"].name if r["instrument"] else None),
                     ("Each month", say(float(r["sip"].amount))), ("Reason", r["reason"]), ("Then", "Nothing more is bought; what it bought stays")]
@@ -5909,6 +5913,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._cash_preview(tool_key, inputs))
         if tool_key in ("record_sip", "end_sip"):
             return rows(*await self._sip_preview(tool_key, inputs))
+        if tool_key in ("record_sip_debit", "record_sip_follow_up", "record_sip_pause"):
+            return rows(*await self._sip_failure_preview(tool_key, inputs))
         if tool_key in ("record_stp", "end_stp"):
             return rows(*await self._stp_preview(tool_key, inputs))
         if tool_key == "record_pan":

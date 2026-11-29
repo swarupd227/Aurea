@@ -14,7 +14,9 @@ from app.core.db import Base
 
 
 class MandateDebit(Base):
-    """What happened to a mandate's first debit, from the bank's or the fund's notice: confirmed or failed. The latest stands."""
+    """What happened to a debit under a mandate, from the bank's or the fund's notice: confirmed or failed. A row with no
+    instalment month is the mandate's first debit, and the latest of those stands. A row with one is a later month's debit
+    for one SIP (B-465, `aurea_core/sip_failures.py`)."""
 
     __tablename__ = "mandate_debit"
 
@@ -27,6 +29,8 @@ class MandateDebit(Base):
     reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
     source_document: Mapped[str] = mapped_column(String(300))
     recorded_by: Mapped[str] = mapped_column(String(200))
+    instalment_month: Mapped[str | None] = mapped_column(String(7), nullable=True)   # YYYY-MM; none is the first debit
+    sip_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("sip.id", ondelete="SET NULL"), nullable=True)
 
 
 class PayerException(Base):

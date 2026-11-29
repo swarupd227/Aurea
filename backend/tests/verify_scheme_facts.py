@@ -338,7 +338,7 @@ async def main() -> int:
             check("the rebalancer does not pick it, and does not divest it", await picks(), ([], True, False))
             await refused("a new SIP is refused", sip_core.record(s, firm, account.id, by="adviser@i", **{**sip_terms, "amount": 2000}), "inflows are suspended")
             before_units = float(held.quantity)
-            check("a SIP instalment is missed", await sip_core.run_due(s, firm, today=date(2030, 1, 5)), {"bought": 0, "missed": 1})
+            check("a SIP instalment is missed", await sip_core.run_due(s, firm, today=date(2030, 1, 7)), {"bought": 0, "missed": 1})
             check("with the reason, and nothing bought", ("inflows are suspended" in sip.history[-1]["reason"], float(held.quantity)), (True, before_units))
             check("another firm is not bound", await sf.bars(s, firm_id=other.id), {})
             for_firm = await shelf.for_firm(s, firm.id)
@@ -350,6 +350,8 @@ async def main() -> int:
             f = await sf.facts_of(s, firm_id=firm.id, instrument_id=inst.id)
             check("a later document stands: limited is recorded and bars nothing", (f.inflow_status, await sf.bars(s, firm_id=firm.id)), ("limited", {}))
             check("and the rebalancer picks it again", (await picks())[0], ["INV-MID-D"])
+            s.add(Price(firm_id=firm.id, instrument_id=inst.id, as_of=date(2030, 2, 4), close=80, currency="INR", source="test", is_real=True))
+            await s.flush()
             check("the next instalment is bought", await sip_core.run_due(s, firm, today=date(2030, 2, 5)), {"bought": 1, "missed": 0})
 
             print("\n=== The demonstration seed invents nothing ===")

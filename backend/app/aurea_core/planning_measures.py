@@ -184,7 +184,7 @@ async def record_fund(session: AsyncSession, firm: Firm, role, *, by: str, **ter
 # ── SIP health against plan ───────────────────────────────────────────────────
 
 async def sip_health(session: AsyncSession, firm: Firm, household_id: uuid.UUID) -> dict:
-    from app.aurea_core import india_money, sip as sip_engine, sip_mandates
+    from app.aurea_core import india_money, sip as sip_engine, sip_failures, sip_mandates
     from app.aurea_core.performance import household_account_ids
 
     today = firm_time.today(firm)
@@ -221,6 +221,7 @@ async def sip_health(session: AsyncSession, firm: Firm, household_id: uuid.UUID)
         if r.kind == "failed" or r.status == "rejected":
             failed.setdefault((r.account_id, r.reference), r.created_at)
     for d in (await session.execute(select(MandateDebit).where(MandateDebit.firm_id == firm.id, MandateDebit.account_id.in_(ids),
+                                                               MandateDebit.instalment_month.is_(None),      # first debits: mandate health
                                                                MandateDebit.outcome == "failed").order_by(MandateDebit.created_at))).scalars().all():
         failed.setdefault((d.account_id, d.reference), d.created_at)
 
@@ -238,6 +239,9 @@ async def sip_health(session: AsyncSession, firm: Firm, household_id: uuid.UUID)
     sip_rows = (await session.execute(select(Sip).where(Sip.firm_id == firm.id, Sip.account_id.in_(account_ids or [uuid.uuid4()])))).scalars().all()
     missed = sum(1 for s in sip_rows for h in (s.history or []) if h.get("status") == "missed" and str(h.get("on") or "") >= since)
     stepped = sum(1 for v in active if v["step_up"])
+    # Instalments missed or never tried and later debits that bounced, with how long recovery took (B-465).
+    lost = sip_failures.summary([f for f in await sip_failures.find(session, firm, household_id=household_id)
+                                 if f["kind"] != "first_debit_failed"])
 
     if not views and not planned_total:
         state, why = "not_assessed", "no_sip_and_no_planned_saving"
@@ -255,6 +259,7 @@ async def sip_health(session: AsyncSession, firm: Firm, household_id: uuid.UUID)
             "step_up_registered": stepped, "step_up_share": _share(stepped, len(active)),
             "failures": {"ever": len(failed), "open": open_failures, "recovered": recovered, "recovery_share": _share(recovered, len(failed))},
             "missed_last_year": missed, "goals": goal_rows,
+            "instalment_failures": {k: lost[k] for k in ("total", "open", "recovered", "median_days_to_recover")},
             "sips": [{"id": v["id"], "fund": v["fund"], "account": v["account"], "amount": v["amount"], "goal": v["goal"],
                       "step_up": (v["step_up"] or {}).get("label"), "mandate": (v.get("mandate") or {}).get("label")} for v in active],
             "mandates_on_file": len(rows)}
