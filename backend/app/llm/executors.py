@@ -28,6 +28,7 @@ from app.llm.advice_file_executors import AdviceFileExecutors
 from app.llm.program_selection_executors import ProgramSelectionExecutors
 from app.llm.program_cost_executors import ProgramCostExecutors
 from app.llm.construction_executors import ConstructionExecutors
+from app.llm.operations_executors import OperationsExecutors
 from app.llm.price_history_executors import PriceHistoryExecutors
 from app.llm.gain_budget_executors import GainBudgetExecutors
 from app.llm.frictions_executors import FrictionExecutors
@@ -135,7 +136,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -422,6 +423,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._program_cost_map(),
             # India's construction scoreboard (B-448): app/llm/construction_executors.py.
             **self._construction_map(),
+            # India's operations scoreboard (B-481): app/llm/operations_executors.py.
+            **self._operations_map(),
             # Price history from a file a person supplies (B-444): app/llm/price_history_executors.py.
             **self._price_history_map(),
             # The annual gain budget per taxpayer (B-433): app/llm/gain_budget_executors.py.

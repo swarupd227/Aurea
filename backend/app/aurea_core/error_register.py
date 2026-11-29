@@ -339,14 +339,26 @@ async def view(session: AsyncSession, firm: Firm, row: ErrorRecord, steps: list[
             "recorded_by": row.recorded_by, "recorded_on": firm_time.today(firm, row.created_at).isoformat()}
 
 
+def counted(rows: list[tuple[ErrorRecord, list[ErrorStep]]], since: date, today: date) -> list[tuple[ErrorRecord, list[ErrorStep]]]:
+    """The errors the rate counts: on the day each happened, or was found where that day is not known, inside the window."""
+    return [(r, steps) for r, steps in rows
+            if status_of(steps) != "not_an_error" and since <= (r.occurred_on or r.found_on) <= today]
+
+
+async def booked_orders(session: AsyncSession, firm: Firm, since: date, today: date) -> list:
+    """The orders the rate is over: each one the book took in full, placed inside the window, with its id, instant and account."""
+    rows = (await session.execute(select(Order.id, Order.created_at, Order.account_id).where(
+        Order.firm_id == firm.id, Order.status == OrderStatus.FILLED, Order.settlement_status == SettlementStatus.SETTLED)
+        .order_by(Order.created_at, Order.id))).all()
+    return [r for r in rows if since <= firm_time.today(firm, r.created_at) <= today]
+
+
 async def rate(session: AsyncSession, firm: Firm, rows: list[tuple[ErrorRecord, list[ErrorStep]]], days: int, today: date) -> dict:
     """Errors per ten thousand booked orders, over the window ending today. An error counts on the day it happened, or the day it was found
     where that day is not known; one compliance found to be no error does not count. A booked order is one the book took in full."""
     since = today - timedelta(days=days - 1)
-    count = sum(1 for r, steps in rows if status_of(steps) != "not_an_error" and since <= (r.occurred_on or r.found_on) <= today)
-    stamps = (await session.execute(select(Order.created_at).where(
-        Order.firm_id == firm.id, Order.status == OrderStatus.FILLED, Order.settlement_status == SettlementStatus.SETTLED))).scalars().all()
-    orders = sum(1 for at in stamps if since <= firm_time.today(firm, at) <= today)
+    count = len(counted(rows, since, today))
+    orders = len(await booked_orders(session, firm, since, today))
     why = ("no booked order in the window" if not orders else
            "no error on the register in the window, which does not mean none happened" if not count else None)
     first = min((r.found_on for r, _ in rows), default=None)

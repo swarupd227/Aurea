@@ -501,6 +501,9 @@ _TOOLS = [
      "Records what a client chose, from evidence, once and before the deadline. Advises, tenders and places nothing. Confirm-gated, advisers and paraplanners."),
     ("verify_entitlement", "Verify Corporate Action Entitlement (tool)", "tool", "Head of Operations", "medium",
      "Compares a posting with the statement and raises a claim on a difference. Changes no book. Confirm-gated, operations only."),
+    # The operations scoreboard (B-481).
+    ("read_operations_scoreboard", "Read Operations Scoreboard (tool)", "tool", "Head of Operations", "low",
+     "Reads the ten India operating measures with the records behind them, each role only what it may. Writes nothing. Staff only."),
 ]
 
 # The planning engines (B-189): owned by the head of advice, who sets the assumptions they run on. Retirement and

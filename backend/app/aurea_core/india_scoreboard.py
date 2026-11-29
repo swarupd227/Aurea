@@ -279,6 +279,34 @@ async def verification(session: AsyncSession, firm: Firm) -> dict:
 
 
 # ── 5: mandates (B-388) ──────────────────────────────────────────────────────────────────────────────────────────
+def mandate_decisions(every: list, debits: list, today: date) -> list[tuple]:
+    """Each mandate that counts, once, as (row, outcome, first debit): "registered", "failed" or "pending". A cancelled one,
+    and a request a later registration replaced, are not counted. The operations scoreboard (B-481) lists these."""
+    from app.aurea_core import sip_mandates
+
+    latest: dict = {}
+    for r in every:
+        latest[(r.account_id, r.reference)] = r
+    replaced = {(r.account_id, r.supersedes_reference) for r in every if r.supersedes_reference and r.supersedes_reference != r.reference}
+    first: dict = {}
+    for d in debits:
+        if not d.instalment_month:          # a later month's debit is a SIP failure or its recovery, not a first debit
+            first.setdefault((d.account_id, d.reference), d)
+    out = []
+    for k, r in latest.items():
+        state = sip_mandates.state_of(r, today)
+        if state == "cancelled":
+            continue
+        if state == "requested":
+            if k not in replaced:          # a request a later registration replaced is counted there, once
+                out.append((r, "pending", None))
+        elif state in ("failed", "rejected"):
+            out.append((r, "failed", None))
+        else:
+            out.append((r, "registered", first.get(k)))
+    return out
+
+
 async def mandates(session: AsyncSession, firm: Firm) -> dict:
     from app.aurea_core import india_money, sip_failures, sip_mandates
     from app.models.india_batch_a import DebitMandate
@@ -286,32 +314,19 @@ async def mandates(session: AsyncSession, firm: Firm) -> dict:
 
     today = firm_time.today(firm)
     every = await _rows(session, DebitMandate, firm.id)
-    latest: dict = {}
-    for r in every:
-        latest[(r.account_id, r.reference)] = r
-    replaced = {(r.account_id, r.supersedes_reference) for r in every if r.supersedes_reference and r.supersedes_reference != r.reference}
-    first: dict = {}
-    for d in await _rows(session, MandateDebit, firm.id):
-        if not d.instalment_month:          # a later month's debit is a SIP failure or its recovery, not a first debit
-            first.setdefault((d.account_id, d.reference), d)
+    decided = mandate_decisions(every, await _rows(session, MandateDebit, firm.id), today)
+    latest = {(r.account_id, r.reference): r for r in every}
 
     rows, data = [], {}
     for key, label in sip_mandates.TYPES.items():
-        mine = {k: r for k, r in latest.items() if r.mandate_type == key}
+        mine = [r for r in latest.values() if r.mandate_type == key]
         got = {"registered": 0, "failed": 0, "pending": 0, "first_confirmed": 0, "first_failed": 0, "first_not_recorded": 0}
-        for k, r in mine.items():
-            state = sip_mandates.state_of(r, today)
-            if state == "cancelled":
+        for r, outcome, debit in decided:
+            if r.mandate_type != key:
                 continue
-            if state == "requested":
-                if k not in replaced:          # a request a later registration replaced is counted there, once
-                    got["pending"] += 1
+            got[outcome] += 1
+            if outcome != "registered":
                 continue
-            if state in ("failed", "rejected"):
-                got["failed"] += 1
-                continue
-            got["registered"] += 1
-            debit = first.get(k)
             if debit is None:
                 got["first_not_recorded"] += 1
             else:

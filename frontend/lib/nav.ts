@@ -108,6 +108,7 @@ export const VIEWS: View[] = [
   { href: "/studio/prices", label: "Prices", icon: Activity, roles: [A, P, PT, R, C, O, B], intent: "operate", keywords: ["freshness", "stale", "quote", "feed", "market data", "refresh"] },
   { href: "/studio/reconciliation", label: "Reconciliation", icon: ArrowLeftRight, roles: [PT, O, C, B], intent: "operate", keywords: ["custodian", "statement", "breaks", "positions", "cash", "match"] },
   { href: "/studio/errors", label: "Error register", icon: TriangleAlert, roles: [PT, O, C, B], intent: "operate", keywords: ["error account", "wrong scheme", "wrong plan", "root cause", "missed cut-off", "wrong folio", "duplicate"] },
+  { href: "/studio/operations", label: "Operations scoreboard", icon: Gauge, roles: [A, P, PT, C, O, B], intent: "operate", market: "IN", keywords: ["operations", "straight-through", "rejection rate", "nav correctness", "sip health", "campaign completion", "match rate", "corporate-action timeliness", "payout", "error cost", "incident readiness"] },
   { href: "/studio/valuations", label: "Valuations", icon: Landmark, roles: [PT, O, C, B], intent: "operate", keywords: ["private", "nav", "statement", "fund", "stated value"] },
   { href: "/studio/corporate-actions", label: "Corporate actions", icon: Repeat, roles: [A, P, O, C], intent: "operate", keywords: ["splits", "dividends", "bonus", "rights", "buyback", "elections", "entitlements"] },
   { href: "/studio/composites", label: "Composites", icon: LineChart, roles: [A, PT, R, C], intent: "operate", keywords: ["gips", "performance"] },
@@ -175,7 +176,7 @@ export const SECTIONS: Section[] = [
     "/studio/money-in", "/studio/account-features", "/studio/aml", "/studio/onboarding-scoreboard"] },
   { key: "money", label: "Money & trades", icon: ArrowLeftRight, intent: "operate", members: [
     "/studio/trades", "/studio/cash", "/studio/tax-documents", "/studio/reconciliation", "/studio/valuations", "/studio/prices",
-    "/studio/corporate-actions", "/studio/book-integration", "/studio/errors"] },
+    "/studio/corporate-actions", "/studio/book-integration", "/studio/errors", "/studio/operations"] },
   { key: "insights", label: "Insights", icon: BarChart3, intent: "operate", members: [
     "/studio/analytics", "/studio/composites", "/studio/capacity", "/studio/construction", "/studio/models"] },
   { key: "compliance", label: "Compliance", icon: ShieldCheck, intent: "govern", members: [

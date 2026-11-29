@@ -207,6 +207,10 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
     "read_construction_scoreboard": lambda i, r: [("read_gain_budget", "Who is over or nearest their gain budget?"),
                                                  ("read_program_selection", "Which households need a program-selection refresh?")],
     "record_plan_exception": lambda i, r: [("read_construction_scoreboard", "How is our book doing on portfolio construction?")],
+    # India's operations scoreboard (B-481).
+    "read_operations_scoreboard": lambda i, r: [("read_transaction_register", "Show me the transaction register and its rejects."),
+                                                ("read_sip_failures", "Which SIP instalments or debits have failed?"),
+                                                ("read_break_queue", "Which breaks need a documented status, and who owns them?")],
     # India's construction anchor map (B-450).
     "read_anchor_map": lambda i, r: [("read_governance", "Show counsel's review of each law figure."),
                                      ("read_rate_card", "Which figures are on the February rate card?")],

@@ -295,6 +295,7 @@ def _cover(ground: _Ground, source: dict, start: date, end: date) -> dict:
     units, gaps, covered_ids = [], [], set()
     items: dict[tuple, bool] = {}       # (account, holding) -> matched, for statement files
     counts = [0, 0]                     # compared, matched, for custodian statements
+    custodian: list[dict] = []          # each custodian statement counted, with what it compared (B-481)
     seen_gaps: set[tuple] = set()
 
     def gap(account_id, kind: str, detail: str, reference=None, last: date | None = None) -> None:
@@ -332,6 +333,8 @@ def _cover(ground: _Ground, source: dict, start: date, end: date) -> dict:
             match = result.get("match") or {"compared": result["positions_compared"], "matched": result["positions_matched"]}
             counts[0] += match["compared"]
             counts[1] += match["matched"]
+            custodian.append({"statement_id": str(st.id), "account_id": account_id, "as_of": st.as_of.isoformat(),
+                              "document": st.source_document, "compared": match["compared"], "matched": match["matched"]})
             for symbol in result.get("not_comparable") or []:
                 gap(account_id, "not_comparable", f"{symbol}: moved since the statement's date and cannot be rolled back")
             if result.get("cash") != "compared":
@@ -346,7 +349,7 @@ def _cover(ground: _Ground, source: dict, start: date, end: date) -> dict:
                 gap(account_id, "line_unread", "a line of its folio or demat could not be read", label, last)
     compared = counts[0] + len(items)
     matched = counts[1] + sum(1 for v in items.values() if v)
-    return {"units": units, "gaps": gaps, "covered_ids": covered_ids, "items": items, "counts": counts,
+    return {"units": units, "gaps": gaps, "covered_ids": covered_ids, "items": items, "counts": counts, "custodian_matches": custodian,
             "match": {"compared": compared, "matched": matched, "rate": _rate(matched, compared)}}
 
 

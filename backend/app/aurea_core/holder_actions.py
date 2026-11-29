@@ -965,10 +965,13 @@ async def sweep(session: AsyncSession, firm: Firm) -> dict:
     return {"raised": raised}
 
 
-async def timeliness(session: AsyncSession, firm: Firm, households: set[str] | None = None) -> dict:
+async def timeliness(session: AsyncSession, firm: Firm, households: set[str] | None = None, *, listed: bool = False) -> dict:
     """The corporate-action timeliness measure (L200-4 section 9): of the holders whose deadline has passed, how many had a
     task before it and an election recorded by it; of the postings, how many are verified. Each miss is named. With nothing
-    to count, a rate is None: not assessed."""
+    to count, a rate is None: not assessed. `listed` adds every holder-event and posting counted, met or missed, with its
+    ids, for the operations scoreboard (B-481)."""
+    holders: list[dict] = []
+    postings: list[dict] = []
     now = utcnow()
     due = surfaced = elected = without_deadline = 0
     misses: list[dict] = []
@@ -994,11 +997,15 @@ async def timeliness(session: AsyncSession, firm: Firm, households: set[str] | N
             chose = row is not None and row.election_made_at is not None and _at(row.election_made_at) <= deadline
             surfaced += told
             elected += chose
+            counted = {"symbol": symbol, "event": WORDS[action.action_type], "client": h["client"],
+                       "account": h["account"].name, "deadline": local.date().isoformat(),
+                       "missed": ([] if told else ["No task before the deadline"])
+                       + ([] if chose else ["No election recorded by the deadline"])}
             if not (told and chose):
-                misses.append({"symbol": symbol, "event": WORDS[action.action_type], "client": h["client"],
-                               "account": h["account"].name, "deadline": local.date().isoformat(),
-                               "missed": ([] if told else ["No task before the deadline"])
-                               + ([] if chose else ["No election recorded by the deadline"])})
+                misses.append(counted)
+            holders.append({**counted, "surfaced": told, "elected": chose, "corporate_action_id": str(action.id),
+                            "entitlement_id": str(row.id) if row else None,
+                            "household_id": str(h["household"].id) if h["household"] else None})
     posted = verified = 0
     claims: list[dict] = []
     waiting: list[dict] = []
@@ -1025,8 +1032,12 @@ async def timeliness(session: AsyncSession, firm: Firm, households: set[str] | N
             claims.append({**named, "claim": row.claim_detail})
         else:
             waiting.append(named)
+        postings.append({**named, "state": {"verified": "verified", "claim_raised": "claim"}.get(row.status, "waiting"),
+                         "claim": row.claim_detail, "entitlement_id": str(row.id),
+                         "household_id": str(home.id) if home else None})
     rate = lambda n, d: round(n / d, 4) if d else None  # noqa: E731
     return {"elections": {"due": due, "surfaced": surfaced, "elected": elected, "surfaced_rate": rate(surfaced, due),
-                          "elected_rate": rate(elected, due), "misses": misses, "events_without_deadline": without_deadline},
+                          "elected_rate": rate(elected, due), "misses": misses, "events_without_deadline": without_deadline,
+                          **({"holders": holders} if listed else {})},
             "verification": {"posted": posted, "verified": verified, "verified_rate": rate(verified, posted),
-                             "claims": claims, "waiting": waiting}}
+                             "claims": claims, "waiting": waiting, **({"postings": postings} if listed else {})}}
