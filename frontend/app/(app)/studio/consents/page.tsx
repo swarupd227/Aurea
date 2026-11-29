@@ -5,7 +5,8 @@ import { useSearchParams } from "next/navigation";
 import { ConsentsView } from "@/components/views/ConsentsView";
 
 function One() {
-  return <ConsentsView household={useSearchParams().get("household")} />;
+  const query = useSearchParams();
+  return <ConsentsView household={query.get("household")} tab={query.get("tab")} />;
 }
 
 export default function Consents() {

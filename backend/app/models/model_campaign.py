@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 from datetime import date
 
-from sqlalchemy import Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -30,6 +30,9 @@ class ModelCampaign(Base):
     opened_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"), nullable=True)
     opened_by_name: Mapped[str] = mapped_column(String(200))
     demonstration: Mapped[bool] = mapped_column(Boolean, default=False)
+    # B-479: what each consent request raised under the campaign carries, as the opener stated them. Empty: none stated.
+    consent_expires_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    chase_days: Mapped[list | None] = mapped_column(JSON, nullable=True)
 
 
 class ModelCampaignMember(Base):

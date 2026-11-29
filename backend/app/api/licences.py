@@ -35,6 +35,7 @@ class AnswerIn(BaseModel):
     channel: str
     evidence_ref: str | None = None
     note: str | None = None
+    wants_changes: bool = False
 
 
 @router.get("")
@@ -60,7 +61,7 @@ async def answer(recommendation_id: uuid.UUID, body: AnswerIn, user: User = Read
         raise HTTPException(status_code=404, detail="Proposal not found.")
     try:
         rec = await runtime.client_response(
-            db, firm=firm, recommendation=rec, given=body.given, channel=body.channel,
+            db, firm=firm, recommendation=rec, given=body.given, wants_changes=body.wants_changes, channel=body.channel,
             evidence_ref=body.evidence_ref, note=body.note, actor_label=user.email)
     except consent.ConsentError as exc:
         raise HTTPException(status_code=422, detail=str(exc))

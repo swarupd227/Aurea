@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 CAMPAIGN_TOOLS = ("read_model_campaign", "open_model_campaign")
-OPEN_TERMS = ("model", "window_ends", "reason")
+OPEN_TERMS = ("model", "window_ends", "reason", "consent_expires_on", "chase_days")
 SHOWN = 25          # the most clients a card names one by one
 NAMED = 60          # the most members the conversation is handed
 
@@ -65,7 +65,7 @@ class ModelCampaignExecutors:
         return result
 
     async def _campaign_preview(self, inputs: dict[str, Any]) -> list[tuple[str, Any]]:
-        from app.aurea_core import firm_time, model_campaign as mc
+        from app.aurea_core import consent_requests, firm_time, model_campaign as mc
 
         firm = await self._firm()
         try:
@@ -79,6 +79,8 @@ class ModelCampaignExecutors:
             ("Model", f"{p['model'].name} {approved.label}, approved {firm_time.spoken(approved.approved_on)}"),
             ("Campaign", "Add the followers that have no proposal to the open campaign" if row else "Open a campaign"),
             ("Window ends", firm_time.spoken(p["window_end"])), ("Reason", p["reason"] or None),
+            ("Consent requests: last day to answer", consent_requests.last_day_words(p["consent_expires_on"])),      # B-479
+            ("Consent requests: chase", consent_requests.chase_words(p["chase_days"])),
             ("Class weights", moved or "Unchanged"), ("Followers", f"{len(plan)} mandate(s), the rebalancer runs for {runs}")]
         for item in plan[:SHOWN]:
             said = {"run": "Rebalancer runs; what it proposes waits for a decision",

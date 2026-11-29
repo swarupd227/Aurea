@@ -37,6 +37,7 @@ from app.llm.values_overlay_executors import ValuesOverlayExecutors
 from app.llm.tracking_executors import TrackingExecutors
 from app.llm.model_executors import ModelExecutors
 from app.llm.model_campaign_executors import ModelCampaignExecutors
+from app.llm.consent_request_executors import ConsentRequestExecutors
 from app.llm.transition_executors import TransitionExecutors
 from app.llm.cma_executors import CmaExecutors, cma_rows, cma_terms
 from app.llm.advice_practice_executors import AdvicePracticeExecutors
@@ -126,7 +127,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -432,6 +433,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._model_map(),
             # A model version put to its followers as a consented campaign (B-437): app/llm/model_campaign_executors.py.
             **self._campaign_map(),
+            # A consent request's words, last day and chase (B-479): app/llm/consent_request_executors.py.
+            **self._consent_request_map(),
             # India's transition glidepath (B-436): app/llm/transition_executors.py.
             **self._transition_map(),
             # The workings behind the planning returns (B-428): app/llm/cma_executors.py.
@@ -1191,14 +1194,15 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             raise ExecutorError(f"Proposal {rec_id} not found or access denied")
         firm = await self._firm()
         channel = str(inputs.get("channel") or "")
+        given, wants_changes = self._consent_answer(inputs)
         try:
-            r = await consent.prepare_answer(self.session, firm=firm, rec=rec, channel=channel, evidence_ref=inputs.get("evidence_ref"))
+            r = await consent.prepare_answer(self.session, firm=firm, rec=rec, channel=channel, evidence_ref=inputs.get("evidence_ref"),
+                                             given=given, wants_changes=wants_changes, note=inputs.get("note"))
         except consent.ConsentError as exc:
             raise ExecutorError(str(exc))
         say = markets.money_for(firm)
         lines = [f"{str(o['side']).title()} {float(o['quantity'] or 0):.12g} {o['symbol']} ({say(float(o['est_value'] or 0))})"
                  for o in r["consent"].orders or []]
-        given = bool(inputs.get("given"))
         from app.aurea_core import fund_switches
 
         switched = await fund_switches.card_rows(self.session, firm, r["consent"].orders or []) if given else []   # B-438
@@ -1206,10 +1210,23 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
 
         switched += await nav_day.card_rows(self.session, firm, r["consent"].orders or []) if given else []   # B-464: placed on this answer
         return [("Proposal", rec.title), ("Mandate", rec.subject_label),
-                ("Answer", "Yes: the orders are placed now" if given else "No: nothing is placed"),
+                *r.get("about", []),        # the request as it was sent, and its last day (B-479)
+                ("Answer", "Yes: the orders are placed now" if given else
+                 "No, the client wants changes: nothing is placed, and changed orders need a fresh consent" if wants_changes else
+                 "No: nothing is placed"),
                 ("How", channel.replace("_", " ")), ("Evidence", (inputs.get("evidence_ref") or "").strip() or None),
                 ("Orders", "; ".join(lines)), *switched, ("Simulated", "Yes, for demonstration only" if r["simulated"] else None),
                 ("Note", (inputs.get("note") or "").strip() or None)]
+
+    @staticmethod
+    def _consent_answer(inputs: dict[str, Any]) -> tuple[bool, bool]:
+        """The answer and whether it asks for changes, read strictly: the word "false" is a no."""
+        from app.llm.admin_executors import _flag
+
+        given = _flag(inputs.get("given"), "given")
+        if given is None:
+            raise ExecutorError("Say whether the client consented: given is true or false.")
+        return given, bool(_flag(inputs.get("wants_changes"), "wants_changes"))
 
     async def record_client_consent(self, inputs: dict[str, Any]) -> dict[str, Any]:
         from app.atlas import runtime
@@ -1226,10 +1243,11 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         if rec is None:
             raise ExecutorError(f"Proposal {rec_id} not found or access denied")
         user = await self.session.get(User, self.user_id)
+        given, wants_changes = self._consent_answer(inputs)
         try:
             rec = await runtime.client_response(
                 self.session, firm=await self.session.get(Firm, self.firm_id), recommendation=rec,
-                given=bool(inputs.get("given")), channel=str(inputs.get("channel") or ""),
+                given=given, wants_changes=wants_changes, channel=str(inputs.get("channel") or ""),
                 evidence_ref=inputs.get("evidence_ref"), note=inputs.get("note"),
                 actor_label=user.email if user else "unknown")
         except (consent.ConsentError, runtime.AlreadyDecidedError) as exc:
@@ -4993,6 +5011,12 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return {"view": f"{route}?tab=illiquid" + (f"&household={household.id}" if household else ""), "kind": view,
                     "message": "AIF commitments against the illiquidity budget are open beside the conversation"
                                + (f", on {household.name} alone." if household else ".")}
+        elif view == "consents" and str(inputs.get("tab") or "").strip().lower() == "requests":
+            # Consent requests for trades (B-479) are a tab of the Consents page.
+            household = await self.session.get(Household, await grounded("household_id", Household)) if inputs.get("household_id") else None
+            return {"view": f"{route}?tab=requests" + (f"&household={household.id}" if household else ""), "kind": view,
+                    "message": "The consent requests are open beside the conversation"
+                               + (f", on {household.name} alone." if household else ".")}
         elif view == "models" and str(inputs.get("tab") or "").strip().lower() == "campaigns":
             # The model-change campaigns are a tab of the Models page (B-437), which research does not read.
             from app.aurea_core import model_campaign
@@ -5707,6 +5731,13 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         from app.aurea_core import nav_day
 
         nav_rows = await nav_day.card_rows(self.session, firm, orders, waits=waits) if action in ("approve", "modify") else []   # B-464
+        if waits and action in ("approve", "modify"):     # a campaign's last day and chase for the request approval raises (B-479)
+            from app.aurea_core import consent_requests
+
+            stale = await consent_requests.approval_refusal(self.session, firm, rec)
+            if stale:
+                raise ExecutorError(stale)
+            nav_rows = [*await consent_requests.approval_rows(self.session, firm, rec), *nav_rows]
         return [*rows, *switched, *nav_rows, ("Model version", f"{worked['model']} {worked['label']}" if worked else None),
                 *scheme_lines.card_rows(rec.modified_payload or rec.payload or {}),   # what is not bought as the model names it (B-432)
                 # Free cash and SIP flow before any trim, and the task approval raises (B-435).
@@ -5854,6 +5885,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(("To", household.name), ("From", sender.full_name if sender else None),
                         *whatsapp.card_rows(plan), *ad_approval.card_rows(promotion), *await self._advertising_rows(plan["local"]),
                         *(await self._advertising_rows(plan["english"]) if plan["english"] != plan["local"] else []))
+        if tool_key == "send_consent_request":      # B-479: the exact words
+            return rows(*await self._consent_send_preview(inputs))
         if tool_key in ("record_client_review", "set_review_cadence", "book_client_review"):
             return rows(*await self._review_preview(tool_key, inputs))
         if tool_key == "record_ips":

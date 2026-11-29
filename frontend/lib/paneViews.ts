@@ -444,6 +444,10 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "read_consents":
     case "record_consent":
       return onClient("/studio/consents");
+    // Requests for a client's consent to trades (B-479): a tab of the Consents page.
+    case "read_consent_requests":
+    case "send_consent_request":
+      return typeof r.household_id === "string" ? `/studio/consents?tab=requests&household=${r.household_id}` : "/studio/consents?tab=requests";
     case "read_onboarding_queues":
       return "/studio/onboarding-queues";
     case "read_aml_reviews":

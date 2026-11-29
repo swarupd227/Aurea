@@ -18,11 +18,12 @@ export const CHANNEL_TEXT: Record<string, string> = {
 export function ConsentChips({ consent }: { consent?: any }) {
   if (!consent || consent.status === "awaiting") return null;
   if (consent.status === "not_permitted") return <span className="chip text-warn">This licence may not execute</span>;
+  if (consent.status === "expired") return <span className="chip text-crit" data-testid="rec-consent-state">Consent request expired</span>;
   return (
     <>
       <span className={`chip ${consent.status === "given" ? "text-ok" : "text-warn"}`} data-testid="rec-consent-state"
         title={consent.evidence_ref || undefined}>
-        Client {consent.status === "given" ? "consented" : "declined"}{consent.simulated ? "" : ` · ${CHANNEL_TEXT[consent.channel] ?? consent.channel}`}
+        Client {consent.status === "given" ? "consented" : consent.wants_changes ? "wants changes" : "declined"}{consent.simulated ? "" : ` · ${CHANNEL_TEXT[consent.channel] ?? consent.channel}`}
       </span>
       {consent.simulated && <span className="chip text-warn" data-testid="rec-consent-simulated">Simulated</span>}
     </>
@@ -67,6 +68,7 @@ export function ConsentPanel({ recId, consent, onDone, demonstration }: {
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="font-mono text-[11px] uppercase tracking-wider text-ink-muted mr-auto">Waiting for the client</span>
         <span className="chip text-warn">No orders placed</span>
+        {consent.expires_on && <span className="chip text-ink-muted" data-testid="rec-consent-expiry">Last day {consent.expires_on}</span>}
         {orders.slice(0, 6).map((o, i) => (
           <span key={i} className="chip text-ink-muted" title={o.est_value != null ? money(o.est_value) : undefined}>
             {o.side} {o.quantity} {o.symbol}

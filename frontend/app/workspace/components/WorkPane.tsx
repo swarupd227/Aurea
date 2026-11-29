@@ -183,7 +183,7 @@ function ViewBody({ pane }: { pane: PaneMatch }) {
     case "document_matrix":
       return <DocumentMatrixView />;
     case "consents":
-      return <ConsentsView household={pane.query.household ?? null} />;
+      return <ConsentsView household={pane.query.household ?? null} tab={pane.query.tab ?? null} />;
     case "aml":
       return <AmlReviewsView />;
     case "trades":

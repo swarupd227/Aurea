@@ -17,7 +17,7 @@ function Answer({ result }: { result: any }) {
   const c = result.client_consent;
   return (
     <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2" data-testid="consent-record-card">
-      <span className={`chip ${c.status === "given" ? "text-ok" : "text-warn"}`}>Client {c.status === "given" ? "consented" : "declined"}</span>
+      <span className={`chip ${c.status === "given" ? "text-ok" : "text-warn"}`}>Client {c.status === "given" ? "consented" : c.wants_changes ? "wants changes" : "declined"}</span>
       <span className="chip text-ink-muted">{CHANNEL_TEXT[c.channel] ?? c.channel}</span>
       {c.simulated && <span className="chip text-warn">Simulated</span>}
       <span className="chip text-ink-muted">{result.status}</span>

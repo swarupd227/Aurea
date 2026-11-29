@@ -215,6 +215,9 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
     "open_model_campaign": lambda i, r: ([("read_model_campaign", f"Who has not finished the {r['model']} campaign?")]
                                          if r.get("model") else []),
     "move_mandate_model": lambda i, r: ([("read_model", f"Who follows the {r['name']} model now?")] if r.get("name") else []),
+    # Consent requests (B-479).
+    "read_consent_requests": lambda i, r: [("read_tasks", "What follow-ups are open?")],
+    "send_consent_request": lambda i, r: [("read_consent_requests", "Which consent requests are still unanswered?")],
     # India's transition glidepath (B-436).
     "draft_transition_plan": lambda i, r: ([("read_gain_budget", f"How does each of {r['household']}'s taxpayers stand against the gain budget?"),
                                             ("read_consolidation", f"Which of {r['household']}'s holdings held elsewhere are still to classify?")]

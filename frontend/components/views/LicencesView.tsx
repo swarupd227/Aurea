@@ -688,7 +688,7 @@ export function LicencesView() {
               <div key={c.id} className="flex flex-wrap items-center gap-1.5 py-2">
                 <span className="text-sm text-ink mr-auto">{c.subject}</span>
                 <ConsentChips consent={c} />
-                <span className="chip text-ink-muted">{c.recorded_by}</span>
+                {c.recorded_by && <span className="chip text-ink-muted">{c.recorded_by}</span>}
               </div>
             ))}
           </div>

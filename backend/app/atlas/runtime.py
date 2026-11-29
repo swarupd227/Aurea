@@ -326,6 +326,12 @@ async def decide(
         why = await model_governance.refusal(session, firm, rec)
         if why:
             raise pre_advice.PreAdviceError(why)
+        # Past the last day a campaign stated for its consent requests, no consent could be recorded for this (B-479).
+        from app.aurea_core import consent_requests
+
+        why = await consent_requests.approval_refusal(session, firm, rec)
+        if why:
+            raise pre_advice.PreAdviceError(why)
         # A watch trigger is approved with its reason, and only for a disposition that can still be recorded (B-446).
         from app.aurea_core import research_file
 
@@ -411,6 +417,7 @@ async def client_response(
     evidence_ref: str | None,
     note: str | None,
     actor_label: str,
+    wants_changes: bool = False,
 ) -> Recommendation:
     """Record a client's answer to an approved proposal, and place the orders if it is yes.
 
@@ -428,13 +435,14 @@ async def client_response(
         raise AlreadyDecidedError(rec.status)
 
     row = await consent.record(session, firm=firm, rec=rec, given=given, channel=channel,
-                               evidence_ref=evidence_ref, recorded_by=actor_label, note=note)
+                               evidence_ref=evidence_ref, recorded_by=actor_label, note=note, wants_changes=wants_changes)
     await ledger.append_entry(
         session, firm_id=firm.id, event_type="client_consent", agent_key=rec.agent_key, run_id=rec.run_id,
         recommendation_id=rec.id, actor=actor_label,
         content={"recommendation": rec.title, "answer": row.status, "channel": row.channel,
                  "evidence_ref": row.evidence_ref, "simulated": row.simulated, "orders": row.orders,
-                 "order_digest": row.order_digest, "licence": row.licence},
+                 "order_digest": row.order_digest, "licence": row.licence,
+                 **({"wants_changes": True, "note": note} if row.wants_changes else {})},
     )
     await activity.emit(
         session, firm_id=firm.id, agent_key=rec.agent_key, kind=ActivityKind.DECIDED,
@@ -444,7 +452,7 @@ async def client_response(
 
     if not given:
         rec.status = RecommendationStatus.DISMISSED
-        rec.decision_note = note or "The client declined."
+        rec.decision_note = f"The client wants changes: {note}" if row.wants_changes else note or "The client declined."
     else:
         agent = get_agent(AgentKey(rec.agent_key))
         tier, guardrails = await policy.resolve_tier(session, firm.id, AgentKey(rec.agent_key), None)

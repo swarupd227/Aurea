@@ -271,6 +271,23 @@ async def _chase_campaigns() -> None:
                 log.warning("model_campaign_chase_failed", firm=firm.slug, error=str(exc))
 
 
+async def _sweep_consent_requests() -> None:
+    """A consent request past its stated last day is closed with a task for the adviser, and a stated chase day raises one
+    (B-479). It sends nothing to a client, records no answer and places nothing."""
+    from app.aurea_core import consent_requests
+
+    async with SessionLocal() as s:
+        for firm in (await s.execute(select(Firm))).scalars().all():
+            try:
+                done = await consent_requests.sweep(s, firm)
+                await s.commit()
+                if done.get("expired") or done.get("chased"):
+                    log.info("consent_request_tasks_raised", firm=firm.slug, expired=done["expired"], chased=done["chased"])
+            except Exception as exc:  # pragma: no cover
+                await s.rollback()
+                log.warning("consent_request_sweep_failed", firm=firm.slug, error=str(exc))
+
+
 async def _run_evaluation() -> None:
     from app.provenance.evaluation import evaluate_firm
 
@@ -569,6 +586,8 @@ async def main() -> None:
     scheduler.add_job(_observe_bands, "interval", hours=6, id="band_observation")
     # A closed model-change campaign (B-437): who has not finished becomes their adviser's task, once.
     scheduler.add_job(_chase_campaigns, "interval", hours=6, id="model_campaign_chase")
+    # Consent requests (B-479): a passed last day or chase day becomes the adviser's task, once.
+    scheduler.add_job(_sweep_consent_requests, "interval", hours=1, id="consent_requests")
     # The Foundation layer: what a connected product owns, pulled every six hours (native firms are skipped).
     scheduler.add_job(_sync_foundation_sources, "interval", hours=6, id="foundation_sync")
     # Pick up cadence changes made in Admin without needing a worker restart.

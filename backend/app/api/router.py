@@ -153,3 +153,7 @@ api_router.include_router(anchor_map_api.router)
 from app.api import manager_diligence as manager_diligence_api  # noqa: E402
 
 api_router.include_router(manager_diligence_api.router)
+# Requests for a client's consent to trades, read for the Consents page (B-479).
+from app.api import consent_requests as consent_requests_api  # noqa: E402
+
+api_router.include_router(consent_requests_api.router)

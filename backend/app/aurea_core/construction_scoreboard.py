@@ -259,6 +259,8 @@ async def model_coverage(book: Book) -> dict:
 
 CONSENT_STATES = {"awaiting": "Awaiting the client's answer", "not_executed": "Consented, not filled and booked in full", "declined": "Declined",
                   "withdrawn": "Withdrawn, left out", "executed": "Consented and filled"}
+# A request closed unanswered after its stated last day (B-479): counted, in the denominator, and listed only where one is.
+CONSENT_LABELS = {**dict(list(CONSENT_STATES.items())[:3]), "expired": "Expired unanswered", **dict(list(CONSENT_STATES.items())[3:])}
 
 
 def _filled(lines: list[dict], orders: list[Order]) -> bool:
@@ -296,8 +298,8 @@ async def consent_execution(book: Book) -> dict:
             state = "executed"
         elif str(rec.status) in (RecommendationStatus.ROLLED_BACK, RecommendationStatus.EXPIRED) or (c.status == "awaiting" and not live):
             state = "withdrawn"
-        elif c.status == "declined":
-            state = "declined"
+        elif c.status in ("declined", "expired"):       # expired: its last day passed with no answer (B-479)
+            state = c.status
         elif c.status == "awaiting":
             state = "awaiting"
         else:
@@ -311,16 +313,16 @@ async def consent_execution(book: Book) -> dict:
                       "settlement_breaks": sum(1 for o in orders.get(rec.id, []) if order_engine.is_break(o)),
                       "asked_on": asked.isoformat(), "days": (book.today - asked).days, "adviser": book.adviser(household_id),
                       "simulated": bool(c.simulated)})
-    order = list(CONSENT_STATES)
+    order = list(CONSENT_LABELS)
     items.sort(key=lambda i: (order.index(i["state"]), -i["days"], i["client"]))
-    counts = {s: sum(1 for i in items if i["state"] == s) for s in CONSENT_STATES}
+    counts = {s: n for s in CONSENT_LABELS if (n := sum(1 for i in items if i["state"] == s)) or s in CONSENT_STATES}
     of = len(items) - counts["withdrawn"]
     if campaigns := await _campaigns(book):
         return _campaign_consent(book, campaigns, items, counts, of)
-    rows = [[i["client"], i["instruction"], CONSENT_STATES[i["state"]] + (" (simulated answer)" if i["simulated"] else "")
+    rows = [[i["client"], i["instruction"], CONSENT_LABELS[i["state"]] + (" (simulated answer)" if i["simulated"] else "")
              + (" (settlement break)" if i["settlement_breaks"] else ""),
              i["asked_on"], f"{i['days']} d", i["adviser"]] for i in items]
-    chips = [f"{CONSENT_STATES[s]}: {n}" for s, n in counts.items() if n]
+    chips = [f"{CONSENT_LABELS[s]}: {n}" for s, n in counts.items() if n]
     if answered:
         chips.append(f"Median {median(answered):g} d from request to answer, {len(answered)} answered")
     simulated = sum(1 for i in items if i["simulated"])

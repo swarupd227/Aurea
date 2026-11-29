@@ -14,6 +14,9 @@ proposal is decided, consented and placed exactly as any other (`runtime.decide`
   - One campaign per version. Opening it again runs only the followers that have no proposal that stands: nobody is
     proposed twice, and a decision or an answer is never asked again.
   - After the window closes, each client who has not finished becomes one task for their adviser (`chase`).
+  - The opener may state the last day of the campaign's consent requests and their chase days (B-479,
+    `consent_requests.py`). None stated means none: the window's end expires nothing. A request closed unanswered can be
+    proposed again while the window is open and its last day has not passed.
   - No exchange rail is used: orders go to the firm's venue as for any rebalance.
 
 Where a campaign proposal is still open, any later rebalancing run of that mandate stays in swap mode (`for_run`), so
@@ -29,7 +32,7 @@ from types import SimpleNamespace
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import advisers, consent, firm_time, licences, model_governance as mg
+from app.aurea_core import advisers, consent, consent_requests, firm_time, licences, model_governance as mg
 from app.core import decision_rights
 from app.core.logging import get_logger
 from app.models.consent import TradeConsent
@@ -61,10 +64,11 @@ REFUSED_OPEN = "The portfolio team opens a model-change campaign. No other role 
 # Listed in this order: who has not finished first.
 STATES = {"consent_awaited": "Awaiting the client's consent", "proposed": "Proposed, awaiting a decision",
           "approved": "Approved, not filled and booked in full", "skipped": "Not proposed", "not_proposed": "Joined after opening",
-          "needs_new_ips": "Needs a new IPS", "declined": "Declined by the client", "dismissed": "Dismissed by the adviser",
+          "needs_new_ips": "Needs a new IPS", "expired": "Consent request expired unanswered",
+          "declined": "Declined by the client", "dismissed": "Dismissed by the adviser",
           "withdrawn": "Withdrawn", "executed": "Executed", "no_change": "Nothing to change"}
 UNFINISHED = ("proposed", "consent_awaited", "approved")           # a task once the window closes
-PROPOSED_STATES = (*UNFINISHED, "executed", "declined", "dismissed")   # a withdrawn proposal counts nowhere
+PROPOSED_STATES = (*UNFINISHED, "executed", "expired", "declined", "dismissed")   # a withdrawn proposal counts nowhere
 NO_RAIL = "Orders go to the firm's venue, as for any rebalance; no exchange order rail is used."
 
 
@@ -228,7 +232,10 @@ def _state_of(rec: Recommendation, answer: TradeConsent | None, filled: bool, su
     if status in (RecommendationStatus.EXPIRED, RecommendationStatus.ROLLED_BACK):
         return "withdrawn", rec.decision_note
     if answer is not None and answer.status == "declined":
-        return "declined", answer.note or rec.decision_note
+        note = answer.note or rec.decision_note
+        return "declined", f"Wants changes: {note}" if answer.wants_changes else note
+    if answer is not None and answer.status == "expired":
+        return "expired", ((rec.payload or {}).get("execution_result") or {}).get("note")
     if status == RecommendationStatus.DISMISSED:
         if (rec.decision_note or "").startswith("Superseded by revision"):
             return "withdrawn", rec.decision_note
@@ -320,6 +327,11 @@ async def members(session: AsyncSession, firm: Firm, campaign: ModelCampaign, fa
             state, note = ("needs_new_ips" if new_ips else "no_change"), attempt.reason
         else:
             state, note = "withdrawn", "its proposal is no longer on file"
+        # Past its last day and not yet closed by the worker: nothing can be recorded on it, so it reads as expired.
+        if state == "consent_awaited" and answer is not None and consent.lapsed(answer, today):
+            state, note = "expired", consent.lapsed_words(answer)
+        again = bool(answer is not None and answer.status == "expired" and state == "expired"
+                     and (campaign.consent_expires_on is None or today <= campaign.consent_expires_on))
         track = licences.track_for(firm, mandate)
         needs_consent = answer is not None or bool(track is not None and track.per_trade_consent and track.may_execute)
         asked = firm_time.today(firm, rec.created_at) if rec is not None and rec.created_at else None
@@ -332,6 +344,9 @@ async def members(session: AsyncSession, firm: Firm, campaign: ModelCampaign, fa
             "proposed_on": asked.isoformat() if asked else None, "days": (today - asked).days if asked else None,
             "needs_consent": needs_consent, "consent": answer.status if answer is not None else None,
             "simulated": bool(answer is not None and answer.simulated),
+            "wants_changes": bool(answer is not None and answer.wants_changes),
+            "expires_on": answer.expires_on.isoformat() if answer is not None and answer.expires_on else None,
+            "ask_again": again,                            # closed unanswered, and opening again may ask afresh
             "executed_on": executed_on.isoformat() if executed_on else None,
             "in_window": bool(state == "executed" and executed_on and executed_on <= campaign.window_end),
             "needs_new_ips": new_ips, "settlement_breaks": broken,
@@ -382,6 +397,8 @@ async def view(session: AsyncSession, firm: Firm, campaign: ModelCampaign, *, ro
         "opened_on": campaign.opened_on.isoformat(), "window_ends": campaign.window_end.isoformat(),
         "days_left": (campaign.window_end - firm_time.today(firm)).days, "status": await _status(session, firm, campaign),
         "reason": campaign.reason, "opened_by": campaign.opened_by_name, "demonstration": campaign.demonstration,
+        "consent_expires_on": campaign.consent_expires_on.isoformat() if campaign.consent_expires_on else None,
+        "chase_days": campaign.chase_days or [],
         "scope": "yours" if scoped else "firm", "as_of": firm_time.today(firm).isoformat(),
         "class_changes": [{"asset_class": c, "from": a, "to": b} for c, (a, b) in class_changes(approved).items()] if approved else [],
         **figures(rows), "rows": rows, "note": NO_RAIL}
@@ -493,7 +510,8 @@ def _day(value) -> date:
         raise CampaignError("Give the last day of the window as YYYY-MM-DD.") from None
 
 
-async def prepare(session: AsyncSession, firm: Firm, actor: User, *, model, window_ends=None, reason: str | None = None) -> dict:
+async def prepare(session: AsyncSession, firm: Firm, actor: User, *, model, window_ends=None, reason: str | None = None,
+                  consent_expires_on=None, chase_days=None) -> dict:
     """Everything opening would refuse, refused without writing, and what it would do with each follower."""
     from app.core import agent_runs
 
@@ -533,6 +551,18 @@ async def prepare(session: AsyncSession, firm: Firm, actor: User, *, model, wind
         if window_ends not in (None, "") and _day(window_ends) != end:
             raise CampaignError(f"The campaign for {mp.name} {approved.label} is open until {firm_time.spoken(end)}. Its window "
                                 "is what completion is measured against, so it does not move.")
+    try:
+        if row is None:
+            last, chase_on = consent_requests.check_terms(today, expires_on=consent_expires_on, chase_days=chase_days)
+        else:
+            last, chase_on = row.consent_expires_on, row.chase_days
+            for asked, kept in ((consent_requests.parse_day(consent_expires_on, "consent_expires_on"), last),
+                                (consent_requests.parse_chase(chase_days), chase_on)):
+                if asked is not None and asked != kept:
+                    raise CampaignError("The campaign's consent terms were stated when it was opened and do not change. Leave "
+                                        "consent_expires_on and chase_days out.")
+    except consent_requests.ConsentRequestError as exc:
+        raise CampaignError(str(exc)) from None
     following = await mg.followers(session, firm_id=firm.id, model_id=mp.id)
     if not following:
         raise CampaignError(f"No active mandate follows {mp.name}, so there is nobody to propose it to.")
@@ -548,7 +578,7 @@ async def prepare(session: AsyncSession, firm: Firm, actor: User, *, model, wind
         attempt = _attempt(rows, mandate.id)
         item = {"mandate": mandate, "client": home.name if home else "No household",
                 "needs_new_ips": new_ips_for(approved, await ips.in_force(session, mandate.id))}
-        if attempt is not None and attempt.kind == "proposed" and was and was["state"] != "withdrawn":
+        if attempt is not None and attempt.kind == "proposed" and was and was["state"] != "withdrawn" and not was["ask_again"]:
             plan.append({**item, "action": "keep", "why": was["state_label"]})
             continue
         gate = await _gate(session, firm, mandate)
@@ -562,7 +592,7 @@ async def prepare(session: AsyncSession, firm: Firm, actor: User, *, model, wind
         raise CampaignError(f"Nothing to add to the campaign for {mp.name} {approved.label}: every follower already has its "
                             "proposal or answer, or is skipped for the reason on record. No proposal is raised twice.")
     return {"model": mp, "approved": approved, "campaign": row, "window_end": end, "reason": said_reason, "on": today,
-            "plan": plan, "class_changes": class_changes(approved)}
+            "plan": plan, "class_changes": class_changes(approved), "consent_expires_on": last, "chase_days": chase_on}
 
 
 def _add(session: AsyncSession, campaign: ModelCampaign, seq: int, mandate_id: uuid.UUID, kind: str, on: date, **what) -> int:
@@ -627,6 +657,7 @@ async def open_campaign(session: AsyncSession, firm: Firm, actor: User, *, demon
         campaign = ModelCampaign(
             firm_id=firm.id, model_id=mp.id, version_id=approved.version_id, version_label=approved.label, opened_on=p["on"],
             window_end=p["window_end"], reason=p["reason"], opened_by=actor.id, opened_by_name=by,
+            consent_expires_on=p["consent_expires_on"], chase_days=p["chase_days"],
             demonstration=demonstration or approved.demonstration)
         session.add(campaign)
         await session.flush()
@@ -653,7 +684,9 @@ async def open_campaign(session: AsyncSession, firm: Firm, actor: User, *, demon
     from app.aurea_core.platform_admin import audit
 
     content = {"campaign_id": str(campaign.id), "model": mp.name, "version": approved.label, "window_ends": campaign.window_end.isoformat(),
-               "reason": p["reason"] or campaign.reason, **done}
+               "reason": p["reason"] or campaign.reason, **done,
+               "consent_expires_on": campaign.consent_expires_on.isoformat() if campaign.consent_expires_on else None,
+               "chase_days": campaign.chase_days}
     audit(session, firm.id, actor, "model_campaign.opened" if opened else "model_campaign.extended", subject=mp.name, detail=content)
     await ledger.append_entry(session, firm_id=firm.id, event_type="model_campaign_opened", actor=by, content=content)
     await session.flush()

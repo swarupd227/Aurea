@@ -13,13 +13,13 @@ const Chip = ({ children, tone = "text-ink-muted", title, testid }: { children: 
 const STATUS_TONE: Record<string, string> = { open: "text-ok", ended: "text-warn", superseded: "text-ink-muted" };
 const STATE_TONE: Record<string, string> = {
   executed: "text-ok", consent_awaited: "text-warn", proposed: "text-warn", approved: "text-warn", skipped: "text-warn",
-  not_proposed: "text-warn", needs_new_ips: "text-warn", declined: "text-crit", dismissed: "text-ink-muted",
+  not_proposed: "text-warn", needs_new_ips: "text-warn", expired: "text-crit", declined: "text-crit", dismissed: "text-ink-muted",
   withdrawn: "text-ink-muted", no_change: "text-ink-muted",
 };
 const STATE_LABEL: Record<string, string> = {
   consent_awaited: "consent awaited", proposed: "proposed", approved: "approved, not booked", skipped: "not proposed",
   not_proposed: "joined later", needs_new_ips: "needs a new IPS", declined: "declined", dismissed: "dismissed",
-  withdrawn: "withdrawn", executed: "executed", no_change: "nothing to change",
+  withdrawn: "withdrawn", executed: "executed", no_change: "nothing to change", expired: "consent expired",
 };
 
 const words = (s: string | null | undefined) => String(s ?? "").replace(/_/g, " ");
@@ -48,6 +48,8 @@ function Head({ c }: { c: any }) {
     <>
       <Chip tone={STATUS_TONE[c.status]} testid="model-campaign-status">{c.status}</Chip>
       <Chip tone="text-ink" title={`opened ${reviewDay(c.opened_on)} by ${c.opened_by}`}>window ends {reviewDay(c.window_ends)}{c.status === "open" ? ` · ${c.days_left} d` : ""}</Chip>
+      {c.consent_expires_on && <Chip testid="model-campaign-consent-expiry">consent by {reviewDay(c.consent_expires_on)}</Chip>}
+      {c.chase_days?.length > 0 && <Chip>chase day {c.chase_days.join(", ")}</Chip>}
       {c.demonstration && <Chip tone="text-warn">demonstration</Chip>}
       {c.scope === "yours" && <Chip>your households</Chip>}
     </>
@@ -137,6 +139,7 @@ function CampaignDetail({ result }: { result: any }) {
                     {m.settlement_breaks > 0 && <Chip tone="text-crit" title={m.note ?? undefined} testid="model-campaign-break">{m.settlement_breaks} settlement break{m.settlement_breaks === 1 ? "" : "s"}</Chip>}
                     {!m.needs_consent && <Chip>no consent needed</Chip>}
                     {m.simulated && <Chip tone="text-warn">simulated answer</Chip>}
+                    {m.wants_changes && <Chip tone="text-warn" title={m.note ?? undefined}>wants changes</Chip>}
                     {(m.needs_new_ips ?? []).map((r: any) => <Chip key={r.asset_class} tone="text-warn" testid="model-campaign-needs-ips">new IPS: {words(r.asset_class)} {pct(r.ips)} → {pct(r.version)}</Chip>)}
                     {m.task_id && <Chip>task raised</Chip>}
                     {!m.follows && <Chip>moved off the model</Chip>}

@@ -41,6 +41,7 @@ import { ValuesOverlayCard } from "./ValuesOverlayCard";
 import { RestrictionCostCard } from "./RestrictionCostCard";
 import { ModelCard } from "./ModelCard";
 import { ModelCampaignCard } from "./ModelCampaignCard";
+import { ConsentRequestsCard } from "./ConsentRequestsCard";
 import { AdviceAuditCard } from "./AdvicePracticeCard";
 import { EstateRegisterCard } from "./EstateRegisterCard";
 import { NriPlanningCard } from "./NriPlanningCard";
@@ -437,6 +438,11 @@ export function artifactCard(artifact: Artifact) {
       case "record_consent":
         if (!Array.isArray(artifact.result?.records)) return null;
         return <ConsentsCard result={artifact.result as any} />;
+      case "read_consent_requests":
+      case "send_consent_request":
+        // Requests for a client's consent to trades, with the words sent (B-479).
+        if (!Array.isArray(artifact.result?.requests)) return null;
+        return <ConsentRequestsCard result={artifact.result as any} />;
       case "read_onboarding_queues":
         if (!artifact.result?.queues) return null;
         return <OnboardingQueuesCard result={artifact.result as any} />;

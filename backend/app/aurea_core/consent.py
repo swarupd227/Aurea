@@ -11,16 +11,20 @@ answer executes once. drift_rebalancing.act asks `blocked` again as the last lin
 
 A demonstration firm may record a "simulated" answer. It is stamped as simulated everywhere it
 appears, and no other firm can record one.
+
+A request may carry a last day, stated by a person (B-479, consent_requests.py). After it nothing is recorded on the
+request and nothing is placed. One with no last day stated has none.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import licences
+from app.aurea_core import firm_time, licences
 from app.core import decision_rights
 from app.core.db import utcnow
 from app.models.consent import CONSENT_CHANNELS, TradeConsent
@@ -56,11 +60,25 @@ def stamp(rec: Recommendation, state: dict) -> None:
         rec.modified_payload = {**rec.modified_payload, "client_consent": state}
 
 
+def lapsed(row: TradeConsent, today: date) -> bool:
+    """Whether the last day to answer has passed. A request with none stated never lapses."""
+    return row.expires_on is not None and today > row.expires_on
+
+
+def lapsed_words(row: TradeConsent) -> str:
+    return (f"This consent request expired: its last day was {firm_time.spoken(row.expires_on)}. No answer can be recorded on it "
+            "and nothing was placed. A fresh run raises a new proposal, whose consent is asked afresh.")
+
+
 def _state(row: TradeConsent) -> dict:
     return {"status": row.status, "licence": row.licence, "channel": row.channel,
             "evidence_ref": row.evidence_ref, "simulated": row.simulated, "recorded_by": row.recorded_by,
             "recorded_at": row.recorded_at.isoformat() if row.recorded_at else None,
-            "orders": row.orders}
+            "orders": row.orders,
+            # Only what is on file, so a request with none of these reads as it did.
+            **({"expires_on": row.expires_on.isoformat()} if row.expires_on else {}),
+            **({"chase_days": row.chase_days} if row.chase_days else {}),
+            **({"wants_changes": True} if row.wants_changes else {})}
 
 
 async def _track(session: AsyncSession, firm, rec: Recommendation):
@@ -88,9 +106,13 @@ async def hold(session: AsyncSession, *, firm, rec: Recommendation, requested_by
     orders = _final(rec).get("order_set") or []
     if not orders and (rec.payload or {}).get("new_money"):
         return None     # a rebalance that waits for new money and buys nothing has no trade to consent to (B-435)
+    from app.aurea_core import consent_requests
+
+    terms = await consent_requests.campaign_terms(session, firm, rec)     # a campaign's stated last day and chase (B-479)
     row = TradeConsent(firm_id=firm.id, recommendation_id=rec.id, mandate_id=mandate.id if mandate else None,
                        licence=track.key, status="awaiting", orders=order_lines(orders),
-                       order_digest=digest(orders), requested_by=requested_by)
+                       order_digest=digest(orders), requested_by=requested_by,
+                       expires_on=terms["expires_on"], chase_days=terms["chase_days"])
     session.add(row)
     await session.flush()
     state = _state(row)
@@ -132,9 +154,21 @@ def check_answer(firm, *, channel: str, evidence_ref: str | None) -> bool:
     return simulated
 
 
-def _answerable(row: TradeConsent | None, rec: Recommendation) -> TradeConsent:
+def check_changes(given: bool, wants_changes: bool, note: str | None) -> None:
+    """A client who wants something else has not consented, and the file says what they asked for."""
+    if not wants_changes:
+        return
+    if given:
+        raise ConsentError("A client who wants changes has not consented: record it as declined (given false).")
+    if len((note or "").strip()) < 3:
+        raise ConsentError("Say what the client wants changed, as they put it.")
+
+
+def _answerable(row: TradeConsent | None, rec: Recommendation, today: date) -> TradeConsent:
     if row is None:
         raise ConsentError("This proposal is not waiting for a client's consent.")
+    if row.status == "expired" or (row.status == "awaiting" and lapsed(row, today)):
+        raise ConsentError(lapsed_words(row))
     if row.status != "awaiting":
         raise ConsentError(f"The client's answer is already on record: {row.status}.")
     if row.order_digest != digest(_final(rec).get("order_set") or []):
@@ -143,22 +177,30 @@ def _answerable(row: TradeConsent | None, rec: Recommendation) -> TradeConsent:
 
 
 async def prepare_answer(session: AsyncSession, *, firm, rec: Recommendation, channel: str,
-                         evidence_ref: str | None) -> dict:
+                         evidence_ref: str | None, given: bool = False, wants_changes: bool = False,
+                         note: str | None = None) -> dict:
     """What recording an answer would refuse, refused without writing, and the orders it would release."""
     simulated = check_answer(firm, channel=channel, evidence_ref=evidence_ref)
+    check_changes(given, wants_changes, note)
     row = (await session.execute(
         select(TradeConsent).where(TradeConsent.recommendation_id == rec.id))).scalar_one_or_none()
-    return {"consent": _answerable(row, rec), "simulated": simulated}
+    from app.aurea_core import consent_requests
+
+    row = _answerable(row, rec, firm_time.today(firm))
+    return {"consent": row, "simulated": simulated, "about": await consent_requests.answer_rows(session, firm, row)}
 
 
 async def record(session: AsyncSession, *, firm, rec: Recommendation, given: bool, channel: str,
-                 evidence_ref: str | None, recorded_by: str, note: str | None) -> TradeConsent:
+                 evidence_ref: str | None, recorded_by: str, note: str | None,
+                 wants_changes: bool = False) -> TradeConsent:
     """Write the answer. The caller holds the recommendation's lock (runtime.client_response)."""
     simulated = check_answer(firm, channel=channel, evidence_ref=evidence_ref)
+    check_changes(given, wants_changes, note)
     row = _answerable((await session.execute(
         select(TradeConsent).where(TradeConsent.recommendation_id == rec.id).with_for_update()
-    )).scalar_one_or_none(), rec)
+    )).scalar_one_or_none(), rec, firm_time.today(firm))
     row.status = "given" if given else "declined"
+    row.wants_changes = True if wants_changes else None
     row.channel = channel
     row.evidence_ref = (evidence_ref or "").strip() or None
     row.simulated = simulated

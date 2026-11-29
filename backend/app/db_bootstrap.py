@@ -313,6 +313,13 @@ async def bootstrap() -> None:
         # version recorded before: none required and none named.
         await conn.execute(text("ALTER TABLE investment_policy ADD COLUMN IF NOT EXISTS required_screens JSON"))
         await conn.execute(text("ALTER TABLE investment_policy ADD COLUMN IF NOT EXISTS substitutions JSON"))
+        # B-479: a consent request's last day, chase days and a no that asks for changes, and a campaign's terms for the
+        # requests raised under it. Empty on every request and campaign before: no last day and no chase.
+        await conn.execute(text("ALTER TABLE trade_consent ADD COLUMN IF NOT EXISTS expires_on DATE"))
+        await conn.execute(text("ALTER TABLE trade_consent ADD COLUMN IF NOT EXISTS chase_days JSON"))
+        await conn.execute(text("ALTER TABLE trade_consent ADD COLUMN IF NOT EXISTS wants_changes BOOLEAN"))
+        await conn.execute(text("ALTER TABLE model_campaign ADD COLUMN IF NOT EXISTS consent_expires_on DATE"))
+        await conn.execute(text("ALTER TABLE model_campaign ADD COLUMN IF NOT EXISTS chase_days JSON"))
 
         # Seed default segments and mandate type configs for each firm (idempotent).
         firms = (await conn.execute(text("SELECT id FROM firm"))).fetchall()
