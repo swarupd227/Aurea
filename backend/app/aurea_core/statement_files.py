@@ -382,6 +382,7 @@ async def compare_account(session: AsyncSession, firm: Firm, account: Account, *
 
     compared: set[uuid.UUID] = set()
     counted = matched = 0
+    spoken: dict[str, dict[str, bool]] = {}     # folio or demat -> each holding it was compared on, and whether it matched (B-472)
     diffs: list[dict] = []
     not_comparable: list[dict] = []
 
@@ -422,7 +423,7 @@ async def compare_account(session: AsyncSession, firm: Firm, account: Account, *
         day = days.pop()
         book = await book_on(day)
         if iid in book["not_comparable"]:
-            not_compared(inst, "split_since")
+            not_compared(inst, "split_since", holders)
             continue
         units = stated.get(iid, {})
         theirs = sum(units.values(), Decimal(0))
@@ -433,12 +434,16 @@ async def compare_account(session: AsyncSession, firm: Firm, account: Account, *
         if ours != 0 or theirs != 0:
             counted += 1
             matched += 0 if differs else 1
+            for h in holders:
+                spoken.setdefault(h, {})[inst.symbol] = not differs
         for d in differs:
             diffs.append({**d, "symbol": inst.symbol, "isin": isin, "as_of": day, "tolerance": tolerance,
                           "references": {h: units.get(h, Decimal(0)) for h in sorted(holders)}})
     for isin, units in sorted(unmapped.items()):
         theirs = sum(units.values(), Decimal(0))
         counted += 1
+        for h in units:
+            spoken.setdefault(h, {})[isin] = theirs <= rc.QTY_TOLERANCE
         if theirs <= rc.QTY_TOLERANCE:
             matched += 1
             continue
@@ -496,7 +501,7 @@ async def compare_account(session: AsyncSession, firm: Firm, account: Account, *
 
     coverage = {"compared": counted, "matched": matched, "not_comparable": sorted(not_comparable, key=lambda n: n["symbol"])}
     for st in current.values():
-        st.result = {**(st.result or {}), "coverage": coverage}
+        st.result = {**(st.result or {}), "coverage": coverage, "holdings": spoken.get(st.reference, {})}
     await session.flush()
     open_now = (await session.execute(select(ReconBreak.id).where(
         ReconBreak.account_id == account.id, ReconBreak.status.in_(("open", "escalated"))))).all()

@@ -10,6 +10,7 @@ import { Markdown } from "@/app/workspace/components/Markdown";
 import { useApi } from "@/lib/hooks";
 import { api } from "@/lib/api";
 import { withRef } from "@/lib/refs";
+import { ReconStanding } from "@/app/workspace/components/artifacts/ReconStanding";
 import { ViewLink, useViewNav } from "./ViewNav";
 import { ViewHeader, chip } from "./ViewHeader";
 import { ReportState } from "./ReportsView";
@@ -71,6 +72,7 @@ export function ReportView({ id }: { id: string }) {
             {r.period && <span className={`${chip} tabular-nums`}>{r.period}</span>}
             <StatusBadge status={r.status} />
             <ReportState report={r} />
+            <ReconStanding standing={r.reconciliation} />
             {r.published_at && <span className={`${chip} tabular-nums`}>Published {new Date(r.published_at).toLocaleDateString(firmLocale())}</span>}
           </>
         }

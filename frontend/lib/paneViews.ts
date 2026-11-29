@@ -371,6 +371,12 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "record_statement_reference":
     case "record_feed_expected":
     case "set_recon_tolerances":
+    case "read_break_queue":
+    case "read_recon_certificate":
+    case "record_break_follow_up":
+    case "record_recon_review":
+    case "issue_recon_certificate":
+    case "set_recon_age_bands":
       return "/studio/reconciliation";
     case "read_incidents":
     case "record_incident":

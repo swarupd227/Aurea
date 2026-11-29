@@ -30,6 +30,7 @@ import { PriceFreshnessCard } from "./PriceFreshnessCard";
 import { PriceHistoryCard } from "./PriceHistoryCard";
 import { ReconciliationCard } from "./ReconciliationCard";
 import { StatementFileCard } from "./StatementFileCard";
+import { ReconQueueCard } from "./ReconQueueCard";
 import { CareFundingChips, ProtectionCard } from "./ProtectionCard";
 import { HealthCoverCard, PolicyValuesCard } from "./HealthCoverCard";
 import { AdviceFileCard } from "./AdviceFileCard";
@@ -912,6 +913,18 @@ export function artifactCard(artifact: Artifact) {
       case "set_recon_tolerances":
         if (!artifact.result?.linked && !artifact.result?.expected && !artifact.result?.recorded_change) return null;
         return <StatementFileCard result={artifact.result as any} />;
+      case "read_break_queue":
+        if (!Array.isArray(artifact.result?.queue) || !Array.isArray(artifact.result?.sources)) return null;
+        return <ReconQueueCard result={artifact.result as any} />;
+      case "read_recon_certificate":
+      case "issue_recon_certificate":
+        if (!Array.isArray(artifact.result?.certificates)) return null;
+        return <ReconQueueCard result={artifact.result as any} />;
+      case "record_break_follow_up":
+      case "record_recon_review":
+      case "set_recon_age_bands":
+        if (!artifact.result?.followed_up && !artifact.result?.review && !artifact.result?.bands_recorded) return null;
+        return <ReconQueueCard result={artifact.result as any} />;
       case "read_reconciliation":
         if (!Array.isArray(artifact.result?.accounts) || !Array.isArray(artifact.result?.breaks)) return null;
         return <ReconciliationCard result={artifact.result as any} />;

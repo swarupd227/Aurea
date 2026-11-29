@@ -98,7 +98,7 @@ async def overview(session: AsyncSession, firm_id: uuid.UUID) -> dict:
     for i in issued:
         if i.issued_at and firm_time.today(firm, i.issued_at).year == year:
             billed[i.currency] = round(billed.get(i.currency, 0.0) + float(i.amount), 2)
-    return {
+    out = {
         "open_run": await run_view(session, open_run, with_invoices=True) if open_run else None,
         "exceptions": {
             "no_agreement": pv["no_agreement"],
@@ -108,6 +108,18 @@ async def overview(session: AsyncSession, firm_id: uuid.UUID) -> dict:
         "recent_runs": [await run_view(session, r) for r in recent],
         "billed_this_year": billed,
     }
+    bills = [*((out["open_run"] or {}).get("invoices") or []), *out["exceptions"]["held"], *out["exceptions"]["unpaid"]]
+    return await _beside_reconciliation(session, firm_id, out, [b["household_id"] for b in bills])
+
+
+async def _beside_reconciliation(session: AsyncSession, firm_id: uuid.UUID, out: dict, household_ids: list) -> dict:
+    """Where each billed household's reconciliation stands, shown beside the bills; it holds none (B-472)."""
+    from app.aurea_core import recon_queue
+
+    standing = await recon_queue.beside(session, firm_id, household_ids)
+    if standing is not None:
+        out["reconciliation"] = standing
+    return out
 
 
 async def household_invoices(session: AsyncSession, firm_id: uuid.UUID, household_id: uuid.UUID) -> dict:
@@ -115,8 +127,9 @@ async def household_invoices(session: AsyncSession, firm_id: uuid.UUID, househol
         select(Invoice).where(Invoice.firm_id == firm_id, Invoice.household_id == household_id,
                               Invoice.status.in_(("issued", "debited", "credited", "held")))
         .order_by(Invoice.period_end.desc(), Invoice.invoice_number.desc()))).scalars().all()
-    return {"household_id": str(household_id),
-            "invoices": [invoice_view(i, credit_of_number=await _number_of(session, i.credit_of_id)) for i in rows]}
+    out = {"household_id": str(household_id),
+           "invoices": [invoice_view(i, credit_of_number=await _number_of(session, i.credit_of_id)) for i in rows]}
+    return await _beside_reconciliation(session, firm_id, out, [household_id])
 
 
 async def invoice_detail(session: AsyncSession, firm_id: uuid.UUID, invoice_id: uuid.UUID) -> dict | None:

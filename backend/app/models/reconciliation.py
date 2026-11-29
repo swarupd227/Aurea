@@ -92,5 +92,8 @@ class ReconBreak(Base):
     resolved_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     resolution_note: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    # B-472, what a person recorded in the queue (aurea_core/recon_queue.py): whose break it is, and the day it is expected to clear.
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    expected_by: Mapped[date | None] = mapped_column(Date, nullable=True)
     # Append-only: every change of status or figure, who or what made it, and when.
     history: Mapped[list] = mapped_column(JSON, default=list)

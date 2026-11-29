@@ -166,4 +166,12 @@ async def views(session: AsyncSession, firm_id: uuid.UUID, rows: list[ClientRepo
     names = {h.id: h.name for h in (await session.execute(
         select(Household).where(Household.firm_id == firm_id))).scalars().all()}
     latest = await proposals(session, firm_id)
-    return [_view(r, names.get(r.household_id), latest.get(str(r.id)), full=full) for r in rows]
+    out = [_view(r, names.get(r.household_id), latest.get(str(r.id)), full=full) for r in rows]
+    # Where each household's reconciliation stands, for staff beside its report; it holds none back (B-472).
+    from app.aurea_core import recon_queue
+
+    standing = await recon_queue.beside(session, firm_id, [r.household_id for r in rows])
+    if standing is not None:
+        for view in out:
+            view["reconciliation"] = standing["households"].get(view["household_id"])
+    return out

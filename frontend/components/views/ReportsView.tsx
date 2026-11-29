@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ChevronRight, FileText } from "lucide-react";
 import { Card, Empty, ErrorState, SkeletonList, StatusBadge } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
+import { ReconStanding } from "@/app/workspace/components/artifacts/ReconStanding";
 import { ViewLink } from "./ViewNav";
 import { ViewHeader, chip } from "./ViewHeader";
 
@@ -62,6 +63,7 @@ export function ReportsView() {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium text-ink">{r.title}</span>
                   <span className="mt-0.5 block truncate text-xs text-ink-muted">{r.household_name}{r.period ? ` · ${r.period}` : ""}</span>
+                  <ReconStanding standing={r.reconciliation} />
                 </span>
                 <span className="hidden cq-sm:inline-flex"><ReportState report={r} /></span>
                 <StatusBadge status={r.status} />

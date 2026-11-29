@@ -11,6 +11,7 @@ import {
 } from "@/app/workspace/components/artifacts/ReconciliationCard";
 import { useViewNav } from "./ViewNav";
 import { StatementFilesPanel } from "./StatementFilesPanel";
+import { BreakQueuePanel } from "./BreakQueuePanel";
 import { ViewHeader } from "./ViewHeader";
 
 const NEEDS_NOTE = ["dismissed", "resolved"];
@@ -214,6 +215,8 @@ export function ReconciliationView() {
           </div>
         )}
       </Card>
+
+      <BreakQueuePanel />
 
       <StatementFilesPanel accounts={data.accounts} />
 

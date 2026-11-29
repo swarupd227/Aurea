@@ -172,6 +172,8 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
     "read_statement_files": lambda i, r: [("read_reconciliation", "What reconciliation breaks are open?"), ("read_trades", "Show me the trades and any settlement breaks.")],
     "read_incidents": lambda i, r: [("read_errors", "What errors are on the register?"), ("read_governance", "Which governance policies are due for review?")],
     "read_errors": lambda i, r: [("read_reconciliation", "What reconciliation breaks are open?"), ("read_trades", "Show me the trades and any settlement breaks.")],
+    "read_break_queue": lambda i, r: [("read_recon_certificate", "Show me the latest reconciliation certificate."), ("read_errors", "What errors are on the register?")],
+    "read_recon_certificate": lambda i, r: [("read_break_queue", "Which breaks need a documented status, and who owns them?"), ("read_billing", "Which bills are held, and why?")],
     "read_tax_position": lambda i, r: [("read_licences", "Which proposals are waiting for a client's consent?"), WAITING],
     "read_licences": lambda i, r: [WAITING],
     # A client's own questions, one leading to the next.

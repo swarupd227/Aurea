@@ -84,6 +84,9 @@ async def bootstrap() -> None:
         await conn.execute(text("ALTER TABLE custody_statement ADD COLUMN IF NOT EXISTS reference VARCHAR(60)"))
         await conn.execute(text("ALTER TABLE custody_statement ADD COLUMN IF NOT EXISTS file_id UUID"))
         await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_custody_statement_file_id ON custody_statement(file_id)"))
+        # B-472: who owns a break and the day it is expected to clear (aurea_core/recon_queue.py).
+        await conn.execute(text("ALTER TABLE recon_break ADD COLUMN IF NOT EXISTS owner_id UUID"))
+        await conn.execute(text("ALTER TABLE recon_break ADD COLUMN IF NOT EXISTS expected_by DATE"))
         # B-158: one entry per number from here on. Appends already take the firm's lock; this
         # refuses one that ever goes round it. Entries written before carry the forks the lock
         # came too late for, and stay as they are, so the index starts after them.

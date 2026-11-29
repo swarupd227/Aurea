@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_firm
-from app.aurea_core import reconciliation, statement_files
+from app.aurea_core import recon_queue, reconciliation, statement_files
 from app.core.db import get_db
 from app.core.decision_rights import STAFF
 from app.core.security import UserRole, require_roles
@@ -55,6 +55,22 @@ async def files(file_id: uuid.UUID | None = None, user: User = StaffDep, firm: F
     try:
         return {**await statement_files.overview(db, firm, file_id=file_id), "can_act": user.role in ACTORS}
     except statement_files.StatementFileError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.get("/queue")
+async def queue(user: User = Depends(require_roles(*recon_queue.READERS)), firm: Firm = Depends(current_firm),
+                db: AsyncSession = Depends(get_db)):
+    """The break queue, match rates, reviews and certificates (B-472). Everything recorded on it is a conversation tool."""
+    return {**await recon_queue.queue(db, firm), "can_act": user.role in ACTORS}
+
+
+@router.get("/certificates/{reference}")
+async def certificate(reference: str, user: User = Depends(require_roles(*recon_queue.READERS)), firm: Firm = Depends(current_firm),
+                      db: AsyncSession = Depends(get_db)):
+    try:
+        return await recon_queue.certificate(db, firm, reference=reference)
+    except recon_queue.QueueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
 
 

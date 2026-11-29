@@ -158,3 +158,5 @@ from app.models import txn_register  # noqa: F401,E402
 from app.models import statement_files  # noqa: F401,E402
 # Incidents and their steps, drills and change-freeze windows (B-477).
 from app.models import incidents  # noqa: F401,E402
+# The weekly review of the break queue and the reconciliation certificate (B-472).
+from app.models import recon_queue  # noqa: F401,E402

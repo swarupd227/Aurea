@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Receipt } from "lucide-react";
 import { Card, Empty, ErrorState, SkeletonList } from "@/components/ui";
 import { InvoiceCard } from "@/app/workspace/components/artifacts/InvoiceCard";
+import { ReconStanding, type ReconBeside } from "@/app/workspace/components/artifacts/ReconStanding";
 import { api, getUser } from "@/lib/api";
 import { firmCurrency, firmLocale } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -36,7 +37,7 @@ function Checks({ checks }: { checks: any[] }) {
   );
 }
 
-function InvoiceTable({ rows, onOpen, openId, testId }: { rows: any[]; onOpen: (id: string) => void; openId: string | null; testId?: string }) {
+function InvoiceTable({ rows, onOpen, openId, testId, recon }: { rows: any[]; onOpen: (id: string) => void; openId: string | null; testId?: string; recon?: ReconBeside }) {
   if (!rows.length) return <Empty>Nothing here.</Empty>;
   return (
     <div className="overflow-x-auto" data-testid={testId}>
@@ -58,6 +59,7 @@ function InvoiceTable({ rows, onOpen, openId, testId }: { rows: any[]; onOpen: (
               <td className="py-1.5 pr-3">
                 <div className="text-ink">{i.number ?? "Draft"}{i.kind === "credit_note" ? " · credit note" : ""}</div>
                 <div className="text-xs text-ink-muted">{i.household_name ?? i.mandate_name}</div>
+                <ReconStanding standing={recon?.households[i.household_id]} />
               </td>
               <td className="py-1.5 pr-3 font-mono text-xs text-ink-muted whitespace-nowrap">{i.period_start} → {i.period_end}</td>
               <td className={`py-1.5 pr-3 text-right font-mono tabular-nums whitespace-nowrap ${i.amount < 0 ? "text-ok" : "text-ink"}`}>{money(i.amount, i.currency)}</td>
@@ -222,7 +224,7 @@ export function BillingView({ focusInvoice = null }: { focusInvoice?: string | n
                 </div>
               )}
             </div>
-            <InvoiceTable rows={run.invoices} onOpen={setOpenId} openId={openId} testId="billing-run-table" />
+            <InvoiceTable recon={data.reconciliation} rows={run.invoices} onOpen={setOpenId} openId={openId} testId="billing-run-table" />
           </Card>
         )}
 
@@ -262,13 +264,13 @@ export function BillingView({ focusInvoice = null }: { focusInvoice?: string | n
             <div>
               <div className="tile-label mb-2">Held by a block</div>
               {ex.held.length === 0 ? <div className="font-mono text-xs text-ink-muted">None</div> : (
-                <InvoiceTable rows={ex.held} onOpen={setOpenId} openId={openId} />
+                <InvoiceTable recon={data.reconciliation} rows={ex.held} onOpen={setOpenId} openId={openId} />
               )}
             </div>
             <div>
               <div className="tile-label mb-2">Issued, unpaid for lack of cash</div>
               {ex.unpaid.length === 0 ? <div className="font-mono text-xs text-ink-muted">None</div> : (
-                <InvoiceTable rows={ex.unpaid} onOpen={setOpenId} openId={openId} />
+                <InvoiceTable recon={data.reconciliation} rows={ex.unpaid} onOpen={setOpenId} openId={openId} />
               )}
             </div>
           </div>

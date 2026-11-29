@@ -60,7 +60,9 @@ async def run() -> None:
     db = create_async_engine("sqlite+aiosqlite:///:memory:")
     wanted = ["firm", "household", "person", "legal_entity", "mandate", "account", "instrument", "price",
               "holding", "fee_schedule", "fee_arrangement", "billing_run", "invoice", "txn", "agent_run",
-              "recommendation", "app_user", "message"]
+              "recommendation", "app_user", "message",
+              # read_billing shows each household's reconciliation standing beside the bills (B-472)
+              "custody_statement", "recon_certificate"]
     async with db.begin() as conn:
         await conn.run_sync(lambda c: Base.metadata.create_all(
             c, tables=[Base.metadata.tables[n] for n in wanted]))

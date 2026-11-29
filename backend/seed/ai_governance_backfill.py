@@ -476,6 +476,19 @@ _TOOLS = [
      "Reads recorded submissions to rails and registrars, rejects per hundred by cause and the straight-through rate. Staff only."),
     ("record_transaction_step", "Record Transaction Step (tool)", "tool", "Head of Operations", "medium",
      "Records a submission, its answer, a manual touch or a withdrawal, from a document. Writes no order, holding or cash. Confirm-gated."),
+    # The break queue and the reconciliation certificate (B-472).
+    ("read_break_queue", "Read Break Queue (tool)", "tool", "Head of Operations", "low",
+     "Reads standing reconciliation breaks with owners and ages, match rate by source, reviews and certificates. Staff only."),
+    ("read_recon_certificate", "Read Reconciliation Certificate (tool)", "tool", "Head of Operations", "low",
+     "Reads one issued reconciliation certificate as it was issued. Staff only."),
+    ("record_break_follow_up", "Follow Up Breaks (tool)", "tool", "Head of Operations", "low",
+     "Records a break's owner, where it stands and an expected day, in the person's words. Confirm-gated; it changes no figure, holding or cash."),
+    ("record_recon_review", "Record Aged Break Review (tool)", "tool", "Head of Operations", "low",
+     "Records that a person reviewed the aged breaks, with the queue as it stood. Confirm-gated; it changes no break."),
+    ("issue_recon_certificate", "Issue Reconciliation Certificate (tool)", "tool", "Head of Operations", "medium",
+     "Issues a certificate for a source and period in a person's name, refused while an aged break is undocumented. Confirm-gated; it blocks no bill or report."),
+    ("set_recon_age_bands", "Set Break Age Bands (tool)", "tool", "Head of Operations", "medium",
+     "Records the firm's break age bands and the age past which one is aged, with a reason on the audit log. Confirm-gated, administrator only."),
 ]
 
 # The planning engines (B-189): owned by the head of advice, who sets the assumptions they run on. Retirement and

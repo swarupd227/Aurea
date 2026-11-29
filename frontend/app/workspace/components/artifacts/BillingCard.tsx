@@ -1,4 +1,5 @@
 import { firmCurrency, firmLocale } from "@/lib/format";
+import { ReconStanding, type ReconBeside } from "./ReconStanding";
 interface Check {
   code: string;
   severity: "block" | "warn" | "info";
@@ -12,6 +13,7 @@ interface InvoiceRow {
   status: string;
   mandate_name: string;
   household_name: string | null;
+  household_id?: string | null;
   period_start: string;
   period_end: string;
   amount: number;
@@ -36,6 +38,7 @@ interface BillingPayload {
   open_run?: { as_of: string; awaiting_decision?: boolean; summary?: { amount_by_currency?: Record<string, number> } } | null;
   exceptions?: { no_agreement: Unagreed[]; held: InvoiceRow[]; unpaid: InvoiceRow[] } | null;
   billed_this_year?: Record<string, number>;
+  reconciliation?: ReconBeside;
 }
 
 function money(n: number, cur = firmCurrency()) {
@@ -111,6 +114,7 @@ export function BillingCard({ result }: { result: BillingPayload }) {
                   <td className="px-3 py-1.5">
                     <div className="text-ink">{i.number ?? "Draft"}{i.kind === "credit_note" ? " · credit note" : ""}</div>
                     <div className="text-xs text-ink-muted">{i.household_name ?? i.mandate_name}</div>
+                    {i.household_id && <ReconStanding standing={result.reconciliation?.households[i.household_id]} />}
                   </td>
                   <td className="px-3 py-1.5 font-mono text-xs text-ink-muted whitespace-nowrap">{i.period_start} → {i.period_end}</td>
                   <td className={`px-3 py-1.5 text-right font-mono tabular-nums whitespace-nowrap ${i.amount < 0 ? "text-ok" : "text-ink"}`}>

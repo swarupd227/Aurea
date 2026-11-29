@@ -495,10 +495,16 @@ async def reconcile(session: AsyncSession, firm_id: uuid.UUID, stmt: CustodyStat
         select(ReconBreak).where(ReconBreak.account_id == account.id, ReconBreak.status.in_(("open", "escalated")))
     )).scalars().all()
     compared = len(set(book["positions"]) | set(custodian)) - len(book["not_comparable"])
+    # For a match rate (B-472): only what either side holds, so a line neither holds is not counted as a match.
+    held_either = [i for i in set(book["positions"]) | set(custodian) if i not in book["not_comparable"]
+                   and max(abs(book["positions"].get(i, Decimal(0))), abs(custodian.get(i, Decimal(0)))) > qty_tol]
+    differing = {d["instrument_id"] for d in diffs}
     summary = {
         "positions_compared": max(compared, 0) + len(unmapped),
         "positions_matched": max(compared, 0) - len([d for d in diffs if d["instrument_id"] is not None]),
         "cash": cash_state,
+        "match": {"compared": len(held_either) + len(unmapped),
+                  "matched": len([i for i in held_either if i not in differing])},
         "not_comparable": sorted(names[i].symbol for i in book["not_comparable"] if i in names),
         "breaks": {"opened": opened, "refreshed": refreshed, "cleared": cleared, "open": len(open_now)},
     }

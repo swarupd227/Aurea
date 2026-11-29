@@ -319,6 +319,8 @@ export function pageSuggestions(pathname: string, role: string, ctx: SuggestionC
         { label: "Open breaks", prompt: "What reconciliation breaks are open, and what is the likely cause of each?" },
         { label: "No statement", prompt: "Which accounts have no custodian statement on file?" },
         { label: "Statement files", prompt: "Show me the latest registrar, depository or consolidated statement file and what it does not match." },
+        { label: "Break queue", prompt: "Show me the break queue: owners, ages and which breaks need a documented status." },
+        { label: "Certificates", prompt: "Show me the latest reconciliation certificate and what it does not cover." },
         { label: "Work the queue", prompt: "Run the reconciliation agent over the open breaks." },
       ];
     case "/studio/valuations":
