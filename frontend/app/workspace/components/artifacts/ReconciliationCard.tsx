@@ -22,6 +22,10 @@ export interface ReconBreak {
   first_seen: string;
   last_seen: string;
   times_seen: number;
+  source?: string;
+  isin?: string | null;
+  // The folios or demats a statement file states the instrument under, each with its units (B-470).
+  references?: { reference: string; units: number; as_of: string; from: string }[];
 }
 
 export interface ReconAccount {
@@ -31,7 +35,7 @@ export interface ReconAccount {
   household: string | null;
   custodian: string | null;
   currency: string;
-  state: "reconciled" | "breaks" | "stale_statement" | "no_statement";
+  state: "reconciled" | "breaks" | "partial" | "stale_statement" | "no_statement";
   statement_as_of: string | null;
   statement_age_days: number | null;
   statement_source: string | null;
@@ -46,7 +50,7 @@ interface Overview {
   accounts: ReconAccount[];
   breaks: ReconBreak[];
   summary: {
-    accounts: number; reconciled: number; breaks: number; stale_statement: number; no_statement: number;
+    accounts: number; reconciled: number; breaks: number; partial?: number; stale_statement: number; no_statement: number;
     open_breaks: number; explained_breaks: number; set_aside_breaks: number; by_cause: Record<string, number>; fresh_within_days: number;
   };
 }
@@ -71,6 +75,7 @@ interface Decided {
 export const STATE_TEXT: Record<string, { text: string; tone: string }> = {
   reconciled: { text: "reconciled", tone: "text-ok" },
   breaks: { text: "breaks", tone: "text-crit" },
+  partial: { text: "partly compared", tone: "text-warn" },
   stale_statement: { text: "statement out of date", tone: "text-warn" },
   no_statement: { text: "no statement", tone: "text-ink-muted" },
 };
@@ -80,6 +85,9 @@ export const CAUSE_TEXT: Record<string, string> = {
   fee_timing: "fee timing",
   corporate_action_pending: "corporate action not posted",
   unmapped_security: "unmapped security",
+  nav_date_difference: "NAV date after statement",
+  not_yet_in_feed: "not yet in feed",
+  feed_overdue: "expected, not in feed",
   unexplained: "unexplained",
 };
 
@@ -132,6 +140,7 @@ export function ReconciliationCard({ result }: { result: Overview | Imported | D
           <div className="flex flex-wrap gap-1.5">
             <span className="chip text-ok">{s.reconciled} reconciled</span>
             {s.breaks > 0 && <span className="chip text-crit">{s.breaks} with breaks</span>}
+            {(s.partial ?? 0) > 0 && <span className="chip text-warn">{s.partial} partly compared</span>}
             {s.stale_statement > 0 && <span className="chip text-warn">{s.stale_statement} out of date</span>}
             {s.set_aside_breaks > 0 && <span className="chip text-ink-muted">{s.set_aside_breaks} set aside</span>}
             {s.no_statement > 0 && <span className="chip text-ink-muted">{s.no_statement} no statement</span>}

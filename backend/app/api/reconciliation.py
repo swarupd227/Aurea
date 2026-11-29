@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_firm
-from app.aurea_core import reconciliation
+from app.aurea_core import reconciliation, statement_files
 from app.core.db import get_db
 from app.core.decision_rights import STAFF
 from app.core.security import UserRole, require_roles
@@ -46,6 +46,16 @@ class ResolveIn(BaseModel):
 @router.get("")
 async def read(user: User = StaffDep, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
     return {**await reconciliation.overview(db, firm.id), "can_act": user.role in ACTORS}
+
+
+@router.get("/files")
+async def files(file_id: uuid.UUID | None = None, user: User = StaffDep, firm: Firm = Depends(current_firm),
+                db: AsyncSession = Depends(get_db)):
+    """An Indian firm's loaded statement files (B-470). Loading one and linking a folio or demat are the conversation's tools."""
+    try:
+        return {**await statement_files.overview(db, firm, file_id=file_id), "can_act": user.role in ACTORS}
+    except statement_files.StatementFileError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
 
 @router.post("/statements")

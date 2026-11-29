@@ -84,6 +84,9 @@ Two bounced SIP debits for the failure queue (B-465, `seed/india_sip_failures.py
 was done, are added once, through the module's own record functions; no SIP run record is written.
 Invented transaction register submissions with their answers (B-466, `seed/india_txn_register.py`) are added once.
 
+A consolidated statement file with timing breaks (B-470, `seed/india_statement_files.py`), with the invented fund purchases it is
+compared with, is added once, only where the account has no statement and holds none of those funds.
+
 Run: python -m seed.india_demo_backfill
 """
 from __future__ import annotations
@@ -336,6 +339,13 @@ async def main() -> None:
         from app.conduit.service import sync_market_data
         priced = await sync_market_data(s, firm.id)
         await s.commit()
+        # B-470, after the price sync, because its fund purchases are booked at the real NAV: a statement file with timing breaks,
+        # with the invented purchases it is compared with, once.
+        from seed import india_statement_files
+
+        statement_skipped: list[str] = []
+        statement_rows = await india_statement_files.add(s, firm, statement_skipped)
+        await s.commit()
         # B-448, on today's prices: the first sighting of each mandate outside a band, which the worker then keeps. A second run
         # the same day opens nothing.
         from app.aurea_core import construction_scoreboard
@@ -359,6 +369,9 @@ async def main() -> None:
           + "".join(f"SKIPPED. {line}\n" for line in (*cma_skipped, *model_skipped, *mehta_skipped, *agreement_skipped, *cost_skipped, *program_skipped, *diligence_skipped, *transition_skipped, *mix_skipped, *policy_skipped, *case_skipped, *sip_skipped)))
     print(f"Transaction register: {txn_rows} demonstration submission(s) added." + "".join(f"\nSKIPPED. {line}" for line in txn_skipped))
     print(f"Mutual fund orders: {realised} demonstration record(s) given the day their funds were realised.")
+    print(f"Statement file reconciliation: {statement_rows} demonstration record(s) added.")
+    for line in statement_skipped:
+        print(f"SKIPPED. {line}")
     for line in old_budgets:
         print(f"GAIN BUDGET. {line}")
     print(f"Construction scoreboard: {bands['opened']} band sighting(s) opened, {bands['closed']} closed.")

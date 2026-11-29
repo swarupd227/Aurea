@@ -29,6 +29,7 @@ import { ValuationCard } from "./ValuationCard";
 import { PriceFreshnessCard } from "./PriceFreshnessCard";
 import { PriceHistoryCard } from "./PriceHistoryCard";
 import { ReconciliationCard } from "./ReconciliationCard";
+import { StatementFileCard } from "./StatementFileCard";
 import { CareFundingChips, ProtectionCard } from "./ProtectionCard";
 import { HealthCoverCard, PolicyValuesCard } from "./HealthCoverCard";
 import { AdviceFileCard } from "./AdviceFileCard";
@@ -893,6 +894,15 @@ export function artifactCard(artifact: Artifact) {
       case "review_error":
         if (!Array.isArray(artifact.result?.errors)) return null;
         return <ErrorRegisterCard result={artifact.result as any} />;
+      case "read_statement_files":
+      case "import_statement_file":
+        if (artifact.result?.file === undefined) return null;
+        return <StatementFileCard result={artifact.result as any} />;
+      case "record_statement_reference":
+      case "record_feed_expected":
+      case "set_recon_tolerances":
+        if (!artifact.result?.linked && !artifact.result?.expected && !artifact.result?.recorded_change) return null;
+        return <StatementFileCard result={artifact.result as any} />;
       case "read_reconciliation":
         if (!Array.isArray(artifact.result?.accounts) || !Array.isArray(artifact.result?.breaks)) return null;
         return <ReconciliationCard result={artifact.result as any} />;

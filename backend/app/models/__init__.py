@@ -154,3 +154,5 @@ from app.models import illiquidity  # noqa: F401,E402
 from app.models import error_register  # noqa: F401,E402
 # The transaction register: submissions and their steps (B-466).
 from app.models import txn_register  # noqa: F401,E402
+# Indian statement files, which account a folio or demat is, and the day an order is expected in a file (B-470).
+from app.models import statement_files  # noqa: F401,E402

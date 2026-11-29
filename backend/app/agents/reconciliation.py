@@ -24,6 +24,7 @@ REASON_WORDS = {
     "timing_not_cleared": "it looked like settlement timing but a later statement still shows it",
     "entitlement_to_post": "a corporate action the custodian has applied is not posted here",
     "unmapped_security": "the custodian reports a security the firm has no instrument for",
+    "feed_not_arrived": "units expected in the registrar's or depository's file by a day that has passed are not shown in it",
 }
 
 

@@ -10,6 +10,10 @@ What this module does not do is change the book. A break says the custodian and 
 disagree; which of them is right is a judgement for a person, and the cause it offers is a likely
 one with the records behind it, not a verdict. Clearing a break is done by whoever fixes the
 underlying thing, or on the next statement when the difference is gone.
+
+An account may also be spoken for by Indian statement files, one statement for each folio or demat (B-470,
+`statement_files.py`). Those are compared by that module; a custodian statement and a file never supersede each other or clear
+each other's breaks.
 """
 from __future__ import annotations
 
@@ -63,6 +67,20 @@ def cash_tolerance(firm: Firm | None) -> Decimal:
         return Decimal(str(cfg.get("cash_tolerance", DEFAULT_CASH_TOLERANCE)))
     except Exception:
         return DEFAULT_CASH_TOLERANCE
+
+
+def unit_tolerance(firm: Firm | None) -> Decimal:
+    cfg = ((firm.settings or {}).get("reconciliation") or {}) if firm else {}
+    try:
+        return Decimal(str(cfg.get("unit_tolerance", QTY_TOLERANCE)))
+    except Exception:
+        return QTY_TOLERANCE
+
+
+def tolerances(firm: Firm | None) -> dict:
+    """The tolerances a statement loaded now is compared with. Kept on the statement, so a later change applies to later
+    statements and clears nothing already reported."""
+    return {"units": str(unit_tolerance(firm)), "cash": str(cash_tolerance(firm))}
 
 
 def cash_effect(txn: Transaction) -> Decimal | None:
@@ -185,19 +203,19 @@ async def _window(session: AsyncSession, account_id: uuid.UUID, as_of: date) -> 
     )).scalars().all()
 
 
-def _verdict(cause: str, confidence: float, next_step: str, evidence: dict) -> dict:
+def verdict(cause: str, confidence: float, next_step: str, evidence: dict) -> dict:
     return {"cause": cause, "confidence": confidence, "next_step": next_step, "evidence": evidence}
 
 
-UNEXPLAINED = _verdict("unexplained", 0.0, "investigate", {})
+UNEXPLAINED = verdict("unexplained", 0.0, "investigate", {})
 
 
 async def explain(session: AsyncSession, *, account: Account, diff: dict, as_of: date,
-                  cash_tol: Decimal) -> dict:
+                  cash_tol: Decimal, firm: Firm | None = None, qty_tol: Decimal = QTY_TOLERANCE) -> dict:
     """The most likely cause of one difference, and the records that make it so. Only a cause
     that accounts for the difference exactly is offered; otherwise it is left unexplained."""
     if diff["kind"] == "unmapped_security":
-        return _verdict("unmapped_security", 0.95, "map_instrument", {"symbol": diff["symbol"]})
+        return verdict("unmapped_security", 0.95, "map_instrument", {"symbol": diff["symbol"]})
 
     window = await _window(session, account.id, as_of)
     pending = await _pending(session, account.id, as_of)
@@ -212,33 +230,94 @@ async def explain(session: AsyncSession, *, account: Account, diff: dict, as_of:
                 continue
             total = sum((cash_effect(t) or Decimal(0) for t in group), Decimal(0))
             if abs(gap - total) <= cash_tol and abs(total) > cash_tol:
-                return _verdict(cause, 0.9, "wait_for_next_statement",
+                return verdict(cause, 0.9, "wait_for_next_statement",
                                 {"transactions": [str(t.id) for t in group], "net_cash": _f(total),
                                  "window_days": SETTLEMENT_WINDOW_DAYS})
         expected = [(e, a, _expected_effect(a, e)) for e, a in pending]
         cash_due = [(e, a, x[1]) for e, a, x in expected if x and x[0] == "cash"]
         total = sum((amt for _, _, amt in cash_due), Decimal(0))
         if cash_due and abs((-gap) - total) <= cash_tol:
-            return _verdict("corporate_action_pending", 0.85, "post_entitlement",
-                            {"entitlements": [str(e.id) for e, _, _ in cash_due], "expected_cash": _f(total)})
+            return verdict("corporate_action_pending", 0.85, "post_entitlement",
+                           {"entitlements": [str(e.id) for e, _, _ in cash_due], "expected_cash": _f(total)})
         return UNEXPLAINED
 
     # a position
     iid = diff["instrument_id"]
     gap = diff["book"] - diff["custodian"]
+    # An Indian order a person has recorded something about says more than the settlement window does (B-470).
+    from app.aurea_core import statement_files
+
+    if firm is not None and statement_files.applies(firm):
+        recorded = await statement_files.timing_verdict(session, firm, account, iid, gap, as_of, qty_tol)
+        if recorded:
+            return recorded
     trades = [t for t in window if t.instrument_id == iid and str(t.txn_type) in ("buy", "sell")]
     net = sum((_d(t.quantity) if str(t.txn_type) == "buy" else -_d(t.quantity) for t in trades), Decimal(0))
-    if trades and abs(net) > QTY_TOLERANCE and abs(gap - net) <= QTY_TOLERANCE:
-        return _verdict("settlement_timing", 0.9, "wait_for_next_statement",
-                        {"transactions": [str(t.id) for t in trades], "net_quantity": _f(net),
-                         "window_days": SETTLEMENT_WINDOW_DAYS})
+    if trades and abs(net) > qty_tol and abs(gap - net) <= qty_tol:
+        return verdict("settlement_timing", 0.9, "wait_for_next_statement",
+                       {"transactions": [str(t.id) for t in trades], "net_quantity": _f(net),
+                        "window_days": SETTLEMENT_WINDOW_DAYS})
     mine = [(e, a, _expected_effect(a, e)) for e, a in pending if a.instrument_id == iid]
     due = [(e, a, x[1]) for e, a, x in mine if x and x[0] == "quantity"]
     total = sum((q for _, _, q in due), Decimal(0))
-    if due and abs((-gap) - total) <= QTY_TOLERANCE:
-        return _verdict("corporate_action_pending", 0.85, "post_entitlement",
-                        {"entitlements": [str(e.id) for e, _, _ in due], "expected_quantity": _f(total)})
+    if due and abs((-gap) - total) <= qty_tol:
+        return verdict("corporate_action_pending", 0.85, "post_entitlement",
+                       {"entitlements": [str(e.id) for e, _, _ in due], "expected_quantity": _f(total)})
     return UNEXPLAINED
+
+
+# ── a break: found, found again, gone ───────────────────────────────────────
+
+def identity(kind, instrument_id, symbol) -> str:
+    """What a break is about: the thing that keeps its id from one statement to the next."""
+    if kind == "cash":
+        return "cash"
+    return str(instrument_id) if instrument_id else f"sym:{symbol}"
+
+
+def record_difference(session: AsyncSession, row: ReconBreak | None, *, firm_id: uuid.UUID, account_id: uuid.UUID,
+                      diff: dict, verdict: dict, statement_id: uuid.UUID, seen_on: date, again: bool, now) -> str:
+    """Open a break for a difference, or bring the one already standing up to date. "opened" or "refreshed"."""
+    diff_value = diff["custodian"] - diff["book"]
+    if row is None:
+        session.add(ReconBreak(
+            firm_id=firm_id, account_id=account_id, statement_id=statement_id, kind=diff["kind"],
+            instrument_id=diff["instrument_id"], symbol=diff["symbol"], book_value=diff["book"],
+            custodian_value=diff["custodian"], difference=diff_value, status="open",
+            cause=verdict["cause"], confidence=verdict["confidence"], next_step=verdict["next_step"],
+            evidence=verdict["evidence"], first_seen=seen_on, last_seen=seen_on, times_seen=1,
+            history=[{"at": now.isoformat(), "by": "reconciliation", "event": "opened",
+                      "statement": str(statement_id), "difference": float(diff_value)}]))
+        return "opened"
+    changed = abs(_d(row.difference) - diff_value) > QTY_TOLERANCE
+    history = list(row.history or [])
+    if str(row.status) in ("explained", "dismissed") and changed:
+        history.append({"at": now.isoformat(), "by": "reconciliation", "event": "reopened",
+                        "was": str(row.status), "difference": float(diff_value)})
+        row.status = "open"
+        row.resolved_by = row.resolved_at = row.resolution_note = None
+    elif changed:
+        history.append({"at": now.isoformat(), "by": "reconciliation", "event": "figures_changed",
+                        "difference": float(diff_value)})
+    row.statement_id = statement_id
+    row.kind, row.book_value, row.custodian_value, row.difference = diff["kind"], diff["book"], diff["custodian"], diff_value
+    if verdict["cause"] != row.cause:
+        history.append({"at": now.isoformat(), "by": "reconciliation", "event": "cause_changed",
+                        "was": row.cause, "now": verdict["cause"]})
+    row.cause, row.confidence, row.next_step, row.evidence = (
+        verdict["cause"], verdict["confidence"], verdict["next_step"], verdict["evidence"])
+    row.last_seen, row.history = seen_on, history
+    row.times_seen = int(row.times_seen or 1) + (1 if again else 0)
+    return "refreshed"
+
+
+def clear_break(row: ReconBreak, statement_id: uuid.UUID, now, *, by: str = "reconciliation", note: str | None = None,
+                event: str = "cleared") -> None:
+    row.status = "cleared"
+    row.resolved_by, row.resolved_at = by[:120], now
+    row.resolution_note = note[:512] if note else None
+    entry = {"at": now.isoformat(), "by": by, "event": event, "statement": str(statement_id)}
+    row.history = list(row.history or []) + [{**entry, "note": note} if note else entry]
 
 
 # ── importing a statement and comparing it ───────────────────────────────────
@@ -292,7 +371,8 @@ async def prepare_statement(
 
     prior = (await session.execute(
         select(CustodyStatement).where(CustodyStatement.account_id == account.id,
-                                       CustodyStatement.status == "current")
+                                       CustodyStatement.status == "current",
+                                       CustodyStatement.source_kind.is_(None))
     )).scalars().all()
     if any(p.as_of > as_of for p in prior):
         newest = max(p.as_of for p in prior)
@@ -320,7 +400,7 @@ async def import_statement(
         firm_id=firm_id, account_id=account.id, custodian=custodian or account.custodian, as_of=as_of,
         positions=[{"symbol": s, "quantity": float(q)} for s, q in cleaned.items()],
         cash_balance=cash, currency=cur, source_document=source_document.strip()[:255],
-        imported_by=imported_by, status="current", result={},
+        imported_by=imported_by, status="current", result={"tolerances": tolerances(await session.get(Firm, firm_id))},
     )
     session.add(stmt)
     await session.flush()
@@ -335,7 +415,8 @@ async def reconcile(session: AsyncSession, firm_id: uuid.UUID, stmt: CustodyStat
     today = today or await firm_time.today_of(session, firm_id)
     account = await session.get(Account, stmt.account_id)
     firm = await session.get(Firm, firm_id)
-    cash_tol = cash_tolerance(firm)
+    applied = (stmt.result or {}).get("tolerances") or tolerances(firm)
+    cash_tol, qty_tol = Decimal(str(applied["cash"])), Decimal(str(applied["units"]))
 
     book = await book_as_of(session, account, stmt.as_of)
     instruments = (await session.execute(select(Instrument).where(Instrument.firm_id == firm_id))).scalars().all()
@@ -356,7 +437,7 @@ async def reconcile(session: AsyncSession, firm_id: uuid.UUID, stmt: CustodyStat
         else:
             custodian[inst.id] = custodian.get(inst.id, Decimal(0)) + qty
 
-    diffs = compare(book["positions"], custodian, skip=book["not_comparable"])
+    diffs = compare(book["positions"], custodian, skip=book["not_comparable"], tolerance=qty_tol)
     for d in diffs:
         d["symbol"] = names[d["instrument_id"]].symbol if d["instrument_id"] in names else None
     for sym, qty in unmapped.items():
@@ -373,15 +454,12 @@ async def reconcile(session: AsyncSession, firm_id: uuid.UUID, stmt: CustodyStat
                 diffs.append({"instrument_id": None, "kind": "cash", "symbol": None,
                               "book": book["cash"], "custodian": _d(stmt.cash_balance)})
 
-    # What was already open on this account, by what it is about.
+    # What a custodian statement had already opened on this account, by what it is about.
     existing = (await session.execute(
-        select(ReconBreak).where(ReconBreak.account_id == account.id, ReconBreak.status.in_(ACTIVE_STATUSES))
+        select(ReconBreak).join(CustodyStatement, CustodyStatement.id == ReconBreak.statement_id)
+        .where(ReconBreak.account_id == account.id, ReconBreak.status.in_(ACTIVE_STATUSES),
+               CustodyStatement.source_kind.is_(None))
     )).scalars().all()
-
-    def identity(kind, iid, symbol):
-        if kind == "cash":
-            return "cash"
-        return str(iid) if iid else f"sym:{symbol}"
 
     held = {identity(b.kind, b.instrument_id, b.symbol): b for b in existing}
     now = utcnow()
@@ -390,42 +468,15 @@ async def reconcile(session: AsyncSession, firm_id: uuid.UUID, stmt: CustodyStat
     for d in diffs:
         key = identity(d["kind"], d["instrument_id"], d["symbol"])
         seen.add(key)
-        verdict = await explain(session, account=account, diff=d, as_of=stmt.as_of, cash_tol=cash_tol)
-        diff_value = d["custodian"] - d["book"]
+        found = await explain(session, account=account, diff=d, as_of=stmt.as_of, cash_tol=cash_tol, firm=firm,
+                              qty_tol=max(qty_tol, QTY_TOLERANCE))
         row = held.get(key)
-        if row is None:
-            session.add(ReconBreak(
-                firm_id=firm_id, account_id=account.id, statement_id=stmt.id, kind=d["kind"],
-                instrument_id=d["instrument_id"], symbol=d["symbol"], book_value=d["book"],
-                custodian_value=d["custodian"], difference=diff_value, status="open",
-                cause=verdict["cause"], confidence=verdict["confidence"], next_step=verdict["next_step"],
-                evidence=verdict["evidence"], first_seen=stmt.as_of, last_seen=stmt.as_of, times_seen=1,
-                history=[{"at": now.isoformat(), "by": "reconciliation", "event": "opened",
-                          "statement": str(stmt.id), "difference": float(diff_value)}]))
-            opened += 1
-            continue
-        changed = abs(_d(row.difference) - diff_value) > QTY_TOLERANCE
-        history = list(row.history or [])
-        if str(row.status) in ("explained", "dismissed") and changed:
-            history.append({"at": now.isoformat(), "by": "reconciliation", "event": "reopened",
-                            "was": str(row.status), "difference": float(diff_value)})
-            row.status = "open"
-            row.resolved_by = row.resolved_at = row.resolution_note = None
-        elif changed:
-            history.append({"at": now.isoformat(), "by": "reconciliation", "event": "figures_changed",
-                            "difference": float(diff_value)})
         # Checking the same statement again (the agent's recheck) is not seeing the break again.
-        again = row.statement_id != stmt.id
-        row.statement_id = stmt.id
-        row.kind, row.book_value, row.custodian_value, row.difference = d["kind"], d["book"], d["custodian"], diff_value
-        if verdict["cause"] != row.cause:
-            history.append({"at": now.isoformat(), "by": "reconciliation", "event": "cause_changed",
-                            "was": row.cause, "now": verdict["cause"]})
-        row.cause, row.confidence, row.next_step, row.evidence = (
-            verdict["cause"], verdict["confidence"], verdict["next_step"], verdict["evidence"])
-        row.last_seen, row.history = stmt.as_of, history
-        row.times_seen = int(row.times_seen or 1) + (1 if again else 0)
-        refreshed += 1
+        outcome = record_difference(session, row, firm_id=firm_id, account_id=account.id, diff=d, verdict=found,
+                                    statement_id=stmt.id, seen_on=stmt.as_of,
+                                    again=row is not None and row.statement_id != stmt.id, now=now)
+        opened += outcome == "opened"
+        refreshed += outcome == "refreshed"
 
     # A break the statement no longer shows has cleared - unless this statement could not speak to it.
     cleared = 0
@@ -436,11 +487,7 @@ async def reconcile(session: AsyncSession, firm_id: uuid.UUID, stmt: CustodyStat
             continue
         if row.instrument_id in book["not_comparable"]:
             continue
-        row.status = "cleared"
-        row.resolved_by, row.resolved_at = "reconciliation", now
-        row.resolution_note = None
-        row.history = list(row.history or []) + [{
-            "at": now.isoformat(), "by": "reconciliation", "event": "cleared", "statement": str(stmt.id)}]
+        clear_break(row, stmt.id, now)
         cleared += 1
 
     await session.flush()
@@ -455,7 +502,7 @@ async def reconcile(session: AsyncSession, firm_id: uuid.UUID, stmt: CustodyStat
         "not_comparable": sorted(names[i].symbol for i in book["not_comparable"] if i in names),
         "breaks": {"opened": opened, "refreshed": refreshed, "cleared": cleared, "open": len(open_now)},
     }
-    stmt.result = summary
+    stmt.result = {**summary, "tolerances": applied}
     await session.flush()
     return summary
 
@@ -465,13 +512,14 @@ async def reconcile(session: AsyncSession, firm_id: uuid.UUID, stmt: CustodyStat
 # A timing difference should be gone within a settlement cycle. One still on a statement struck this
 # many days after it first appeared did not clear, and is no longer timing.
 TIMING_GRACE_DAYS = 5
-TIMING_CAUSES = ("settlement_timing", "fee_timing")
+TIMING_CAUSES = ("settlement_timing", "fee_timing", "nav_date_difference")
 # Why the agent puts a break in front of a person, and what it proposes doing with it.
 REASONS = {
     "unexplained": "escalated",          # nothing on the book accounts for it: take it to the custodian
     "timing_not_cleared": "escalated",   # it was timing, but a later statement still shows it
     "entitlement_to_post": "explained",  # the cause is known; the entitlement needs posting here
     "unmapped_security": "explained",    # the cause is known; the instrument needs mapping here
+    "feed_not_arrived": "escalated",     # the units were expected in the file by a day that has passed
 }
 
 
@@ -480,14 +528,22 @@ async def recheck(session: AsyncSession, firm_id: uuid.UUID, *, today: date | No
     date can change after the fact - an entitlement posted late, a correction - so a break may have
     cleared or changed cause without any new statement arriving. Nothing in the book is touched."""
     stmts = (await session.execute(
-        select(CustodyStatement).where(CustodyStatement.firm_id == firm_id, CustodyStatement.status == "current")
+        select(CustodyStatement).where(CustodyStatement.firm_id == firm_id, CustodyStatement.status == "current",
+                                       CustodyStatement.source_kind.is_(None))
     )).scalars().all()
     cleared = opened = 0
     for st in stmts:
         out = await reconcile(session, firm_id, st, today=today)
         cleared += out["breaks"]["cleared"]
         opened += out["breaks"]["opened"]
-    return {"statements": len(stmts), "cleared": cleared, "opened": opened}
+    count = len(stmts)
+    from app.aurea_core import statement_files
+
+    firm = await session.get(Firm, firm_id)
+    if statement_files.applies(firm):
+        out = await statement_files.recheck(session, firm, today=today)
+        count, cleared, opened = count + out["statements"], cleared + out["cleared"], opened + out["opened"]
+    return {"statements": count, "cleared": cleared, "opened": opened}
 
 
 async def needs_attention(session: AsyncSession, firm_id: uuid.UUID, *, today: date | None = None) -> dict:
@@ -504,7 +560,13 @@ async def needs_attention(session: AsyncSession, firm_id: uuid.UUID, *, today: d
     items, waiting = [], []
     for b in rows:
         lingered = (b.last_seen - b.first_seen).days
-        if b.cause in TIMING_CAUSES:
+        expected = (b.evidence or {}).get("expected_on")
+        if b.cause == "not_yet_in_feed" and expected and today <= date.fromisoformat(expected):
+            waiting.append(str(b.id))
+            continue
+        if b.cause in ("not_yet_in_feed", "feed_overdue"):
+            reason = "feed_not_arrived"
+        elif b.cause in TIMING_CAUSES:
             if lingered <= TIMING_GRACE_DAYS:
                 waiting.append(str(b.id))
                 continue
@@ -555,7 +617,7 @@ async def households_of(session: AsyncSession, accounts: list[Account]) -> dict[
     return out
 
 
-def _break_row(b: ReconBreak, accounts: dict, instruments: dict, households: dict) -> dict:
+def break_row(b: ReconBreak, accounts: dict, instruments: dict, households: dict) -> dict:
     acc = accounts.get(b.account_id)
     hh = households.get(b.account_id)
     inst = instruments.get(b.instrument_id) if b.instrument_id else None
@@ -569,6 +631,8 @@ def _break_row(b: ReconBreak, accounts: dict, instruments: dict, households: dic
         "evidence": b.evidence or {}, "first_seen": b.first_seen.isoformat(), "last_seen": b.last_seen.isoformat(),
         "times_seen": int(b.times_seen or 1), "resolved_by": b.resolved_by,
         "resolution_note": b.resolution_note,
+        "source": (b.evidence or {}).get("source") or "custodian_statement", "isin": (b.evidence or {}).get("isin"),
+        "references": (b.evidence or {}).get("references") or [],
     }
 
 
@@ -582,9 +646,12 @@ async def overview(session: AsyncSession, firm_id: uuid.UUID, *, today: date | N
     households = await households_of(session, accounts)
     instruments = {i.id: i for i in (await session.execute(
         select(Instrument).where(Instrument.firm_id == firm_id))).scalars().all()}
-    statements = {s.account_id: s for s in (await session.execute(
-        select(CustodyStatement).where(CustodyStatement.firm_id == firm_id, CustodyStatement.status == "current")
-    )).scalars().all()}
+    # An account may be spoken for by a custodian statement and by a statement for each of its folios and demats (B-470).
+    statements: dict[uuid.UUID, list[CustodyStatement]] = {}
+    for s in (await session.execute(
+            select(CustodyStatement).where(CustodyStatement.firm_id == firm_id, CustodyStatement.status == "current")
+            .order_by(CustodyStatement.as_of, CustodyStatement.reference))).scalars().all():
+        statements.setdefault(s.account_id, []).append(s)
     breaks = (await session.execute(
         select(ReconBreak).where(ReconBreak.firm_id == firm_id, ReconBreak.status.in_(ACTIVE_STATUSES))
     )).scalars().all()
@@ -592,13 +659,17 @@ async def overview(session: AsyncSession, firm_id: uuid.UUID, *, today: date | N
     for b in breaks:
         by_account.setdefault(b.account_id, []).append(b)
 
-    rows, counts = [], {"no_statement": 0, "stale_statement": 0, "breaks": 0, "reconciled": 0}
+    rows, counts = [], {"no_statement": 0, "stale_statement": 0, "breaks": 0, "partial": 0, "reconciled": 0}
     for a in accounts:
-        st, mine = statements.get(a.id), by_account.get(a.id, [])
+        current, mine = statements.get(a.id, []), by_account.get(a.id, [])
+        st = current[0] if current else None        # the oldest: an account is as current as its stalest statement
         age = (today - st.as_of).days if st else None
         needs = [b for b in mine if str(b.status) in ("open", "escalated")]
+        whole = next((s for s in current if not s.source_kind), None)       # a custodian statement speaks for the account
+        uncovered = [] if whole is not None else next(
+            (s.result["coverage"]["not_comparable"] for s in current if (s.result or {}).get("coverage")), [])
         state = ("no_statement" if st is None else "stale_statement" if age > STATEMENT_FRESH_DAYS
-                 else "breaks" if needs else "reconciled")
+                 else "breaks" if needs else "partial" if uncovered else "reconciled")
         counts[state] += 1
         rows.append({
             "account_id": str(a.id), "account": a.name, "account_number": a.account_number,
@@ -607,13 +678,16 @@ async def overview(session: AsyncSession, firm_id: uuid.UUID, *, today: date | N
             "custodian": a.custodian, "currency": a.currency, "state": state,
             "statement_as_of": st.as_of.isoformat() if st else None, "statement_age_days": age,
             "statement_source": st.source_document if st else None,
+            "sources": [{"from": s.custodian, "reference": (s.result or {}).get("label"), "kind": s.source_kind or "custodian",
+                         "as_of": s.as_of.isoformat(), "document": s.source_document} for s in current],
             "open_breaks": len(needs),
             "explained_breaks": sum(1 for b in mine if str(b.status) == "explained"),
             # A difference someone set aside is still a difference: the account stays reconciled
             # only in the sense that nobody is chasing it, and it is counted here so it is seen.
             "set_aside_breaks": sum(1 for b in mine if str(b.status) == "dismissed"),
-            "cash": (st.result or {}).get("cash") if st else None,
-            "not_comparable": (st.result or {}).get("not_comparable", []) if st else [],
+            "cash": ((whole or st).result or {}).get("cash") if st else None,
+            "not_comparable": sorted(set((whole.result or {}).get("not_comparable", []) if whole is not None else [])
+                                     | {n["symbol"] for n in uncovered}),
         })
     rows.sort(key=lambda r: ((r["household"] or "~").lower(), (r["account"] or "").lower()))
     rank = {"escalated": 0, "open": 1, "explained": 2, "dismissed": 3}
@@ -624,7 +698,7 @@ async def overview(session: AsyncSession, firm_id: uuid.UUID, *, today: date | N
             by_cause[b.cause] = by_cause.get(b.cause, 0) + 1
     return {
         "accounts": rows,
-        "breaks": [_break_row(b, by_id, instruments, households) for b in shown[:200]],
+        "breaks": [break_row(b, by_id, instruments, households) for b in shown[:200]],
         "summary": {"accounts": len(accounts), **counts,
                     "open_breaks": sum(1 for b in breaks if str(b.status) in ("open", "escalated")),
                     "explained_breaks": sum(1 for b in breaks if str(b.status) == "explained"),

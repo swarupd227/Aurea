@@ -270,10 +270,11 @@ async def revoke_consent(session: AsyncSession, firm: Firm, *, by: str, **terms)
 
 # -- e-CAS ---------------------------------------------------------------------------------------------------
 
-COLUMNS = {"account": ("account", "folio", "demat", "demat_account", "folio_no", "dp_id"), "isin": ("isin",),
+COLUMNS = {"account": ("account", "folio", "demat", "demat_account", "folio_no", "dp_id", "folio_number", "bo_id", "demat_id"), "isin": ("isin",),
            "name": ("name", "scheme", "security", "instrument", "scheme_name"), "units": ("units", "quantity", "balance"),
            "value": ("value", "market_value", "valuation", "amount"), "institution": ("institution", "amc", "dp", "depository"),
-           "holder": ("holder", "owner", "first_holder"), "symbol": ("symbol",), "asset_class": ("asset_class",)}
+           "holder": ("holder", "owner", "first_holder"), "symbol": ("symbol",), "asset_class": ("asset_class",),
+           "date": ("as_on", "date")}
 
 
 def _number(text, label: str) -> float | None:
@@ -289,10 +290,12 @@ def _number(text, label: str) -> float | None:
     return out
 
 
-def parse_cas(text: str) -> tuple[list[dict], list[dict]]:
+def parse_cas(text: str, *, need: tuple[str, ...] = ("account", "isin", "name", "value"), isin_pattern: re.Pattern = ISIN,
+              max_lines: int = MAX_LINES) -> tuple[list[dict], list[dict]]:
     """The lines a person read off a CAS, from CSV text with a header row (account, isin, name, units, value; optionally
-    institution, holder, symbol, asset_class). Returns (lines, refused). A line is refused for a bad ISIN, a value that is not a
-    number or a missing name or account; none is repaired."""
+    institution, holder, symbol, asset_class, date). Returns (lines, refused). A line is refused for a bad ISIN, a value that is
+    not a number or a missing name or account; none is repaired. A reconciliation (`statement_files`) needs the account, the
+    ISIN and the units instead of a name and a value (`need`)."""
     body = (text or "").strip()
     if not body:
         raise AggregatorError("Give the statement's lines: a header row, then one row for each folio or demat holding.")
@@ -304,12 +307,13 @@ def parse_cas(text: str) -> tuple[list[dict], list[dict]]:
             if a in header:
                 index[key] = header.index(a)
                 break
-    missing = [k for k in ("account", "isin", "name", "value") if k not in index]
+    missing = [k for k in need if k not in index]
     if missing:
-        raise AggregatorError(f"The first row must name the columns; missing {', '.join(missing)}. Expected account, isin, name, "
-                              "units, value (and optionally institution, holder, symbol, asset_class).")
-    if len(rows) - 1 > MAX_LINES:
-        raise AggregatorError(f"A statement here is at most {MAX_LINES} lines.")
+        expected = ("account, isin, name, units, value (and optionally institution, holder, symbol, asset_class)" if "value" in need
+                    else "account (the folio or demat), isin, units (and optionally name, value, holder, date)")
+        raise AggregatorError(f"The first row must name the columns; missing {', '.join(missing)}. Expected {expected}.")
+    if len(rows) - 1 > max_lines:
+        raise AggregatorError(f"A statement here is at most {max_lines} lines.")
     lines, refused = [], []
     for n, r in enumerate(rows[1:], start=2):
         def cell(k):
@@ -317,18 +321,22 @@ def parse_cas(text: str) -> tuple[list[dict], list[dict]]:
             return r[i].strip() if i is not None and i < len(r) else ""
         try:
             isin = cell("isin").upper()
-            if not ISIN.match(isin):
+            if not isin_pattern.match(isin):
                 raise AggregatorError(f"{isin or 'no ISIN'} is not an ISIN")
-            if len(cell("name")) < 2 or len(cell("account")) < 2:
+            if ("name" in need and len(cell("name")) < 2) or len(cell("account")) < 2:
                 raise AggregatorError("a line names its account (folio or demat) and its holding")
             value = _number(cell("value"), "value")
-            if value is None:
+            if value is None and "value" in need:
                 raise AggregatorError("a line states its value")
-            lines.append({"account": cell("account")[:120], "isin": isin, "name": cell("name")[:200], "units": _number(cell("units"), "units"),
+            units = _number(cell("units"), "units")
+            if units is None and "units" in need:
+                raise AggregatorError("a line states its units")
+            lines.append({"account": cell("account")[:120], "isin": isin, "name": cell("name")[:200], "units": units,
                           "value": value, "institution": cell("institution")[:120] or None, "holder": cell("holder") or None,
-                          "symbol": cell("symbol").upper() or None, "asset_class": cell("asset_class").lower() or None})
+                          "symbol": cell("symbol").upper() or None, "asset_class": cell("asset_class").lower() or None,
+                          **({"date": cell("date") or None} if "date" in index else {})})
         except AggregatorError as exc:
-            refused.append({"row": n, "reason": str(exc)})
+            refused.append({"row": n, "reason": str(exc), "account": cell("account")[:120] or None, "isin": cell("isin").upper()[:20] or None})
     return lines, refused
 
 

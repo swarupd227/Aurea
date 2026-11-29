@@ -10,6 +10,7 @@ import {
   BREAK_STATUS_TEXT, BREAK_STATUS_TONE, CAUSE_TEXT, KIND_TEXT, STATE_TEXT, STEP_TEXT, figure,
 } from "@/app/workspace/components/artifacts/ReconciliationCard";
 import { useViewNav } from "./ViewNav";
+import { StatementFilesPanel } from "./StatementFilesPanel";
 import { ViewHeader } from "./ViewHeader";
 
 const NEEDS_NOTE = ["dismissed", "resolved"];
@@ -149,6 +150,7 @@ export function ReconciliationView() {
           <div className="flex flex-wrap gap-1.5" data-testid="recon-causes">
             <span className="chip text-ink-muted">statements count for {s.fresh_within_days} days</span>
             {s.set_aside_breaks > 0 && <span className="chip text-ink-muted" data-testid="recon-set-aside-count">{s.set_aside_breaks} set aside</span>}
+            {s.partial > 0 && <span className="chip text-warn" data-testid="recon-partial-count">{s.partial} partly compared</span>}
             {Object.entries(s.by_cause as Record<string, number>).map(([c, n]) => (
               <span key={c} className="chip text-ink-muted">{CAUSE_TEXT[c] ?? c} · {n}</span>
             ))}
@@ -212,6 +214,8 @@ export function ReconciliationView() {
           </div>
         )}
       </Card>
+
+      <StatementFilesPanel accounts={data.accounts} />
 
       <h2 className="mb-2 text-sm font-medium text-ink">Breaks</h2>
       {data.breaks.length === 0 ? <Empty>No breaks.</Empty> : (

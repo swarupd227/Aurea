@@ -25,7 +25,9 @@ BREAK_KINDS = ("quantity", "missing_in_book", "missing_at_custodian", "unmapped_
 BREAK_STATUSES = ("open", "explained", "escalated", "resolved", "dismissed", "cleared")
 # The ones that no longer need anyone: fixed, set aside with a reason, or gone on a later statement.
 CLOSED_STATUSES = ("resolved", "dismissed", "cleared")
-CAUSES = ("settlement_timing", "fee_timing", "corporate_action_pending", "unmapped_security", "unexplained")
+CAUSES = ("settlement_timing", "fee_timing", "corporate_action_pending", "unmapped_security", "unexplained",
+          # B-470, from what a person recorded about an Indian order (aurea_core/statement_files.timing_verdict).
+          "nav_date_difference", "not_yet_in_feed", "feed_overdue")
 NEXT_STEPS = ("wait_for_next_statement", "post_entitlement", "map_instrument", "investigate")
 
 
@@ -47,9 +49,14 @@ class CustodyStatement(Base):
     # cannot be taken to a custodian.
     source_document: Mapped[str] = mapped_column(String(255))
     imported_by: Mapped[str] = mapped_column(String(120), default="unknown")
-    status: Mapped[str] = mapped_column(String(12), default="current", index=True)  # current | superseded
+    status: Mapped[str] = mapped_column(String(12), default="current", index=True)  # current | superseded | unlinked
     # What comparing it with the book found, kept so the account's state can be read without a re-run.
     result: Mapped[dict] = mapped_column(JSON, default=dict)
+    # B-470: null on a custodian's statement a person typed for one account. On the part of an Indian statement file that
+    # speaks to one folio or demat: the kind of file, that folio or demat (normalised) and the file.
+    source_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    reference: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    file_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
 
 
 class ReconBreak(Base):

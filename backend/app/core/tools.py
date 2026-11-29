@@ -295,7 +295,7 @@ TOOLS: dict[str, Tool] = {
         key="read_reconciliation",
         name="Read Reconciliation",
         speaking_agent="astra",
-        description="Whether the book agrees with what the custodians say each account holds: every account's reconciliation state (reconciled, has breaks, statement out of date, or no statement on file) and the open breaks - the instrument or cash, the book's figure against the custodian's, the likely cause with the records behind it, and what would clear it. Use it for 'do we reconcile', 'what breaks are open' or 'which accounts have no custodian statement'. It reports; it never changes the book.",
+        description="Whether the book agrees with what the custodians say each account holds: every account's reconciliation state (reconciled, has breaks, statement out of date, or no statement on file) and the open breaks - the instrument or cash, the book's figure against the custodian's, the likely cause with the records behind it, and what would clear it. Use it for 'do we reconcile', 'what breaks are open' or 'which accounts have no custodian statement'. It reports; it never changes the book. For an Indian firm's registrar, depository or consolidated statement files (folios and demats) use read_statement_files.",
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[],
@@ -320,6 +320,87 @@ TOOLS: dict[str, Tool] = {
         ],
         output=ToolOutput("object", "Positions compared and matched, cash result, and breaks opened, refreshed and cleared"),
         roles_required={UserRole.OPERATIONS, UserRole.PORTFOLIO_TEAM},
+    ),
+
+    # Indian statement files (B-470): aurea_core/statement_files.py.
+    "read_statement_files": Tool(
+        key="read_statement_files",
+        name="Read Statement Files",
+        speaking_agent="astra",
+        description="The Indian statement files a person loaded (a registrar's from CAMS or KFintech, a depository's from NSDL or CDSL, or a consolidated account statement) and how each compares with the book: for one file (the newest, or file_id) the lines read and refused with why, each folio and demat with the account it is and how that is known, the lines on folios or demats outside the book's accounts (offered to be recorded as held elsewhere with record_held_away_holding, never recorded by itself: it needs the household and a stated value), what each account's comparison covered, what is not comparable and why, and the breaks with their likely cause. Also the folio and demat links on record and the tolerances. Not comparable is not a match and not a break. No file loaded does not mean the book agrees. It reports and never changes the book. To show it beside the conversation call open_view with view reconciliation.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("file_id", "uuid", "One file, as this tool lists it; the newest when left out", required=False)],
+        output=ToolOutput("object", "The files, one file in full, its breaks, the links and the tolerances"),
+        roles_required={UserRole.OPERATIONS, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE,
+                       UserRole.BRANCH_LEADER, UserRole.ADMIN},
+    ),
+
+    "import_statement_file": Tool(
+        key="import_statement_file",
+        name="Load Statement File",
+        speaking_agent="astra",
+        description="Loads one Indian statement file covering many folios and demats and compares it with the book as it stood on its date: source_kind registrar (source cams or kfintech), depository (nsdl or cdsl) or cas (cams_kfintech, nsdl or cdsl); as_of (YYYY-MM-DD); source_document (which file this is and where it is filed); lines as CSV text with a header row naming account (the folio or demat number), isin and units, optionally name, value, holder and date. Give the lines exactly as the person gives them from a real file; never fill in, complete, convert or estimate a line, and ask when a column is missing. Folios and demats are matched to accounts by recorded links, account numbers and mutual fund order records, holdings by ISIN only. Writes no holding, cash, lot or order: differences open breaks. Operations or the portfolio team.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Load this file and compare it with the book? Nothing in the book changes; breaks are opened for any differences.",
+        inputs=[
+            ToolInput("source_kind", "string", "registrar, depository or cas", required=True),
+            ToolInput("source", "string", "cams, kfintech, nsdl, cdsl or cams_kfintech", required=True),
+            ToolInput("as_of", "string", "The date the file is struck as at, YYYY-MM-DD", required=True),
+            ToolInput("source_document", "string", "The file it comes from and where it is filed", required=True),
+            ToolInput("lines", "string", "CSV text: a header row (account, isin, units, optionally name, value, holder, date), then one row per folio or demat holding", required=True),
+        ],
+        output=ToolOutput("object", "Lines read and refused, accounts compared, lines outside the book's accounts and the breaks"),
+        roles_required={UserRole.OPERATIONS, UserRole.PORTFOLIO_TEAM},
+    ),
+
+    "record_statement_reference": Tool(
+        key="record_statement_reference",
+        name="Link Folio or Demat",
+        speaking_agent="astra",
+        description="Records which account of the book a folio or demat account is, from a document, and compares the newest loaded file's lines for it with that account. Use only what the person states: never work out the account from a name or a holding. A later record replaces an earlier one and takes back what was compared with the wrong account. Writes no holding or cash. Operations or the portfolio team.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this folio or demat as the account's? The book is not changed.",
+        inputs=[
+            ToolInput("reference", "string", "The folio or demat number as the statement shows it", required=True),
+            ToolInput("kind", "string", "folio or demat", required=True),
+            ToolInput("account_id", "uuid", "The account, as read_reconciliation returns it", required=True),
+            ToolInput("document", "string", "The document that shows it, and where it is filed", required=True),
+        ],
+        output=ToolOutput("object", "The link, what was compared and the account's breaks"),
+        roles_required={UserRole.OPERATIONS, UserRole.PORTFOLIO_TEAM},
+    ),
+
+    "record_feed_expected": Tool(
+        key="record_feed_expected",
+        name="Record Expected Feed Day",
+        speaking_agent="astra",
+        description="Records the day a filled order is expected to show in the registrar's or depository's file, as the person states it from a document (order_reference: its id or confirmation from read_trades). A difference that is exactly orders expected after a statement's date then reads 'not yet in feed'; once the day has passed it reads overdue. Never assume a day from a settlement cycle. It resolves no break and changes nothing in the book. Operations or the portfolio team.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record the day this order is expected in the file?",
+        inputs=[
+            ToolInput("order_reference", "string", "The order's id or confirmation", required=True),
+            ToolInput("expected_on", "string", "The day it is expected, YYYY-MM-DD", required=True),
+            ToolInput("document", "string", "The document that says so, and where it is filed", required=True),
+        ],
+        output=ToolOutput("object", "The expected day and the account's breaks"),
+        roles_required={UserRole.OPERATIONS, UserRole.PORTFOLIO_TEAM},
+    ),
+
+    "set_recon_tolerances": Tool(
+        key="set_recon_tolerances",
+        name="Set Reconciliation Tolerances",
+        speaking_agent="astra",
+        description="Records an Indian firm's reconciliation tolerances with the reason, on the audit log: units (a fraction of a unit, such as 0.001) and or paise (whole paise of cash). Statements loaded afterwards are compared with them; statements already loaded keep theirs. Never suggest a figure: the person states it. The administrator only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record these reconciliation tolerances?",
+        inputs=[
+            ToolInput("units", "number", "Difference in units treated as a match, under 1", required=False),
+            ToolInput("paise", "number", "Difference in cash treated as a match, in paise", required=False),
+            ToolInput("reason", "string", "Why, in the person's words", required=True),
+        ],
+        output=ToolOutput("object", "The tolerances now on record"),
+        roles_required={UserRole.ADMIN},
     ),
 
     "resolve_recon_break": Tool(

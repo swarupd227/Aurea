@@ -169,6 +169,7 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
     "read_ai_governance_summary": lambda i, r: [("read_compliance_program", "Show me the compliance program and any open conflicts."), RUNS],
     "read_beneficiary_audit": lambda i, r: [WAITING],
     "read_transaction_register": lambda i, r: [("read_trades", "Show me the trades and any settlement breaks."), ("read_sip_failures", "Which SIP instalments or debits have failed?")],
+    "read_statement_files": lambda i, r: [("read_reconciliation", "What reconciliation breaks are open?"), ("read_trades", "Show me the trades and any settlement breaks.")],
     "read_errors": lambda i, r: [("read_reconciliation", "What reconciliation breaks are open?"), ("read_trades", "Show me the trades and any settlement breaks.")],
     "read_tax_position": lambda i, r: [("read_licences", "Which proposals are waiting for a client's consent?"), WAITING],
     "read_licences": lambda i, r: [WAITING],

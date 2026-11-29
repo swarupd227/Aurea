@@ -365,6 +365,11 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "read_reconciliation":
     case "import_custody_statement":
     case "resolve_recon_break":
+    case "read_statement_files":
+    case "import_statement_file":
+    case "record_statement_reference":
+    case "record_feed_expected":
+    case "set_recon_tolerances":
       return "/studio/reconciliation";
     case "read_errors":
     case "record_error":

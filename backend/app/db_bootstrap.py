@@ -79,6 +79,11 @@ async def bootstrap() -> None:
                                 "REFERENCES onboarding_case(id) ON DELETE SET NULL"))
         await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_crm_opportunity_onboarding_case_id ON crm_opportunity(onboarding_case_id)"))
         await conn.execute(text("ALTER TABLE crm_opportunity ALTER COLUMN probability_pct DROP NOT NULL"))
+        # B-470: the part of an Indian statement file that speaks to one folio or demat (aurea_core/statement_files.py).
+        await conn.execute(text("ALTER TABLE custody_statement ADD COLUMN IF NOT EXISTS source_kind VARCHAR(16)"))
+        await conn.execute(text("ALTER TABLE custody_statement ADD COLUMN IF NOT EXISTS reference VARCHAR(60)"))
+        await conn.execute(text("ALTER TABLE custody_statement ADD COLUMN IF NOT EXISTS file_id UUID"))
+        await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_custody_statement_file_id ON custody_statement(file_id)"))
         # B-158: one entry per number from here on. Appends already take the firm's lock; this
         # refuses one that ever goes round it. Entries written before carry the forks the lock
         # came too late for, and stay as they are, so the index starts after them.
