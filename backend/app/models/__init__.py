@@ -156,3 +156,5 @@ from app.models import error_register  # noqa: F401,E402
 from app.models import txn_register  # noqa: F401,E402
 # Indian statement files, which account a folio or demat is, and the day an order is expected in a file (B-470).
 from app.models import statement_files  # noqa: F401,E402
+# Incidents and their steps, drills and change-freeze windows (B-477).
+from app.models import incidents  # noqa: F401,E402

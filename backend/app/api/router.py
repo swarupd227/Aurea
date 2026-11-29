@@ -163,6 +163,11 @@ from app.api import error_register as error_register_api  # noqa: E402
 
 api_router.include_router(error_register_api.router)
 
+# The incident register, playbooks, drills and freeze windows (B-477).
+from app.api import incidents as incidents_api  # noqa: E402
+
+api_router.include_router(incidents_api.router)
+
 # The transaction register (B-466).
 from app.api import txn_register as txn_register_api  # noqa: E402
 

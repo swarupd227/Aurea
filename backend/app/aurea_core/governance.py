@@ -15,6 +15,9 @@ edited; the latest for a kind stands, and an earlier version stays on file. A ki
 mean the firm has no such policy, and a policy past its review day reads overdue, never a countdown. Whether a particular licence
 requires a particular policy is for counsel: the register records what the firm says it keeps. The calendar and the Licences & SEBI
 page read it. This is not a statement that the firm is compliant.
+
+**Playbooks (B-477).** The firm's incident playbooks are versions in the same register under their own kinds, recorded the same way and
+read by `incidents.py`. They are not policies: the register above and the Licences page list only the policies.
 """
 from __future__ import annotations
 
@@ -43,6 +46,14 @@ POLICIES = {
     "business_continuity": ("Business continuity and disaster recovery", "SEBI CSCRF (Aug 2024) as read in the research report; not re-read"),
     "outsourcing": ("Outsourcing", "SEBI guidelines on outsourcing of activities by intermediaries (Dec 2011) as read in the research report; not re-read"),
     "conflict_of_interest": ("Conflict of interest", "SEBI (Investment Advisers) Regulations 2013 and the IA Master Circular, as read in the research report; not re-read"),
+}
+# The playbooks an incident is read against (B-477, L200-4 India section 8). A kind with no row reads "not recorded".
+PLAYBOOKS = {
+    "playbook_exchange": "Exchange or clearing outage",
+    "playbook_registrar": "Registrar or fund platform outage",
+    "playbook_payment_rail": "UPI or bank-rail incident",
+    "playbook_system": "Firm or vendor system outage",
+    "playbook_cyber": "Cyber security incident",
 }
 NOT_COMPLIANCE = ("What the firm recorded it keeps, from the document. Not on file does not mean the firm has no such policy, and "
                   "nothing here says the firm is compliant: whether a licence requires a policy is for counsel.")
@@ -112,6 +123,40 @@ async def policies(session: AsyncSession, firm: Firm) -> dict:
     return {"applies": True, "as_of": today.isoformat(), "policies": out, "counts": counts, "not_compliance": NOT_COMPLIANCE}
 
 
+def _version_terms(rows: list[GovernancePolicy], firm: Firm, k: str, label: str, noun: str, *, version, owner, approved_on, document,
+                   approved_by, next_review_on, note) -> dict:
+    """The checks a policy's or a playbook's new version meets, and its terms."""
+    v = " ".join((version or "").split())
+    if not v:
+        raise GovernanceError("Give the version the document carries.")
+    who = " ".join((owner or "").split())
+    if len(who) < 3:
+        raise GovernanceError(f"Name the owner of the {noun}.")
+    today = firm_time.today(firm)
+    day = _day(approved_on, "day it was approved")
+    if day is None:
+        raise GovernanceError("Give the day it was approved, as YYYY-MM-DD.")
+    if day > today:
+        raise GovernanceError(f"A {noun} cannot be approved in the future.")
+    nxt = _day(next_review_on, "next review day")
+    if nxt is not None and nxt <= day:
+        raise GovernanceError("The next review falls after the approval.")
+    if len((document or "").strip()) < 5:
+        raise GovernanceError(f"Say where the approved {noun} is filed.")
+    signed = " ".join((approved_by or "").split()) or None
+    for value, limit, what in ((v, 40, "version"), (who, 200, "owner"), (signed or "", 200, "approver"), (document.strip(), 300, "document")):
+        if len(value) > limit:
+            raise GovernanceError(f"The {what} is over {limit} characters.")
+    before = [r for r in rows if r.kind == k]
+    if before and before[-1].version == v and before[-1].approved_on == day:
+        raise GovernanceError(f"{label} version {v} approved {day.isoformat()} is already recorded.")
+    if before and day < before[-1].approved_on:
+        raise GovernanceError(f"Version {before[-1].version}, approved {before[-1].approved_on.isoformat()}, is already on file: a later approval stands over an earlier one.")
+    return {"kind": k, "label": label, "version": v, "owner": who, "approved_on": day, "approved_by": signed,
+            "next_review_on": nxt or _add_year(day), "review_set": nxt is not None, "document": document.strip(), "note": (note or "").strip() or None,
+            "before": before[-1] if before else None}
+
+
 async def prepare_policy(session: AsyncSession, firm: Firm, role, *, kind: str | None, version: str | None, owner: str | None, approved_on,
                          document: str | None, approved_by: str | None = None, next_review_on=None, note: str | None = None) -> dict:
     if not applies(firm):
@@ -121,44 +166,64 @@ async def prepare_policy(session: AsyncSession, firm: Firm, role, *, kind: str |
     k = (kind or "").strip().lower()
     if k not in POLICIES:
         raise GovernanceError(f"A policy is one of {', '.join(POLICIES)}.")
-    v = " ".join((version or "").split())
-    if not v:
-        raise GovernanceError("Give the version the document carries.")
-    who = " ".join((owner or "").split())
-    if len(who) < 3:
-        raise GovernanceError("Name the owner of the policy.")
-    today = firm_time.today(firm)
-    day = _day(approved_on, "day it was approved")
-    if day is None:
-        raise GovernanceError("Give the day it was approved, as YYYY-MM-DD.")
-    if day > today:
-        raise GovernanceError("A policy cannot be approved in the future.")
-    nxt = _day(next_review_on, "next review day")
-    if nxt is not None and nxt <= day:
-        raise GovernanceError("The next review falls after the approval.")
-    if len((document or "").strip()) < 5:
-        raise GovernanceError("Say where the approved policy is filed.")
-    before = [r for r in await _rows(session, firm.id) if r.kind == k]
-    if before and before[-1].version == v and before[-1].approved_on == day:
-        raise GovernanceError(f"{POLICIES[k][0]} version {v} approved {day.isoformat()} is already recorded.")
-    if before and day < before[-1].approved_on:
-        raise GovernanceError(f"Version {before[-1].version}, approved {before[-1].approved_on.isoformat()}, is already on file: a later approval stands over an earlier one.")
-    return {"kind": k, "label": POLICIES[k][0], "version": v, "owner": who, "approved_on": day, "approved_by": " ".join((approved_by or "").split()) or None,
-            "next_review_on": nxt or _add_year(day), "review_set": nxt is not None, "document": document.strip(), "note": (note or "").strip() or None,
-            "before": before[-1] if before else None}
+    return _version_terms(await _rows(session, firm.id), firm, k, POLICIES[k][0], "policy", version=version, owner=owner,
+                          approved_on=approved_on, document=document, approved_by=approved_by, next_review_on=next_review_on, note=note)
+
+
+def _row_of(firm: Firm, p: dict, by: str) -> GovernancePolicy:
+    return GovernancePolicy(firm_id=firm.id, kind=p["kind"], version=p["version"], owner=p["owner"], approved_on=p["approved_on"],
+                            approved_by=p["approved_by"], next_review_on=p["next_review_on"], review_set=p["review_set"],
+                            source_document=p["document"], note=p["note"], recorded_by=by)
+
+
+def _ledger_content(row: GovernancePolicy) -> dict:
+    return {"kind": row.kind, "version": row.version, "owner": row.owner, "approved_on": row.approved_on.isoformat(),
+            "next_review_on": row.next_review_on.isoformat(), "document": row.source_document}
 
 
 async def record_policy(session: AsyncSession, firm: Firm, role, *, by: str, **terms) -> dict:
     p = await prepare_policy(session, firm, role, **terms)
-    row = GovernancePolicy(firm_id=firm.id, kind=p["kind"], version=p["version"], owner=p["owner"], approved_on=p["approved_on"],
-                           approved_by=p["approved_by"], next_review_on=p["next_review_on"], review_set=p["review_set"],
-                           source_document=p["document"], note=p["note"], recorded_by=by)
+    row = _row_of(firm, p, by)
     session.add(row)
     await session.flush()
-    await ledger.append_entry(session, firm_id=firm.id, event_type="governance_policy_recorded", actor=by, content={
-        "kind": row.kind, "version": row.version, "owner": row.owner, "approved_on": row.approved_on.isoformat(),
-        "next_review_on": row.next_review_on.isoformat(), "document": row.source_document})
+    await ledger.append_entry(session, firm_id=firm.id, event_type="governance_policy_recorded", actor=by, content=_ledger_content(row))
     return await policies(session, firm)
+
+
+# ── Playbooks (B-477) ────────────────────────────────────────
+
+async def playbook_rows(session: AsyncSession, firm_id: uuid.UUID) -> dict[str, list[GovernancePolicy]]:
+    """Each playbook kind's recorded versions, the standing one last."""
+    out: dict[str, list[GovernancePolicy]] = {k: [] for k in PLAYBOOKS}
+    for r in await _rows(session, firm_id):
+        if r.kind in out:
+            out[r.kind].append(r)
+    return out
+
+
+async def prepare_playbook(session: AsyncSession, firm: Firm, role, *, kind: str | None = None, version: str | None = None,
+                           owner: str | None = None, approved_on=None, document: str | None = None, approved_by: str | None = None,
+                           next_review_on=None, note: str | None = None) -> dict:
+    if not applies(firm):
+        raise GovernanceError("This firm holds no Indian licence, so it has no playbook register to record.")
+    if role not in RECORDERS:
+        raise GovernanceError("A playbook version is recorded by compliance, from the approved document.")
+    k = (kind or "").strip().lower()
+    if k and not k.startswith("playbook_"):
+        k = f"playbook_{k}"
+    if k not in PLAYBOOKS:
+        raise GovernanceError(f"A playbook is one of {', '.join(PLAYBOOKS)}.")
+    return _version_terms(await _rows(session, firm.id), firm, k, f"{PLAYBOOKS[k]} playbook", "playbook", version=version, owner=owner,
+                          approved_on=approved_on, document=document, approved_by=approved_by, next_review_on=next_review_on, note=note)
+
+
+async def record_playbook(session: AsyncSession, firm: Firm, role, *, by: str, **terms) -> GovernancePolicy:
+    p = await prepare_playbook(session, firm, role, **terms)
+    row = _row_of(firm, p, by)
+    session.add(row)
+    await session.flush()
+    await ledger.append_entry(session, firm_id=firm.id, event_type="playbook_recorded", actor=by, content=_ledger_content(row))
+    return row
 
 
 # ── The licence map (D1) ─────────────────────────────────────────────────────────────────────────────────────────────

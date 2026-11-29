@@ -1002,6 +1002,122 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.COMPLIANCE},
     ),
 
+    # Incidents, the reporting clock, playbooks, drills and change-freeze windows (B-477): aurea_core/incidents.py.
+    "read_incidents": Tool(
+        key="read_incidents",
+        name="Read Incident Register",
+        speaking_agent="astra",
+        description="India: the incident register: each outage or cyber incident compliance recorded, by reference INC-YYYY-NNNN, with the time it was noticed, its classification, the CERT-In reporting clock (worked only for an incident classified cyber; the hours are ASSUMED and unreviewed: always say so, and never call a report compliant), each report, manual path, extension request and client communication with the approval it cites, and its numbered steps. Also each playbook's standing version and whether that version has been drilled (no drill reads not recorded), drills, and change-freeze windows, which are shown and block nothing. No clock is worked under SEBI's cyber framework or exchange continuity norms: not read. An empty register does not mean nothing happened. Give reference for one incident. To show it beside the conversation call open_view with view incidents.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("reference", "string", "One incident, by its reference", required=False)],
+        output=ToolOutput("object", "The incidents, their clocks, the playbooks, drills and freeze windows"),
+        roles_required={UserRole.COMPLIANCE, UserRole.BRANCH_LEADER, UserRole.OPERATIONS, UserRole.ADMIN},
+    ),
+
+    "record_incident": Tool(
+        key="record_incident",
+        name="Record Incident",
+        speaking_agent="astra",
+        description="India: records an incident from what the person said: category (exchange_outage, registrar_outage, payment_rail, system_outage, cyber, other), summary (their words; never invent it) and noticed_at (YYYY-MM-DD HH:MM on the firm's clock: ask for the time, never assume one, because the reporting clock runs from it). Optionally started_at, and classification (cyber, cyber_not_listed or not_cyber; never choose it for the person) with classification_note saying why no clock applies. A cyber category is classified cyber unless they say otherwise; any other incident left unclassified gets no clock. A cyber classification starts the assumed CERT-In hours and raises compliance's task. Nothing is filed or sent. Compliance only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this incident?",
+        inputs=[
+            ToolInput("category", "string", "exchange_outage, registrar_outage, payment_rail, system_outage, cyber or other", required=True),
+            ToolInput("summary", "string", "What happened", required=True),
+            ToolInput("noticed_at", "string", "When it was noticed, YYYY-MM-DD HH:MM, firm time", required=True),
+            ToolInput("started_at", "string", "When it started, YYYY-MM-DD HH:MM, if known", required=False),
+            ToolInput("classification", "string", "cyber, cyber_not_listed or not_cyber, as the person decides", required=False),
+            ToolInput("classification_note", "string", "Why no CERT-In clock applies (for cyber_not_listed or not_cyber)", required=False),
+        ],
+        output=ToolOutput("object", "The incident after recording"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+
+    "record_incident_step": Tool(
+        key="record_incident_step",
+        name="Record Incident Step",
+        speaking_agent="astra",
+        description="India: adds one step to an incident (incident: its reference), never editing an earlier one. kind classification (classification cyber, cyber_not_listed or not_cyber, with note why when no clock applies); report (a report ALREADY made, which this does not file: party cert_in, sebi, exchange, depository, registrar, bank_or_rail, vendor or other; happened_at; reference, the acknowledgement); manual_path (note); extension_request (party, happened_at, note); communication (a client communication ALREADY sent elsewhere, which this does not send: message_text, the exact words, happened_at, and approval_id, the advertisement approval's id from read_ad_approvals if one was used); restored (happened_at); note (note); withdraw (step_number, with the reason in note); close (note; needs a classification, and the CERT-In report where its clock applies) or reopen (note). Times are YYYY-MM-DD HH:MM on the firm's clock; never assume one. Compliance only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Add this step?",
+        inputs=[
+            ToolInput("incident", "string", "The incident's reference", required=True),
+            ToolInput("kind", "string", "classification, report, manual_path, extension_request, communication, restored, note, withdraw, close or reopen", required=True),
+            ToolInput("classification", "string", "cyber, cyber_not_listed or not_cyber", required=False),
+            ToolInput("party", "string", "cert_in, sebi, exchange, depository, registrar, bank_or_rail, vendor or other", required=False),
+            ToolInput("happened_at", "string", "When, YYYY-MM-DD HH:MM, firm time", required=False),
+            ToolInput("reference", "string", "The acknowledgement, or where it is filed", required=False),
+            ToolInput("approval_id", "string", "The advertisement approval a communication cites", required=False),
+            ToolInput("message_text", "string", "The exact words of a communication", required=False),
+            ToolInput("note", "string", "What was done, or why", required=False),
+            ToolInput("step_number", "number", "For withdraw: the step", required=False),
+        ],
+        output=ToolOutput("object", "The incident after the step"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+
+    "record_playbook": Tool(
+        key="record_playbook",
+        name="Record Playbook Version",
+        speaking_agent="astra",
+        description="India: records a version of an incident playbook from the approved document: kind (playbook_exchange, playbook_registrar, playbook_payment_rail, playbook_system or playbook_cyber), version, owner, approved_on (YYYY-MM-DD), document (where it is filed), optionally approved_by, next_review_on (a year after approval, assumed, when the document sets none) and note. Added and never edited; a new version is not drilled until a drill of it is recorded. Compliance only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this playbook version?",
+        inputs=[
+            ToolInput("kind", "string", "playbook_exchange, playbook_registrar, playbook_payment_rail, playbook_system or playbook_cyber", required=True),
+            ToolInput("version", "string", "The version the document carries", required=True),
+            ToolInput("owner", "string", "Who answers for the playbook", required=True),
+            ToolInput("approved_on", "string", "The day it was approved, YYYY-MM-DD", required=True),
+            ToolInput("document", "string", "The approved playbook and where it is filed", required=True),
+            ToolInput("approved_by", "string", "Who approved it", required=False),
+            ToolInput("next_review_on", "string", "The day the document sets for review, YYYY-MM-DD", required=False),
+            ToolInput("note", "string", "A note", required=False),
+        ],
+        output=ToolOutput("object", "The playbooks after recording"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+
+    "record_drill": Tool(
+        key="record_drill",
+        name="Record Drill",
+        speaking_agent="astra",
+        description="India: records a drill that was held, from its record: playbook (playbook_exchange, playbook_registrar, playbook_payment_rail, playbook_system or playbook_cyber), held_on (YYYY-MM-DD), scenario, result (passed, gaps or failed), findings (needed unless passed), clock_rehearsed (yes or no: whether the reporting clock was rehearsed; ask, never assume), document, and next_drill_on only where the record states one. It is tied to the playbook version standing that day, which must be on file. Never invent a result. Compliance only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this drill?",
+        inputs=[
+            ToolInput("playbook", "string", "The playbook drilled", required=True),
+            ToolInput("held_on", "string", "The day it was held, YYYY-MM-DD", required=True),
+            ToolInput("scenario", "string", "What was rehearsed", required=True),
+            ToolInput("result", "string", "passed, gaps or failed", required=True),
+            ToolInput("clock_rehearsed", "string", "yes or no", required=True),
+            ToolInput("document", "string", "The drill record and where it is filed", required=True),
+            ToolInput("findings", "string", "What it found (needed unless passed)", required=False),
+            ToolInput("next_drill_on", "string", "The next day the record states, YYYY-MM-DD", required=False),
+        ],
+        output=ToolOutput("object", "The drills and playbooks after recording"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+
+    "record_change_freeze": Tool(
+        key="record_change_freeze",
+        name="Record Change Freeze",
+        speaking_agent="astra",
+        description="India: records a change-freeze window the firm decided, for example around the financial year's end in March: label, starts_on and ends_on (YYYY-MM-DD; ask, none is assumed), reason and document; or withdraws one (withdraws: its reference FRZ-YYYY-NN, with reason and document). The window is shown and ENFORCES NOTHING: it blocks no order, change or deployment, so never say it does. Added and never edited. Compliance only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this freeze window?",
+        inputs=[
+            ToolInput("reason", "string", "Why", required=True),
+            ToolInput("document", "string", "Where the decision is filed", required=True),
+            ToolInput("label", "string", "The window's name", required=False),
+            ToolInput("starts_on", "string", "First day, YYYY-MM-DD", required=False),
+            ToolInput("ends_on", "string", "Last day, YYYY-MM-DD", required=False),
+            ToolInput("withdraws", "string", "To withdraw a window: its reference", required=False),
+        ],
+        output=ToolOutput("object", "The freeze windows after recording"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+
     "check_advertising": Tool(
         key="check_advertising",
         name="Check Client-Facing Words",
@@ -5861,7 +5977,7 @@ TOOLS: dict[str, Tool] = {
             "messages; give household_id), ips (each mandate against its accepted IPS), reviews (when each client was last "
             "reviewed and is next due), protection (each household's protection gaps and policies), risk_profiles "
             "(questionnaire results beside what is on file), reconciliation (the book against custodian statements, and "
-            "its breaks), errors (the error register and error account), net_worth (what each household owns, owes and spends, and on one client its asset mix) exits (clients leaving and estates being "
+            "its breaks), errors (the error register and error account), incidents (the incident register, playbooks, drills and change freezes), net_worth (what each household owns, owes and spends, and on one client its asset mix) exits (clients leaving and estates being "
             "settled), products (the approved product list, and for India PMS and AIF manager diligence) equity_comp (grants and concentrated stock) plan (one client's financial plan; with household_id give tab allocation for the allocation policy against actual) client_file (trusted contacts, estate documents, life events) advice_file (the recommendations advisers made, what became of each, and the implementation rate; for India give tab programs for the program-selection file, or tab illiquid for AIF commitments against the illiquidity budget) plans (the firm's plans of record: coverage, freshness, QC pass rate, scenario depth and each household's state) cash (payments out, RMDs, phasing), trades (the blotter; for India also the transaction register), tax_documents (what a tax year should produce), aml (screening hits and EDD files waiting on a person), consolidation (India: holdings held elsewhere being brought together), consents (the consent registry and disclosures due again; tab requests for the requests for a client's consent to trades), document_matrix (documents and detail each registration needs, by state and custodian), transfers (transfers into the firm and their files), monitoring (transaction monitoring alerts and investigations), money_in (bank links, deposits, holds, returns, standing instructions and the SIP failure queue), account_features (margin, options, checkwriting and senior holds), onboarding_scoreboard (onboarding measured: days to invest, stalls, NPS, rejects, capacity), repapering (bulk repapering campaigns and consent), onboarding_queues (the state of each account, the exception queues and the three clocks), kyc_registry (India: the KYC registry status mix, the re-KYC backlog, on-hold remediation and the identity and bank check queue), analytics (the firm's headline figures), models (the model portfolios: versions, reviews and coverage; tab campaigns for the model-change campaigns), capacity (runs, decisions and hours reclaimed), construction (India: the portfolio construction scoreboard), anchor_map (India: each construction rule's source, date and counsel status), agent_history (past agent runs), provenance (the ledger, surveillance flags and agent quality), composites (performance composites), prices (how fresh each price is, and price history loaded from files), beneficiary_audit (accounts missing beneficiaries), licences (the firm's SEBI licences and consents awaited), corporate_actions (splits, dividends and entitlements), pipeline (prospects and opportunities), tax (the book's tax position, or one client's tax intelligence and wash-sale calendar), estate (one client's estate and succession), family (a family across households), behavioural (one client's behavioural profile), regulatory_countdown (deadlines in law that change what a client should do), workforce (the firm's agents), skills (the firm's own skills), rulebook (the regime's rules as the firm runs them, and the agent controls), book_integration (acquired books), book_batch (one acquired book; give batch_id), canvas (a client's home page as they see it), canvas_retirement (their retirement page), canvas_goals (their goals page), canvas_next_gen (a next-gen member's journey), canvas_questionnaire (their risk questionnaire, to record answers), admin (the firm's settings, users and agents; give tab to open one tab: firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage) or connectors (the firm's connectors and feeds). ips, reviews, protection, risk_profiles, net_worth and "
             "exits, equity_comp, plan, client_file, advice_file, cash, trades, tax_documents, consents, consolidation, kyc_registry, tax, estate, family, behavioural, regulatory_countdown and the canvas views show every client unless given household_id: when the conversation is about one client, look them up "
             "this turn and give it, so the view opens on that client alone. It returns no data and states nothing - answer "
@@ -5874,7 +5990,7 @@ TOOLS: dict[str, Tool] = {
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[
-            ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, errors, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, models, capacity, construction, anchor_map, agent_history, provenance, composites, prices, beneficiary_audit, licences, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
+            ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, errors, incidents, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, models, capacity, construction, anchor_map, agent_history, provenance, composites, prices, beneficiary_audit, licences, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
             ToolInput("tab", "string", "For admin: the tab to open on - firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage. For advice_file: programs, the program-selection file, or illiquid, AIF commitments against the illiquidity budget (India)", required=False),
             ToolInput("household_id", "uuid", "For client or message_thread, and for kyc_registry, ips, reviews, protection, risk_profiles, net_worth, exits, equity_comp, plan, client_file, advice_file, cash, trades, tax_documents, consents, consolidation, tax, estate, family, behavioural, regulatory_countdown, canvas, canvas_retirement, canvas_goals, canvas_next_gen or canvas_questionnaire to open on one client: the household, as a tool returned it this turn", required=False),
             ToolInput("recommendation_id", "uuid", "For recommendations: the proposal to bring to the top, as read_recommendations returned it this turn", required=False),
@@ -8428,6 +8544,7 @@ OPEN_VIEWS: dict[str, tuple[str, str, set[UserRole]]] = {
     "risk_profiles": ("/studio/risk-profiles", "Risk profiles", {_A, _P, _PT, _C, _O, _B}),
     "reconciliation": ("/studio/reconciliation", "Reconciliation", {_PT, _C, _O, _B}),
     "errors": ("/studio/errors", "Error register", {_PT, _C, _O, _B}),
+    "incidents": ("/studio/incidents", "Incidents", {_C, _O, _B}),
     "net_worth": ("/studio/net-worth", "Net worth", {_A, _P, _PT, _C, _O, _B}),
     "exits": ("/studio/exits", "Departures and estates", {_A, _P, _PT, _C, _O, _B}),
     "products": ("/studio/products", "Product shelf", {_A, _P, _PT, _C, _O, _B, _R}),

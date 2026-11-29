@@ -301,6 +301,12 @@ export function pageSuggestions(pathname: string, role: string, ctx: SuggestionC
         { label: "No IPS on file", prompt: "Which mandates have no IPS on file, and how do they sit against their model?" },
         { label: "Check the book", prompt: "Run the IPS monitor over the book." },
       ];
+    case "/studio/incidents":
+      return [
+        { label: "Incidents", prompt: "What incidents are on the register, and where does each reporting clock stand?" },
+        { label: "Drills", prompt: "Which incident playbooks are on file, and which have not been drilled?" },
+        { label: "Change freeze", prompt: "What change-freeze windows are recorded?" },
+      ];
     case "/studio/errors":
       return [
         { label: "Error register", prompt: "What errors are on the register, and which are waiting for compliance's review?" },

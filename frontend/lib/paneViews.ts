@@ -14,7 +14,7 @@ export type PaneViewKey =
   | "reviews" | "protection" | "risk_profiles" | "reconciliation" | "net_worth" | "exits" | "products" | "equity_comp" | "plan" | "client_file" | "advice_file" | "plans" | "cash" | "trades" | "tax_documents" | "aml" | "consents" | "document_matrix" | "transfers" | "monitoring" | "money_in" | "account_features" | "onboarding_scoreboard" | "repapering" | "onboarding_queues" | "kyc_registry"
   | "consolidation" | "construction" | "anchor_map"
   | "analytics" | "capacity" | "agent_history" | "provenance" | "composites" | "prices" | "beneficiary_audit" | "licences"
-  | "models" | "errors"
+  | "models" | "errors" | "incidents"
   | "corporate_actions" | "pipeline" | "tax" | "estate" | "family" | "behavioural" | "regulatory_countdown" | "workforce"
   | "skills" | "book_integration" | "book_batch" | "rulebook"
   | "canvas" | "canvas_retirement" | "canvas_goals" | "canvas_next_gen" | "canvas_questionnaire"
@@ -52,6 +52,7 @@ export const PANE_VIEWS: PaneViewDef[] = [
   { key: "risk_profiles", pattern: /^\/studio\/risk-profiles\/?$/, base: "/studio/risk-profiles", label: "Risk profiles" },
   { key: "reconciliation", pattern: /^\/studio\/reconciliation\/?$/, base: "/studio/reconciliation", label: "Reconciliation" },
   { key: "errors", pattern: /^\/studio\/errors\/?$/, base: "/studio/errors", label: "Error register" },
+  { key: "incidents", pattern: /^\/studio\/incidents\/?$/, base: "/studio/incidents", label: "Incidents" },
   { key: "net_worth", pattern: /^\/studio\/net-worth\/?$/, base: "/studio/net-worth", label: "Net worth" },
   { key: "exits", pattern: /^\/studio\/exits\/?$/, base: "/studio/exits", label: "Departures and estates" },
   { key: "products", pattern: /^\/studio\/products\/?$/, base: "/studio/products", label: "Product shelf" },
@@ -371,6 +372,13 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "record_feed_expected":
     case "set_recon_tolerances":
       return "/studio/reconciliation";
+    case "read_incidents":
+    case "record_incident":
+    case "record_incident_step":
+    case "record_playbook":
+    case "record_drill":
+    case "record_change_freeze":
+      return "/studio/incidents";
     case "read_errors":
     case "record_error":
     case "record_error_step":

@@ -170,6 +170,7 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
     "read_beneficiary_audit": lambda i, r: [WAITING],
     "read_transaction_register": lambda i, r: [("read_trades", "Show me the trades and any settlement breaks."), ("read_sip_failures", "Which SIP instalments or debits have failed?")],
     "read_statement_files": lambda i, r: [("read_reconciliation", "What reconciliation breaks are open?"), ("read_trades", "Show me the trades and any settlement breaks.")],
+    "read_incidents": lambda i, r: [("read_errors", "What errors are on the register?"), ("read_governance", "Which governance policies are due for review?")],
     "read_errors": lambda i, r: [("read_reconciliation", "What reconciliation breaks are open?"), ("read_trades", "Show me the trades and any settlement breaks.")],
     "read_tax_position": lambda i, r: [("read_licences", "Which proposals are waiting for a client's consent?"), WAITING],
     "read_licences": lambda i, r: [WAITING],

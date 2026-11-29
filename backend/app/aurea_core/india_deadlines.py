@@ -6,6 +6,8 @@ file and from no guess. Each item names its source and says "assumed" where the 
 **The firm's.** Its licence tracks' filings from `compliance_calendar` (not yet filed: overdue, due soon, next), the registration's
 expiry if the firm recorded it, each governance policy's review day (`governance`), and the dated rule changes in `law_figures` that
 reach the firm's licences (the Portfolio Managers Regulations 2026, the Common Advertisement Code, the data protection duties).
+With them, from `incidents` (B-477) and only from recorded days: an open incident's CERT-In report (the hours assumed), each playbook's
+review, a planned drill and a change-freeze window, which is shown and enforces nothing.
 
 **A household's.** Advance tax and the return, as a due list from the Income-tax Act's days (whether advance tax is due at all depends
 on the year's tax after TDS, which is not assessed here, and the return's day is often moved by notification, so it is marked
@@ -100,6 +102,12 @@ async def firm_items(session: AsyncSession, firm: Firm) -> dict:
         items.append(_item("certification", label, due, today, source=adviser_certification.CITATION, detail=detail,
                            state="overdue" if cstate == "expired" else "due_soon" if cstate == "due_soon" else "not_dated",
                            extra={"remind_within": adviser_certification.DUE_WITHIN}))
+    # Incidents, playbooks, drills and freeze windows (B-477).
+    from app.aurea_core import incidents
+
+    for d in await incidents.deadline_items(session, firm):
+        items.append(_item(d["kind"], d["label"], d["due"], today, source=d["source"], assumed=d["assumed"], detail=d["detail"],
+                           state=d["state"]))
     held = {l.key for l in licences.held(firm)}
     for key, label, only in RULE_CHANGES:
         fig = law_figures.get(key, today)

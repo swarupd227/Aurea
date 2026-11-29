@@ -805,6 +805,13 @@ ALL: tuple[LawFigure, ...] = (
     LawFigure("in_gaar_threshold", "ASSUMED: Aggregate tax benefit in a year up to which the general anti-avoidance rule is not applied", 30_000_000, "INR",
               "ASSUMED: research notes 'India market alignment for Astra', indian_investor_tax.md section 5, which cites rule 10U of the 1962 Rules through a "
               "secondary source (TaxHeal); the 2026 Rules' equivalent was not checked (marked unconfirmed)", date(2026, 10, 31)),
+    # -- India: the one incident-reporting clock the product works (B-477, `incidents.py`). Assumed and for counsel. No clock under SEBI's
+    # cyber framework (CSCRF) or an exchange's continuity norms is held here, because none was read for the build.
+    LawFigure("in_cert_in_report_hours", "ASSUMED: A cyber security incident is reported to CERT-In within this many hours of noticing it", 6, "hours",
+              "ASSUMED: research notes 'India market alignment for Astra', kyc_aml_data_cyber.md, which cite the CERT-In Directions No. 20(3)/2022-CERT-In "
+              "(28 Apr 2022): incidents of the kinds in its Annexure I reported within 6 hours of noticing; the L200-4 India edition (Nov 2026) section 8, a "
+              "learning document, states the same six hours and says to verify current versions. This build read neither the Directions nor Annexure I",
+              date(2026, 10, 31)),
 )
 
 VERSIONS: dict[str, tuple[LawFigure, ...]] = {}

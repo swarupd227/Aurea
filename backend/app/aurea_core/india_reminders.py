@@ -4,7 +4,8 @@ The compliance calendar and the countdown only showed dates. This reads the same
 `compliance_calendar`, `governance` and the KYC records) and raises one task per item, once, for its owner:
 
   the firm's    a filing, the registration's expiry, a policy's review and an adviser's NISM certificate (expired or due within 90 days, once
-                per person, certificate and expiry: B-298) go to compliance (the compliance officer the firm
+                per person, certificate and expiry: B-298), an open incident's CERT-In report, a playbook's review and a planned drill
+                (B-477; the report's task is also raised as its clock starts) go to compliance (the compliance officer the firm
                 recorded when a user carries that name, else the firm's first active compliance user, else nobody in particular)
   a client's    a debit mandate requested, failed, lapsed or missing, or a first debit failed or unrecorded, past its chase line (B-388);
                 a periodic KYC and risk review coming up or past, a KYC the KRA holds or has rejected or that has run out, and a
@@ -35,7 +36,7 @@ from app.models.tenant import Firm
 
 SOURCE = "india_reminder"
 WITHIN_DAYS = 14
-FIRM_KINDS = ("filing", "registration", "policy", "certification")
+FIRM_KINDS = ("filing", "registration", "policy", "certification", "incident_clock", "playbook", "drill")
 HOUSEHOLD_KINDS = ("kyc_review", "majority", "mandate", "lrs", "maturity")
 KYC_STOPS = ("overdue", "blocked")
 
@@ -224,6 +225,23 @@ async def raise_items(session: AsyncSession, firm: Firm, household_id: uuid.UUID
         session.add(t)
         have.add((t.title, household.id))
         raised.append({"title": t.title, "due_on": item["due_on"], "household": household.name, "to": adviser.full_name if adviser else None})
+    await session.flush()
+    return raised
+
+
+async def raise_firm_items(session: AsyncSession, firm: Firm, items: list[dict]) -> list[dict]:
+    """Raise compliance's task for each of these firm items that has none: the same title the daily job reads, so an item raised at once
+    (an incident's report, B-477) is not raised again."""
+    owner = await compliance_owner(session, firm)
+    have = await _raised(session, firm.id)
+    raised = []
+    for item in items:
+        if (_title(item), None) in have:
+            continue
+        t = _task(firm.id, item, household=None, owner=owner, unassigned_note="No active compliance user is recorded, so nobody is named.")
+        session.add(t)
+        have.add((t.title, None))
+        raised.append({"title": t.title, "due_on": item["due_on"], "to": owner.full_name if owner else None})
     await session.flush()
     return raised
 

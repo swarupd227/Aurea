@@ -44,7 +44,8 @@ REVIEWS = [
 
 
 async def add(s: AsyncSession, firm: Firm) -> int:
-    if (await s.execute(select(GovernancePolicy.id).where(GovernancePolicy.firm_id == firm.id).limit(1))).first():
+    if (await s.execute(select(GovernancePolicy.id).where(
+            GovernancePolicy.firm_id == firm.id, GovernancePolicy.kind.in_(list(governance.POLICIES))).limit(1))).first():
         return 0
     today = firm_time.today(firm)
     n = 0
