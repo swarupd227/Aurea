@@ -307,7 +307,7 @@ async def main() -> int:
             before = await state(a)
             shown = await card("record_stp", terms(a))
             says("the liquid fund's basis", shown.get("Liquid fund"), "AMFI category")
-            says("what a transfer would do today", shown.get("If due today"), "Redeem 50 LIQ", "Buy 998.001 EQ", "NAV")
+            says("what a transfer would do today", shown.get("If due today"), "Redeem 50 LIQ", "Buy 1,000", "EQ", "NAV")
             says("its gain, oldest lots first", shown.get("Gain on it, oldest lots first"), "Gain about ₹3,200", "short-term ₹3,200", "long-term ₹0")
             says("its exit load", shown.get("Exit load"), "LIQ: ₹200", "20 units")
             says("STT: the purchase assessed, the redemption not", shown.get("STT"), "LIQ: not assessed", "EQ: ")
@@ -340,22 +340,22 @@ async def main() -> int:
             check("it transfers", await stp.run_due(s, india, today=first), {"transferred": 1, "missed": 0})
             leg = row.history[-1]
             check("redeemed: 50 units at 1,000", (leg["redeem"]["units"], leg["redeem"]["nav"], leg["redeem"]["gross"], leg["redeem"]["fees"]),
-                  (50.0, 1000.0, 50000.0, 50.0))
-            check("bought with what it brought, after both fees", (leg["purchase"]["units"], leg["purchase"]["nav"], leg["purchase"]["fees"]),
-                  (998.001, 50.0, 49.9))
+                  (50.0, 1000.0, 50000.0, 0.0))      # no brokerage on a fund unit (B-463)
+            check("bought with all it brought, with no fee on either fund order",
+                  (leg["purchase"]["units"], leg["purchase"]["nav"], leg["purchase"]["fees"]), (1000.0, 50.0, 0.0))
             check("the NAV's date is kept", leg["redeem"]["nav_on"], (today - timedelta(days=1)).isoformat())
-            check("booked gain: 50,000 less fee 50 less cost 30x900 + 20x990", leg["gain"], 3150.0)
+            check("booked gain: 50,000 less cost 30x900 + 20x990", leg["gain"], 3200.0)
             check("oldest lots first", [(l["acquired_on"], l["units"], l["gain"]) for l in leg["lots"]],
                   [((today - timedelta(days=400)).isoformat(), 30.0, 3000.0), ((today - timedelta(days=20)).isoformat(), 20.0, 200.0)])
             check("short and long term before fees", (leg["short_term_gain"], leg["long_term_gain"]), (3200.0, 0))
             check("exit load: 1% on the 20 units inside 30 days", (leg["exit_load"]["amount"], leg["exit_load"]["loaded_units"]), (200.0, 20.0))
             rate = float(law_figures.value("in_stt_equity_fund_purchase_rate", today))
             check("STT: none assessed on the redemption", leg["stt"]["redemption"]["amount"], None)
-            check("STT on the purchase at its law figure", leg["stt"]["purchase"]["amount"], round(998.001 * 50 * rate, 2))
+            check("STT on the purchase at its law figure", leg["stt"]["purchase"]["amount"], round(1000 * 50 * rate, 2))
             after = await state(a)
-            check("units moved", sorted(q for _, q in after[0]), [80.0, 998.001])
-            check("the old lot is gone, the newer trimmed", after[1], [80.0, 998.001])
-            check("no other cash is spent", after[2], round(10_000 + 49_950 - (998.001 * 50 + 49.9), 2))
+            check("units moved", sorted(q for _, q in after[0]), [80.0, 1000.0])
+            check("the old lot is gone, the newer trimmed", after[1], [80.0, 1000.0])
+            check("no other cash is spent", after[2], 10_000.0)
             check("two orders, two trades", after[3:], (2, 2))
             check("on the ledger", (await s.execute(select(func.count(LedgerEntry.id)).where(LedgerEntry.event_type == "stp_transfer"))).scalar_one(), 1)
             check("once a month", await stp.run_due(s, india, today=first), {"transferred": 0, "missed": 0})
@@ -364,10 +364,10 @@ async def main() -> int:
             read = await ex(users["cora"]).read_stps({"household_id": str(h.id)})
             view = read["stps"][0]
             check("the read counts it", (view["transferred"], view["missed"], view["units_redeemed"], view["units_bought"], view["gain"]),
-                  (1, 0, 50.0, 998.001, 3150.0))
+                  (1, 0, 50.0, 1000.0, 3200.0))
             check("what is left covers one more", (view["held"]["units"], view["held"]["covers"]), (80.0, 1))
             check("the switch rule with counsel's word", [(f["key"], "counsel" in f) for f in read["law"]], [("in_switch_rule", True)])
-            says("the message states the transfer and the tax", read["message"], "booked gain ₹3,150", "not an exchange")
+            says("the message states the transfer and the tax", read["message"], "booked gain ₹3,200", "not an exchange")
 
             second = first + timedelta(days=32)
             check("the next month transfers again", await stp.run_due(s, india, today=second), {"transferred": 1, "missed": 0})

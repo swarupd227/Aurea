@@ -263,8 +263,18 @@ class DriftRebalancingAgent(BaseAgent):
                 restricted=restricted,
                 max_position=float(policy.max_position) if policy and policy.max_position is not None else None)
 
+        # What the venue charges nothing on, among what this run may trade, so a purchase is sized as it will settle.
+        from app.conduit import execution
+
+        traded = [uuid.UUID(i) for i in (*(p["instrument_id"] for p in (*positions, *model_picks.values())),
+                                         *scheme_lines.instrument_ids(lines))]
+        no_fee = sorted(str(i.id) for i in (await s.execute(select(Instrument).where(
+            Instrument.firm_id == ctx.firm.id, Instrument.id.in_(traded)))).scalars().all()
+            if execution.venue_charges_nothing(ctx.firm, i)) if traded else []
+
         return {
             "applicable": True,
+            "no_fee": no_fee,
             "new_money": read,
             "load_hold": frictions.hold_record(mandate) if holds else None,
             "mandate": {"id": str(mandate.id), "name": mandate.name, "type": mandate.mandate_type},
@@ -362,7 +372,7 @@ class DriftRebalancingAgent(BaseAgent):
             cgt_budget=sensed.get("cgt_budget"),
             model_instruments=model_instruments,
             fee_rate=float(exec_cfg.get("fee_bps", 10)) / 10000.0,
-            fee_minimum=float(exec_cfg.get("fee_minimum", 5)),
+            fee_minimum=float(exec_cfg.get("fee_minimum", 5)), no_fee=set(sensed.get("no_fee") or []),
             min_cash=policy.get("min_cash"), max_position=policy.get("max_position"), held_back=sensed.get("held_back") or 0.0,
             restricted={p["instrument_id"] for p in sensed["positions"] if p.get("ips_restricted")},
             keep_over_limit={p["instrument_id"] for p in sensed["positions"] if p.get("over_limit_accepted")},
@@ -833,6 +843,7 @@ class DriftRebalancingAgent(BaseAgent):
                                                    "book entries, but no market was reached)")
             + (f". {result['orders_failed']} could not be executed."
                if result["orders_failed"] else ".")
+            + execution.breaks_said(result["breaks"])
         )
         return result
 
@@ -851,12 +862,14 @@ class DriftRebalancingAgent(BaseAgent):
             return {"reversed": bool(withdrawn and "taken off" in withdrawn), "orders_recalled": 0,
                     "note": " ".join(filter(None, ("No orders were ever raised for this recommendation.", withdrawn)))}
 
-        cancelled, already_filled = 0, 0
+        cancelled, already_filled, broken = 0, 0, 0
         for order in rows:
             outcome = await order_engine.cancel(
                 ctx.session, order, actor="adviser", note="recommendation rolled back")
             if outcome.get("cancelled"):
                 cancelled += 1
+            elif order_engine.is_break(order):
+                broken += 1
             elif str(order.status) == "filled":
                 already_filled += 1
 
@@ -865,8 +878,11 @@ class DriftRebalancingAgent(BaseAgent):
             note += (f" {already_filled} had already filled and settled — those positions "
                      f"remain on the book and can only be offset by a further order, not "
                      f"reversed.")
-        return {"reversed": cancelled > 0, "orders_recalled": cancelled,
-                "already_filled": already_filled, "note": " ".join(filter(None, (note, withdrawn)))}
+        if broken:
+            note += (f" {broken} filled at the venue and the book refused them: that settlement break stays for operations, "
+                     f"and rolling back does not clear it.")
+        return {"reversed": cancelled > 0, "orders_recalled": cancelled, "already_filled": already_filled,
+                **({"settlement_breaks": broken} if broken else {}), "note": " ".join(filter(None, (note, withdrawn)))}
 
 
 def _budget_words(budget, taxpayer: dict | None = None, say=None):

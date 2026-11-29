@@ -24,6 +24,9 @@ function Answer({ result }: { result: any }) {
       {result.execution_result?.orders_settled != null && (
         <span className="chip text-ink-muted">{result.execution_result.orders_settled} orders settled</span>
       )}
+      {result.execution_result?.settlement_breaks > 0 && (
+        <span className="chip text-crit" title={result.execution_result.note}>{result.execution_result.settlement_breaks} settlement break{result.execution_result.settlement_breaks === 1 ? "" : "s"}</span>
+      )}
     </div>
   );
 }

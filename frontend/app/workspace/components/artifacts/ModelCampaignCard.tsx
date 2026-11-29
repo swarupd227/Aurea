@@ -17,7 +17,7 @@ const STATE_TONE: Record<string, string> = {
   withdrawn: "text-ink-muted", no_change: "text-ink-muted",
 };
 const STATE_LABEL: Record<string, string> = {
-  consent_awaited: "consent awaited", proposed: "proposed", approved: "approved, not filled", skipped: "not proposed",
+  consent_awaited: "consent awaited", proposed: "proposed", approved: "approved, not booked", skipped: "not proposed",
   not_proposed: "joined later", needs_new_ips: "needs a new IPS", declined: "declined", dismissed: "dismissed",
   withdrawn: "withdrawn", executed: "executed", no_change: "nothing to change",
 };
@@ -134,6 +134,7 @@ function CampaignDetail({ result }: { result: any }) {
                     <Chip tone={STATE_TONE[m.state]} title={m.note ?? undefined} testid="model-campaign-state">{STATE_LABEL[m.state] ?? words(m.state)}</Chip>
                     {m.state === "executed" && <Chip tone={m.in_window ? "text-ok" : "text-warn"}>{reviewDay(m.executed_on)}{m.in_window ? "" : " · after window"}</Chip>}
                     {m.orders > 0 && <Chip>{m.orders} orders</Chip>}
+                    {m.settlement_breaks > 0 && <Chip tone="text-crit" title={m.note ?? undefined} testid="model-campaign-break">{m.settlement_breaks} settlement break{m.settlement_breaks === 1 ? "" : "s"}</Chip>}
                     {!m.needs_consent && <Chip>no consent needed</Chip>}
                     {m.simulated && <Chip tone="text-warn">simulated answer</Chip>}
                     {(m.needs_new_ips ?? []).map((r: any) => <Chip key={r.asset_class} tone="text-warn" testid="model-campaign-needs-ips">new IPS: {words(r.asset_class)} {pct(r.ips)} → {pct(r.version)}</Chip>)}

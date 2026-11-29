@@ -4,6 +4,7 @@ import { Card, Empty, ErrorState, SkeletonList } from "@/components/ui";
 import { money, firmLocale } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
+import { NavChips, SettlementChip } from "@/app/workspace/components/artifacts/TradesCard";
 import { AllClients, ViewHeader } from "./ViewHeader";
 
 const th = "px-4 py-2 font-medium";
@@ -16,11 +17,12 @@ export function TradesView({ household = null }: { household?: string | null }) 
   if (error) return <div className="view-container"><Card><ErrorState what="trades" message={error} onRetry={refetch} /></Card></div>;
   if (loading || !data || (data.household_id ?? null) !== household) return <div className="view-container"><SkeletonList count={3} /></div>;
   const s = data.summary;
+  const funds = data.trades.some((t: any) => t.mf);
   return (
     <div className="view-container">
       <ViewHeader title="Trades" actions={household ? <AllClients href="/studio/trades" /> : undefined} />
-      <div className="mb-4 grid grid-cols-2 gap-3 cq-md:grid-cols-4" data-testid="trades-summary">
-        {[["Filled", s.filled, "text-ink"], ["Unsettled", s.unsettled, s.unsettled ? "text-warn" : "text-ink-muted"], ["Direct orders", s.direct, "text-ink-muted"], ["Rejected", s.rejected, s.rejected ? "text-crit" : "text-ink-muted"]].map(([label, v, tone]: any) => (
+      <div className="mb-4 grid grid-cols-2 gap-3 cq-md:grid-cols-5" data-testid="trades-summary">
+        {[["Filled", s.filled, "text-ink"], ["Unsettled", s.unsettled, s.unsettled ? "text-warn" : "text-ink-muted"], ["Settlement breaks", s.settlement_breaks, s.settlement_breaks ? "text-crit" : "text-ink-muted"], ["Direct orders", s.direct, "text-ink-muted"], ["Rejected", s.rejected, s.rejected ? "text-crit" : "text-ink-muted"]].map(([label, v, tone]: any) => (
           <Card key={label}><div className="tile-label">{label}</div><div className={`font-mono text-2xl tabular-nums ${tone}`}>{v}</div></Card>
         ))}
       </div>
@@ -28,6 +30,9 @@ export function TradesView({ household = null }: { household?: string | null }) 
         <span className="chip text-ink-muted">last {data.days} days</span>
         {data.settle_days != null && <span className="chip text-ink-muted">settles T+{data.settle_days}, holidays not modelled</span>}
         {data.paper_venue && <span className="chip text-warn">paper venue: no market reached</span>}
+        {s.settlement_breaks > 0 && <span className="chip text-ink-muted">breaks listed whatever their age</span>}
+        {s.not_booked > 0 && <span className="chip text-warn" title="Filled, with no book entry on record">{s.not_booked} not booked</span>}
+        {s.nav_breaks > 0 && <span className="chip text-crit">{s.nav_breaks} NAV day differs</span>}
       </div></Card>
       {data.blocks.length > 0 && (
         <Card className="mb-4 overflow-hidden p-0"><div className="overflow-x-auto"><table className="w-full text-sm" data-testid="trades-blocks">
@@ -42,7 +47,7 @@ export function TradesView({ household = null }: { household?: string | null }) 
       )}
       {data.trades.length === 0 ? <Empty>No trades.</Empty> : (
         <Card className="overflow-hidden p-0"><div className="overflow-x-auto"><table className="w-full text-sm" data-testid="trades-rows">
-          <thead><tr className="text-left text-[10px] uppercase tracking-wide text-ink-muted"><th className={th}>Confirmation</th><th className={th}>Trade</th><th className={th}>Client</th><th className={`${th} text-right`}>Net</th><th className={th}>Settles</th><th className={th}>Source</th></tr></thead>
+          <thead><tr className="text-left text-[10px] uppercase tracking-wide text-ink-muted"><th className={th}>Confirmation</th><th className={th}>Trade</th><th className={th}>Client</th><th className={`${th} text-right`}>Net</th>{funds && <th className={th}>Order and NAV day</th>}<th className={th}>Settlement</th><th className={th}>Source</th></tr></thead>
           <tbody className="divide-y divide-border-soft">
             {data.trades.map((t: any) => (
               <tr key={t.id} title={t.reason || t.rejected_reason || undefined}>
@@ -50,7 +55,8 @@ export function TradesView({ household = null }: { household?: string | null }) 
                 <td className="px-4 py-2 font-mono text-xs text-ink">{t.side.toUpperCase()} {t.quantity.toLocaleString(firmLocale())} {t.symbol}{t.price ? ` @ ${t.price}` : ""}</td>
                 <td className="px-4 py-2 text-xs text-ink-muted">{t.client}</td>
                 <td className={num}>{t.net ? money(t.net) : "—"}</td>
-                <td className="px-4 py-2"><span className={`chip ${t.settled ? "text-ok" : "text-ink-muted"}`}>{t.settles_on ? reviewDay(t.settles_on) : "—"}</span></td>
+                {funds && <td className="px-4 py-2">{t.mf ? <NavChips mf={t.mf} /> : <span className="text-xs text-ink-muted">—</span>}</td>}
+                <td className="px-4 py-2 text-xs">{t.settlement ? <SettlementChip t={t} /> : <span className="text-ink-muted">—</span>}</td>
                 <td className="px-4 py-2"><span className="chip text-ink-muted">{t.source}</span></td>
               </tr>
             ))}

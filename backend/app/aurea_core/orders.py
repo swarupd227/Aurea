@@ -90,6 +90,17 @@ def transition(order: Order, to: str, *, actor: str, note: str = "") -> Order:
     return order
 
 
+def is_break(order: Order) -> bool:
+    """A settlement break: filled at the venue and refused by the book. It is never settled and never executed."""
+    return str(order.settlement_status) == SettlementStatus.FAILED
+
+
+def booked(order: Order) -> bool:
+    """Whether the order is on the book as filled in full. The order's status says what the venue did; only its
+    settlement status says what the book took."""
+    return str(order.status) == OrderStatus.FILLED and str(order.settlement_status) == SettlementStatus.SETTLED
+
+
 def _d(v) -> Decimal:
     """Money and quantities stay Decimal end to end — a float here is a rounding bug
     that only shows up once a position is reconciled against its orders."""
@@ -271,8 +282,12 @@ async def settle(
     execution.settled = True
     order.realised_gain = _d(order.realised_gain) + realised
     if _d(order.filled_quantity) >= _d(order.quantity):
-        order.settlement_status = SettlementStatus.SETTLED
-        order.settled_at = utcnow()
+        # Every fill has to be on the book: a later fill settling does not clear one the book refused.
+        unbooked = (await session.execute(select(Execution.id).where(
+            Execution.order_id == order.id, Execution.id != execution.id, Execution.settled.is_(False)).limit(1))).first()
+        if unbooked is None:
+            order.settlement_status = SettlementStatus.SETTLED
+            order.settled_at = utcnow()
     await session.flush()
 
     log.info("execution_settled", order=str(order.id), side=str(order.side),

@@ -2761,7 +2761,7 @@ TOOLS: dict[str, Tool] = {
         key="read_trades",
         name="Read Trades",
         speaking_agent="astra",
-        description="The trade blotter: each order with its confirmation, trade and settlement dates, price, fees and net, whether a proposal or a person's direct order raised it, and blocks across accounts with their allocation. Settlement dates skip weekends and do not model holidays. On a paper venue no market was reached: say so.",
+        description="The trade blotter: each order with its confirmation, trade and settlement dates, price, fees and net, whether a proposal or a person's direct order raised it, and blocks across accounts with their allocation. Each filled order's settlement is settled, unsettled, break (filled at the venue and refused by the book, with the reason: never say it settled or executed; breaks are listed whatever their age) or not_booked. A mutual fund order recorded with its rail shows its order date and NAV date apart. Settlement dates skip weekends and do not model holidays. On a paper venue no market was reached: say so.",
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[
@@ -2914,7 +2914,7 @@ TOOLS: dict[str, Tool] = {
         key="read_transfer_files",
         name="Read Transfer Files",
         speaking_agent="astra",
-        description="Transfers into the firm, each with its file: where it stands and whose move it is (requested, submitted, rejected, debit_open, in_transit, received, complete), rejects with their reason codes, the delivering firm's asset memo and what stays behind (a partial transfer), a debit balance to clear, days from submission to receipt, cost basis due fifteen days after the assets arrive and whether it is late, residuals swept in, and annuities moved by 1035 exchange. Give case_id for one case, which adds its rollover analysis for a US employer plan: cost against the IRA, direct or indirect, employer stock (NUA), a plan loan, the required distribution first and the age-55 exception, each 'not_assessed' until its fact is recorded. The analysis lays points out and recommends nothing. A prospect still in onboarding is not a household, so search_households will not find them: read this or read_onboarding_cases by name.",
+        description="Transfers into the firm, each with its file: where it stands and whose move it is (requested, submitted, rejected, debit_open, in_transit, received, complete), rejects with their reason codes, the delivering firm's asset memo and what stays behind (a partial transfer), a debit balance to clear, days from submission to receipt, when cost basis arrived (for a US firm only it is due fifteen days after the assets arrive, and whether it is late is said), residuals swept in, and annuities moved by 1035 exchange. Give case_id for one case, which adds its rollover analysis for a US employer plan: cost against the IRA, direct or indirect, employer stock (NUA), a plan loan, the required distribution first and the age-55 exception, each 'not_assessed' until its fact is recorded. The analysis lays points out and recommends nothing. A prospect still in onboarding is not a household, so search_households will not find them: read this or read_onboarding_cases by name.",
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[ToolInput("case_id", "uuid", "One onboarding case, from read_onboarding_cases", required=False)],

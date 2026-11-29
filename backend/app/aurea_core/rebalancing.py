@@ -324,6 +324,8 @@ def optimise(
     # exactly the total fees and the last buy fails to settle.
     fee_rate: float = 0.001,
     fee_minimum: float = 5.0,
+    # Instruments the venue charges nothing on (an Indian firm's mutual fund units), so nothing is kept back for them.
+    no_fee: set[str] | frozenset[str] = frozenset(),
     wash: WashSaleGuard | None = None,
     # What the market fixes. `fifo`: the law picks the lot, so the estimate has to pick the same one.
     # `whole_units`: a demat holds whole shares, unless a position states its own `unit_dp` (a fund's units).
@@ -612,7 +614,9 @@ def optimise(
         # is designed to), the shortfall was ignored and the order set spent money the
         # account did not have. Settlement would then book it and leave the cash balance
         # negative. Buys are now paid for out of a running balance.
-        def _fee(value: float) -> float:
+        def _fee(value: float, instrument_id: str | None = None) -> float:
+            if instrument_id in no_fee:
+                return 0.0
             return max(value * fee_rate, fee_minimum) if value > 0 else 0.0
 
         # Settlement values an order as quantity * price, so the funding maths must use the
@@ -623,14 +627,14 @@ def optimise(
             return o.quantity * o.est_price
 
         # Fees are per order, not a blanket percentage of the total, because of the minimum.
-        proceeds = sum(_gross(o) - _fee(_gross(o)) for o in orders if o.side == "sell")
+        proceeds = sum(_gross(o) - _fee(_gross(o), o.instrument_id) for o in orders if o.side == "sell")
         cash_floor = (min_cash or 0.0) * total_value + held_back
         available = max(0.0, cash + proceeds - cash_floor)
 
-        def _fits(wanted_value: float) -> float:
+        def _fits(wanted_value: float, instrument_id: str | None = None) -> float:
             """`wanted_value`, less whatever would not fit inside the cash left with its fee."""
             value = min(wanted_value, available)
-            if value + _fee(value) > available:
+            if value + _fee(value, instrument_id) > available:
                 value = max(0.0, (available - fee_minimum)
                             if available * fee_rate < fee_minimum
                             else available / (1.0 + fee_rate))
@@ -647,7 +651,7 @@ def optimise(
             qty = _carried(buy_value / price, target_pos)
             dp = _unit_dp(target_pos)
             tick = 1 / (10 ** (_QTY_DP if dp is None else dp))
-            while qty > 0 and (qty * price) + _fee(qty * price) > available + 1e-9:
+            while qty > 0 and (qty * price) + _fee(qty * price, target_pos.instrument_id) > available + 1e-9:
                 qty = _carried(qty - tick, target_pos)
             if qty <= 0:
                 return 0.0
@@ -659,7 +663,7 @@ def optimise(
                 account_id=target_pos.account_id, custodian=target_pos.custodian,
                 reason=reason, model_role=role, scheme=scheme,
             ))
-            available -= (buy_value + _fee(buy_value))
+            available -= (buy_value + _fee(buy_value, target_pos.instrument_id))
             return buy_value
 
         def _placed(target_pos: Position) -> Position:
@@ -749,7 +753,7 @@ def optimise(
                         f"outside the OMS rather than traded. {say_money(amount)} to allocate — adviser to arrange.")
                     continue
                 asked += amount
-                value, capped = _fits(share), False
+                value, capped = _fits(share, target_pos.instrument_id), False
                 if value <= 1e-6:
                     continue
                 room = _limit_room(target_pos, _net_of(target_pos.instrument_id))
@@ -799,7 +803,8 @@ def optimise(
                 continue
             # Size the buy so the trade *and its fee* fit inside what is left.
             buy_value = _fits(wanted)
-            if buy_value <= 1e-6:
+            # Cash too small to carry a fee may still buy an instrument that has none.
+            if buy_value <= 1e-6 and not (no_fee and min(wanted, available) > 1e-6):
                 underfunded.append((cls, wanted, 0.0))
                 continue
             # Prefer an existing non-excluded holding in the class; else the instrument the
@@ -866,6 +871,10 @@ def optimise(
                 )
                 continue
             target_pos = _placed(target_pos)
+            buy_value = _fits(wanted, target_pos.instrument_id)     # sized to the fee on what was picked
+            if buy_value <= 1e-6:
+                underfunded.append((cls, wanted, 0.0))
+                continue
             capped = False
             if max_position is not None and target_pos.instrument_id not in funds:
                 already = sum(p.market_value for p in positions if p.instrument_id == target_pos.instrument_id)

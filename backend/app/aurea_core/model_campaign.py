@@ -33,7 +33,7 @@ from app.aurea_core import advisers, consent, firm_time, licences, model_governa
 from app.core import decision_rights
 from app.core.logging import get_logger
 from app.models.consent import TradeConsent
-from app.models.enums import AgentKey, MandateType, OrderStatus, RecommendationStatus, UserRole
+from app.models.enums import AgentKey, MandateType, RecommendationStatus, UserRole
 from app.models.governance import Recommendation
 from app.models.graph import Household, Mandate
 from app.models.identity import User
@@ -60,7 +60,7 @@ REFUSED_OPEN = "The portfolio team opens a model-change campaign. No other role 
 
 # Listed in this order: who has not finished first.
 STATES = {"consent_awaited": "Awaiting the client's consent", "proposed": "Proposed, awaiting a decision",
-          "approved": "Approved, not filled in full", "skipped": "Not proposed", "not_proposed": "Joined after opening",
+          "approved": "Approved, not filled and booked in full", "skipped": "Not proposed", "not_proposed": "Joined after opening",
           "needs_new_ips": "Needs a new IPS", "declined": "Declined by the client", "dismissed": "Dismissed by the adviser",
           "withdrawn": "Withdrawn", "executed": "Executed", "no_change": "Nothing to change"}
 UNFINISHED = ("proposed", "consent_awaited", "approved")           # a task once the window closes
@@ -263,6 +263,7 @@ async def members(session: AsyncSession, firm: Firm, campaign: ModelCampaign, fa
     those that follow the model now."""
     from app.aurea_core import ips
     from app.aurea_core.construction_scoreboard import _filled
+    from app.aurea_core.orders import booked, is_break
 
     facts = facts or await _facts(session, firm.id)
     approved = await mg.approved_version(session, firm_id=firm.id, version_id=campaign.version_id)
@@ -295,7 +296,7 @@ async def members(session: AsyncSession, firm: Firm, campaign: ModelCampaign, fa
         new_ips = new_ips_for(approved, held_ips) if approved else []
         answer = answers.get(rec.id) if rec is not None else None
         executed_on = None
-        orders_n = 0
+        orders_n = broken = 0
         if rec is not None:
             final = rec.modified_payload or rec.payload or {}
             mine = orders.get(rec.id, [])
@@ -304,8 +305,12 @@ async def members(session: AsyncSession, firm: Firm, campaign: ModelCampaign, fa
                 RecommendationStatus.APPROVED, RecommendationStatus.MODIFIED, RecommendationStatus.EXECUTED) and _filled(lines, mine)
             state, note = _state_of(rec, answer, filled, superseded)
             orders_n = len(final.get("order_set") or [])
+            broken = sum(1 for o in mine if is_break(o))
+            if broken and state != "executed":
+                why = "; ".join(dict.fromkeys(o.rejected_reason for o in mine if is_break(o) and o.rejected_reason))
+                note = f"Settlement break: {broken} order(s) filled at the venue and refused by the book. {why}".strip()
             if state == "executed":
-                moments = [o.completed_at or o.settled_at or o.created_at for o in mine if str(o.status) == OrderStatus.FILLED]
+                moments = [o.completed_at or o.settled_at or o.created_at for o in mine if booked(o)]
                 executed_on = max(firm_time.today(firm, m) for m in moments if m) if any(moments) else None
         elif attempt is None:
             state, note = "not_proposed", None
@@ -329,7 +334,7 @@ async def members(session: AsyncSession, firm: Firm, campaign: ModelCampaign, fa
             "simulated": bool(answer is not None and answer.simulated),
             "executed_on": executed_on.isoformat() if executed_on else None,
             "in_window": bool(state == "executed" and executed_on and executed_on <= campaign.window_end),
-            "needs_new_ips": new_ips,
+            "needs_new_ips": new_ips, "settlement_breaks": broken,
             "task_id": next((str(r.task_id) for r in rows if r.mandate_id == i and r.kind == "chased" and r.task_id), None)})
     order = list(STATES)
     out.sort(key=lambda m: (order.index(m["state"]), -(m["days"] or 0), m["client"], m["mandate"]))

@@ -279,7 +279,8 @@ async def _first_fills(db: AsyncSession, cases: list) -> dict:
         return {}
     out: dict = {}
     rows = (await db.execute(select(Order.account_id, Order.created_at).where(
-        Order.account_id.in_(list(by_account)), Order.side == "buy", Order.status == "filled").order_by(Order.created_at))).all()
+        Order.account_id.in_(list(by_account)), Order.side == "buy", Order.status == "filled",
+        Order.settlement_status != "failed").order_by(Order.created_at))).all()      # a settlement break invested nothing
     for account, at in rows:
         out.setdefault(by_account[account], at)
     return out

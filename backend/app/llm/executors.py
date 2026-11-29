@@ -2577,6 +2577,9 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         result = await blotter.for_firm(self.session, self.firm_id, household_id=household_id, days=self._limit(inputs.get("days"), blotter.DEFAULT_DAYS, 365))
         s = result["summary"]
         result["message"] = (f"{s['filled']} filled in the last {result['days']} days, {s['unsettled']} unsettled, {s['direct']} from direct orders, {s['rejected']} rejected."
+                             + (f" {s['settlement_breaks']} settlement break(s), listed whatever their age: filled at the venue, refused by the "
+                                "book, not settled and not executed." if s["settlement_breaks"] else "")
+                             + (f" {s['not_booked']} filled with no book entry on record, so not settled." if s["not_booked"] else "")
                              + (" Paper venue: no market was reached." if result["paper_venue"] else ""))
         return result
 
@@ -7006,6 +7009,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         await ledger.append_entry(self.session, firm_id=self.firm_id, event_type="direct_order_placed", actor=await self._shelf_user(), content={
             "mandate_id": str(mandate_id), "reason": a["reason"], "orders": [{"side": o["side"], "symbol": o["symbol"], "quantity": float(o["quantity"]), "est_value": o["est_value"]} for o in order_set],
             "settled": result["orders_settled"], "failed": result["orders_failed"], "venue": result["venue"], "role": str(self.role),
+            **({"settlement_breaks": result["breaks"]} if result["breaks"] else {}),
             **({"waiting": result["orders_waiting"]} if "orders_waiting" in result else {})})
 
         from app.aurea_core import india_onboarding
@@ -7018,6 +7022,10 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                                                    "entries, but no market was reached)")
             + (f". {result['orders_failed']} could not be executed." if result["orders_failed"] else ".")
         )
+        if result["breaks"]:
+            from app.conduit.execution import breaks_said
+
+            note += breaks_said(result["breaks"])
 
         if signers:
             note = f"{note} {signers}"
@@ -7030,6 +7038,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             "venue": result["venue"],
             "fills": result["settled"],
             "failed": result["failed"],
+            "settlement_breaks": result["settlement_breaks"],
+            "breaks": result["breaks"],
             "message": note,
             # India: the frictions as worked before the set was placed, since the lots it sold are gone after (B-434).
             **({"frictions": a["review"]["frictions"]} if a["review"].get("frictions") else {}),

@@ -10,7 +10,7 @@ transfer is tried once a month, on or after its day. A fund is liquid only where
 liquid from a document, or, with no debt kind recorded, where AMFI's category heading says Liquid Fund.
 
 A transfer is two orders or neither: units of the liquid fund redeemed for the amount, rounded down to three decimals,
-and the other fund bought with what that redemption brings after the venue's fee. No other cash is spent. Both fill at
+and the other fund bought with what that redemption brings after any venue fee (none on an Indian firm's fund units). No other cash is spent. Both fill at
 the latest NAV on file, and only where it is real. Each one is read again as a direct order is (`order_guard`): the
 client's departure, guardianship, KYC, pledged units, the cash held back, the IPS, exclusions and the capacity ceiling,
 the shelf and its other bars, the taxpayer's gain budget and India's same-day and bonus-stripping rules. What stops a
@@ -157,14 +157,14 @@ async def plan_transfer(session: AsyncSession, firm: Firm, *, account_id: uuid.U
                        f"NAV of {firm_time.spoken(out_nav.as_of)}, below the {say(float(amount))} transfer. Nothing is "
                        "part-transferred.")
     gross = redeem * out_px
-    proceeds = gross - execution.compute_fees(firm, gross)
-    spend = proceeds - execution.compute_fees(firm, proceeds) if proceeds > 0 else Decimal(0)
+    proceeds = gross - execution.compute_fees(firm, gross, source)
+    spend = proceeds - execution.compute_fees(firm, proceeds, target) if proceeds > 0 else Decimal(0)
     bought = max((spend / in_px).quantize(UNITS, rounding="ROUND_DOWN"), Decimal(0))
-    while bought > 0 and bought * in_px + execution.compute_fees(firm, bought * in_px) > proceeds:
+    while bought > 0 and bought * in_px + execution.compute_fees(firm, bought * in_px, target) > proceeds:
         bought -= UNITS
     if bought <= 0:
         raise StpError(f"After the venue's fees the redemption of {say(float(gross))} buys no unit of {target.symbol}.")
-    cost = bought * in_px + execution.compute_fees(firm, bought * in_px)
+    cost = bought * in_px + execution.compute_fees(firm, bought * in_px, target)
     # Cash held back is kept from every purchase: with the account already short of it, the proceeds are not spent.
     kept = (await cash_movement.held_back(session, firm, mandate))["total"]
     cash = float(account.cash_balance or 0)

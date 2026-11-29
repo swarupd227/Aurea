@@ -207,7 +207,8 @@ class Book:
         if filled is not None:
             self.s.add(Order(firm_id=self.firm.id, account_id=account.id, instrument_id=instrument.id, mandate_id=mandate.id,
                              recommendation_id=rec.id, side="buy", quantity=10, filled_quantity=filled,
-                             status="filled" if filled >= 10 else "partially_filled" if filled else "rejected"))
+                             status="filled" if filled >= 10 else "partially_filled" if filled else "rejected",
+                             settlement_status="settled" if filled >= 10 else "unsettled"))      # on the book (B-463)
         await self.s.flush()
         return rec
 

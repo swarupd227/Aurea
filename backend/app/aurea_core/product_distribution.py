@@ -488,7 +488,7 @@ async def report(session: AsyncSession, firm: Firm, inst: Instrument) -> dict:
     """What happened to a product once it could be offered: who was offered it, what came of it, who bought it,
     and who bought it while outside its target market as assessed today. No complaints register is kept here."""
     from app.aurea_core import product_fit
-    from app.models.enums import AgentKey, OrderSide
+    from app.models.enums import AgentKey, OrderSide, SettlementStatus
     from app.models.governance import Recommendation
     from app.models.trading import Order
 
@@ -503,7 +503,8 @@ async def report(session: AsyncSession, firm: Firm, inst: Instrument) -> dict:
         Recommendation.firm_id == firm.id, Recommendation.agent_key == AgentKey.PRODUCT_MATCH.value,
         Recommendation.subject_type == "instrument", Recommendation.subject_id == inst.id).group_by(Recommendation.status))).all()
     buys = (await session.execute(select(Order).where(Order.firm_id == firm.id, Order.instrument_id == inst.id,
-                                                      Order.side == OrderSide.BUY, Order.filled_quantity > 0))).scalars().all()
+                                                      Order.side == OrderSide.BUY, Order.filled_quantity > 0,
+                                                      Order.settlement_status != SettlementStatus.FAILED))).scalars().all()
     bought_households = await product_fit.households_of_mandates(session, firm.id, {o.mandate_id for o in buys if o.mandate_id})
     outside = []
     if state["target_market"] is not None and bought_households:

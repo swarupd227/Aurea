@@ -522,6 +522,25 @@ async def suite(s) -> None:
     check("it opens the campaigns", m["view"], "/studio/models?tab=campaigns")
     check("an adviser's measure is their households'", ((await score(bo))["numerator"]["value"], (await score(bo))["denominator"]["value"]), (0, 1))
 
+    print("\n=== B-463: a fill the book refused is not executed ===")
+    broke = (await s.execute(select(Order).where(Order.recommendation_id == rec["policy"].id).order_by(Order.side, Order.id))).scalars().first()
+    check("it was booked", str(broke.settlement_status), "settled")
+    broke.settlement_status, broke.rejected_reason = "failed", "The book refused it"      # as `execute_order_set` marks a break
+    await s.flush()
+    got = await ex(pm).execute("read_model_campaign", {"model": "Core"})
+    member = next(r for r in got["rows"] if r["client"] == "Policy")
+    check("the member is not executed, and says why", (member["state"], member["settlement_breaks"], member["executed_on"],
+          member["in_window"], "Settlement break" in member["note"], "The book refused it" in member["note"]),
+          ("approved", 1, None, False, True, True))
+    check("campaign completion and consent drop it", (got["completion"]["executed"], got["consent"]["executed"]), (1, 0))
+    m = await score()
+    check("the scoreboard does not count it", (m["numerator"]["value"], m["denominator"]["value"]), (0, 6))
+    check("and says there is a break", ("1 settlement break(s): not counted as executed" in m["chips"],
+          any(r[3].endswith("(settlement break)") for r in m["rows"])), (True, True))
+    broke.settlement_status, broke.rejected_reason = "settled", None
+    await s.flush()
+    check("booked again, it counts again", (await score())["numerator"]["value"], 1)
+
     print("\n=== After the window ===")
     check("nothing is chased while it is open", await mc.chase(s, firm), {"raised": 0})
     campaign.window_end = today - timedelta(days=1)       # the day has passed

@@ -4,8 +4,8 @@ A transfer is more than its four statuses. Its file holds what happened, each en
 submitted and to whom, a reject and its reason, the delivering firm's asset memo (what moves in kind, what is sold,
 what stays behind), a debit balance that must be cleared first, the day the assets arrived, the day cost basis arrived,
 the residual swept in later, and an annuity moved by a 1035 exchange instead. From those it says where the transfer
-stands, whose move it is, and what is late. The delivering firm owes the cost basis within fifteen days of settlement
-(Treas. Reg. 1.6045A-1); a file past that says so. Nothing here moves holdings or cash: the custodian does, and
+stands, whose move it is, and what is late. In the US the delivering firm owes the cost basis within fifteen days of
+settlement (Treas. Reg. 1.6045A-1) and a file past that says so; no other market is given that date. Nothing here moves holdings or cash: the custodian does, and
 reconciliation reads what it did.
 
 A private fund interest moves by assignment, not ACAT: requested, consented to by the general partner, then
@@ -64,8 +64,14 @@ def _entry(e: TransferFileEntry) -> dict:
             "evidence": e.evidence, "recorded_by": e.recorded_by}
 
 
-def file_state(transfer: TransferRequest, entries: list[TransferFileEntry], today: date) -> dict:
-    """Where the transfer stands, from its entries in order."""
+def basis_rule_applies(firm: Firm | None) -> bool:
+    """The fifteen days for cost basis are US law: a firm in another market, or in none, has no such date."""
+    market = markets.for_firm(firm) if firm else None
+    return market is not None and market.code == "US"
+
+
+def file_state(transfer: TransferRequest, entries: list[TransferFileEntry], today: date, *, basis_rule: bool) -> dict:
+    """Where the transfer stands, from its entries in order. `basis_rule`: the US fifteen days for cost basis apply."""
     ordered = sorted(entries, key=lambda e: (e.on, e.created_at))
     last = {}
     for e in ordered:
@@ -91,7 +97,7 @@ def file_state(transfer: TransferRequest, entries: list[TransferFileEntry], toda
     memo = (last.get("asset_memo").detail or {}).get("lines", []) if last.get("asset_memo") else []
     staying = [m for m in memo if m.get("how") == "stays"]
     sent = last.get("resubmitted") or last.get("submitted")
-    basis_due = received.on + timedelta(days=COST_BASIS_DAYS) if received else None
+    basis_due = received.on + timedelta(days=COST_BASIS_DAYS) if received and basis_rule else None
     late = []
     if basis_due and not basis and today > basis_due:
         late.append({"what": "cost_basis", "due": basis_due.isoformat(), "days_late": (today - basis_due).days})
@@ -288,7 +294,7 @@ async def for_case(session: AsyncSession, firm_id: uuid.UUID, *, case_id: uuid.U
     names = {c.id: c.prospect_name for c in (await session.execute(select(OnboardingCase).where(OnboardingCase.firm_id == firm_id))).scalars().all()}
     rows = [{"transfer_id": str(t.id), "case_id": str(t.case_id), "client": names.get(t.case_id), "type": t.transfer_type, "status": t.status,
              "delivering_firm": t.delivering_firm, "amount": float(t.amount) if t.amount is not None else None, "asset_description": t.asset_description,
-             **file_state(t, by.get(t.id, []), today)} for t in transfers]
+             **file_state(t, by.get(t.id, []), today, basis_rule=basis_rule_applies(firm))} for t in transfers]
     rows.sort(key=lambda r: (r["stage"] == "complete", r["client"] or ""))
     counts = {}
     for r in rows:
@@ -373,7 +379,7 @@ async def prepare_entry(session: AsyncSession, firm_id: uuid.UUID, *, transfer_i
         raise TransferFileError("Nothing has been rejected to resubmit.")
     case = await session.get(OnboardingCase, t.case_id)
     return {"transfer": t, "client": case.prospect_name if case else None, "kind": kind, "on": day, "detail": detail, "evidence": named,
-            "before": file_state(t, list(entries), today)}
+            "before": file_state(t, list(entries), today, basis_rule=basis_rule_applies(firm))}
 
 
 async def record_entry(session: AsyncSession, firm_id: uuid.UUID, *, by: str, **terms) -> dict:

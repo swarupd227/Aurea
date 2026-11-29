@@ -29,7 +29,7 @@ from app.aurea_core import firm_time, markets
 from app.aurea_core import orders as order_engine
 from app.core.logging import get_logger
 from app.models.enums import LotRelief, OrderStatus, SettlementStatus
-from app.models.portfolio import Price
+from app.models.portfolio import Instrument, Price
 from app.models.tenant import Firm
 from app.models.trading import Execution, Order
 
@@ -63,7 +63,19 @@ def _fee_model(firm: Firm) -> tuple[Decimal, Decimal]:
     return bps, minimum
 
 
-def compute_fees(firm: Firm, gross: Decimal) -> Decimal:
+def venue_charges_nothing(firm: Firm | None, instrument: Instrument | None) -> bool:
+    """The venue's fee is a brokerage. A mutual fund unit bought from or redeemed with the fund house pays none, so an
+    Indian firm is charged none on it, direct plan or regular. A fund that trades on an exchange is not such a unit."""
+    from app.aurea_core import frictions, mf_orders
+
+    return bool(instrument is not None and mf_orders.applies(firm) and mf_orders.is_fund(instrument)
+                and not frictions.exchange_traded(instrument))
+
+
+def compute_fees(firm: Firm, gross: Decimal, instrument: Instrument | None = None) -> Decimal:
+    """The venue's fee on a trade of `gross` in `instrument`."""
+    if venue_charges_nothing(firm, instrument):
+        return Decimal("0.00")
     bps, minimum = _fee_model(firm)
     fee = (gross * bps) / Decimal(10000)  # a basis point is 1/10,000
     return max(fee, minimum).quantize(Decimal("0.01"))
@@ -123,7 +135,7 @@ class PaperVenue:
             px = limit
 
         firm = await session.get(Firm, order.firm_id)
-        fee = compute_fees(firm, remaining * px)
+        fee = compute_fees(firm, remaining * px, await session.get(Instrument, order.instrument_id))
 
         ex = await order_engine.record_fill(
             session, order, quantity=remaining, price=px, fees=fee,
@@ -171,6 +183,15 @@ def venue_for_firm(firm: Firm) -> ExecutionVenue:
         return platform
     cfg = ((firm.settings or {}).get("execution") or {}) if firm else {}
     return get_venue(cfg.get("venue"))
+
+
+def breaks_said(breaks: list[dict]) -> str:
+    """What a note says of fills the book refused. Empty where there are none."""
+    if not breaks:
+        return ""
+    each = "; ".join(f"{b['symbol']}: {b['reason'].rstrip('.')}" for b in breaks)
+    return (f" Settlement break: {len(breaks)} order(s) filled at the venue and the book refused them, so they are "
+            f"neither settled nor executed ({each}).")
 
 
 def _uuid(v):

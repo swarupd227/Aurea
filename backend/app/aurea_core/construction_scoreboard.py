@@ -50,6 +50,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aurea_core import advisers, firm_time, licences, markets
+from app.aurea_core import orders as order_engine
 from app.aurea_core.billing import _mandate_households
 from app.aurea_core.pricing import price_basis
 from app.core.security import UserRole
@@ -256,17 +257,17 @@ async def model_coverage(book: Book) -> dict:
 
 # ── 2. Consent-to-execution ─────────────────────────────────────────────────
 
-CONSENT_STATES = {"awaiting": "Awaiting the client's answer", "not_executed": "Consented, not filled in full", "declined": "Declined",
+CONSENT_STATES = {"awaiting": "Awaiting the client's answer", "not_executed": "Consented, not filled and booked in full", "declined": "Declined",
                   "withdrawn": "Withdrawn, left out", "executed": "Consented and filled"}
 
 
 def _filled(lines: list[dict], orders: list[Order]) -> bool:
-    """Every order the consent covered is on the book as filled, in full."""
+    """Every order the consent covered is on the book as filled, in full. A fill the book refused counts for nothing."""
     if not lines:
         return False
     got: dict[tuple, float] = {}
     for o in orders:
-        if str(o.status) == OrderStatus.FILLED:
+        if order_engine.booked(o):
             key = (str(o.account_id), str(o.instrument_id), str(o.side))
             got[key] = got.get(key, 0.0) + float(o.filled_quantity or 0)
     wanted: dict[tuple, float] = {}
@@ -307,6 +308,7 @@ async def consent_execution(book: Book) -> dict:
         household_id = book.home.get(c.mandate_id)
         items.append({"recommendation_id": str(rec.id), "household_id": str(household_id) if household_id else None,
                       "client": book.client(household_id), "instruction": rec.title, "state": state,
+                      "settlement_breaks": sum(1 for o in orders.get(rec.id, []) if order_engine.is_break(o)),
                       "asked_on": asked.isoformat(), "days": (book.today - asked).days, "adviser": book.adviser(household_id),
                       "simulated": bool(c.simulated)})
     order = list(CONSENT_STATES)
@@ -315,7 +317,8 @@ async def consent_execution(book: Book) -> dict:
     of = len(items) - counts["withdrawn"]
     if campaigns := await _campaigns(book):
         return _campaign_consent(book, campaigns, items, counts, of)
-    rows = [[i["client"], i["instruction"], CONSENT_STATES[i["state"]] + (" (simulated answer)" if i["simulated"] else ""),
+    rows = [[i["client"], i["instruction"], CONSENT_STATES[i["state"]] + (" (simulated answer)" if i["simulated"] else "")
+             + (" (settlement break)" if i["settlement_breaks"] else ""),
              i["asked_on"], f"{i['days']} d", i["adviser"]] for i in items]
     chips = [f"{CONSENT_STATES[s]}: {n}" for s, n in counts.items() if n]
     if answered:
@@ -323,6 +326,8 @@ async def consent_execution(book: Book) -> dict:
     simulated = sum(1 for i in items if i["simulated"])
     if simulated:
         chips.append(f"{simulated} simulated answer(s): demonstration only")
+    if broken := sum(i["settlement_breaks"] for i in items):
+        chips.append(f"{broken} settlement break(s): not counted as filled")
     missing = ["No model-change campaign is on record, so there is no window: every proposal needing consent is counted, "
                "whenever answered"]
     if not of:
@@ -369,7 +374,7 @@ def _campaign_consent(book: Book, campaigns: list[tuple], items: list[dict], cou
                      f"({'ends' if book.today <= campaign.window_end else 'closed'} {ends})"
                      + (f", {got['executed_late']} after it" if got["executed_late"] else ""))
         instructions += [{**{k: m[k] for k in ("household_id", "client", "mandate", "state", "adviser", "needs_consent", "in_window",
-                                               "recommendation_id", "simulated", "executed_on", "days")},
+                                               "recommendation_id", "simulated", "executed_on", "days", "settlement_breaks")},
                           "campaign": name, "window_ends": ends} for m in mine if m["state"] in mc.PROPOSED_STATES]
     order = list(mc.STATES)
     instructions.sort(key=lambda i: (order.index(i["state"]), i["window_ends"], -(i["days"] or 0), i["client"]))
@@ -380,10 +385,12 @@ def _campaign_consent(book: Book, campaigns: list[tuple], items: list[dict], cou
             said += " within the window" if i["in_window"] else " after the window"
         if not i["needs_consent"]:
             said += " (no consent needed)"
-        return said + (" (simulated answer)" if i["simulated"] else "")
+        return said + (" (simulated answer)" if i["simulated"] else "") + (" (settlement break)" if i["settlement_breaks"] else "")
 
     rows = [[i["client"], i["mandate"], i["campaign"], standing(i), i["window_ends"], i["adviser"]] for i in instructions]
     chips.append(f"All consent requests, any window: {counts['executed']} of {of} filled")
+    if broken := sum(i["settlement_breaks"] for i in instructions):
+        chips.append(f"{broken} settlement break(s): not counted as executed")
     simulated = sum(1 for i in instructions if i["simulated"])
     if simulated:
         chips.append(f"{simulated} simulated answer(s): demonstration only")
@@ -719,7 +726,7 @@ async def exit_load_leakage(book: Book) -> dict:
     mandates = {m.id: m.name for m in (await book.session.execute(
         select(Mandate).where(Mandate.firm_id == book.firm.id))).scalars().all()}
     sells = [o for o in (await book.session.execute(select(Order).where(Order.firm_id == book.firm.id).order_by(Order.created_at, Order.id))).scalars().all()
-             if str(o.side) == "sell" and str(o.status) == OrderStatus.FILLED and o.account_id in accounts
+             if str(o.side) == "sell" and str(o.status) == OrderStatus.FILLED and not order_engine.is_break(o) and o.account_id in accounts
              and book.covers(book.home.get(accounts[o.account_id]))]
     instruments = {i.id: i for i in (await book.session.execute(select(Instrument).where(
         Instrument.id.in_([o.instrument_id for o in sells] or [uuid.uuid4()])))).scalars().all()}
