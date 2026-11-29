@@ -18,6 +18,9 @@ proposal is decided, consented and placed exactly as any other (`runtime.decide`
     `consent_requests.py`). None stated means none: the window's end expires nothing. A request closed unanswered can be
     proposed again while the window is open and its last day has not passed.
   - No exchange rail is used: orders go to the firm's venue as for any rebalance.
+  - The opener may state a minimum trade (B-480). None stated means none. Each trade under it is listed and left out, a
+    sale the IPS or an exclusion requires excepted, and a follower with nothing at or over it is listed as such.
+  - A campaign may be previewed and, once its window has ended, closed on a frozen report (`campaign_report.py`, B-480).
 
 Where a campaign proposal is still open, any later rebalancing run of that mandate stays in swap mode (`for_run`), so
 the one open proposal is brought up to date and no second one is raised.
@@ -27,12 +30,13 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal, InvalidOperation
 from types import SimpleNamespace
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import advisers, consent, consent_requests, firm_time, licences, model_governance as mg
+from app.aurea_core import advisers, consent, consent_requests, firm_time, licences, markets, model_governance as mg
 from app.core import decision_rights
 from app.core.logging import get_logger
 from app.models.consent import TradeConsent
@@ -40,7 +44,7 @@ from app.models.enums import AgentKey, MandateType, RecommendationStatus, UserRo
 from app.models.governance import Recommendation
 from app.models.graph import Household, Mandate
 from app.models.identity import User
-from app.models.model_campaign import ModelCampaign, ModelCampaignMember
+from app.models.model_campaign import ModelCampaign, ModelCampaignClose, ModelCampaignMember
 from app.models.model_governance import ModelVersion
 from app.models.portfolio import Instrument, ModelPortfolio
 from app.models.tenant import Firm
@@ -64,7 +68,8 @@ REFUSED_OPEN = "The portfolio team opens a model-change campaign. No other role 
 # Listed in this order: who has not finished first.
 STATES = {"consent_awaited": "Awaiting the client's consent", "proposed": "Proposed, awaiting a decision",
           "approved": "Approved, not filled and booked in full", "skipped": "Not proposed", "not_proposed": "Joined after opening",
-          "needs_new_ips": "Needs a new IPS", "expired": "Consent request expired unanswered",
+          "needs_new_ips": "Needs a new IPS", "under_minimum": "Every trade under the minimum",
+          "expired": "Consent request expired unanswered",
           "declined": "Declined by the client", "dismissed": "Dismissed by the adviser",
           "withdrawn": "Withdrawn", "executed": "Executed", "no_change": "Nothing to change"}
 UNFINISHED = ("proposed", "consent_awaited", "approved")           # a task once the window closes
@@ -137,11 +142,14 @@ async def _leaving(session: AsyncSession, firm: Firm, mandate: Mandate, approved
 # -- What a rebalancing run is told ------------------------------------------------------------------------------------
 
 async def for_run(session: AsyncSession, firm: Firm, mandate: Mandate, approved: mg.Approved, policy, *, lines: list[dict],
-                  asked: str | None = None) -> dict | None:
+                  asked: str | None = None, preview: dict | None = None) -> dict | None:
     """What a run of this mandate carries of a campaign, or None. `asked` is the campaign being opened; without it, the
     mandate is in swap mode only while the proposal a campaign gave it is still open. Marks on `lines` which schemes'
-    share of their class the version cut."""
-    if asked:
+    share of their class the version cut. `preview` is a campaign not yet opened, read without writing (B-480)."""
+    if preview is not None:
+        row = SimpleNamespace(id=None, version_id=approved.version_id, version_label=approved.label,
+                              window_end=None, min_trade=preview.get("minimum_trade"))
+    elif asked:
         row = await session.get(ModelCampaign, uuid.UUID(str(asked)))
         if row is None or row.firm_id != firm.id or row.version_id != approved.version_id:
             return None
@@ -153,8 +161,9 @@ async def for_run(session: AsyncSession, firm: Firm, mandate: Mandate, approved:
     cut = {str(i) for i, share in now.items() if i in before and share < before[i] - 1e-6}
     for line in lines or []:
         line["reduced"] = bool(cut & set(line.get("family") or []))
-    return {"campaign_id": str(row.id), "model": approved.model_name, "label": row.version_label,
-            "version_id": str(row.version_id), "window_ends": row.window_end.isoformat(),
+    return {"campaign_id": str(row.id) if row.id else None, "model": approved.model_name, "label": row.version_label,
+            "version_id": str(row.version_id), "window_ends": row.window_end.isoformat() if row.window_end else None,
+            **({"minimum_trade": float(row.min_trade)} if row.min_trade else {}),
             # Class targets an IPS states do not move with a model, so no class of such a mandate is moved to the version's.
             "moved": [] if policy else sorted(class_changes(approved)), "needs_new_ips": new_ips_for(approved, policy),
             "leaving": await _leaving(session, firm, mandate, approved)}
@@ -186,7 +195,8 @@ def words(campaign: dict) -> str:
 
 def stamp(campaign: dict) -> dict:
     """What the proposal's payload keeps."""
-    return {k: campaign[k] for k in ("campaign_id", "model", "label", "version_id", "window_ends", "needs_new_ips")}
+    return {k: campaign[k] for k in ("campaign_id", "model", "label", "version_id", "window_ends", "needs_new_ips",
+                                     "minimum_trade") if k in campaign}
 
 
 # -- Reading the record ------------------------------------------------------------------------------------------------
@@ -324,7 +334,8 @@ async def members(session: AsyncSession, firm: Firm, campaign: ModelCampaign, fa
         elif attempt.kind == "skipped":
             state, note = "skipped", attempt.reason
         elif attempt.kind == "no_change":
-            state, note = ("needs_new_ips" if new_ips else "no_change"), attempt.reason
+            state = "under_minimum" if attempt.skip_code == "under_minimum" else "needs_new_ips" if new_ips else "no_change"
+            note = attempt.reason
         else:
             state, note = "withdrawn", "its proposal is no longer on file"
         # Past its last day and not yet closed by the worker: nothing can be recorded on it, so it reads as expired.
@@ -371,6 +382,12 @@ def figures(rows: list[dict]) -> dict:
             "needs_new_ips": sum(1 for m in rows if m["needs_new_ips"]), "tasks": sum(1 for m in rows if m["task_id"])}
 
 
+async def closed(session: AsyncSession, campaign: ModelCampaign) -> ModelCampaignClose | None:
+    """The report a campaign was closed on (B-480), if it has been."""
+    return (await session.execute(select(ModelCampaignClose).where(
+        ModelCampaignClose.campaign_id == campaign.id))).scalars().first()
+
+
 async def _status(session: AsyncSession, firm: Firm, campaign: ModelCampaign) -> str:
     stands = await mg.in_force(session, firm_id=firm.id, model_id=campaign.model_id)
     if stands is None or stands.version_id != campaign.version_id:
@@ -391,11 +408,18 @@ async def view(session: AsyncSession, firm: Firm, campaign: ModelCampaign, *, ro
         rows = [m for m in rows if m["household_id"] in mine]
     approved = await mg.approved_version(session, firm_id=firm.id, version_id=campaign.version_id)
     model = await session.get(ModelPortfolio, campaign.model_id)
+    done = await closed(session, campaign)
+    from app.aurea_core import campaign_report
+
     return {
         "applies": True, "kind": "campaign", "campaign_id": str(campaign.id), "model_id": str(campaign.model_id),
         "model": model.name if model else "", "label": campaign.version_label, "version_id": str(campaign.version_id),
         "opened_on": campaign.opened_on.isoformat(), "window_ends": campaign.window_end.isoformat(),
-        "days_left": (campaign.window_end - firm_time.today(firm)).days, "status": await _status(session, firm, campaign),
+        "days_left": (campaign.window_end - firm_time.today(firm)).days,
+        "status": "closed" if done else await _status(session, firm, campaign),
+        "minimum_trade": float(campaign.min_trade) if campaign.min_trade else None, "currency": firm.base_currency,
+        "closed_on": done.closed_on.isoformat() if done else None,
+        "close": campaign_report.scoped(done, facts.advisers, role=role, user_id=user_id) if done else None,
         "reason": campaign.reason, "opened_by": campaign.opened_by_name, "demonstration": campaign.demonstration,
         "consent_expires_on": campaign.consent_expires_on.isoformat() if campaign.consent_expires_on else None,
         "chase_days": campaign.chase_days or [],
@@ -418,6 +442,7 @@ async def overview(session: AsyncSession, firm: Firm, *, role: UserRole | str, u
     for row in await _campaigns(session, firm.id):
         got = await view(session, firm, row, role=role, user_id=user_id, facts=facts)
         got.pop("rows")
+        got.pop("close")
         campaigns.append(got)
         have.add(row.version_id)
     without = []
@@ -470,6 +495,10 @@ def said(result: dict) -> str:
                          + ", ".join(f"{w['model']} {w['label']}" for w in result["without"]) + ".")
         return " ".join(parts)
     parts = [one(result)]
+    if result.get("close"):
+        from app.aurea_core import campaign_report
+
+        parts.append(campaign_report.said_close(result["close"]))
     waiting = [f"{m['client']} ({STATES[m['state']].lower()}, adviser {m['adviser']})" for m in result["rows"] if m["state"] in UNFINISHED]
     if waiting:
         parts.append("Not finished: " + "; ".join(waiting[:20]) + (" and more." if len(waiting) > 20 else "."))
@@ -510,8 +539,21 @@ def _day(value) -> date:
         raise CampaignError("Give the last day of the window as YYYY-MM-DD.") from None
 
 
+def parse_minimum(value) -> float | None:
+    """A minimum trade as a person stated it, in the firm's currency. None stated means none: no amount is assumed."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    try:
+        amount = Decimal(str(value).replace(",", "").strip())
+    except InvalidOperation:
+        raise CampaignError("Give the minimum trade as an amount in figures, such as 5000.") from None
+    if not amount.is_finite() or not Decimal("0.01") <= amount < Decimal(10) ** 12:
+        raise CampaignError("The minimum trade is an amount above zero. Leave it out for no minimum.")
+    return float(round(amount, 2))
+
+
 async def prepare(session: AsyncSession, firm: Firm, actor: User, *, model, window_ends=None, reason: str | None = None,
-                  consent_expires_on=None, chase_days=None) -> dict:
+                  consent_expires_on=None, chase_days=None, minimum_trade=None) -> dict:
     """Everything opening would refuse, refused without writing, and what it would do with each follower."""
     from app.core import agent_runs
 
@@ -551,6 +593,14 @@ async def prepare(session: AsyncSession, firm: Firm, actor: User, *, model, wind
         if window_ends not in (None, "") and _day(window_ends) != end:
             raise CampaignError(f"The campaign for {mp.name} {approved.label} is open until {firm_time.spoken(end)}. Its window "
                                 "is what completion is measured against, so it does not move.")
+    asked_minimum = parse_minimum(minimum_trade)
+    if row is None:
+        minimum = asked_minimum
+    else:
+        minimum = float(row.min_trade) if row.min_trade else None
+        if asked_minimum is not None and asked_minimum != minimum:
+            raise CampaignError("The campaign's minimum trade was stated when it was opened and does not change. Leave "
+                                "minimum_trade out.")
     try:
         if row is None:
             last, chase_on = consent_requests.check_terms(today, expires_on=consent_expires_on, chase_days=chase_days)
@@ -567,11 +617,24 @@ async def prepare(session: AsyncSession, firm: Firm, actor: User, *, model, wind
     if not following:
         raise CampaignError(f"No active mandate follows {mp.name}, so there is nobody to propose it to.")
     facts = await _facts(session, firm.id)
+    plan = await plan_followers(session, firm, approved, row, following, facts)
+    if row is not None and not any(p["action"] == "run" or (p["action"] == "skip" and not p["recorded"]) for p in plan):
+        raise CampaignError(f"Nothing to add to the campaign for {mp.name} {approved.label}: every follower already has its "
+                            "proposal or answer, or is skipped for the reason on record. No proposal is raised twice.")
+    return {"model": mp, "approved": approved, "campaign": row, "window_end": end, "reason": said_reason, "on": today,
+            "plan": plan, "class_changes": class_changes(approved), "consent_expires_on": last, "chase_days": chase_on,
+            "minimum_trade": minimum}
+
+
+async def plan_followers(session: AsyncSession, firm: Firm, approved: mg.Approved, row: ModelCampaign | None, following,
+                         facts: _Facts) -> list[dict]:
+    """What opening would do with each of these followers: run the rebalancer, skip it with the reason, or keep what
+    stands. Writes nothing."""
+    from app.aurea_core import ips
+
     standing = {m["mandate_id"]: m for m in await members(session, firm, row, facts)} if row else {}
     rows = await _rows(session, row) if row else []
     plan = []
-    from app.aurea_core import ips
-
     for mandate in following:
         home = facts.homes.get(mandate.id)
         was = standing.get(str(mandate.id))
@@ -588,11 +651,7 @@ async def prepare(session: AsyncSession, firm: Firm, actor: User, *, model, wind
             plan.append({**item, "action": "skip", "code": gate[0], "why": gate[1], "recorded": same})
         else:
             plan.append({**item, "action": "run", "why": None})
-    if row is not None and not any(p["action"] == "run" or (p["action"] == "skip" and not p["recorded"]) for p in plan):
-        raise CampaignError(f"Nothing to add to the campaign for {mp.name} {approved.label}: every follower already has its "
-                            "proposal or answer, or is skipped for the reason on record. No proposal is raised twice.")
-    return {"model": mp, "approved": approved, "campaign": row, "window_end": end, "reason": said_reason, "on": today,
-            "plan": plan, "class_changes": class_changes(approved), "consent_expires_on": last, "chase_days": chase_on}
+    return plan
 
 
 def _add(session: AsyncSession, campaign: ModelCampaign, seq: int, mandate_id: uuid.UUID, kind: str, on: date, **what) -> int:
@@ -639,6 +698,10 @@ async def _run(session: AsyncSession, firm: Firm, campaign: ModelCampaign, manda
     sensed = context.get("sensed") or {}
     if not sensed.get("applicable"):
         return "skipped", {"skip_code": "not_applicable", "reason": sensed.get("reason") or "The rebalancer does not apply."}
+    if small := context.get("campaign_dropped"):
+        say = markets.money_for(firm)
+        return "no_change", {"skip_code": "under_minimum", "reason": "Every trade is under the campaign's minimum trade: "
+                             + "; ".join(f"{d['side']} {d['quantity']:.12g} {d['symbol']} ({say(d['value'])})" for d in small) + "."}
     outcome = context.get("campaign_outcome") or []
     if outcome:
         return "skipped", {"skip_code": "no_order", "reason": "No order could be raised: " + " ".join(outcome)}
@@ -657,7 +720,7 @@ async def open_campaign(session: AsyncSession, firm: Firm, actor: User, *, demon
         campaign = ModelCampaign(
             firm_id=firm.id, model_id=mp.id, version_id=approved.version_id, version_label=approved.label, opened_on=p["on"],
             window_end=p["window_end"], reason=p["reason"], opened_by=actor.id, opened_by_name=by,
-            consent_expires_on=p["consent_expires_on"], chase_days=p["chase_days"],
+            consent_expires_on=p["consent_expires_on"], chase_days=p["chase_days"], min_trade=p["minimum_trade"],
             demonstration=demonstration or approved.demonstration)
         session.add(campaign)
         await session.flush()
@@ -686,7 +749,8 @@ async def open_campaign(session: AsyncSession, firm: Firm, actor: User, *, demon
     content = {"campaign_id": str(campaign.id), "model": mp.name, "version": approved.label, "window_ends": campaign.window_end.isoformat(),
                "reason": p["reason"] or campaign.reason, **done,
                "consent_expires_on": campaign.consent_expires_on.isoformat() if campaign.consent_expires_on else None,
-               "chase_days": campaign.chase_days}
+               "chase_days": campaign.chase_days,
+               "minimum_trade": float(campaign.min_trade) if campaign.min_trade else None}
     audit(session, firm.id, actor, "model_campaign.opened" if opened else "model_campaign.extended", subject=mp.name, detail=content)
     await ledger.append_entry(session, firm_id=firm.id, event_type="model_campaign_opened", actor=by, content=content)
     await session.flush()
@@ -695,14 +759,14 @@ async def open_campaign(session: AsyncSession, firm: Firm, actor: User, *, demon
 
 # -- After the window ---------------------------------------------------------------------------------------------------
 
-async def chase(session: AsyncSession, firm: Firm) -> dict:
+async def chase(session: AsyncSession, firm: Firm, only: uuid.UUID | None = None) -> dict:
     """One task for the recorded adviser for each client who has not finished once a window has closed, once per client and
     campaign. It writes the task and the record of it: nothing is sent to a client, decided or placed."""
     from app.aurea_core import tasks
 
     today = firm_time.today(firm)
     raised = 0
-    due = [c for c in await _campaigns(session, firm.id) if c.window_end < today]
+    due = [c for c in await _campaigns(session, firm.id) if c.window_end < today and only in (None, c.id)]
     if not due:
         return {"raised": 0}
     facts = await _facts(session, firm.id)

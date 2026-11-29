@@ -12,6 +12,8 @@ This is the engine behind the Drift & Tax-Managed Rebalancing lighthouse agent. 
   * with `trim=False`, buys from free cash and sells only what the IPS or an exclusion requires, so new money can be
     read before any trim (`new_money.py`, B-435);
   * never trims or swaps the holding a running systematic transfer draws from (`stp_holds.py`, B-458);
+  * with `min_trade`, leaves out each trade under that amount and lists it (B-480). There is no minimum unless one is
+    stated, and a sale the IPS or an exclusion requires is never left out for it;
   * reports estimated realised gain, harvested losses, turnover and any guardrail breaches.
 
 No live execution — the output is a draft, multi-custodian order set for adviser review."""
@@ -178,6 +180,8 @@ class RebalanceResult:
     transfer_held: list[dict] = field(default_factory=list)
     # Classes under target that nothing here can fill: reported, and no reason to rebalance.
     cannot_fill: list[str] = field(default_factory=list)
+    # Trades left out for being under a stated minimum (B-480).
+    dropped: list[dict] = field(default_factory=list)
 
 
 def band_side(cls: str, drift: float, target_weights: dict[str, float], drift_band: float,
@@ -364,6 +368,9 @@ def optimise(
     # whose target the version moved for this mandate}. What was replaced or cut is sold and its successors bought even
     # inside the band; a class not in "moved" and inside its band keeps its value.
     swap: dict | None = None,
+    # The least a trade in one holding may be worth, as a person stated it (B-480). What is under it is not placed and is
+    # listed in `dropped`. None: no minimum. A sale the IPS or an exclusion requires is never left out.
+    min_trade: float | None = None,
 ) -> RebalanceResult:
     total_value = sum(p.market_value for p in positions) + cash
     if total_value <= 0:
@@ -450,6 +457,8 @@ def optimise(
     transfer_held: dict[str, dict] = {}     # by holding: what a trim or swap wanted from a systematic transfer's source
     sold: dict[str, float] = {}             # by holding: a position sold down may still be trimmed, but not sold twice
     sold_of_class: dict[str, float] = {}
+    required: set[tuple] = set()            # holdings with a sale the IPS or an exclusion requires: no minimum applies
+    dropped: list[dict] = []
 
     def _sell(pos: Position, want: float, policy_reason: str | None = None, said: str | None = None) -> float:
         """Raise up to `want` from one position and add the order. Returns what the sale raised. `said` names a sale a
@@ -520,6 +529,8 @@ def optimise(
             return value_sold
         for bucket, gain in sale_gains.items():
             gains_by_bucket[bucket] = gains_by_bucket.get(bucket, 0.0) + gain
+        if policy_reason is not None or pos.excluded:
+            required.add((pos.instrument_id, pos.account_id))
         orders.append(Order(
             side="sell", symbol=pos.symbol, name=pos.name, instrument_id=pos.instrument_id,
             asset_class=pos.asset_class, quantity=sell_qty, est_price=round(pos.price, 4),
@@ -532,6 +543,45 @@ def optimise(
         ))
         sold[pos.holding_id] = sold.get(pos.holding_id, 0.0) + value_sold
         return value_sold
+
+    def _leave_out(group: list[Order], why: str) -> None:
+        """Take one holding's trade out of the set, list it, and put back what a sale had counted."""
+        nonlocal realised_gain, harvested
+        for o in group:
+            orders.remove(o)
+            if o.side == "sell":
+                realised_gain -= o.est_realised_gain
+                if o.est_realised_gain < 0:
+                    harvested = max(0.0, harvested + o.est_realised_gain)
+                for bucket, gain in o.gain_buckets.items():
+                    gains_by_bucket[bucket] = gains_by_bucket.get(bucket, 0.0) - gain
+                for p in positions:
+                    if p.instrument_id == o.instrument_id and p.account_id == o.account_id and p.holding_id in sold:
+                        sold[p.holding_id] = max(0.0, sold[p.holding_id] - o.est_value)
+                        break
+            elif schemes is not None and o.scheme:
+                schemes.unbought(o.scheme, o.asset_class, "under the stated minimum trade")
+        first = group[0]
+        row = {"side": first.side, "symbol": first.symbol, "instrument_id": first.instrument_id, "account_id": first.account_id,
+               "asset_class": first.asset_class, "quantity": round(sum(o.quantity for o in group), 6),
+               "value": round(sum(o.est_value for o in group), 2)}
+        dropped.append(row)
+        limitations.append(f"Not placed, {why}: {first.side} {row['quantity']:.12g} {first.symbol} ({say_money(row['value'])}).")
+
+    def _by_holding(rows: list[Order]) -> list[tuple[tuple, list[Order]]]:
+        groups: dict[tuple, list[Order]] = {}
+        for o in rows:
+            groups.setdefault((o.instrument_id, o.account_id), []).append(o)
+        return list(groups.items())
+
+    def _drop_small(side: str) -> None:
+        """Leave out each holding's trade on this side that is under the stated minimum, taken as one trade where it was
+        built in parts. A sale the IPS or an exclusion requires stays."""
+        if not min_trade:
+            return
+        for key, group in _by_holding([o for o in orders if o.side == side]):
+            if sum(o.est_value for o in group) < min_trade - 1e-6 and not (side == "sell" and key in required):
+                _leave_out(group, f"under the minimum trade of {say_money(min_trade)}")
 
     swapping = schemes is not None and swap is not None
     moved = set((swap or {}).get("moved") or ()) if swapping else set()
@@ -606,6 +656,9 @@ def optimise(
                     continue     # the window held it back once, and said so
                 sell_value -= _sell(pos, min(sell_value, pos.market_value - sold.get(pos.holding_id, 0.0)))
             _merge(orders, mark)
+
+        # A sale under the minimum is left out before any purchase is sized, so none is paid for with it (B-480).
+        _drop_small("sell")
 
         # 2. Buy under-weight classes from proceeds + cash — and only from those.
         #
@@ -910,6 +963,23 @@ def optimise(
             if not capped and wanted - buy_value >= _SHORTFALL_WORTH_SAYING:
                 underfunded.append((cls, wanted, buy_value))
 
+        _drop_small("buy")
+        if swapping and min_trade:
+            # A campaign never sells for a replacement it does not buy: where every purchase in a class fell under the
+            # minimum, the class's sales go too, unless a purchase elsewhere is paid from them.
+            for cls in sorted({d["asset_class"] for d in dropped if d["side"] == "buy"}):
+                if any(o.side == "buy" and o.asset_class == cls for o in orders):
+                    continue
+                sales = _by_holding([o for o in orders if o.side == "sell" and o.asset_class == cls])
+                sales = [(key, group) for key, group in sales if key not in required]
+                spare = (cash - cash_floor
+                         + sum(_gross(o) - _fee(_gross(o), o.instrument_id) for o in orders if o.side == "sell")
+                         - sum(_gross(o) + _fee(_gross(o), o.instrument_id) for o in orders if o.side == "buy"))
+                freed = sum(_gross(o) - _fee(_gross(o), o.instrument_id) for _, group in sales for o in group)
+                if sales and freed <= spare + 1e-6:
+                    for _, group in sales:
+                        _leave_out(group, "what it would buy is under the minimum trade")
+
     for row in transfer_held.values():
         drawn = "; ".join(f"{say_money(t['amount'])} into {t['into']}" for t in row["transfers"])
         limitations.append(f"{row['symbol']} held back from the sale ({say_money(row['value'])}): a running systematic "
@@ -931,7 +1001,8 @@ def optimise(
             f"funded from cash and sale proceeds — {say_money(shortfall)} short. Raising more "
             f"would exceed the CGT budget or the available cash"
             f"{', or sell units held for an exit load' if load_held else ''}"
-            f"{', or sell a fund a systematic transfer draws from' if transfer_held else ''}."
+            f"{', or sell a fund a systematic transfer draws from' if transfer_held else ''}"
+            f"{', or place a trade under the stated minimum' if dropped else ''}."
         )
     if min_cash and underfunded:
         limitations.append(f"Buys stop at {say_money(min_cash * total_value)} of cash, the floor in the IPS.")
@@ -964,4 +1035,5 @@ def optimise(
         load_held=list(load_held.values()),
         transfer_held=list(transfer_held.values()),
         cannot_fill=sorted(cannot_fill),
+        dropped=dropped,
     )

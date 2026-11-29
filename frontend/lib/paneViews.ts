@@ -198,7 +198,13 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     // Model-change campaigns (B-437): the Campaigns tab of the Models page, on the one campaign where the result is one.
     case "read_model_campaign":
     case "open_model_campaign":
+    case "close_model_campaign":
       return typeof r.campaign_id === "string" ? `/studio/models?tab=campaigns&campaign=${encodeURIComponent(r.campaign_id)}` : "/studio/models?tab=campaigns";
+    // What a campaign would do before it opens (B-480): the same tab, on that model's preview.
+    case "preview_campaign_impact":
+      return typeof r.model_id === "string"
+        ? `/studio/models?tab=campaigns&preview=${encodeURIComponent(r.model_id)}${r.minimum_trade ? `&minimum=${encodeURIComponent(String(r.minimum_trade))}` : ""}`
+        : "/studio/models?tab=campaigns";
     case "move_mandate_model":
     case "read_model":
     case "propose_model_version":

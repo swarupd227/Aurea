@@ -529,7 +529,9 @@ export function artifactCard(artifact: Artifact) {
         return <ProgramCostsCard result={artifact.result as any} />;
       case "read_model_campaign":
       case "open_model_campaign":
-        // A model version put to its followers as a consented campaign (B-437).
+      case "preview_campaign_impact":
+      case "close_model_campaign":
+        // A model version put to its followers as a consented campaign (B-437), its impact and close report (B-480).
         if (typeof artifact.result?.kind !== "string") return null;
         return <ModelCampaignCard result={artifact.result as any} />;
       case "move_mandate_model":

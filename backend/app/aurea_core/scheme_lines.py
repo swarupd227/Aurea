@@ -361,6 +361,12 @@ class Plan:
     def note(self, index: int, **what) -> None:
         self.outcome.setdefault(index, {}).update(what)
 
+    def unbought(self, symbol: str, asset_class: str, why: str) -> None:
+        """A purchase for this line was left out of the order set after it was sized (B-480): the line reads not bought."""
+        for i, line in enumerate(self.lines):
+            if line.line.symbol == symbol and line.asset_class == asset_class:
+                self.note(i, bought=None, why="minimum", why_text=why)
+
     # -- Drift per scheme -------------------------------------------------------------------------------------------
 
     def rows(self, positions: list[Position], orders: list) -> list[dict]:

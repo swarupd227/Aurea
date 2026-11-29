@@ -6,7 +6,7 @@ import { ModelsView } from "@/components/views/ModelsView";
 
 function One() {
   const query = useSearchParams();
-  return <ModelsView model={query.get("model")} tab={query.get("tab")} campaign={query.get("campaign")} />;
+  return <ModelsView model={query.get("model")} tab={query.get("tab")} campaign={query.get("campaign")} preview={query.get("preview")} minimum={query.get("minimum")} />;
 }
 
 export default function Models() {

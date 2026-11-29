@@ -1,6 +1,9 @@
 "use client";
 
 import { pct } from "@/lib/format";
+import { money } from "@/lib/format";
+import { CampaignCloseReport } from "./CampaignCloseReport";
+import { CampaignImpactCard } from "./CampaignImpactCard";
 import { reviewDay } from "./ReviewsCard";
 
 // B-437: a model version put to its followers as a consented campaign. Figures, tables and chips only: a reason is the
@@ -10,16 +13,17 @@ const Chip = ({ children, tone = "text-ink-muted", title, testid }: { children: 
   <span className={`chip ${tone}`} title={title} data-testid={testid}>{children}</span>
 );
 
-const STATUS_TONE: Record<string, string> = { open: "text-ok", ended: "text-warn", superseded: "text-ink-muted" };
+const STATUS_TONE: Record<string, string> = { open: "text-ok", ended: "text-warn", superseded: "text-ink-muted", closed: "text-ink" };
 const STATE_TONE: Record<string, string> = {
   executed: "text-ok", consent_awaited: "text-warn", proposed: "text-warn", approved: "text-warn", skipped: "text-warn",
   not_proposed: "text-warn", needs_new_ips: "text-warn", expired: "text-crit", declined: "text-crit", dismissed: "text-ink-muted",
-  withdrawn: "text-ink-muted", no_change: "text-ink-muted",
+  withdrawn: "text-ink-muted", no_change: "text-ink-muted", under_minimum: "text-warn",
 };
 const STATE_LABEL: Record<string, string> = {
   consent_awaited: "consent awaited", proposed: "proposed", approved: "approved, not booked", skipped: "not proposed",
   not_proposed: "joined later", needs_new_ips: "needs a new IPS", declined: "declined", dismissed: "dismissed",
   withdrawn: "withdrawn", executed: "executed", no_change: "nothing to change", expired: "consent expired",
+  under_minimum: "under minimum",
 };
 
 const words = (s: string | null | undefined) => String(s ?? "").replace(/_/g, " ");
@@ -50,13 +54,15 @@ function Head({ c }: { c: any }) {
       <Chip tone="text-ink" title={`opened ${reviewDay(c.opened_on)} by ${c.opened_by}`}>window ends {reviewDay(c.window_ends)}{c.status === "open" ? ` · ${c.days_left} d` : ""}</Chip>
       {c.consent_expires_on && <Chip testid="model-campaign-consent-expiry">consent by {reviewDay(c.consent_expires_on)}</Chip>}
       {c.chase_days?.length > 0 && <Chip>chase day {c.chase_days.join(", ")}</Chip>}
+      {c.minimum_trade && <Chip testid="model-campaign-minimum">minimum {money(c.minimum_trade, c.currency)}</Chip>}
+      {c.closed_on && <Chip tone="text-ink">report {reviewDay(c.closed_on)}</Chip>}
       {c.demonstration && <Chip tone="text-warn">demonstration</Chip>}
       {c.scope === "yours" && <Chip>your households</Chip>}
     </>
   );
 }
 
-function CampaignList({ result, onSelect }: { result: any; onSelect?: (id: string) => void }) {
+function CampaignList({ result, onSelect, onPreview }: { result: any; onSelect?: (id: string) => void; onPreview?: (model: string) => void }) {
   const rows: any[] = result.campaigns ?? [];
   const without: any[] = result.without ?? [];
   return (
@@ -92,7 +98,9 @@ function CampaignList({ result, onSelect }: { result: any; onSelect?: (id: strin
       {without.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 border-t border-border-soft px-3 py-2" data-testid="model-campaign-without">
           <span className="tile-label mr-auto">Versions with no campaign</span>
-          {without.map((w) => <Chip key={w.model_id} title={`approved ${reviewDay(w.approved_on)}`}>{w.model} {w.label} · {w.followers} follow</Chip>)}
+          {without.map((w) => (onPreview ? (
+            <button key={w.model_id} type="button" className="chip text-ink hover:bg-border-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" title={`approved ${reviewDay(w.approved_on)}`} data-testid="campaign-impact-open" onClick={() => onPreview(w.model_id)}>{w.model} {w.label} · {w.followers} follow · preview</button>
+          ) : <Chip key={w.model_id} title={`approved ${reviewDay(w.approved_on)}`}>{w.model} {w.label} · {w.followers} follow</Chip>))}
         </div>
       )}
     </div>
@@ -154,10 +162,12 @@ function CampaignDetail({ result }: { result: any }) {
         {result.rows_more > 0 && <div className="px-3 py-1.5"><Chip>+{result.rows_more} more</Chip></div>}
         {rows.length === 0 && <div className="px-3 py-1.5"><Chip>no member in view</Chip></div>}
       </div>
+      {result.close && <CampaignCloseReport report={result.close} />}
     </div>
   );
 }
 
-export function ModelCampaignCard({ result, onSelect }: { result: any; onSelect?: (id: string) => void }) {
-  return result.kind === "campaigns" ? <CampaignList result={result} onSelect={onSelect} /> : <CampaignDetail result={result} />;
+export function ModelCampaignCard({ result, onSelect, onPreview }: { result: any; onSelect?: (id: string) => void; onPreview?: (model: string) => void }) {
+  if (result.kind === "impact") return <CampaignImpactCard result={result} />;
+  return result.kind === "campaigns" ? <CampaignList result={result} onSelect={onSelect} onPreview={onPreview} /> : <CampaignDetail result={result} />;
 }

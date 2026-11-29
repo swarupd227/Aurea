@@ -8038,7 +8038,7 @@ TOOLS: dict[str, Tool] = {
         key="open_model_campaign",
         name="Open Model Campaign",
         speaking_agent="astra",
-        description="Opens a campaign for a model's approved version in force: the rebalancer runs once for each mandate following the model and proposes what the version replaces, even inside the band. Every run stops at a proposal that is decided, consented and placed exactly as any other; the campaign places nothing, contacts nobody and uses no exchange order rail. A mandate under an accepted IPS gets scheme changes only: new class weights are listed as needing a new IPS version. A mandate on hold, awaiting a consent, or held by missing paperwork, KYC or its PMS agreement is not proposed, with the reason. window_ends is the last day the person states for the window: never choose one. One campaign per version: calling it again before the window ends runs only the followers with no proposal that stands, and never proposes anyone twice. After the window, each client who has not finished becomes a task for their adviser. The person may also state the last day of the campaign's consent requests (consent_expires_on: after it no answer is recorded and nothing is placed) and chase days (a task for the adviser, never a message); state neither unless they do. The window's end expires nothing by itself. Portfolio team only.",
+        description="Opens a campaign for a model's approved version in force: the rebalancer runs once for each mandate following the model and proposes what the version replaces, even inside the band. Every run stops at a proposal that is decided, consented and placed exactly as any other; the campaign places nothing, contacts nobody and uses no exchange order rail. A mandate under an accepted IPS gets scheme changes only: new class weights are listed as needing a new IPS version. A mandate on hold, awaiting a consent, or held by missing paperwork, KYC or its PMS agreement is not proposed, with the reason. window_ends is the last day the person states for the window: never choose one. One campaign per version: calling it again before the window ends runs only the followers with no proposal that stands, and never proposes anyone twice. After the window, each client who has not finished becomes a task for their adviser. The person may also state the last day of the campaign's consent requests (consent_expires_on: after it no answer is recorded and nothing is placed) and chase days (a task for the adviser, never a message); state neither unless they do. The window's end expires nothing by itself. minimum_trade, only as the person states it, leaves out and lists each trade under that amount; none is assumed. SIP money is not read in a campaign. Portfolio team only.",
         change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
         confirmation="Open this campaign? The rebalancer runs for its followers and every proposal waits for a decision. Nothing is placed and no client is contacted.",
         inputs=[
@@ -8047,8 +8047,41 @@ TOOLS: dict[str, Tool] = {
             ToolInput("reason", "string", "Why the campaign is opened, in the person's words. Needed to open", required=False),
             ToolInput("consent_expires_on", "string", "The last day the campaign's consent requests may be answered, YYYY-MM-DD, only as the person states it. Set at opening; leave out for none", required=False),
             ToolInput("chase_days", "string", "Days after each consent request is sent on which its adviser gets a task, such as 2,5, only as the person states them. Set at opening; leave out for none", required=False),
+            ToolInput("minimum_trade", "number", "The least a trade may be worth, in the firm's currency, only as the person states it. Set at opening; leave out for no minimum", required=False),
         ],
         output=ToolOutput("object", "The campaign with each mandate"),
+        roles_required={UserRole.PORTFOLIO_TEAM},
+    ),
+
+    # B-480: what a campaign would do before it is opened, and the report it closes on.
+    "preview_campaign_impact": Tool(
+        key="preview_campaign_impact",
+        name="Preview Campaign Impact",
+        speaking_agent="astra",
+        description="What a model-change campaign would do today for a model's approved version in force, before it is opened (or for the followers still to be proposed to). It writes nothing: no proposal, run, task or message. It says who is in scope, who would trade, who needs nothing, whose trades all fall under a minimum, who is not proposed and why, the sales and purchases on real prices (a mandate with no real price for something is listed and left out of the values), exit loads, what the sales would do to each taxpayer's gain budget, and who would need a new IPS version. Give minimum_trade only as the person states it: none is assumed. SIP money is not read, so never say a SIP would absorb a change. These are today's figures, not a promise of what opening raises. An adviser sees their own households. Never read to a client.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[
+            ToolInput("model", "string", "The model's name or id", required=True),
+            ToolInput("minimum_trade", "number", "A minimum trade to try, in the firm's currency, only as the person states it", required=False),
+        ],
+        output=ToolOutput("object", "Counts, values and each follower's outcome"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE,
+                        UserRole.BRANCH_LEADER},
+    ),
+
+    "close_model_campaign": Tool(
+        key="close_model_campaign",
+        name="Close Model Campaign",
+        speaking_agent="astra",
+        description="Closes a model-change campaign once its window has ended (or a newer version has superseded it) on a report that is kept once and never worked again: completion within the window by count and by assets on real prices (mandates with no real price are listed and left out), drift after execution against each mandate's IPS or the model's band, what the campaign's sales realised beside each taxpayer's gain budget, and every client not completed by name with the reason and the adviser's task. It places nothing, contacts nobody and changes no proposal or consent; it raises the adviser's task for an unfinished client not yet given one. Say the figures as read, and never that an exemption or harvest was preserved. Read a closed campaign's report with read_model_campaign. Portfolio team only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Close this campaign? Its report is frozen as the figures stand now. Nothing is placed and no client is contacted.",
+        inputs=[
+            ToolInput("model", "string", "The model's name or id, for its latest campaign", required=False),
+            ToolInput("campaign_id", "uuid", "The campaign, as read_model_campaign returned it", required=False),
+        ],
+        output=ToolOutput("object", "The campaign with its frozen close report"),
         roles_required={UserRole.PORTFOLIO_TEAM},
     ),
 

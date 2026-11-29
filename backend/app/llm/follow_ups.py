@@ -216,6 +216,11 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
                                          [("read_model", f"Show the {r['model']} model and its versions.")] if r.get("model") else []),
     "open_model_campaign": lambda i, r: ([("read_model_campaign", f"Who has not finished the {r['model']} campaign?")]
                                          if r.get("model") else []),
+    # A campaign's impact and its close (B-480).
+    "preview_campaign_impact": lambda i, r: ([("read_gain_budget", "Who is over or nearest their gain budget?"),
+                                              ("read_model", f"Show the {r['model']} model and its versions.")]
+                                             if r.get("model") else []),
+    "close_model_campaign": lambda i, r: [("read_construction_scoreboard", "Show the consent-to-execution measure.")],
     "move_mandate_model": lambda i, r: ([("read_model", f"Who follows the {r['name']} model now?")] if r.get("name") else []),
     # Consent requests (B-479).
     "read_consent_requests": lambda i, r: [("read_tasks", "What follow-ups are open?")],

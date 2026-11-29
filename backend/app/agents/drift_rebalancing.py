@@ -234,7 +234,7 @@ class DriftRebalancingAgent(BaseAgent):
         from app.aurea_core import model_campaign
 
         campaign = await model_campaign.for_run(s, ctx.firm, mandate, approved, policy, lines=lines,
-                                                asked=ov.get("campaign")) if approved else None
+                                                asked=ov.get("campaign"), preview=ov.get("campaign_preview")) if approved else None
 
         from app.core import foundation
         pol = await foundation.for_agent(ctx.session, ctx.firm, self.key)
@@ -379,6 +379,7 @@ class DriftRebalancingAgent(BaseAgent):
             funds={p["instrument_id"] for p in sensed["positions"] if p.get("diversified")},
             not_buyable=set(sensed.get("off_shelf") or []), schemes=plan, trim=trim, swap=sensed.get("campaign"),
             stand_ins={p["instrument_id"]: p["substitute_for"] for p in sensed.get("model_picks", []) if p.get("substitute_for")},
+            min_trade=(sensed.get("campaign") or {}).get("minimum_trade"),       # a campaign's stated minimum (B-480)
         )
         return result, limits
 
@@ -416,7 +417,8 @@ class DriftRebalancingAgent(BaseAgent):
         campaign = sensed.get("campaign")
         if campaign and not result.orders:
             # B-437: a campaign proposes orders or nothing, and says what stopped one.
-            ctx.run.context = {**(ctx.run.context or {}), "campaign_outcome": result.limitations}
+            ctx.run.context = {**(ctx.run.context or {}), "campaign_outcome": result.limitations,
+                               **({"campaign_dropped": result.dropped} if result.dropped else {})}
             return []
         if not result.needs_rebalance:
             return []
@@ -547,6 +549,8 @@ class DriftRebalancingAgent(BaseAgent):
             from app.aurea_core import model_campaign
 
             payload["campaign"] = model_campaign.stamp(campaign)
+            if result.dropped:            # trades under the campaign's stated minimum, listed and not placed (B-480)
+                payload["dropped_trades"] = {"minimum": campaign["minimum_trade"], "trades": result.dropped}
             if sensed.get("new_money"):
                 result.limitations.append("New money is not read first for a model-change instruction: its sales are proposed.")
         if sensed.get("gain_budget"):

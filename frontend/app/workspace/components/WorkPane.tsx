@@ -200,7 +200,7 @@ function ViewBody({ pane }: { pane: PaneMatch }) {
     case "analytics":
       return <AnalyticsView />;
     case "models":
-      return <ModelsView model={pane.query.model ?? null} tab={pane.query.tab ?? null} campaign={pane.query.campaign ?? null} />;
+      return <ModelsView model={pane.query.model ?? null} tab={pane.query.tab ?? null} campaign={pane.query.campaign ?? null} preview={pane.query.preview ?? null} minimum={pane.query.minimum ?? null} />;
     case "capacity":
       return <CapacityView />;
     case "agent_history":

@@ -5959,6 +5959,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._model_preview(tool_key, inputs))
         if tool_key == "open_model_campaign":
             return rows(*await self._campaign_preview(inputs))
+        if tool_key == "close_model_campaign":      # B-480
+            return rows(*await self._campaign_close_preview(inputs))
         if tool_key in ("record_fund_acceptance", "record_order_euin", "record_scheme_document", "record_distribution_disclosure",
                         "record_agreement_item", "record_aif_commitment", "record_aif_drawdown", "record_aif_payment", "record_estamp",
                         "record_trust_owners"):
