@@ -468,6 +468,9 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "record_party_father_name":
       return "/studio/aml";
     case "read_trades":
+    // The transaction register (B-466): a section of the Trades page.
+    case "read_transaction_register":
+    case "record_transaction_step":
       return onClient("/studio/trades");
     case "read_tax_documents":
     case "record_tax_document":

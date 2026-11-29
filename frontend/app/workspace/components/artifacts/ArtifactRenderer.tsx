@@ -56,6 +56,7 @@ import { ConsolidationCard } from "./ConsolidationCard";
 import { TransitionCard } from "./TransitionCard";
 import { AdvertisingCard, ComplaintsCard } from "./ComplaintsCard";
 import { ErrorRegisterCard } from "./ErrorRegisterCard";
+import { TransactionRegisterCard } from "./TransactionRegisterCard";
 import { KycCard, TaxRecordsCard } from "./IndiaKycCard";
 import { KycRegistryCard, MyKycCard } from "./IndiaKycRegistryCard";
 import { MyOnboardingCard } from "./MyOnboardingCard";
@@ -880,6 +881,10 @@ export function artifactCard(artifact: Artifact) {
       case "record_sebi_registration":
         if (!Array.isArray(artifact.result?.items)) return null;
         return <ComplianceCalendarCard result={artifact.result as any} />;
+      case "read_transaction_register":
+      case "record_transaction_step":
+        if (!Array.isArray(artifact.result?.items)) return null;
+        return <TransactionRegisterCard result={artifact.result as any} />;
       case "read_errors":
       case "record_error":
       case "record_error_step":

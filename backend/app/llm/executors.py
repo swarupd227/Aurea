@@ -60,6 +60,7 @@ from app.llm.kyc_registry_executors import KycRegistryExecutors
 from app.llm.client_onboarding_executors import ClientOnboardingExecutors
 from app.llm.india_batch_c_executors import IndiaBatchCExecutors
 from app.llm.error_register_executors import ErrorRegisterExecutors
+from app.llm.txn_register_executors import TxnRegisterExecutors
 from app.llm.india_rem_e_executors import IndiaRemEExecutors
 from app.llm.india_rem_d_executors import IndiaRemDExecutors
 from app.llm.india_governance_executors import IndiaGovernanceExecutors
@@ -129,7 +130,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -455,6 +456,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._india_data_map(),
             # The error register and error account (B-476): app/llm/error_register_executors.py.
             **self._error_register_map(),
+            # The transaction register (B-466): app/llm/txn_register_executors.py.
+            **self._txn_register_map(),
             # India row 13: app/llm/india_family_executors.py.
             **self._india_family_map(),
             # India row 14: app/llm/india_governance_executors.py.
@@ -5966,6 +5969,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._advice_audit_preview(tool_key, inputs))
         if tool_key in ("record_error", "record_error_step", "review_error"):      # B-476
             return rows(*await self._error_register_preview(tool_key, inputs))
+        if tool_key == "record_transaction_step":      # B-466
+            return rows(*await self._txn_register_preview(inputs))
         if tool_key == "record_tax_inputs":
             return rows(*await self._tax_inputs_preview(inputs))
         if tool_key in ("record_stated_return", "record_tax_review", "raise_harvest_tasks"):

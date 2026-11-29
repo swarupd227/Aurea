@@ -152,3 +152,5 @@ from app.models import manager_diligence  # noqa: F401,E402
 from app.models import illiquidity  # noqa: F401,E402
 # The error register and error account (B-476).
 from app.models import error_register  # noqa: F401,E402
+# The transaction register: submissions and their steps (B-466).
+from app.models import txn_register  # noqa: F401,E402

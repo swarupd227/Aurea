@@ -3,7 +3,8 @@
 Ten measures, each counted from what is on file, each with its definition and its count, and "not assessed" where nothing is recorded
 rather than a zero: cycle time by cohort, the straight-through rate with the manual touches counted, the book's KYC registry mix and
 re-KYC backlog (`kyc_registry`), first-attempt verification success and failures by cause (`identity_checks`), mandate registration and
-first-debit success (`sip_mandates`, `india_money`), transaction and registrar rejects by the cause a person recorded, nomination
+first-debit success (`sip_mandates`, `india_money`), transaction and registrar rejects by the cause a person recorded (with the
+transaction register's, `txn_register`, where one is recorded), nomination
 completeness across the book (`nomination_audit`), screening disposition time with the delta rescreen backlog (`screening_lists`), and
 suspicious-report timeliness with the monthly reports (`fiu_reports`). The last is read here by compliance alone and is left out of
 everyone else's reading, not blanked.
@@ -342,6 +343,7 @@ async def mandates(session: AsyncSession, firm: Firm) -> dict:
 
 # ── 6: rejects by cause ──────────────────────────────────────────────────────────────────────────────────────────
 async def rejects(session: AsyncSession, firm: Firm, cases: list, transfers: list) -> dict:
+    from app.aurea_core import txn_register
     from app.models.consolidation import ConsolidationStep
     from app.models.india_money import IndiaCredit
     from app.models.money_in import IncomingDeposit
@@ -357,9 +359,24 @@ async def rejects(session: AsyncSession, firm: Firm, cases: list, transfers: lis
         cause = " ".join(str(why or "").split())[:120] or "No reason recorded"
         s["causes"][cause] = s["causes"].get(cause, 0) + 1
 
+    # The transaction register (B-466): once a person has recorded a submission, what it covers is counted from it and an order on it
+    # is not counted again from the blotter. With nothing recorded this measure reads as before.
+    register = await txn_register.entries(session, firm)
+    if not any(i["source"] == "register" for i in register):
+        register = []
+    else:
+        sources["register_orders"] = {"label": "Orders on the transaction register", "submitted": 0, "rejected": 0, "causes": {}}
+        sources["register_service"] = {"label": "Service requests on the transaction register", "submitted": 0, "rejected": 0, "causes": {}}
+    for item in register:
+        key = "register_orders" if item["group"] == "order" else "register_service"
+        sources[key]["submitted"] += 1
+        if item["state"] == "rejected":
+            reject(key, item["cause_label"])
+    covered = {i["order"]["order_id"] for i in register if i["order"]}
+
     for o in await _rows(session, Order, firm.id):
         status = str(o.status)
-        if status in ("draft", "staged", "cancelled"):
+        if status in ("draft", "staged", "cancelled") or str(o.id) in covered:
             continue
         sources["orders"]["submitted"] += 1
         if status == "rejected":
@@ -396,9 +413,16 @@ async def rejects(session: AsyncSession, firm: Firm, cases: list, transfers: lis
             rows.append([s["label"], cause, f"{n} of {s['submitted']}" if s["submitted"] else str(n), _said(s["rate_pct"], "%")])
     submitted = sum(s["submitted"] for s in sources.values())
     rejected = sum(s["rejected"] for s in sources.values())
+    chips, extra = [], {}
+    if register:
+        got = txn_register.figures(register)
+        chips = [f"Straight-through {_said(got['stp_pct'], '%')}" + (f" ({got['straight_through']} of {got['answered']} answered)" if got["answered"] else ""),
+                 f"{got['touches']} manual touch(es) recorded, {got['waiting']} waiting"]
+        extra = {"register": got}
     return _metric("rejects", "Transaction and registrar rejects", "Rejected out of what was submitted, by the cause recorded; mandate failures are counted under mandates",
                    assessed=submitted > 0 or rejected > 0, count=f"{rejected} of {submitted} rejected", columns=["Where", "Cause", "Rejected", "Rate"], rows=rows,
-                   data={**sources, "submitted": submitted, "rejected": rejected, "rate_pct": _pct(rejected, submitted)}, view="/studio/consolidation")
+                   data={**sources, **extra, "submitted": submitted, "rejected": rejected, "rate_pct": _pct(rejected, submitted)}, chips=chips,
+                   view="/studio/trades" if register else "/studio/consolidation")
 
 
 # ── 7: nomination completeness ───────────────────────────────────────────────────────────────────────────────────

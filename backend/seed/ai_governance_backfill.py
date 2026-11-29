@@ -447,6 +447,11 @@ _TOOLS = [
      "Adds a root cause, a linked order, a cost from its document, a note or a withdrawal to an error. Confirm-gated, operations only."),
     ("review_error", "Review Error (tool)", "tool", "Head of Compliance", "medium",
      "Compliance closes, returns or reopens an error, never one the reviewer recorded; closing needs a root cause. Confirm-gated."),
+    # The transaction register (B-466).
+    ("read_transaction_register", "Read Transaction Register (tool)", "tool", "Head of Operations", "low",
+     "Reads recorded submissions to rails and registrars, rejects per hundred by cause and the straight-through rate. Staff only."),
+    ("record_transaction_step", "Record Transaction Step (tool)", "tool", "Head of Operations", "medium",
+     "Records a submission, its answer, a manual touch or a withdrawal, from a document. Writes no order, holding or cash. Confirm-gated."),
 ]
 
 # The planning engines (B-189): owned by the head of advice, who sets the assumptions they run on. Retirement and

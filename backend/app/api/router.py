@@ -162,3 +162,8 @@ api_router.include_router(consent_requests_api.router)
 from app.api import error_register as error_register_api  # noqa: E402
 
 api_router.include_router(error_register_api.router)
+
+# The transaction register (B-466).
+from app.api import txn_register as txn_register_api  # noqa: E402
+
+api_router.include_router(txn_register_api.router)

@@ -5,6 +5,7 @@ import { money, firmLocale } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 import { NavChips, SettlementChip } from "@/app/workspace/components/artifacts/TradesCard";
+import { TransactionRegisterSection } from "./TransactionRegisterSection";
 import { AllClients, ViewHeader } from "./ViewHeader";
 
 const th = "px-4 py-2 font-medium";
@@ -63,6 +64,7 @@ export function TradesView({ household = null }: { household?: string | null }) 
           </tbody>
         </table></div></Card>
       )}
+      <TransactionRegisterSection household={household} />
     </div>
   );
 }
