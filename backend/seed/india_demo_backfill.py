@@ -87,6 +87,10 @@ An invented dividend and rights issue (B-469, `seed/india_corporate_actions.py`)
 
 A consolidated statement file with timing breaks (B-470, `seed/india_statement_files.py`), with the invented fund purchases it is
 compared with, is added once, only where the account has no statement and holds none of those funds.
+The operations story (B-483, `seed/india_operations.py`): Core Balanced v2026.5 and its campaign, three approvals that wait for
+consent (one request sent with a last day and left unanswered, two simulated answers), owners, a review and a certificate on the
+statement file's breaks, and one wrong-plan error. It writes no holding, cash, lot or order, is added once, and leaves out any part
+a person's own record stands in the way of.
 
 Run: python -m seed.india_demo_backfill
 """
@@ -352,6 +356,12 @@ async def main() -> None:
         statement_skipped: list[str] = []
         statement_rows = await india_statement_files.add(s, firm, statement_skipped)
         await s.commit()
+        # B-483, after the statement file it certifies and on today's prices: the operations story, which writes no holding or cash.
+        from seed import india_operations
+
+        story_skipped: list[str] = []
+        story_rows = await india_operations.add(s, firm, story_skipped)
+        await s.commit()
         # B-448, on today's prices: the first sighting of each mandate outside a band, which the worker then keeps. A second run
         # the same day opens nothing.
         from app.aurea_core import construction_scoreboard
@@ -378,6 +388,9 @@ async def main() -> None:
     print(f"Mutual fund orders: {realised} demonstration record(s) given the day their funds were realised.")
     print(f"Statement file reconciliation: {statement_rows} demonstration record(s) added.")
     for line in statement_skipped:
+        print(f"SKIPPED. {line}")
+    print(f"Operations story: {story_rows} demonstration record(s) added.")
+    for line in story_skipped:
         print(f"SKIPPED. {line}")
     for line in old_budgets:
         print(f"GAIN BUDGET. {line}")

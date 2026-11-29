@@ -59,7 +59,8 @@ Do not approve a Mehta rebalancing proposal before question 7: an approved sale 
 
 ## 5. Governance set (as portfolio manager)
 13. "Show our model portfolios", then "Show Core Debt" and "Show Core Growth". (`read_model`)
-    Shows: three v2026.4 models on the 2026.4 vintage, five-point bands, two-person approval, next quarterly review.
+    Shows: three models on the 2026.4 vintage, five-point bands, two-person approval, next quarterly review. Core
+    Growth and Core Debt are at v2026.4; the L200-4 operations story puts Core Balanced at v2026.5, with its campaign.
     No mandate follows Core Debt.
 14. "What assumptions are the models built on?" (`read_assumption_set`)
 15. As the adviser again: "Rebalance Vivek Mehta's account", then Anjali Mehta's. (`run_agent`, Confirm card) Shows:

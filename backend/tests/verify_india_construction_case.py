@@ -432,9 +432,11 @@ async def governance_step(w: Walk) -> None:
     pm = UserRole.PORTFOLIO_TEAM
     whole = await w.ask("read_model", {}, pm)
     models = {m["name"]: m for m in whole["models"]}
-    check("three governed models, each v2026.4 on the 2026.4 vintage with a five-point band",
+    # The L200-4 operations story (B-483) puts Core Balanced forward again as v2026.5, on the same vintage and band.
+    check("three governed models on the 2026.4 vintage with a five-point band, Core Balanced at v2026.5",
           sorted((n, m["state"], m["label"], m["vintage"], m["drift_band"]) for n, m in models.items()),
-          [(n, "governed", "v2026.4", "2026.4", 0.05) for n in ("Core Balanced", case.MODEL, "Core Growth")])
+          [(n, "governed", "v2026.5" if n == "Core Balanced" else "v2026.4", "2026.4", 0.05)
+           for n in ("Core Balanced", case.MODEL, "Core Growth")])
     check("no mandate follows the third", (models[case.MODEL]["followers"], models["Core Growth"]["followers"] > 0), (0, True))
     debt = await w.ask("read_model", {"model": case.MODEL}, pm)
     check("the third names only instruments the firm holds", sorted((l["symbol"], l["target_weight"]) for l in debt["lines"]),

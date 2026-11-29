@@ -7,7 +7,9 @@ not silently mutate anyone's cash balance or tax lots. Computing entitlements an
 are explicit, auditable API actions (POST /api/corporate-actions/...), not something a
 backfill script should do on a client's book without a human in the loop.
 
-Idempotent: skips a firm that already has any CorporateAction row.
+Idempotent: skips a firm that already has any CorporateAction row. Writes nothing to an Indian firm (B-483): the event is an
+invented one from a custodian feed that does not exist there, and the Indian demonstration firm records its own from labelled
+notices (`seed/india_corporate_actions.py`).
 
     python -m seed.corporate_actions_backfill
 """
@@ -18,6 +20,7 @@ from datetime import date, timedelta
 
 from sqlalchemy import select
 
+from app.aurea_core import markets
 from app.core.db import SessionLocal, utcnow
 from app.core.logging import configure_logging, get_logger
 from app.models.corporate_actions import CorporateAction
@@ -33,9 +36,11 @@ async def backfill() -> None:
         created = 0
 
         for firm in firms:
+            if markets.code(firm.jurisdiction) == "IN":
+                continue
             existing = (await s.execute(
-                select(CorporateAction).where(CorporateAction.firm_id == firm.id)
-            )).scalar_one_or_none()
+                select(CorporateAction.id).where(CorporateAction.firm_id == firm.id).limit(1)
+            )).first()
             if existing is not None:
                 continue
 
