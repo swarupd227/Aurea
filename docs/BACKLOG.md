@@ -142,7 +142,6 @@ document at a time.
 | B-474 | Cash and NAV wait for settlement; orders released in cut-off waves | Blocked: owner decision (changes the paper venue and the rebalancer) | M |
 | B-475 | Disbursement checks before a payment | Not started. Drop candidate | S |
 | B-478 | PMS operations | Not started. APMI and benchmark data: licence | M |
-| B-481 | **Demo.** India operations scoreboard | Not started. Measures read not assessed until their item lands | M |
 | B-482 | Operations anchor map | Not started. Merge candidate | S |
 | B-483 | **Demo.** The operations story on the demonstration firm | Not started. Last | M |
 
@@ -245,6 +244,7 @@ A new product and who to offer it to: raised 22 Nov by a prospective client. The
 | B-492 | What the break queue left: nothing reminds anyone of the weekly review, and the match rate counts holdings and not cash | B-472 | 29 Nov, reported by the build |
 | B-493 | Clocks still counted on weekdays, whatever holiday list is recorded: FIU and PML clocks, deposit and senior holds, the Indian rebuy clear-on date, transition dates and onboarding clocks | B-468 | 29 Nov, reported by the build |
 | B-494 | An Indian dividend not yet posted can still be suggested as the cause of a cash break, though Indian issuer money never reaches account cash | B-469, B-470 | 29 Nov, reported by the B-469 build |
+| B-495 | What the operations scoreboard left: nobody can record a target for a measure, and payout adherence is not assessed until payout promises are built (B-473) | B-481 | 29 Nov, reported by the build |
 
 ## Parked until a client needs it
 
@@ -275,6 +275,7 @@ B-26 waits for a real custodian statement.
 
 | ID | Item | Proven so far |
 |---|---|---|
+| B-481 | India operations scoreboard: ten measures with numerators, denominators and the records behind each pass and miss, on a card and a Money and trades page; each role reads only what it may, and a client is refused | Built 29 Nov, merged locally, **not deployed**. Suite `verify_operations_scoreboard` 129 (on its branch). Windows: register and NAV 6 months, errors 365 days, reconciliation 7 days, the rest all on file. No target is assumed. No production frontend build or real-model check yet. Left: B-495 |
 | B-469 | Corporate actions for an Indian direct holder: a notice, record-date holders, one adviser task per account and event, an election from evidence before the deadline, posting and verification of dividend, IDCW, split, bonus, demerger, rights, buyback and open offer, and timeliness misses by name; Indian issuer money goes to the bank | Built 29 Nov, merged locally, **not deployed**. Suite `verify_holder_actions` 203 (on its branch). Buyback tax: counsel; event feed: licence; additional rights applications left out. Defaults to confirm: PMS accounts also credit the bank; paraplanners read firm-wide; an allotment with no election posts after the deadline, labelled; the verifier may be the poster; cost rules are assumed. No production frontend build, browser or real-model check yet. Left: B-494 |
 | B-468 | Exchange, clearing and fund holiday lists recorded from the circular: settlement, NAV day, fund settlement, SIP and systematic-transfer run days and the PMS monthly due day follow them | Built 29 Nov, merged locally, **not deployed**. Suite `verify_market_holidays` 112 (on its branch). Indian firms only; a systematic transfer now waits out weekends too; SEBI working days use the exchange list (assumed); no list is seeded. No production frontend build or real-model check yet. Left: B-493 |
 | B-472 | Break queue and reconciliation certificate: owners, status notes and expected days on breaks, age bands, match rate, a recorded weekly review, and a certificate per source and period that is refused while a break lacks a status and names what it does not cover | Built 29 Nov, merged locally, **not deployed**. Suite `verify_recon_queue` 105 (on its branch). Shown beside bills and reports and blocks nothing: whether it should block is an **owner decision**. With no age line recorded every standing break needs a status; advisers, paraplanners and research read figures only. No demonstration certificate (B-483), production frontend build or real-model check yet. Left: B-492 |
