@@ -276,6 +276,10 @@ export function artifactCard(artifact: Artifact) {
         if (!Array.isArray(artifact.result?.rows)) return null;
         return <ValuationSensitivityCard result={artifact.result as any} />;
       case "read_corporate_actions":
+      case "record_corporate_action":
+      case "record_election":
+      case "post_corporate_action_entitlement":
+      case "verify_entitlement":
         if (!Array.isArray(artifact.result?.actions)) return null;
         return <CorporateActionsCard result={artifact.result as any} />;
       case "read_sleeves":

@@ -61,6 +61,7 @@ NOT_MODELLED = [
     "Advance tax already paid, and relief for gains arising after an instalment date",
     "Dividends and interest",
     "TDS",
+    "Buyback proceeds (treatment awaiting counsel), shares accepted in an open offer and rights renounced",
 ]
 
 

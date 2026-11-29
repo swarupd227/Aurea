@@ -109,7 +109,7 @@ export const VIEWS: View[] = [
   { href: "/studio/reconciliation", label: "Reconciliation", icon: ArrowLeftRight, roles: [PT, O, C, B], intent: "operate", keywords: ["custodian", "statement", "breaks", "positions", "cash", "match"] },
   { href: "/studio/errors", label: "Error register", icon: TriangleAlert, roles: [PT, O, C, B], intent: "operate", keywords: ["error account", "wrong scheme", "wrong plan", "root cause", "missed cut-off", "wrong folio", "duplicate"] },
   { href: "/studio/valuations", label: "Valuations", icon: Landmark, roles: [PT, O, C, B], intent: "operate", keywords: ["private", "nav", "statement", "fund", "stated value"] },
-  { href: "/studio/corporate-actions", label: "Corporate actions", icon: Repeat, roles: [O, C], intent: "operate", keywords: ["splits", "dividends", "entitlements"] },
+  { href: "/studio/corporate-actions", label: "Corporate actions", icon: Repeat, roles: [A, P, O, C], intent: "operate", keywords: ["splits", "dividends", "bonus", "rights", "buyback", "elections", "entitlements"] },
   { href: "/studio/composites", label: "Composites", icon: LineChart, roles: [A, PT, R, C], intent: "operate", keywords: ["gips", "performance"] },
   { href: "/studio/analytics", label: "Analytics", icon: BarChart3, roles: [A, PT, R, B], intent: "operate", keywords: ["book", "allocation"] },
   { href: "/studio/models", label: "Models", icon: Scale, roles: [A, PT, R, C, B], intent: "operate", keywords: ["model portfolio", "committee", "version", "vintage", "coverage", "quarterly review", "retire", "campaign", "consent to execution"] },

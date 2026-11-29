@@ -151,14 +151,24 @@ async def dividends(session: AsyncSession, firm: Firm, person: Person, today: da
         return {**base, "state": "none_on_file", "total": 0.0, "payers": [], "said": "No dividend is on file for this tax year. That does not mean none was paid."}
     instruments = {i.id: i for i in (await session.execute(select(Instrument).where(Instrument.id.in_({t.instrument_id for t in txns if t.instrument_id} or [uuid.uuid4()])))).scalars().all()}
     by: dict = {}
+    stated: dict = {}        # tax deducted as a person read it off the statement (B-469), by payer
+    unstated: set = set()
     for t in txns:
         inst = instruments.get(t.instrument_id)
         slot = by.setdefault(t.instrument_id, {"payer": inst.name if inst else "Unknown payer", "symbol": inst.symbol if inst else None, "amount": 0.0})
         slot["amount"] += float(t.amount)
+        deducted = (t.lineage or {}).get("tax_deducted")
+        if deducted is None:
+            unstated.add(t.instrument_id)
+        else:
+            stated[t.instrument_id] = stated.get(t.instrument_id, 0.0) + float(deducted)
     payers = []
-    for slot in sorted(by.values(), key=lambda s: -s["amount"]):
+    for payer, slot in sorted(by.items(), key=lambda kv: -kv[1]["amount"]):
         over = slot["amount"] > threshold
-        payers.append({**slot, "amount": round(slot["amount"], 2), "tds": round(slot["amount"] * rate, 2) if over else 0.0, "over_threshold": over})
+        row = {**slot, "amount": round(slot["amount"], 2), "tds": round(slot["amount"] * rate, 2) if over else 0.0, "over_threshold": over}
+        if payer in stated:
+            row.update(tds=round(stated[payer], 2), tds_basis="partly_stated" if payer in unstated else "as_stated")
+        payers.append(row)
     total = round(sum(p["amount"] for p in payers), 2)
     tds = round(sum(p["tds"] for p in payers), 2)
     slab = _slab_tax_rate(person)
@@ -170,6 +180,9 @@ async def dividends(session: AsyncSession, firm: Firm, person: Person, today: da
         out.update(tax=tax, balance=round(tax - tds, 2), cess=law_figures.value("in_cess"))
     out["said"] = ("Dividends are taxed in the receiver's hands at slab. Tax is deducted by a payer only when what it paid the person in the year is above the threshold, "
                    "and what was deducted is credited against the tax. Surcharge is not applied here.")
+    if stated:
+        out["said"] += (" Where a statement gives the tax deducted, that figure is used" +
+                        ("; a payer marked partly stated has a payment with none stated, which counts as nil here." if stated.keys() & unstated else "."))
     return out
 
 

@@ -10,6 +10,10 @@ and is elected once; nothing is marked posted unless something is applied or a p
 was received; each goes on the ledger; a bonus issue captured through the API fires India's
 stripping guard; and the read carries the ids, names and deadlines the post tool needs.
 
+The arithmetic is the reading outside India (a US firm: money reaches the account's cash). The safety
+checks run on an Indian firm, where it goes to the holder's bank (B-469, proven in full by
+verify_holder_actions).
+
 Runs against a throwaway SQLite database so it needs no cloud connection.
 
     python -m tests.verify_corporate_actions
@@ -45,13 +49,14 @@ from app.models.corporate_actions import (
 )
 from app.models.enums import UserRole
 from app.models.governance import LedgerEntry
-from app.models.graph import Account, Household, LegalEntity, Mandate, Person
+from app.models.graph import Account, Household, LegalEntity, Mandate, Person, RelationshipEdge
 from app.models.identity import User
 from app.models.portfolio import Holding, Instrument, TaxLot, Transaction
 from app.models.tenant import Firm
 from app.provenance import ledger
 
 PASS, FAIL = [], []
+PROOF = "Signed election form, filed"
 
 
 def check(label: str, got, want) -> None:
@@ -87,7 +92,7 @@ def unscoped_signatures() -> list[str]:
 
 async def arithmetic(Session) -> None:
     async with Session() as s:
-        firm = Firm(id=uuid.uuid4(), name="Test", slug="test")
+        firm = Firm(id=uuid.uuid4(), name="Test", slug="test", jurisdiction="US", base_currency="USD")
         acct = Account(id=uuid.uuid4(), firm_id=firm.id, name="A1", currency="USD",
                        cash_balance=Decimal("1000"))
         inst = Instrument(id=uuid.uuid4(), firm_id=firm.id, symbol="AAA", name="Alpha",
@@ -185,14 +190,16 @@ async def arithmetic(Session) -> None:
         await s.refresh(merger)
         check("a voluntary event opens for election", merger.status, "election_open")
         await refused("an empty election is refused",
-                      engine.elect(s, merger_ent.id, choice="  ", **by), "choice")
+                      engine.elect(s, merger_ent.id, choice="  ", evidence=PROOF, **by), "choice")
         await refused("a choice too long to store is refused",
-                      engine.elect(s, merger_ent.id, choice="x" * 33, **by), "at most 32")
-        elected = await engine.elect(s, merger_ent.id, choice="stock", firm_id=firm.id, actor="adviser@test")
+                      engine.elect(s, merger_ent.id, choice="x" * 33, evidence=PROOF, **by), "at most 32")
+        await refused("an election with nothing to show it is refused",
+                      engine.elect(s, merger_ent.id, choice="stock", **by), "shows the client")
+        elected = await engine.elect(s, merger_ent.id, choice="stock", evidence=PROOF, firm_id=firm.id, actor="adviser@test")
         check("election recorded", elected.election_choice, "stock")
         check("election status", elected.status, "elected")
         await refused("re-electing after election is refused",
-                      engine.elect(s, merger_ent.id, choice="cash", **by), "not open for election")
+                      engine.elect(s, merger_ent.id, choice="cash", evidence=PROOF, **by), "not open for election")
         await refused("a voluntary event posted with no figures is refused",
                       engine.post_entitlement(s, merger_ent.id, **by), "amounts stated")
         await refused("an empty basis note states nothing either",
@@ -278,6 +285,8 @@ async def safety(Session) -> None:
         trust = LegalEntity(id=uuid.uuid4(), firm_id=india.id, household_id=household.id, name="Iyer Trust",
                             entity_type="trust")
         s.add(trust)
+        s.add(RelationshipEdge(firm_id=india.id, kind="adviser", from_type="user", from_id=users["adviser"].id,
+                               to_type="household", to_id=household.id))
         await s.flush()
         mandates = [Mandate(id=uuid.uuid4(), firm_id=india.id, person_id=person.id, name="Asha mandate",
                             mandate_type="advisory"),
@@ -357,12 +366,14 @@ async def safety(Session) -> None:
               len(harvest_guard.conflicts([{"side": "sell", "instrument_id": str(ids["tcs"]),
                                             "account_id": held.get("account_id"), "est_realised_gain": -5}], rules)), 1)
 
+        paid_on = date.today() - timedelta(days=5)
         status, dividend = await call("ops", "POST", "", {
             "instrument_id": str(ids["tcs"]), "action_type": "cash_dividend", "details": {"cash_per_share": 4},
-            "payable_date": "2026-12-15"})
+            "record_date": record.isoformat(), "payable_date": paid_on.isoformat()})
         check("a dividend is captured", status, 200)
         status, rights = await call("ops", "POST", "", {
             "instrument_id": str(ids["tcs"]), "action_type": "rights_issue", "is_voluntary": True,
+            "record_date": record.isoformat(), "details": {"new_shares": 1, "held_shares": 2, "price": 100},
             "election_deadline": "2030-03-05T17:00:00"})
         check("a voluntary rights issue is captured", status, 200)
 
@@ -382,8 +393,11 @@ async def safety(Session) -> None:
         vid = (await call("ops", "GET", f"/{rights['id']}/entitlements"))[1]["items"][0]["id"]
         check("another firm cannot list them", (await call("outsider", "GET", f"/{dividend['id']}/entitlements"))[0], 404)
         check("nor sees the events", (await call("outsider", "GET", ""))[1]["items"], [])
-        for key in ("outsider", "outadmin"):
+        check("another firm's operations may not elect at all",
+              (await call("outsider", "POST", f"/entitlements/{vid}/elect", {"choice": "apply"}))[0], 403)
+        for key in ("outadmin",):
             check(f"{key}: elect", (await call(key, "POST", f"/entitlements/{vid}/elect", {"choice": "apply"}))[0], 404)
+        for key in ("outsider", "outadmin"):
             check(f"{key}: post", (await call(key, "POST", f"/entitlements/{eid}/post", {}))[0], 404)
             check(f"{key}: post with figures",
                   (await call(key, "POST", f"/entitlements/{vid}/post", {"cash_amount": 1}))[0], 404)
@@ -441,7 +455,7 @@ async def safety(Session) -> None:
                   (one["client"], one["account_name"], one["shares_entitled"], one["status"]),
                   ("Iyer Family", "Asha demat", 10.0, "pending"))
             check("the dates", (div_view["payable_date"], by_type[BONUS_ISSUE]["record_date"]),
-                  ("2026-12-15", record.isoformat()))
+                  (paid_on.isoformat(), record.isoformat()))
             check("a deadline given with no zone is on the firm's clock",
                   (rights_view["deadline_date"], rights_view["deadline_time"], rights_view["deadline_passed"]),
                   ("2030-03-05", "17:00", False))
@@ -468,7 +482,10 @@ async def safety(Session) -> None:
 
         status, body = await call("ops", "POST", f"/entitlements/{vid}/post", {})
         check("the route refuses an empty voluntary post", (status, "amounts stated" in body["detail"]), (422, True))
-        status, body = await call("adviser", "POST", f"/entitlements/{vid}/elect", {"choice": "apply"})
+        check("operations records no election",
+              (await call("ops", "POST", f"/entitlements/{vid}/elect", {"choice": "apply"}))[0], 403)
+        status, body = await call("adviser", "POST", f"/entitlements/{vid}/elect",
+                                  {"choice": "apply", "quantity": 5, "evidence": PROOF})
         check("an adviser records the firm's own election", (status, body["status"]), (200, "elected"))
 
         print("\n=== two posts apply once ===")
@@ -502,7 +519,7 @@ async def safety(Session) -> None:
                 Transaction.account_id == ids["account"], Transaction.txn_type == "dividend"))).scalar_one()
             entries = (await s.execute(select(LedgerEntry).where(
                 LedgerEntry.firm_id == ids["india"], LedgerEntry.event_type == "corporate_action_posted"))).scalars().all()
-        check("paid once: cash, trade record and ledger", (float(cash), paid, len(entries)), (540.0, 1, 1))
+        check("paid once, to the bank: cash unchanged, one trade record and ledger entry", (float(cash), paid, len(entries)), (500.0, 1, 1))
         check("the other firm's ledger is untouched", await _ledger_count(Session, ids["other"]), 0)
 
 

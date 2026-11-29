@@ -1,4 +1,4 @@
-"""Corporate actions: entitlement computation and posting (L200-4 §5.1 steps 2, 4, 6).
+"""Corporate actions: entitlement computation, election and posting (L200-4 §5.1 steps 2 to 4, 6).
 
 Mandatory cash dividends, splits and returns of capital are posted from the terms on record,
 because the arithmetic is deterministic. A voluntary event, or any other type (merger, spin-off,
@@ -6,24 +6,28 @@ rights issue, tender offer, stock dividend, bonus issue), changes nothing this m
 out: `post_entitlement` records the figures a person states for it and refuses when they state
 none, rather than inventing a fair-value split it has no market data to compute.
 
+For an Indian direct holder (the household's market), `holder_actions` holds the notice terms, the
+election rules, the posting of bonus, demerger, rights, buyback, open offer and IDCW reinvestment,
+verification and tasks: money goes to the holder's bank and account cash never changes.
+
 Every read and write is scoped to a firm: another firm's event or entitlement reads as not found.
 Electing and posting lock the entitlement and re-read its status, so each happens once, and each
 goes on the ledger.
 
-No historical position tracking exists yet, so entitlement is computed off the account's
-current Holding as of now, not a true as-of-record-date snapshot — a disclosed
-simplification worth revisiting once corporate-actions volume justifies it.
+Entitlement is the book as it stood at the record date (`reconciliation.book_as_of`): the position
+before the ex date where one is recorded, so a later buyer gets nothing. An event with no record date
+(not computed for an Indian firm) is worked from the holdings as they stand now, and says so.
 """
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, wash_sale
+from app.aurea_core import firm_time, markets, reconciliation, wash_sale
 from app.core.db import utcnow
 from app.foundation import owners
 from app.models.corporate_actions import ACTION_TYPES, BONUS_ISSUE, CorporateAction, CorporateActionEntitlement
@@ -99,14 +103,23 @@ def _owned_elsewhere(firm: Firm) -> str | None:
 
 
 def post_block(firm: Firm, action: CorporateAction, row: CorporateActionEntitlement,
-               *, holding_on_file: bool) -> tuple[str, str] | None:
+               *, holding_on_file: bool, direct: bool = False) -> tuple[str, str] | None:
     """Why this entitlement cannot be posted from its terms alone, as (chip, sentence); None when it can.
-    One reading for the conversation, the page and the write."""
+    One reading for the conversation, the page and the write. `direct`: the holder is an Indian direct holder."""
     if _is_posted(row):
         return ("posted", "Entitlement already posted — corporate actions post exactly once.")
     if keeper := _owned_elsewhere(firm):
         return (f"kept by {keeper}",
                 f"{keeper} keeps this firm's book, so the event is posted there and arrives by sync.")
+    from app.aurea_core import holder_actions
+
+    if direct and holder_actions.works_out(action):
+        if found := holder_actions.block(action, row, firm_time.today(firm)):
+            return found
+        if action.action_type in _SPLITS and not holding_on_file:
+            return ("holding gone",
+                    "The holding this entitlement was worked from is no longer on file, so the split cannot be applied.")
+        return None
     if not is_mechanical(action):
         kind = ("voluntary " if action.is_voluntary else "") + action.action_type.replace("_", " ")
         return ("needs amounts",
@@ -173,8 +186,13 @@ async def holder(session: AsyncSession, account_id: uuid.UUID, *, firm_id: uuid.
 
 
 def entitlement_view(firm: Firm, action: CorporateAction, row: CorporateActionEntitlement,
-                     *, holding_on_file: bool) -> dict:
-    block = post_block(firm, action, row, holding_on_file=holding_on_file)
+                     *, holding_on_file: bool, direct: bool = False) -> dict:
+    from app.aurea_core import holder_actions
+
+    block = post_block(firm, action, row, holding_on_file=holding_on_file, direct=direct)
+    ratio = holder_actions.ratio_shares(action, row.shares_entitled)
+    open_election = (holder_actions.takes_election(action) and row.status == "pending" and row.posted_at is None
+                     and not deadline_view(firm, action.election_deadline)["deadline_passed"])
 
     def figure(v):
         return float(v) if v is not None else None
@@ -190,20 +208,36 @@ def entitlement_view(firm: Firm, action: CorporateAction, row: CorporateActionEn
         "elected_on": on(row.election_made_at), "posted_on": on(row.posted_at),
         "cash_amount": figure(row.cash_amount), "share_amount": figure(row.share_amount),
         "postable": block is None, "post_block": block[0] if block and block[0] != "posted" else None,
+        # B-469: the election as recorded, what the notice's ratio gives, and where verification stands.
+        "direct_holder": direct, "elected_quantity": figure(row.elected_quantity), "evidence": row.evidence_ref,
+        "ratio_shares": figure(ratio), "election_open": open_election, "tax_deducted": figure(row.tax_deducted),
+        "verified_on": on(row.verified_at), "verified_by": row.verified_by, "claim": row.claim_detail,
+        "verifiable": row.posted_at is not None and row.status in ("posted", "claim_raised"),
+        "basis": row.cost_basis_adjustment or {},
     }
 
 
-async def holders(session: AsyncSession, action: CorporateAction, *, firm_id: uuid.UUID) -> list[dict]:
-    """Every entitlement under one of this firm's events: those still open first, then by client and account."""
+async def holders(session: AsyncSession, action: CorporateAction, *, firm_id: uuid.UUID,
+                  households: set[str] | None = None) -> list[dict]:
+    """Every entitlement under one of this firm's events: those still open first, then by client and account.
+    `households`: only these households' holders (an adviser reads their own)."""
+    from app.aurea_core import holder_actions
+
     firm = await session.get(Firm, firm_id)
     rows = (await session.execute(select(CorporateActionEntitlement).where(
         CorporateActionEntitlement.corporate_action_id == action.id,
         CorporateActionEntitlement.firm_id == firm_id))).scalars().all()
     out = []
     for row in rows:
+        account = await _owned(session, Account, row.account_id, firm_id=firm_id)
+        home = await holder_actions.household_of(session, firm, account) if account else None
+        if households is not None and (home is None or str(home.id) not in households):
+            continue
         holding = await _owned(session, Holding, row.holding_id, firm_id=firm_id)
-        out.append({**entitlement_view(firm, action, row, holding_on_file=holding is not None),
-                    **await holder(session, row.account_id, firm_id=firm_id)})
+        direct = account is not None and await holder_actions.is_direct(session, firm, account)
+        out.append({**entitlement_view(firm, action, row, holding_on_file=holding is not None, direct=direct),
+                    **await holder(session, row.account_id, firm_id=firm_id),
+                    "household_id": str(home.id) if home else None})
     return sorted(out, key=lambda e: (e["posted_on"] is not None, e["client"] or "", e["account_name"] or ""))
 
 
@@ -219,8 +253,10 @@ def deadline_view(firm: Firm, deadline: datetime | None) -> dict:
 
 async def read(session: AsyncSession, *, firm_id: uuid.UUID, status: str | None = None,
                corporate_action_id: uuid.UUID | None = None, client: str | None = None,
-               limit: int | None = READ_LIMIT) -> list[dict]:
-    """The firm's events with their dates and each holder's entitlement."""
+               limit: int | None = READ_LIMIT, households: set[str] | None = None) -> list[dict]:
+    """The firm's events with their dates, terms and each holder's entitlement."""
+    from app.aurea_core import holder_actions
+
     firm = await session.get(Firm, firm_id)
     if corporate_action_id is not None:
         actions = [await _action(session, corporate_action_id, firm_id=firm_id)]
@@ -232,7 +268,7 @@ async def read(session: AsyncSession, *, firm_id: uuid.UUID, status: str | None 
     wanted = (client or "").strip().lower()
     left, out = limit, []
     for a in actions:
-        every = await holders(session, a, firm_id=firm_id)
+        every = await holders(session, a, firm_id=firm_id, households=households)
         matching = [e for e in every if wanted in (e["client"] or "").lower()] if wanted else every
         if wanted and not matching:
             continue
@@ -247,10 +283,73 @@ async def read(session: AsyncSession, *, firm_id: uuid.UUID, status: str | None 
             "ex_date": a.ex_date.isoformat() if a.ex_date else None,
             "payable_date": a.payable_date.isoformat() if a.payable_date else None,
             **deadline_view(firm, a.election_deadline),
+            "terms": holder_actions.terms_view(firm, a), "document": (a.details or {}).get("document"),
+            "basis": position_words(a), "rule": holder_actions.rules_view(firm, a),
+            "choices": list(holder_actions.CHOICES.get(a.action_type, {})),
             "entitlement_count": len(every), "entitlements_posted": sum(1 for e in every if e["posted_on"]),
             "entitlements": shown, "entitlements_not_shown": len(matching) - len(shown),
         })
     return out
+
+
+# ── the position at the record date ──────────────────────────────────────────
+
+def position_day(action: CorporateAction) -> date | None:
+    """The day whose closing book decides entitlement: the day before the ex date where one is recorded on or before the
+    record date (a trade from the ex date on carries no entitlement), else the record date itself."""
+    if action.record_date is None:
+        return None
+    if action.ex_date and action.ex_date <= action.record_date:
+        return action.ex_date - timedelta(days=1)
+    return action.record_date
+
+
+def position_words(action: CorporateAction) -> str:
+    if action.record_date is None:
+        return "Holdings as they stand now (no record date)"
+    if action.ex_date and action.ex_date <= action.record_date:
+        return f"Held before the ex date {action.ex_date.isoformat()}"
+    return f"Held at the end of the record date {action.record_date.isoformat()}"
+
+
+async def holders_at(session: AsyncSession, action: CorporateAction, *, firm_id: uuid.UUID) -> tuple[list[tuple], list[str]]:
+    """((account id, holding id or None, quantity) for each of the firm's accounts holding the instrument at the record
+    date, and the names of accounts whose book cannot be taken back to that day). With no record date, the holdings as
+    they stand."""
+    holdings = (await session.execute(select(Holding).where(
+        Holding.firm_id == firm_id, Holding.instrument_id == action.instrument_id)
+        .order_by(Holding.account_id, Holding.id))).scalars().all()
+    day = position_day(action)
+    if day is None:
+        return [(h.account_id, h.id, h.quantity) for h in holdings], []
+    on_file: dict = {}
+    for h in holdings:
+        on_file.setdefault(h.account_id, h.id)
+    traded = (await session.execute(select(Transaction.account_id).where(
+        Transaction.firm_id == firm_id, Transaction.instrument_id == action.instrument_id).distinct())).scalars().all()
+    found, unworked = [], []
+    for account_id in sorted(set(on_file) | set(traded), key=str):
+        account = await _owned(session, Account, account_id, firm_id=firm_id)
+        if account is None:
+            continue
+        book = await reconciliation.book_as_of(session, account, day)
+        if action.instrument_id in book["not_comparable"]:
+            unworked.append(account.name)
+            continue
+        quantity = book["positions"].get(action.instrument_id, Decimal(0))
+        if quantity > 0:
+            found.append((account_id, on_file.get(account_id), quantity))
+    return found, unworked
+
+
+async def _computable(session: AsyncSession, action: CorporateAction, *, firm_id: uuid.UUID) -> tuple[list[tuple], list[str]]:
+    firm = await session.get(Firm, firm_id)
+    market = markets.for_firm(firm)
+    if action.record_date is None and market and market.code == "IN":
+        raise CorporateActionError("This event has no record date on file, and entitlement is the position at it.")
+    if action.record_date and action.record_date > firm_time.today(firm):
+        raise CorporateActionError("The record date has not arrived, so the position at it is not known yet.")
+    return await holders_at(session, action, firm_id=firm_id)
 
 
 # ── capture, entitlement, election, posting ──────────────────────────────────
@@ -286,39 +385,50 @@ async def create_action(
 async def prepare_compute(session: AsyncSession, corporate_action_id: uuid.UUID, *, firm_id: uuid.UUID) -> dict:
     """What computing would add. Writes nothing."""
     action = await _action(session, corporate_action_id, firm_id=firm_id)
-    held = (await session.execute(select(Holding.account_id).where(
-        Holding.firm_id == firm_id, Holding.instrument_id == action.instrument_id))).scalars().all()
+    found, unworked = await _computable(session, action, firm_id=firm_id)
+    held = [account_id for account_id, _holding, _quantity in found]
     done = set((await session.execute(select(CorporateActionEntitlement.account_id).where(
         CorporateActionEntitlement.corporate_action_id == action.id,
         CorporateActionEntitlement.firm_id == firm_id))).scalars().all())
     return {"action": action, "instrument": await _owned(session, Instrument, action.instrument_id, firm_id=firm_id),
-            "holders": len(held), "new": sum(1 for account in held if account not in done), "existing": len(done)}
+            "holders": len(held), "new": sum(1 for account in held if account not in done), "existing": len(done),
+            "basis": position_words(action), "unworked": unworked}
 
 
-async def prepare_post(session: AsyncSession, entitlement_id: uuid.UUID, *, firm_id: uuid.UUID) -> dict:
+async def prepare_post(session: AsyncSession, entitlement_id: uuid.UUID, *, firm_id: uuid.UUID,
+                       **figures) -> dict:
     """What posting from a conversation would refuse, and what it would do. Writes nothing. An event whose
-    terms do not say what posting does is refused: it would post nothing, and a posting cannot be undone."""
+    terms do not say what posting does is refused: it would post nothing, and a posting cannot be undone.
+    For an Indian direct holder, `figures` are what a person read off the advice (`holder_actions.plan`)."""
+    from app.aurea_core import holder_actions
+
     row = await _entitlement(session, entitlement_id, firm_id=firm_id)
     action = await _action(session, row.corporate_action_id, firm_id=firm_id)
+    firm = await session.get(Firm, firm_id)
     holding = await _owned(session, Holding, row.holding_id, firm_id=firm_id)
-    block = post_block(await session.get(Firm, firm_id), action, row, holding_on_file=holding is not None)
+    account = await _owned(session, Account, row.account_id, firm_id=firm_id)
+    direct = account is not None and await holder_actions.is_direct(session, firm, account)
+    given = {k: v for k, v in figures.items() if v is not None and str(v).strip() != ""}
+    named = {"row": row, "action": action, **await holder(session, row.account_id, firm_id=firm_id),
+             "instrument": await _owned(session, Instrument, action.instrument_id, firm_id=firm_id)}
+    if direct and holder_actions.works_out(action):
+        if _is_posted(row) or _owned_elsewhere(firm):
+            raise CorporateActionError(post_block(firm, action, row, holding_on_file=holding is not None)[1])
+        plan = await holder_actions.plan(session, firm, action, row, account, holding, **given)
+        return {**named, "direct": True, "plan": plan}
+    block = post_block(firm, action, row, holding_on_file=holding is not None)
     if block:
         raise CorporateActionError(block[1])
-    return {"row": row, "action": action, "effect": mechanical_effect(action, row.shares_entitled),
-            **await holder(session, row.account_id, firm_id=firm_id),
-            "instrument": await _owned(session, Instrument, action.instrument_id, firm_id=firm_id)}
+    if given:
+        raise CorporateActionError("This event posts from the terms on record, so it takes no figures.")
+    return {**named, "direct": False, "effect": mechanical_effect(action, row.shares_entitled)}
 
 
 async def compute_entitlements(session: AsyncSession, corporate_action_id: uuid.UUID, *,
                                firm_id: uuid.UUID) -> list[CorporateActionEntitlement]:
-    """One entitlement row per account currently holding the instrument."""
+    """One entitlement row per account holding the instrument at the record date."""
     action = await _action(session, corporate_action_id, firm_id=firm_id)
-
-    holdings = (await session.execute(
-        select(Holding).where(
-            Holding.firm_id == firm_id, Holding.instrument_id == action.instrument_id
-        )
-    )).scalars().all()
+    found, _unworked = await _computable(session, action, firm_id=firm_id)
 
     existing = {
         e.account_id for e in (await session.execute(
@@ -330,12 +440,12 @@ async def compute_entitlements(session: AsyncSession, corporate_action_id: uuid.
     }
 
     created = []
-    for h in holdings:
-        if h.account_id in existing:
+    for account_id, holding_id, quantity in found:
+        if account_id in existing:
             continue
         row = CorporateActionEntitlement(
-            firm_id=firm_id, corporate_action_id=action.id, account_id=h.account_id,
-            holding_id=h.id, status="pending", shares_entitled=h.quantity,
+            firm_id=firm_id, corporate_action_id=action.id, account_id=account_id,
+            holding_id=holding_id, status="pending", shares_entitled=quantity,
         )
         session.add(row)
         created.append(row)
@@ -347,30 +457,36 @@ async def compute_entitlements(session: AsyncSession, corporate_action_id: uuid.
 
 
 async def elect(session: AsyncSession, entitlement_id: uuid.UUID, *, firm_id: uuid.UUID, choice: str,
-                actor: str) -> CorporateActionEntitlement:
-    """Record one holder's choice, once."""
+                actor: str, evidence: str | None = None, quantity=None) -> CorporateActionEntitlement:
+    """Record one holder's choice, once, before the deadline, with what shows the client made it. Who may record is
+    `holder_actions.record_election`'s to check."""
+    from app.aurea_core import holder_actions
+
     row = await _entitlement(session, entitlement_id, firm_id=firm_id, lock=True)
-    if row.status != "pending" or row.posted_at is not None:
-        raise CorporateActionError(f"Entitlement is '{row.status}', not open for election.")
-    choice = (choice or "").strip()
-    limit = CorporateActionEntitlement.election_choice.type.length
-    if not choice or len(choice) > limit:
-        raise CorporateActionError(f"An election needs a choice of at most {limit} characters.")
-    row.election_choice = choice
+    action = await _action(session, row.corporate_action_id, firm_id=firm_id)
+    firm = await session.get(Firm, firm_id)
+    account = await _owned(session, Account, row.account_id, firm_id=firm_id)
+    direct = account is not None and await holder_actions.is_direct(session, firm, account)
+    values = holder_actions.check_election(firm, action, row, direct=direct, choice=choice, quantity=quantity,
+                                           evidence=evidence)
+    row.election_choice = values["choice"]
+    row.elected_quantity = values["quantity"]
+    row.evidence_ref = values["evidence"]
     row.election_made_at = utcnow()
     row.election_made_by = actor[:CorporateActionEntitlement.election_made_by.type.length]
     row.status = "elected"
     await session.flush()
     await ledger.append_entry(session, firm_id=firm_id, event_type="corporate_action_elected", actor=actor, content={
         "entitlement_id": str(row.id), "corporate_action_id": str(row.corporate_action_id),
-        "account_id": str(row.account_id), "choice": choice})
+        "account_id": str(row.account_id), "choice": row.election_choice,
+        "quantity": str(values["quantity"]) if values["quantity"] is not None else None, "evidence": row.evidence_ref})
     return row
 
 
 async def post_entitlement(
     session: AsyncSession, entitlement_id: uuid.UUID, *, firm_id: uuid.UUID, actor: str,
     cash_amount: float | None = None, share_amount: float | None = None,
-    cost_basis_adjustment: dict | None = None,
+    cost_basis_adjustment: dict | None = None, tax_deducted=None, effective_on=None, document: str | None = None,
 ) -> CorporateActionEntitlement:
     """Post the entitlement, once. A mandatory dividend, split or return of capital is applied to the
     account's cash, holding and tax lots from the terms on record. Anything else records the figures a
@@ -386,19 +502,33 @@ async def post_entitlement(
         raise CorporateActionNotFound(f"Account {row.account_id} not found.")
     holding = await _owned(session, Holding, row.holding_id, firm_id=firm_id, lock=True)
 
-    applied = is_mechanical(action)
-    stated = cash_amount is not None or share_amount is not None or bool(cost_basis_adjustment)
-    block = post_block(firm, action, row, holding_on_file=holding is not None)
-    # Stated figures answer one block only: that the terms alone do not say what happens.
-    if block and (applied or not stated or _owned_elsewhere(firm)):
-        raise CorporateActionError(block[1])
+    from app.aurea_core import holder_actions
 
-    if applied:
-        await _apply_mechanical(session, action, row, account, holding)
+    if await holder_actions.is_direct(session, firm, account) and holder_actions.works_out(action):
+        if _owned_elsewhere(firm):
+            raise CorporateActionError(post_block(firm, action, row, holding_on_file=holding is not None)[1])
+        if cost_basis_adjustment:
+            raise CorporateActionError("Cost is worked out from the notice's terms for this holder, so none is typed.")
+        plan = await holder_actions.plan(
+            session, firm, action, row, account, holding, cash_amount=cash_amount, share_amount=share_amount,
+            tax_deducted=tax_deducted, effective_on=effective_on, document=document)
+        applied = await holder_actions.apply(session, firm, action, row, account, holding, plan)
     else:
-        row.cash_amount = _d(cash_amount) if cash_amount is not None else None
-        row.share_amount = _d(share_amount) if share_amount is not None else None
-        row.cost_basis_adjustment = cost_basis_adjustment or {}
+        if tax_deducted is not None or effective_on is not None:
+            raise CorporateActionError("Tax deducted and the day credited are recorded for an Indian direct holder only.")
+        applied = is_mechanical(action)
+        stated = cash_amount is not None or share_amount is not None or bool(cost_basis_adjustment)
+        block = post_block(firm, action, row, holding_on_file=holding is not None)
+        # Stated figures answer one block only: that the terms alone do not say what happens.
+        if block and (applied or not stated or _owned_elsewhere(firm)):
+            raise CorporateActionError(block[1])
+
+        if applied:
+            await _apply_mechanical(session, action, row, account, holding)
+        else:
+            row.cash_amount = _d(cash_amount) if cash_amount is not None else None
+            row.share_amount = _d(share_amount) if share_amount is not None else None
+            row.cost_basis_adjustment = cost_basis_adjustment or {}
 
     row.posted_at = utcnow()
     row.status = "posted"
@@ -411,15 +541,19 @@ async def post_entitlement(
         "entitlement_id": str(row.id), "corporate_action_id": str(action.id), "account_id": str(row.account_id),
         "action_type": action.action_type, "shares_entitled": text(row.shares_entitled),
         "cash_amount": text(row.cash_amount), "share_amount": text(row.share_amount),
-        "cost_basis_adjustment": row.cost_basis_adjustment or {},
+        "cost_basis_adjustment": row.cost_basis_adjustment or {}, "tax_deducted": text(row.tax_deducted),
         # False: the figures were recorded as stated, and no cash, holding or tax lot was changed.
         "book_changed": applied})
     return row
 
 
 async def _apply_mechanical(session: AsyncSession, action: CorporateAction, row: CorporateActionEntitlement,
-                            account: Account, holding: Holding | None) -> None:
+                            account: Account, holding: Holding | None, *, bank: dict | None = None) -> None:
+    """`bank`: the money went to the holder's bank (an Indian direct holder), so account cash is left alone; it carries
+    what the transaction records about it, and under "on" the day it was credited."""
     details = action.details or {}
+    lineage = {k: v for k, v in bank.items() if k != "on"} if bank else {"corporate_action_id": str(action.id)}
+    paid_on = bank["on"] if bank else None
 
     if action.action_type == "cash_dividend":
         per_share = _d(details.get("cash_per_share"))
@@ -450,7 +584,8 @@ async def _apply_mechanical(session: AsyncSession, action: CorporateAction, row:
     elif action.action_type == "return_of_capital":
         per_share = _d(details.get("cash_per_share"))
         amount = (_d(row.shares_entitled) * per_share).quantize(Decimal("0.01"))
-        account.cash_balance = _d(account.cash_balance) + amount
+        if bank is None:
+            account.cash_balance = _d(account.cash_balance) + amount
         row.cash_amount = amount
         if holding is not None:
             lots = (await session.execute(
@@ -468,6 +603,6 @@ async def _apply_mechanical(session: AsyncSession, action: CorporateAction, row:
         session.add(Transaction(
             firm_id=action.firm_id, account_id=account.id, instrument_id=action.instrument_id,
             txn_type="distribution", quantity=row.shares_entitled, price=per_share, amount=amount,
-            trade_date=action.payable_date or await firm_time.today_of(session, action.firm_id),
-            lineage={"corporate_action_id": str(action.id)},
+            trade_date=paid_on or action.payable_date or await firm_time.today_of(session, action.firm_id),
+            lineage=lineage,
         ))

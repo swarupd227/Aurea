@@ -9,15 +9,20 @@ import { titleCase, money, firmLocale } from "@/lib/format";
 import { withRef } from "@/lib/refs";
 import { useViewNav } from "./ViewNav";
 import { ViewHeader, chip } from "./ViewHeader";
+import { CorporateActionTimeliness } from "@/app/workspace/components/artifacts/CorporateActionsCard";
 
 const STATUSES = ["announced", "election_open", "election_closed", "posted", "verified"];
 const STATUS_COLOR: Record<string, string> = {
   announced: "bg-border-soft text-ink-muted", election_open: "bg-warn-bg text-warn",
   election_closed: "bg-warn-bg text-warn", posted: "bg-ok-bg text-ok", verified: "bg-ok-bg text-ok",
+  claim_raised: "bg-warn-bg text-warn",
 };
 
-// Who may post: the roles of the post route and the post tool.
+// Who may post and verify: the roles of the post route and of the post and verify tools.
 const POSTERS = ["operations", "admin"];
+// Who records an election, and who records a notice and computes entitlements.
+const ELECTORS = ["adviser", "paraplanner"];
+const CAPTURERS = ["operations", "compliance", "admin"];
 
 /** The action in words, for a sentence: "the ABC Cash dividend payable 2026-11-15". */
 const actionName = (a: any) =>
@@ -28,16 +33,15 @@ function EntitlementRow({ entitlement, action, onPosted }: { entitlement: any; a
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canPost = POSTERS.includes(getUser()?.role);
+  const canElect = ELECTORS.includes(getUser()?.role);
+  const whose = `${entitlement.client ? `${entitlement.client}'s` : "one account's"} entitlement`
+    + `${entitlement.account_name ? ` on ${entitlement.account_name}` : ""} under ${actionName(action)}`;
 
   async function post() {
     if (nav.say) {
       const figures = `${entitlement.shares_entitled.toLocaleString(firmLocale())} share(s)`
         + `${entitlement.cash_amount !== null ? ` and ${money(entitlement.cash_amount)} cash` : ""}`;
-      return nav.say(withRef(
-        `Post ${entitlement.client ? `${entitlement.client}'s` : "one account's"} entitlement`
-        + `${entitlement.account_name ? ` on ${entitlement.account_name}` : ""} under ${actionName(action)}: ${figures}.`
-        + " Posting cannot be undone.",
-        "entitlement", entitlement.id));
+      return nav.say(withRef(`Post ${whose}: ${figures}. Posting cannot be undone.`, "entitlement", entitlement.id));
     }
     setBusy(true);
     setError(null);
@@ -61,7 +65,32 @@ function EntitlementRow({ entitlement, action, onPosted }: { entitlement: any; a
         {entitlement.shares_entitled.toLocaleString(firmLocale())} share(s)
         {entitlement.cash_amount !== null ? ` · ${money(entitlement.cash_amount)}` : ""}
       </span>
-      {entitlement.election_choice && <span className={chip}>Elected {entitlement.election_choice}</span>}
+      {entitlement.election_choice && (
+        <span className={chip} title={entitlement.evidence ?? undefined}>
+          Elected {titleCase(entitlement.election_choice)}
+          {entitlement.elected_quantity ? ` ${entitlement.elected_quantity.toLocaleString(firmLocale())}` : ""}
+        </span>
+      )}
+      {entitlement.tax_deducted != null && <span className={`${chip} tabular-nums`}>Tax {money(entitlement.tax_deducted, undefined, 2)}</span>}
+      {entitlement.claim && <span className="chip text-warn" title={entitlement.claim}>Claim raised</span>}
+      {nav.say && canElect && entitlement.election_open && (
+        <button className="btn-outline text-xs" data-testid="ca-record-election"
+          onClick={() => nav.say!(withRef(`I want to record the client's election for ${whose}.`, "entitlement", entitlement.id))}>
+          Ask Astra to record election
+        </button>
+      )}
+      {nav.say && canPost && !entitlement.postable && entitlement.direct_holder && !entitlement.posted_on && (
+        <button className="btn-outline text-xs" data-testid="ca-post-from-advice"
+          onClick={() => nav.say!(withRef(`I want to post ${whose} from the advice.`, "entitlement", entitlement.id))}>
+          Ask Astra to post
+        </button>
+      )}
+      {nav.say && canPost && entitlement.verifiable && (
+        <button className="btn-outline text-xs" data-testid="ca-verify-entitlement"
+          onClick={() => nav.say!(withRef(`I want to verify ${whose} against the statement.`, "entitlement", entitlement.id))}>
+          Ask Astra to verify
+        </button>
+      )}
       {entitlement.postable && canPost && (
         <button className="btn-outline text-xs" disabled={busy} onClick={post} data-testid="ca-post-entitlement">
           {busy ? "Posting…" : nav.say ? "Ask Astra to post" : "Post"}
@@ -115,6 +144,7 @@ function ActionRow({ action, onChanged }: { action: any; onChanged: () => void }
           </div>
           <div className="mt-1 flex flex-wrap gap-1.5">
             {action.record_date && <span className={`${chip} tabular-nums`}>Record {action.record_date}</span>}
+            {action.ex_date && <span className={`${chip} tabular-nums`}>Ex {action.ex_date}</span>}
             {action.deadline_date && (
               <span className={`${chip} tabular-nums ${action.deadline_passed ? "text-warn" : ""}`}>
                 Elect by {action.deadline_date} {action.deadline_time}{action.deadline_passed ? " · passed" : ""}
@@ -134,7 +164,7 @@ function ActionRow({ action, onChanged }: { action: any; onChanged: () => void }
       </div>
       {open && (
         <div className="pl-7 pb-3">
-          {action.entitlement_count === 0 && (
+          {action.entitlement_count === 0 && CAPTURERS.includes(getUser()?.role) && (
             <button className="btn-outline text-xs" disabled={computing} onClick={compute} data-testid="ca-compute-entitlements">
               {computing ? "Computing…" : nav.say ? "Ask Astra to compute entitlements" : "Compute entitlements"}
             </button>
@@ -158,7 +188,9 @@ export function CorporateActionsView() {
     `/api/corporate-actions${status ? `?status=${status}` : ""}`, [status]
   );
 
-  const openCount = data?.items?.filter((a: any) => a.status !== "posted" && a.status !== "verified").length || 0;
+  const nav = useViewNav();
+  const openCount = data?.items?.filter(
+    (a: any) => !a.entitlement_count || a.entitlements_posted < a.entitlement_count).length || 0;
 
   return (
     <div className="view-container">
@@ -172,6 +204,12 @@ export function CorporateActionsView() {
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div className="font-semibold text-ink flex items-center gap-2"><CalendarClock size={17} /> Queue</div>
+          {nav.say && CAPTURERS.includes(getUser()?.role) && (
+            <button className="btn-outline ml-auto text-xs" data-testid="ca-record-notice"
+              onClick={() => nav.say!("I want to record a corporate action notice.")}>
+              Ask Astra to record a notice
+            </button>
+          )}
           <select className="input w-40 text-xs" aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">All statuses</option>
             {STATUSES.map((s) => <option key={s} value={s}>{titleCase(s)}</option>)}
@@ -182,6 +220,7 @@ export function CorporateActionsView() {
         {!loading && data?.items?.map((a: any) => (
           <ActionRow key={a.id} action={a} onChanged={refetch} />
         ))}
+        {!loading && data?.timeliness && <CorporateActionTimeliness value={data.timeliness} />}
       </Card>
     </div>
   );

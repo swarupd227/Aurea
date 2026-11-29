@@ -6105,7 +6105,7 @@ TOOLS: dict[str, Tool] = {
             "reviewed and is next due), protection (each household's protection gaps and policies), risk_profiles "
             "(questionnaire results beside what is on file), reconciliation (the book against custodian statements, and "
             "its breaks), errors (the error register and error account), incidents (the incident register, playbooks, drills and change freezes), net_worth (what each household owns, owes and spends, and on one client its asset mix) exits (clients leaving and estates being "
-            "settled), products (the approved product list, and for India PMS and AIF manager diligence) equity_comp (grants and concentrated stock) plan (one client's financial plan; with household_id give tab allocation for the allocation policy against actual) client_file (trusted contacts, estate documents, life events) advice_file (the recommendations advisers made, what became of each, and the implementation rate; for India give tab programs for the program-selection file, or tab illiquid for AIF commitments against the illiquidity budget) plans (the firm's plans of record: coverage, freshness, QC pass rate, scenario depth and each household's state) cash (payments out, RMDs, phasing), trades (the blotter; for India also the transaction register), tax_documents (what a tax year should produce), aml (screening hits and EDD files waiting on a person), consolidation (India: holdings held elsewhere being brought together), consents (the consent registry and disclosures due again; tab requests for the requests for a client's consent to trades), document_matrix (documents and detail each registration needs, by state and custodian), transfers (transfers into the firm and their files), monitoring (transaction monitoring alerts and investigations), money_in (bank links, deposits, holds, returns, standing instructions and the SIP failure queue), account_features (margin, options, checkwriting and senior holds), onboarding_scoreboard (onboarding measured: days to invest, stalls, NPS, rejects, capacity), repapering (bulk repapering campaigns and consent), onboarding_queues (the state of each account, the exception queues and the three clocks), kyc_registry (India: the KYC registry status mix, the re-KYC backlog, on-hold remediation and the identity and bank check queue), analytics (the firm's headline figures), models (the model portfolios: versions, reviews and coverage; tab campaigns for the model-change campaigns), capacity (runs, decisions and hours reclaimed), construction (India: the portfolio construction scoreboard), anchor_map (India: each construction rule's source, date and counsel status), agent_history (past agent runs), provenance (the ledger, surveillance flags and agent quality), composites (performance composites), prices (how fresh each price is, price history loaded from files, and for India the exchange, settlement and fund holiday lists), beneficiary_audit (accounts missing beneficiaries), licences (the firm's SEBI licences and consents awaited), corporate_actions (splits, dividends and entitlements), pipeline (prospects and opportunities), tax (the book's tax position, or one client's tax intelligence and wash-sale calendar), estate (one client's estate and succession), family (a family across households), behavioural (one client's behavioural profile), regulatory_countdown (deadlines in law that change what a client should do), workforce (the firm's agents), skills (the firm's own skills), rulebook (the regime's rules as the firm runs them, and the agent controls), book_integration (acquired books), book_batch (one acquired book; give batch_id), canvas (a client's home page as they see it), canvas_retirement (their retirement page), canvas_goals (their goals page), canvas_next_gen (a next-gen member's journey), canvas_questionnaire (their risk questionnaire, to record answers), admin (the firm's settings, users and agents; give tab to open one tab: firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage) or connectors (the firm's connectors and feeds). ips, reviews, protection, risk_profiles, net_worth and "
+            "settled), products (the approved product list, and for India PMS and AIF manager diligence) equity_comp (grants and concentrated stock) plan (one client's financial plan; with household_id give tab allocation for the allocation policy against actual) client_file (trusted contacts, estate documents, life events) advice_file (the recommendations advisers made, what became of each, and the implementation rate; for India give tab programs for the program-selection file, or tab illiquid for AIF commitments against the illiquidity budget) plans (the firm's plans of record: coverage, freshness, QC pass rate, scenario depth and each household's state) cash (payments out, RMDs, phasing), trades (the blotter; for India also the transaction register), tax_documents (what a tax year should produce), aml (screening hits and EDD files waiting on a person), consolidation (India: holdings held elsewhere being brought together), consents (the consent registry and disclosures due again; tab requests for the requests for a client's consent to trades), document_matrix (documents and detail each registration needs, by state and custodian), transfers (transfers into the firm and their files), monitoring (transaction monitoring alerts and investigations), money_in (bank links, deposits, holds, returns, standing instructions and the SIP failure queue), account_features (margin, options, checkwriting and senior holds), onboarding_scoreboard (onboarding measured: days to invest, stalls, NPS, rejects, capacity), repapering (bulk repapering campaigns and consent), onboarding_queues (the state of each account, the exception queues and the three clocks), kyc_registry (India: the KYC registry status mix, the re-KYC backlog, on-hold remediation and the identity and bank check queue), analytics (the firm's headline figures), models (the model portfolios: versions, reviews and coverage; tab campaigns for the model-change campaigns), capacity (runs, decisions and hours reclaimed), construction (India: the portfolio construction scoreboard), anchor_map (India: each construction rule's source, date and counsel status), agent_history (past agent runs), provenance (the ledger, surveillance flags and agent quality), composites (performance composites), prices (how fresh each price is, price history loaded from files, and for India the exchange, settlement and fund holiday lists), beneficiary_audit (accounts missing beneficiaries), licences (the firm's SEBI licences and consents awaited), corporate_actions (dividends, bonus, rights, buybacks, elections and entitlements), pipeline (prospects and opportunities), tax (the book's tax position, or one client's tax intelligence and wash-sale calendar), estate (one client's estate and succession), family (a family across households), behavioural (one client's behavioural profile), regulatory_countdown (deadlines in law that change what a client should do), workforce (the firm's agents), skills (the firm's own skills), rulebook (the regime's rules as the firm runs them, and the agent controls), book_integration (acquired books), book_batch (one acquired book; give batch_id), canvas (a client's home page as they see it), canvas_retirement (their retirement page), canvas_goals (their goals page), canvas_next_gen (a next-gen member's journey), canvas_questionnaire (their risk questionnaire, to record answers), admin (the firm's settings, users and agents; give tab to open one tab: firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage) or connectors (the firm's connectors and feeds). ips, reviews, protection, risk_profiles, net_worth and "
             "exits, equity_comp, plan, client_file, advice_file, cash, trades, tax_documents, consents, consolidation, kyc_registry, tax, estate, family, behavioural, regulatory_countdown and the canvas views show every client unless given household_id: when the conversation is about one client, look them up "
             "this turn and give it, so the view opens on that client alone. It returns no data and states nothing - answer "
             "first, then open the view when seeing it would help. Reading a view's figures does not open it: only this tool "
@@ -7316,7 +7316,7 @@ TOOLS: dict[str, Tool] = {
         key="read_corporate_actions",
         name="Read Corporate Actions",
         speaking_agent="astra",
-        description="Fetch corporate-action events with their record, ex, payable and election-deadline dates, and each holder's entitlement: entitlement id, client, account, shares, status, and whether it can be posted from here (post_block says why not). Narrow with corporate_action_id or client when holders are left unlisted.",
+        description="Fetch corporate-action events with their notice terms, record, ex, payable and election-deadline dates, and each holder's entitlement: entitlement id, client, account, shares held at the record date, status, the election on file with its evidence, whether it can be posted from its terms (post_block says what is missing), tax deducted as stated, verification and any claim. timeliness: of elections past their deadline, how many had an adviser task and a recorded election in time, and of postings how many are verified, each miss named; a rate of null is not assessed, never zero or 100 percent. An adviser sees their own clients' holders only. Never advise a holder which way to elect. No event feed is connected: events are what a person recorded. Narrow with corporate_action_id or client when holders are left unlisted.",
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[
@@ -7325,8 +7325,72 @@ TOOLS: dict[str, Tool] = {
             ToolInput("client", "string", "Only holders whose client name contains this", required=False),
         ],
         output=ToolOutput("object", "Corporate actions with their entitlement rows"),
-        roles_required={UserRole.ADVISER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE,
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE,
                        UserRole.OPERATIONS, UserRole.ADMIN},
+    ),
+
+    # A direct holder's corporate actions (B-469): aurea_core/holder_actions.py.
+    "record_corporate_action": Tool(
+        key="record_corporate_action",
+        name="Record Corporate Action Notice",
+        speaking_agent="astra",
+        description="Records one announced corporate action from its notice, with the terms as the notice states them. Give only what the notice says: never work out, convert or fill in a term. action_type: cash_dividend, return_of_capital or idcw_reinvestment (cash_per_share), split or reverse_split (ratio: new shares per share), bonus_issue (new_shares for every held_shares), demerger (new_shares, held_shares, cost_percent notified as moving to the resulting company, resulting_symbol), rights_issue or buyback (new_shares, held_shares, price, election_deadline), open_offer (price, election_deadline), or another type with no terms. An Indian firm's notice needs its record_date. A notice is recorded once. It computes no entitlement and changes no book.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this notice?",
+        inputs=[
+            ToolInput("symbol", "string", "The instrument's symbol as the firm holds it", required=True),
+            ToolInput("action_type", "string", "cash_dividend, split, reverse_split, bonus_issue, demerger, rights_issue, buyback, open_offer, idcw_reinvestment, return_of_capital, stock_dividend, merger, spin_off or tender_offer", required=True),
+            ToolInput("document", "string", "The notice it comes from, and where it is filed", required=True),
+            ToolInput("record_date", "string", "YYYY-MM-DD", required=False),
+            ToolInput("ex_date", "string", "YYYY-MM-DD", required=False),
+            ToolInput("payable_date", "string", "YYYY-MM-DD", required=False),
+            ToolInput("election_deadline", "string", "Elections close, YYYY-MM-DD HH:MM on the firm's clock", required=False),
+            ToolInput("allotment_date", "string", "The day shares are allotted, if the notice states it, YYYY-MM-DD", required=False),
+            ToolInput("cash_per_share", "number", "Money per share or unit", required=False),
+            ToolInput("ratio", "number", "A split: new shares per share", required=False),
+            ToolInput("new_shares", "number", "The ratio: this many new (or rights, or bought back)", required=False),
+            ToolInput("held_shares", "number", "The ratio: for every this many held", required=False),
+            ToolInput("price", "number", "Rights issue, buyback or open offer price per share", required=False),
+            ToolInput("cost_percent", "number", "A demerger: percent of cost notified as moving to the resulting company", required=False),
+            ToolInput("resulting_symbol", "string", "A demerger: the resulting company's symbol, on file", required=False),
+        ],
+        output=ToolOutput("object", "The recorded event"),
+        roles_required={UserRole.OPERATIONS, UserRole.COMPLIANCE, UserRole.ADMIN},
+    ),
+
+    "record_election": Tool(
+        key="record_election",
+        name="Record Corporate Action Election",
+        speaking_agent="astra",
+        description="Records what a client chose for one holding in a voluntary corporate action, once, before the deadline, from evidence of their instruction. rights_issue: apply, renounce or lapse; buyback or open_offer: tender or do_not_tender; apply, renounce and tender need the quantity. Never choose, recommend or assume a choice: record only what the person says the client chose, and ask if the choice, quantity or evidence is missing. Refused after the deadline. It applies, tenders, pays and places nothing.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record the client's election? It is recorded once.",
+        inputs=[
+            ToolInput("entitlement_id", "uuid", "The holder's entitlement, from read_corporate_actions", required=True),
+            ToolInput("choice", "string", "What the client chose: apply, renounce, lapse, tender or do_not_tender", required=True),
+            ToolInput("quantity", "number", "How many the choice is for", required=False),
+            ToolInput("evidence", "string", "What shows the client chose it (the email, signed form or call recording) and where it is filed", required=True),
+        ],
+        output=ToolOutput("object", "The elected entitlement"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER},
+    ),
+
+    "verify_entitlement": Tool(
+        key="verify_entitlement",
+        name="Verify Corporate Action Entitlement",
+        speaking_agent="astra",
+        description="Compares a posted entitlement with what the bank, depository or registrar statement shows, from the figures a person reads off it. The same figures mark it verified; any difference raises a claim with both figures. Give shares_received and cash_received exactly as the statement shows (0 if nothing arrived); never copy the expected figures. It changes no book.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record what the statement shows?",
+        inputs=[
+            ToolInput("entitlement_id", "uuid", "The posted entitlement, from read_corporate_actions", required=True),
+            ToolInput("document", "string", "The statement, and where it is filed", required=True),
+            ToolInput("shares_received", "number", "Shares or units the statement shows credited (or, for a buyback or open offer, debited)", required=False),
+            ToolInput("cash_received", "number", "Money the bank statement shows received", required=False),
+            ToolInput("tax_deducted", "number", "Tax deducted as the statement shows, if not recorded at posting", required=False),
+        ],
+        output=ToolOutput("object", "The entitlement, verified or with a claim"),
+        roles_required={UserRole.OPERATIONS, UserRole.ADMIN},
     ),
 
     "compute_corporate_action_entitlements": Tool(
@@ -7347,11 +7411,16 @@ TOOLS: dict[str, Tool] = {
         key="post_corporate_action_entitlement",
         name="Post Corporate Action Entitlement",
         speaking_agent="astra",
-        description="Post one account's entitlement under a mandatory cash dividend, split, reverse split or return of capital: applies the cash, holding and tax-lot arithmetic from the terms on record, once. A voluntary or any other event is refused here, because it needs amounts a person states.",
+        description="Post one account's entitlement to the book, once. A mandatory cash dividend, split, reverse split or return of capital posts from the terms on record. For an Indian direct holder money goes to their bank and account cash is unchanged: give tax_deducted for a dividend as the statement shows it (leave it out if not stated); bonus_issue and demerger need the allotment day (effective_on, unless the notice gave it) and share_amount only where the ratio leaves a fraction; rights_issue needs share_amount allotted, or cash_amount proceeds if renounced, with effective_on and document; buyback and open_offer need share_amount accepted, effective_on and document; idcw_reinvestment needs share_amount units, tax_deducted and document. A recorded lapse or no-tender posts with share_amount 0. Figures come only from the advice: never work them out. No tax on a buyback or open offer is applied. Any other voluntary event is refused here, because it needs amounts a person states.",
         change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
-        confirmation="This will post the entitlement and update the account's cash, holding, and tax lots. This cannot be undone or re-posted. Continue?",
+        confirmation="This will post the entitlement to the book. This cannot be undone or re-posted. Continue?",
         inputs=[
             ToolInput("entitlement_id", "uuid", "The entitlement to post, from read_corporate_actions", required=True),
+            ToolInput("share_amount", "number", "Shares or units the advice shows allotted, accepted or credited", required=False),
+            ToolInput("cash_amount", "number", "Rights renounced: proceeds. IDCW: amount reinvested, if the statement states it", required=False),
+            ToolInput("tax_deducted", "number", "Tax deducted at source, as the statement shows", required=False),
+            ToolInput("effective_on", "string", "The day the money or shares were credited, YYYY-MM-DD", required=False),
+            ToolInput("document", "string", "The advice or statement, and where it is filed", required=False),
         ],
         output=ToolOutput("object", "The posted entitlement"),
         roles_required={UserRole.OPERATIONS, UserRole.ADMIN},
@@ -8706,7 +8775,7 @@ OPEN_VIEWS: dict[str, tuple[str, str, set[UserRole]]] = {
     "prices": ("/studio/prices", "Prices", {_A, _P, _PT, _R, _C, _O, _B}),
     "beneficiary_audit": ("/studio/beneficiary-audit", "Beneficiary audit", {_A, _P, _PT, _C}),
     "licences": ("/studio/licences", "Licences", {_A, _P, _PT, _C, _O, _B}),
-    "corporate_actions": ("/studio/corporate-actions", "Corporate actions", {_O, _C}),
+    "corporate_actions": ("/studio/corporate-actions", "Corporate actions", {_A, _P, _O, _C}),
     "pipeline": ("/studio/pipeline", "Growth pipeline", {_A, _P, _PT, _B}),
     "tax": ("/studio/tax", "Tax intelligence", {_A, _P, _PT}),
     "estate": ("/studio/estate", "Estate & succession", {_A, _P, _PT}),

@@ -65,6 +65,7 @@ from app.llm.statement_file_executors import StatementFileExecutors
 from app.llm.incident_executors import IncidentExecutors
 from app.llm.recon_queue_executors import ReconQueueExecutors
 from app.llm.market_holiday_executors import MarketHolidayExecutors
+from app.llm.holder_action_executors import POST_FIGURES, HolderActionExecutors
 from app.llm.india_rem_e_executors import IndiaRemEExecutors
 from app.llm.india_rem_d_executors import IndiaRemDExecutors
 from app.llm.india_governance_executors import IndiaGovernanceExecutors
@@ -134,7 +135,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -470,6 +471,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._recon_queue_map(),
             # Holiday lists from the circular (B-468): app/llm/market_holiday_executors.py.
             **self._market_holiday_map(),
+            # A direct holder's corporate actions (B-469): app/llm/holder_action_executors.py.
+            **self._holder_action_map(),
             # India row 13: app/llm/india_family_executors.py.
             **self._india_family_map(),
             # India row 14: app/llm/india_governance_executors.py.
@@ -5996,6 +5999,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._recon_queue_preview(tool_key, inputs))
         if tool_key == "record_market_holidays":      # B-468
             return rows(*await self._market_holiday_preview(inputs))
+        if tool_key in ("record_corporate_action", "record_election", "verify_entitlement"):      # B-469
+            return rows(*await self._holder_action_preview(tool_key, inputs))
         if tool_key == "record_tax_inputs":
             return rows(*await self._tax_inputs_preview(inputs))
         if tool_key in ("record_stated_return", "record_tax_review", "raise_harvest_tasks"):
@@ -8591,19 +8596,21 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
     # ─────────────────────────────────────────────────────────────────────
 
     async def read_corporate_actions(self, inputs: dict[str, Any]) -> dict[str, Any]:
-        from app.aurea_core import corporate_actions as engine
+        from app.aurea_core import corporate_actions as engine, holder_actions
 
         status, named = inputs.get("status"), inputs.get("corporate_action_id")
+        held = await holder_actions.scope(self.session, firm_id=self.firm_id, role=self.role, user_id=self.user_id)
         try:
             out = await engine.read(
-                self.session, firm_id=self.firm_id, status=status, client=inputs.get("client"),
+                self.session, firm_id=self.firm_id, status=status, client=inputs.get("client"), households=held,
                 corporate_action_id=_parse_uuid(named, "corporate_action_id") if named else None)
         except engine.CorporateActionError as exc:
             raise ExecutorError(str(exc))
 
         more = sum(a["entitlements_not_shown"] for a in out)
         return {
-            "actions": out,
+            "actions": out, "own_clients_only": held is not None,
+            "timeliness": await holder_actions.timeliness(self.session, await self._firm(), held),
             "message": f"{len(out)} corporate action(s)" + (f" with status '{status}'" if status else "")
                        + (f". {more} more holder(s) are not listed: name one event or one client" if more else "") + ".",
         }
@@ -8623,11 +8630,20 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                         ("Payable", firm_time.spoken(a.payable_date) if a.payable_date else None),
                         ("Voluntary", "Yes, this opens elections" if a.is_voluntary else None),
                         ("Accounts holding", str(r["holders"])), ("New entitlements", str(r["new"])),
-                        ("Already computed", str(r["existing"]))]
+                        ("Already computed", str(r["existing"])), ("Entitled", r["basis"]),
+                        ("Not worked out", ", ".join(r["unworked"]) or None)]
             r = await engine.prepare_post(self.session, _parse_uuid(inputs.get("entitlement_id") or "", "entitlement_id"),
-                                          firm_id=self.firm_id)
-            a, row, effect = r["action"], r["row"], r["effect"]
+                                          firm_id=self.firm_id, **{k: inputs.get(k) for k in POST_FIGURES})
+            a, row = r["action"], r["row"]
             shares = float(row.shares_entitled)
+            if r["direct"]:
+                from app.aurea_core import holder_actions
+
+                return [("Event", holder_actions.WORDS[a.action_type].capitalize()),
+                        ("Instrument", r["instrument"].symbol if r["instrument"] else None),
+                        ("Client", r["client"]), ("Account", r["account_name"]), ("Shares entitled", f"{shares:g}"),
+                        *holder_actions.plan_rows(firm, a, row, r["plan"]), ("Effect", "Posts once and cannot be undone")]
+            effect = r["effect"]
             return [("Event", a.action_type.replace("_", " ").capitalize()), ("Instrument", r["instrument"].symbol if r["instrument"] else None),
                     ("Client", r["client"]), ("Account", r["account_name"]), ("Shares entitled", f"{shares:g}"),
                     ("Cash in", f"{markets.money(float(effect['cash']), firm.base_currency, dp=2)} at {float(effect['per_share']):g} a share" if "cash" in effect else None),
@@ -8660,9 +8676,10 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         entitlement_id = _parse_uuid(inputs.get("entitlement_id") or "", "entitlement_id")
         user = await self.session.get(User, self.user_id)
         try:
-            ready = await engine.prepare_post(self.session, entitlement_id, firm_id=self.firm_id)
+            figures = {k: inputs.get(k) for k in POST_FIGURES if inputs.get(k) not in (None, "")}
+            ready = await engine.prepare_post(self.session, entitlement_id, firm_id=self.firm_id, **figures)
             posted = await engine.post_entitlement(self.session, entitlement_id, firm_id=self.firm_id,
-                                                   actor=user.email if user else str(self.user_id))
+                                                   actor=user.email if user else str(self.user_id), **figures)
         except engine.CorporateActionError as exc:
             raise ExecutorError(str(exc))
 
@@ -8673,6 +8690,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             "account_name": ready["account_name"],
             "cash_amount": float(posted.cash_amount) if posted.cash_amount is not None else None,
             "share_amount": float(posted.share_amount) if posted.share_amount is not None else None,
+            "tax_deducted": float(posted.tax_deducted) if posted.tax_deducted is not None else None,
+            "actions": await self._event(posted.corporate_action_id),
             "message": f"Posted the entitlement{whose}.",
         }
 

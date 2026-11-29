@@ -333,6 +333,9 @@ async def bootstrap() -> None:
         # B-465: a later month's debit result. Empty on every row recorded before, which are first debits.
         await conn.execute(text("ALTER TABLE mandate_debit ADD COLUMN IF NOT EXISTS instalment_month VARCHAR(7)"))
         await conn.execute(text("ALTER TABLE mandate_debit ADD COLUMN IF NOT EXISTS sip_id UUID REFERENCES sip(id) ON DELETE SET NULL"))
+        # B-469: an election's quantity and evidence, tax as stated, and who verified. Empty on every entitlement before.
+        for column in ("elected_quantity NUMERIC(24,6)", "evidence_ref VARCHAR(300)", "tax_deducted NUMERIC(20,2)", "verified_by VARCHAR(200)"):
+            await conn.execute(text(f"ALTER TABLE corporate_action_entitlement ADD COLUMN IF NOT EXISTS {column}"))
 
         # Seed default segments and mandate type configs for each firm (idempotent).
         firms = (await conn.execute(text("SELECT id FROM firm"))).fetchall()

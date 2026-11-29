@@ -83,6 +83,7 @@ is on file.
 Two bounced SIP debits for the failure queue (B-465, `seed/india_sip_failures.py`), one re-presented and one open with what
 was done, are added once, through the module's own record functions; no SIP run record is written.
 Invented transaction register submissions with their answers (B-466, `seed/india_txn_register.py`) are added once.
+An invented dividend and rights issue (B-469, `seed/india_corporate_actions.py`) are added once, where no such event is on file.
 
 A consolidated statement file with timing breaks (B-470, `seed/india_statement_files.py`), with the invented fund purchases it is
 compared with, is added once, only where the account has no statement and holds none of those funds.
@@ -324,6 +325,11 @@ async def main() -> None:
 
         txn_skipped: list[str] = []
         txn_rows = await india_txn_register.add(s, firm, txn_skipped)
+        # B-469: a demonstration dividend and rights issue, with its adviser tasks, once.
+        from seed import india_corporate_actions
+
+        action_skipped: list[str] = []
+        action_rows = await india_corporate_actions.add(s, firm, action_skipped)
         # Last, so what the steps above added is read too: the dated scenarios back to their distance from today (B-374), and the
         # open reminder tasks raised in the older wording (B-372).
         from app.aurea_core import india_reminders
@@ -368,6 +374,7 @@ async def main() -> None:
           f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated. Program cost documents: {cost_rows} added. Program selections: {program_rows} added. Manager diligence and illiquidity budget: {diligence_rows} demonstration record(s) added. Transition records: {transition_rows} added or re-dated. Scheme facts: {scheme_rows} added. Scheme screen references: {screen_rows} added. Research file: {research_rows} demonstration record(s) added. Planning assumption vintage: {cma_versions} version(s) added. Asset mix: {mix_rows} record(s) added. Model versions: {model_versions} added. Allocation policies: {policy_rows} added. Construction case: {case_rows} record(s) added. SIP failure queue: {sip_failure_rows} demonstration record(s) added.\n"
           + "".join(f"SKIPPED. {line}\n" for line in (*cma_skipped, *model_skipped, *mehta_skipped, *agreement_skipped, *cost_skipped, *program_skipped, *diligence_skipped, *transition_skipped, *mix_skipped, *policy_skipped, *case_skipped, *sip_skipped)))
     print(f"Transaction register: {txn_rows} demonstration submission(s) added." + "".join(f"\nSKIPPED. {line}" for line in txn_skipped))
+    print(f"Corporate actions: {action_rows} demonstration event(s) added." + "".join(f"\nSKIPPED. {line}" for line in action_skipped))
     print(f"Mutual fund orders: {realised} demonstration record(s) given the day their funds were realised.")
     print(f"Statement file reconciliation: {statement_rows} demonstration record(s) added.")
     for line in statement_skipped:

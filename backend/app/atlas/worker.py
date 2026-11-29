@@ -288,6 +288,23 @@ async def _sweep_consent_requests() -> None:
                 log.warning("consent_request_sweep_failed", firm=firm.slug, error=str(exc))
 
 
+async def _sweep_corporate_elections() -> None:
+    """One task for the adviser for each holder whose corporate-action election is open and not recorded, before the
+    deadline (B-469). It records no election, sends nothing to a client and changes no book."""
+    from app.aurea_core import holder_actions
+
+    async with SessionLocal() as s:
+        for firm in (await s.execute(select(Firm))).scalars().all():
+            try:
+                done = await holder_actions.sweep(s, firm)
+                await s.commit()
+                if done.get("raised"):
+                    log.info("corporate_election_tasks_raised", firm=firm.slug, raised=done["raised"])
+            except Exception as exc:  # pragma: no cover
+                await s.rollback()
+                log.warning("corporate_election_sweep_failed", firm=firm.slug, error=str(exc))
+
+
 async def _run_evaluation() -> None:
     from app.provenance.evaluation import evaluate_firm
 
@@ -588,6 +605,8 @@ async def main() -> None:
     scheduler.add_job(_chase_campaigns, "interval", hours=6, id="model_campaign_chase")
     # Consent requests (B-479): a passed last day or chase day becomes the adviser's task, once.
     scheduler.add_job(_sweep_consent_requests, "interval", hours=1, id="consent_requests")
+    # Corporate-action elections (B-469): a task per holder while the election is open and unrecorded, once.
+    scheduler.add_job(_sweep_corporate_elections, "interval", hours=1, id="corporate_elections")
     # The Foundation layer: what a connected product owns, pulled every six hours (native firms are skipped).
     scheduler.add_job(_sync_foundation_sources, "interval", hours=6, id="foundation_sync")
     # Pick up cadence changes made in Admin without needing a worker restart.

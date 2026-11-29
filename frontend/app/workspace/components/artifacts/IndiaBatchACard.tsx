@@ -138,7 +138,7 @@ export function TaxHabitRows({ data }: { data: any }) {
           {d.state === "assessed" ? (
             <>
               <span className="chip tabular-nums text-ink-muted">{money(d.total, "INR")} from {d.payers.length}</span>
-              <span className="chip tabular-nums text-ink-muted" title="Deducted by a payer that paid above the threshold">TDS {money(d.tds, "INR")}</span>
+              <span className="chip tabular-nums text-ink-muted" title={d.said}>TDS {money(d.tds, "INR")}{d.payers.some((p: any) => p.tds_basis) ? " · as stated" : ""}</span>
               {d.tax != null ? <span className="chip tabular-nums text-ink-muted" title="At the recorded slab and cess">Tax {money(d.tax, "INR")}</span> : <span className="chip text-warn" title={d.needs}>Tax not assessed</span>}
             </>
           ) : <span className="chip text-ink-muted">{d.state === "none_on_file" ? "None on file" : "Not assessed"}</span>}

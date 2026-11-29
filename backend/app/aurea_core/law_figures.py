@@ -542,6 +542,16 @@ ALL: tuple[LawFigure, ...] = (
               date(2026, 11, 25)),
     LawFigure("in_pledge_rule", "A loan against securities: the lender marks a lien on the units at the depository or the registrar, and a unit under lien cannot be sold or transferred", None, "rule",
               "Depositories Act and the depositories' bye-laws on pledge, and the L100 India edition (Nov 2026) section 7 on loans against securities; not re-read", date(2026, 11, 25)),
+    LawFigure("in_bonus_cost_rule", "Bonus shares: the cost is nil, and the holding period runs from the day they were allotted", None, "rule",
+              "ASSUMED: the Income-tax Act's rule on the cost of bonus shares (1961 Act s.55(2)(aa)) as understood; the L200-4 India edition (section 4) says bonus shares "
+              "take zero cost with their own acquisition date; the Act and the 2025 Act's renumbered sections were not read", date(2026, 11, 29)),
+    LawFigure("in_demerger_cost_rule", "Demerger: the cost is split between the two companies in the proportion the company notifies, and the resulting company's shares "
+              "count the period the original shares were held", None, "rule",
+              "ASSUMED: the Income-tax Act's demerger provisions (1961 Act ss.49(2C)-(2D) and 2(42A)) as understood; the L200-4 India edition (section 4) says demergers "
+              "allocate cost by notified ratios and does not state the holding period; the Act was not read", date(2026, 11, 29)),
+    LawFigure("in_rights_cost_rule", "Rights shares: the cost is the amount paid for them, and the holding period runs from the day they were allotted", None, "rule",
+              "ASSUMED: the Income-tax Act's rule on the cost of rights shares (1961 Act s.55(2)(aa)) as understood; not read, and not stated in the L200-4 India edition",
+              date(2026, 11, 29)),
     LawFigure("in_dividend_tds_threshold", "Tax deducted at source on dividends: a company deducts only when what it pays one shareholder in a year goes above this", 10_000, "INR",
               "ASSUMED: the Income-tax Act's dividend provision (1961 Act s.194) as raised by the Finance Act 2025; the L100 India edition (Nov 2026) section 8.1 says only "
               "'a small threshold'; not re-read", date(2026, 11, 25)),

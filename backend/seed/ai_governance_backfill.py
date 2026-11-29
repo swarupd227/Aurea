@@ -494,6 +494,13 @@ _TOOLS = [
      "Issues a certificate for a source and period in a person's name, refused while an aged break is undocumented. Confirm-gated; it blocks no bill or report."),
     ("set_recon_age_bands", "Set Break Age Bands (tool)", "tool", "Head of Operations", "medium",
      "Records the firm's break age bands and the age past which one is aged, with a reason on the audit log. Confirm-gated, administrator only."),
+    # A direct holder's corporate actions (B-469).
+    ("record_corporate_action", "Record Corporate Action Notice (tool)", "tool", "Head of Operations", "medium",
+     "Records an announced event and its terms from the notice. Computes nothing and changes no book. Confirm-gated."),
+    ("record_election", "Record Corporate Action Election (tool)", "tool", "Head of Advice", "high",
+     "Records what a client chose, from evidence, once and before the deadline. Advises, tenders and places nothing. Confirm-gated, advisers and paraplanners."),
+    ("verify_entitlement", "Verify Corporate Action Entitlement (tool)", "tool", "Head of Operations", "medium",
+     "Compares a posting with the statement and raises a claim on a difference. Changes no book. Confirm-gated, operations only."),
 ]
 
 # The planning engines (B-189): owned by the head of advice, who sets the assumptions they run on. Retirement and

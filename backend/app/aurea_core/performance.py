@@ -19,6 +19,11 @@ What it cannot do, and says so in `disclosures` rather than papering over:
   - Gross of fees. Fee data is not reliably linked per account.
   - Prices are monthly closes. A synthetic price is named, an instrument with no price
     history is held flat and named, and the window ends at the last price on file.
+  - Corporate actions posted for a direct holder (B-469) move units as the book did: bonus
+    shares at no flow from the ex date, demerged shares as value leaving the parent for the
+    resulting company at its price that day, allotted and reinvested units as purchases,
+    accepted shares as sales. Prices around a bonus or demerger are read as stored (a history
+    fetched after the event may already be adjusted), and those instruments are named.
 """
 from __future__ import annotations
 
@@ -41,7 +46,9 @@ from app.models.portfolio import (
 
 _EPS = 1e-9
 _SNAP_DAYS = 5   # month-end closes of different exchanges can sit several days apart around holidays
-_INCOME_TYPES = {"dividend", "distribution"}
+_INCOME_TYPES = {"dividend", "distribution", "rights_renounced"}
+_BOUGHT = ("buy", "transfer_in", "rights_allotment", "idcw_units")
+_SOLD = ("sell", "transfer_out", "buyback", "open_offer")
 
 
 def _f(x) -> float:
@@ -120,14 +127,26 @@ async def performance_for_accounts(
     events: dict[uuid.UUID, list[tuple[date, float, float]]] = defaultdict(list)
     income: dict[uuid.UUID, list[tuple[date, float]]] = defaultdict(list)
     buy_qty: dict[tuple, float] = defaultdict(float)
+    demergers: list = []
+    adjusted: set[uuid.UUID] = set()     # instruments a bonus or demerger touched
     for t in txns:
         if t.instrument_id is None:
             continue
         kind = str(t.txn_type).lower()
-        if kind in ("buy", "transfer_in"):
+        if kind == "bonus_shares":
+            ex = (t.lineage or {}).get("ex_date")
+            events[t.instrument_id].append((date.fromisoformat(ex) if ex else t.trade_date, _f(t.quantity), 0.0))
+            buy_qty[(t.account_id, t.instrument_id, t.trade_date)] += _f(t.quantity)
+            adjusted.add(t.instrument_id)
+        elif kind == "demerger_shares":
+            demergers.append(t)
+            # Its lots keep the parent's dates: they are not purchases the ledger missed.
+            for part in (t.lineage or {}).get("lots") or []:
+                buy_qty[(t.account_id, t.instrument_id, date.fromisoformat(part["acquired_on"]))] += _f(part["quantity"])
+        elif kind in _BOUGHT:
             events[t.instrument_id].append((t.trade_date, _f(t.quantity), _f(t.amount)))
             buy_qty[(t.account_id, t.instrument_id, t.trade_date)] += _f(t.quantity)
-        elif kind in ("sell", "transfer_out"):
+        elif kind in _SOLD:
             events[t.instrument_id].append((t.trade_date, -_f(t.quantity), -_f(t.amount)))
         elif kind in _INCOME_TYPES:
             income[t.instrument_id].append((t.trade_date, _f(t.amount)))
@@ -151,7 +170,8 @@ async def performance_for_accounts(
             events[iid].append((acquired, gap, gap * avg_cost))
             gap_dates.append(acquired)
 
-    instrument_ids = set(q_now) | set(events) | set(income)
+    parents = {uuid.UUID(t.lineage["from_instrument_id"]) for t in demergers if (t.lineage or {}).get("from_instrument_id")}
+    instrument_ids = set(q_now) | set(events) | set(income) | {t.instrument_id for t in demergers} | parents
     instruments = {
         i.id: i for i in (await session.execute(
             select(Instrument).where(Instrument.id.in_(instrument_ids))
@@ -166,6 +186,20 @@ async def performance_for_accounts(
     for p in prices:
         raw[p.instrument_id][p.as_of] = _f(p.close)
         basis_on[(p.instrument_id, p.as_of)] = price_basis(p.source, p.is_real)
+    # Demerged shares carry their value out of the parent and into the resulting company, at its first price from the day.
+    unvalued: set[uuid.UUID] = set()
+    for t in demergers:
+        parent = (t.lineage or {}).get("from_instrument_id")
+        price = next((raw[t.instrument_id][d] for d in sorted(raw.get(t.instrument_id, {}))
+                      if t.trade_date <= d <= t.trade_date + timedelta(days=_SNAP_DAYS * 6)), None)
+        value = _f(t.quantity) * price if price is not None else 0.0
+        events[t.instrument_id].append((t.trade_date, _f(t.quantity), value))
+        adjusted.add(t.instrument_id)
+        if parent:
+            events[uuid.UUID(parent)].append((t.trade_date, 0.0, -value))
+            adjusted.add(uuid.UUID(parent))
+        if price is None:
+            unvalued.add(t.instrument_id)
     # Prices are stored daily; this engine reads them monthly. Counting days as months would
     # scale every return series and the composites' "months of history" by about twenty.
     closes: dict[uuid.UUID, dict[date, float]] = {iid: month_end_points(pts) for iid, pts in raw.items()}
@@ -192,6 +226,10 @@ async def performance_for_accounts(
         "unpriced_flat_symbols": sorted(symbol(i) for i in unpriced),
         "ledger_gap_lots": 0,
     }
+    if adjusted:
+        base_disclosure["corporate_action_symbols"] = sorted(symbol(i) for i in adjusted)
+    if unvalued:
+        base_disclosure["demerger_unvalued_symbols"] = sorted(symbol(i) for i in unvalued)
     if not priced:
         return _empty(account_value, **base_disclosure)
 

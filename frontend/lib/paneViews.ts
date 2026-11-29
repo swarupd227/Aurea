@@ -757,6 +757,9 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "read_corporate_actions":
     case "compute_corporate_action_entitlements":
     case "post_corporate_action_entitlement":
+    case "record_corporate_action":
+    case "record_election":
+    case "verify_entitlement":
       return "/studio/corporate-actions";
     case "read_crm_pipeline":
     case "prepare_prospect_meeting":

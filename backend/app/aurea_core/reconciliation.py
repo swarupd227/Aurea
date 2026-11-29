@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aurea_core import firm_time
 from app.core.db import utcnow
-from app.models.corporate_actions import CorporateAction, CorporateActionEntitlement
+from app.models.corporate_actions import SHARES_IN, SHARES_OUT, CorporateAction, CorporateActionEntitlement
 from app.models.graph import Account, Household, LegalEntity, Mandate, Person
 from app.models.portfolio import Holding, Instrument, Transaction
 from app.models.reconciliation import CLOSED_STATUSES, CustodyStatement, ReconBreak
@@ -87,6 +87,8 @@ def cash_effect(txn: Transaction) -> Decimal | None:
     """What a booked transaction did to the account's cash, or None if this kind is not known.
     Unknown is deliberate: guessing would make a cash difference look explained or unexplained
     for the wrong reason."""
+    if (txn.lineage or {}).get("outside_account"):
+        return Decimal(0)      # a corporate action paid to or from the holder's own bank, or moving only shares (B-469)
     amount, kind = _d(txn.amount), str(txn.txn_type)
     fees = _d((txn.lineage or {}).get("fees", 0))
     if kind == "buy":
@@ -118,9 +120,9 @@ async def book_as_of(session: AsyncSession, account: Account, as_of: date) -> di
     )).scalars().all()
     for t in after:
         kind = str(t.txn_type)
-        if kind in ("buy", "transfer_in") and t.instrument_id:
+        if kind in ("buy", "transfer_in", *SHARES_IN) and t.instrument_id:
             positions[t.instrument_id] = positions.get(t.instrument_id, Decimal(0)) - _d(t.quantity)
-        elif kind in ("sell", "transfer_out") and t.instrument_id:
+        elif kind in ("sell", "transfer_out", *SHARES_OUT) and t.instrument_id:
             positions[t.instrument_id] = positions.get(t.instrument_id, Decimal(0)) + _d(t.quantity)
         effect = cash_effect(t)
         if effect is None:
@@ -135,7 +137,7 @@ async def book_as_of(session: AsyncSession, account: Account, as_of: date) -> di
         select(CorporateActionEntitlement, CorporateAction)
         .join(CorporateAction, CorporateAction.id == CorporateActionEntitlement.corporate_action_id)
         .where(CorporateActionEntitlement.account_id == account.id,
-               CorporateActionEntitlement.status.in_(("posted", "verified")),
+               CorporateActionEntitlement.status.in_(("posted", "verified", "claim_raised")),
                CorporateAction.action_type.in_(("split", "reverse_split")))
     )).all()
     for ent, action in rows:

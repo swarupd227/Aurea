@@ -22,9 +22,13 @@ BONUS_ISSUE = "bonus_issue"
 ACTION_TYPES = (
     "cash_dividend", "stock_dividend", "split", "reverse_split", "merger",
     "spin_off", "rights_issue", "tender_offer", "return_of_capital", BONUS_ISSUE,
+    "demerger", "buyback", "open_offer", "idcw_reinvestment",
 )
 ACTION_STATUSES = ("announced", "election_open", "election_closed", "posted", "verified")
 ENTITLEMENT_STATUSES = ("pending", "elected", "posted", "verified", "claim_raised")
+# Transaction kinds a posted event writes that change a position (B-469), read when the book is rolled back to a date.
+SHARES_IN = ("bonus_shares", "demerger_shares", "rights_allotment", "idcw_units")
+SHARES_OUT = ("buyback", "open_offer")
 
 
 class CorporateAction(Base):
@@ -91,3 +95,9 @@ class CorporateActionEntitlement(Base):
     # spin-off fair-value allocation %, return-of-capital basis reduction (§5.1 step 6).
     # Recorded here as the audit trail even once TaxLot rows are actually adjusted.
     cost_basis_adjustment: Mapped[dict] = mapped_column(JSON, default=dict)
+    # B-469. How many the election is for, and the document or message that shows the client made it.
+    elected_quantity: Mapped[float | None] = mapped_column(Numeric(24, 6), nullable=True)
+    evidence_ref: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # Tax deducted at source as a person states it from the document; null means not stated, never nil.
+    tax_deducted: Mapped[float | None] = mapped_column(Numeric(20, 2), nullable=True)
+    verified_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
