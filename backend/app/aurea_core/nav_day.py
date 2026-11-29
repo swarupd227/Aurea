@@ -11,7 +11,8 @@ the orders overview (`if_sent_now`). It writes nothing, places nothing and refus
                  A debt or cash scheme with neither could be either, so both days are shown and none is chosen. A name is never read
 
 Every cut-off says whether it is assumed or recorded from a circular (`mf_figures`), the realisation rule reads as assumed with counsel's review,
-business days are weekdays (holidays not modelled), and on the paper venue the card says the fill is at the latest published NAV, which may not
+business days are weekdays less the recorded fund holidays (`market_holidays`, B-468; the card says which, or that none is
+recorded), and on the paper venue the card says the fill is at the latest published NAV, which may not
 be that day's. No registrar has allotted anything: the day an order did get is what a person records from the confirmation.
 """
 from __future__ import annotations
@@ -21,7 +22,7 @@ from datetime import date, datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import counsel_review, firm_time, law_figures, mf_figures, mf_orders, scheme_facts
+from app.aurea_core import counsel_review, firm_time, law_figures, market_holidays, mf_figures, mf_orders, scheme_facts
 from app.core.db import utcnow
 from app.models.portfolio import Instrument
 from app.models.tenant import Firm
@@ -59,15 +60,17 @@ def _time(minutes: int) -> str:
     return mf_orders._time_label(minutes)
 
 
-def if_sent(side: str, rule: str, moment: datetime, figures: dict[str, dict]) -> dict:
+def if_sent(side: str, rule: str, moment: datetime, figures: dict[str, dict],
+            calendar: market_holidays.Calendar = market_holidays.WEEKDAYS) -> dict:
     """One side under one rule, sent at `moment` (the firm's clock). `figures` is `mf_figures.overview`'s rows by key."""
     recorded = {k: f["value"] for k, f in figures.items() if f["state"] == "recorded"}
     worked = mf_orders.nav_date_for(side=side, rule=rule, order_on=moment.date(), order_time=f"{moment:%H:%M}", funds_realised_on=None,
-                                    today=moment.date(), figures=recorded)
+                                    today=moment.date(), figures=recorded, calendar=calendar)
     figure = figures[mf_orders.cutoff_key(rule, side)]
     day: date = worked["base"]
     return {"side": side, "rule": rule, "rule_label": mf_orders.RULES[rule], "cutoff": _time(worked["cutoff"]), "cutoff_state": figure["state"],
             "cutoff_label": figure["state_label"], "in_time": day == moment.date(), "nav_day": day.isoformat(),
+            "business_day": calendar.is_open(moment.date()), "holidays": worked["holidays"],
             # A purchase keeps this day only with its funds realised before that day's cut-off.
             "funds_by": f"{day.isoformat()} {_time(worked['cutoff'])}" if side == "buy" else None}
 
@@ -79,8 +82,11 @@ async def _figures(session: AsyncSession, firm: Firm) -> dict[str, dict]:
 async def clock(session: AsyncSession, firm: Firm, *, at: datetime | None = None) -> dict:
     """The NAV day each kind of order would get if sent at this moment."""
     moment, figures = _moment(firm, at), await _figures(session, firm)
+    calendar = (await market_holidays.standing(session, firm)).fund
+    rows = [if_sent(side, rule, moment, figures, calendar) for rule in mf_orders.RULES for side in ("buy", "sell")]
+    on = (moment.date(), max(date.fromisoformat(r["nav_day"]) for r in rows))
     return {"at": moment.strftime("%Y-%m-%dT%H:%M"), "day": moment.date().isoformat(), "time": _time(moment.hour * 60 + moment.minute),
-            "rows": [if_sent(side, rule, moment, figures) for rule in mf_orders.RULES for side in ("buy", "sell")],
+            "rows": rows, "calendar": {"chip": calendar.chip(*on), "said": calendar.said(*on)},
             "realisation_rule": law_figures.get(mf_orders.REALISATION, moment.date()).view(moment.date())}
 
 
@@ -110,27 +116,32 @@ async def for_orders(session: AsyncSession, firm: Firm | None, orders: list[dict
         return None
     moment, figures = _moment(firm, at), await _figures(session, firm)
     facts = await scheme_facts.standing(session, firm_id=firm.id)
+    calendar = (await market_holidays.standing(session, firm)).fund
     rows = []
     for order, inst in wanted:
         side = str(order["side"]).lower()
         rule, basis = rule_of(inst, facts.get(inst.id))
         rows.append({"symbol": inst.symbol, "side": side, "rule": rule, "rule_basis": basis,
-                     "options": [if_sent(side, r, moment, figures) for r in ([rule] if rule else list(mf_orders.RULES))]})
-    return {"at": moment.strftime("%Y-%m-%dT%H:%M"), "day": moment.date().isoformat(), "time": _time(moment.hour * 60 + moment.minute), "orders": rows}
+                     "options": [if_sent(side, r, moment, figures, calendar) for r in ([rule] if rule else list(mf_orders.RULES))]})
+    last = max(date.fromisoformat(o["nav_day"]) for r in rows for o in r["options"])
+    return {"at": moment.strftime("%Y-%m-%dT%H:%M"), "day": moment.date().isoformat(), "time": _time(moment.hour * 60 + moment.minute), "orders": rows,
+            "calendar": calendar.said(moment.date(), last)}
 
 
-def _option(option: dict, moment_day: str) -> str:
+def _option(option: dict) -> str:
     day = firm_time.spoken(date.fromisoformat(option["nav_day"]))
-    late = "" if option["in_time"] else (", sent after the cut-off" if date.fromisoformat(moment_day).weekday() < 5 else ", not a business day")
+    late = "" if option["in_time"] else (", sent after the cut-off" if option["business_day"] else ", not a business day")
+    if option["holidays"]:
+        late += ", passing over " + " and ".join(f"{firm_time.spoken(date.fromisoformat(h['day']))} ({h['name']})" for h in option["holidays"])
     needs = f", if funds are realised by {option['cutoff']} that day" if option["side"] == "buy" else ""
     return f"{day}{needs} · {SHORT_RULE[option['rule']]} cut-off {option['cutoff']}, {option['cutoff_label']}{late}"
 
 
-def order_words(row: dict, moment_day: str) -> str:
+def order_words(row: dict) -> str:
     head = f"{row['side'].title()} {row['symbol']}: "
     if row["rule"] is None:
-        return head + f"not assessed, {row['rule_basis'][0].lower()}{row['rule_basis'][1:]}. " + " / ".join(_option(o, moment_day) for o in row["options"])
-    return head + _option(row["options"][0], moment_day)
+        return head + f"not assessed, {row['rule_basis'][0].lower()}{row['rule_basis'][1:]}. " + " / ".join(_option(o) for o in row["options"])
+    return head + _option(row["options"][0])
 
 
 async def card_rows(session: AsyncSession, firm: Firm | None, orders: list[dict], *, waits: bool = False, at: datetime | None = None) -> list[tuple[str, str]]:
@@ -141,7 +152,7 @@ async def card_rows(session: AsyncSession, firm: Firm | None, orders: list[dict]
     from app.conduit.execution import venue_for_firm
 
     today = date.fromisoformat(found["day"])
-    rows = [(LABEL, order_words(r, found["day"])) for r in found["orders"]]
+    rows = [(LABEL, order_words(r)) for r in found["orders"]]
     if any(r["side"] == "buy" for r in found["orders"]):
         figure = law_figures.get(mf_orders.REALISATION, today)
         reviews = await counsel_review.standing(session, firm.id)
@@ -149,7 +160,7 @@ async def card_rows(session: AsyncSession, firm: Firm | None, orders: list[dict]
         counsel = counsel_review.status_of(figure.key, reviews.get(figure.key), today, watches.get(figure.key))
         rows.append(("Funds realised", f"Money realised later takes the NAV of the day it is realised; no payment timing is on file. Rule assumed as of "
                                        f"{firm_time.spoken(figure.as_of)}. Counsel: {counsel['label'].lower()}"))
-    rows.append(("Worked at", f"{found['time']} on {firm_time.spoken(today)}, firm time; weekdays only, holidays not modelled"
+    rows.append(("Worked at", f"{found['time']} on {firm_time.spoken(today)}, firm time; {found['calendar']}"
                               + (". The orders wait for the client's consent, so the day is worked from when they are sent" if waits else "")))
     venue = venue_for_firm(firm)
     if not venue.reaches_market and not getattr(venue, "platform", False):

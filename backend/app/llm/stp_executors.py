@@ -96,6 +96,7 @@ class StpExecutors:
                 return [("Account", r["account"].name), ("Out of", out_of.name), ("Liquid fund", r["liquid_basis"]),
                         ("Into", into.name), ("Plan", ((into.values_tags or {}).get("fund_plan") or "").capitalize() or None),
                         ("Each month", f"{say(r['amount'])} on day {r['day']}"), ("First transfer", firm_time.spoken(r["first"])),
+                        ("First one runs", f"{firm_time.spoken(r['first_runs'])}; {r['calendar']}" if r["first_runs"] != r["first"] else None),
                         ("Ends", firm_time.spoken(r["ends_on"]) if r["ends_on"] else "Not set"),
                         ("Licence", r["licence"].name if r["licence"] else None),
                         ("Instruction", "Simulated, demonstration firm" if r["simulated"] else r["evidence"]),
@@ -103,8 +104,8 @@ class StpExecutors:
                         *await e.card_today(self.session, firm, r),
                         ("Tax", e.TAX_SAID), *await fund_switches.card_rows(self.session, firm, pair),
                         ("Exit load", None if r["today"] else "Worked on each transfer from the lots it takes"),
-                        ("Then", "Each transfer redeems and buys at that day's real NAVs, both orders or neither; a missed one "
-                                 "is recorded and not retried"),
+                        ("Then", "Each transfer redeems and buys at that day's real NAVs, both orders or neither; a weekend or a recorded "
+                                 "fund holiday waits for the next business day; a missed one is recorded and not retried"),
                         ("Venue", "Paper: real NAVs and book entries, no registrar or exchange reached. No exit load is booked")]
             r = await e.prepare_end(self.session, firm, _id(inputs.get("stp_id"), "stp_id"), reason=inputs.get("reason"))
             return [("Account", r["account"].name if r["account"] else None), ("Out of", r["source"].name if r["source"] else None),

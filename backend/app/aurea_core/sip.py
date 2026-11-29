@@ -19,8 +19,9 @@ not solved: it joins the failure queue (`sip_failures`, B-465) with a task for t
 retried.
 
 The first instalment is the first one on or after both the start and the day the SIP was recorded (B-456), as the
-registration's card says. A day that falls on a Saturday or Sunday waits for the next weekday, into the next month
-where it must; exchange and fund holidays are not modelled. A pause the client asked for, recorded from their document
+registration's card says. A day that falls on a Saturday, a Sunday or a fund holiday a person recorded from the
+circular (`market_holidays`, B-468) waits for the next business day, into the next month where it must; with no list
+recorded business days are weekdays. A pause the client asked for, recorded from their document
 with its last day, buys nothing and is not a miss.
 """
 from __future__ import annotations
@@ -31,7 +32,7 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, licences, markets, shelf, sip_mandates, sip_step_up
+from app.aurea_core import firm_time, licences, market_holidays, markets, shelf, sip_mandates, sip_step_up
 from app.aurea_core.pricing import PRICE_FRESH_DAYS
 from app.core.db import utcnow
 from app.models.graph import Account, Goal, Mandate
@@ -64,9 +65,10 @@ def month_after(on: date, months: int = 1) -> date:
     return on.replace(year=on.year + y, month=m + 1)       # an instalment day is 1 to 28, so every month has it
 
 
-def try_day(on: date) -> date:
-    """The day an instalment dated `on` is tried: a Saturday or Sunday waits for the Monday. Holidays are not modelled."""
-    return on + timedelta(days={5: 2, 6: 1}.get(on.weekday(), 0))
+def try_day(on: date, calendar: market_holidays.Calendar = market_holidays.WEEKDAYS) -> date:
+    """The day an instalment dated `on` is tried: the first business day of the fund `calendar` from it, weekdays when
+    none is given."""
+    return calendar.next_open(on, inclusive=True)
 
 
 def first_instalment(row: Sip, firm: Firm) -> date:
@@ -75,19 +77,19 @@ def first_instalment(row: Sip, firm: Firm) -> date:
     return next_instalment(row.day_of_month, row.starts_on, recorded)
 
 
-def pending(row: Sip, first: date, today: date) -> date | None:
+def pending(row: Sip, first: date, today: date, calendar: market_holidays.Calendar = market_holidays.WEEKDAYS) -> date | None:
     """The instalment to try today, or None: this month's once its day has come, or last month's where its day fell on a
-    weekend that ran into this month. Nothing is tried on a weekend, and nothing twice."""
-    if today.weekday() >= 5:
+    weekend or holiday that ran into this month. Nothing is tried on a day that is not a business day, and nothing twice."""
+    if not calendar.is_open(today):
         return None
     on = due_on(row.day_of_month, today.replace(day=1))
     if on > today:
         on = month_after(on, -1)
-        if try_day(on).month == on.month:
+        if try_day(on, calendar).month == on.month:
             return None
     if on < first or (row.ends_on is not None and on > row.ends_on) or (row.last_month and on.strftime("%Y-%m") <= row.last_month):
         return None
-    return on if try_day(on) <= today else None
+    return on if try_day(on, calendar) <= today else None
 
 
 # -- Pauses ------------------------------------------------------------------------------------------------------------
@@ -111,11 +113,13 @@ def paused_by(rows: list[SipPause] | None, on: date) -> SipPause | None:
     return next((r for r in rows or [] if r.from_on <= on <= r.to_on), None)
 
 
-def upcoming(row: Sip, first: date, today: date, paused: list[SipPause] | None = None) -> date | None:
-    """The next instalment date still to be bought: one waiting out a weekend first, and none that a pause stops."""
+def upcoming(row: Sip, first: date, today: date, paused: list[SipPause] | None = None,
+             calendar: market_holidays.Calendar = market_holidays.WEEKDAYS) -> date | None:
+    """The next instalment date still to be bought: one waiting out a weekend or holiday first, and none that a pause stops."""
     on = next_instalment(row.day_of_month, max(row.starts_on, first), today, row.last_month)
     before = month_after(on, -1)
-    if before >= first and before < today <= try_day(before) and not (row.last_month and before.strftime("%Y-%m") <= row.last_month):
+    if (before >= first and before < today <= try_day(before, calendar)
+            and not (row.last_month and before.strftime("%Y-%m") <= row.last_month)):
         on = before
     while paused_by(paused, on) is not None:
         on = month_after(on)
@@ -159,9 +163,10 @@ async def prepare_pause(session: AsyncSession, firm: Firm, sip_id: uuid.UUID, *,
             raise SipError(f"It overlaps the pause from {other.from_on.isoformat()} to {other.to_on.isoformat()}.")
     first = first_instalment(row, firm)
     others = [p for p in standing if p.from_on != from_on]
+    calendar = (await market_holidays.standing(session, firm)).fund
     changed = max(to_on, before.to_on) if before is not None else to_on
     stops, resumes = [], []
-    on = upcoming(row, first, today, others)
+    on = upcoming(row, first, today, others, calendar)
     while on is not None and on <= changed and (row.ends_on is None or on <= row.ends_on):
         if on >= from_on and paused_by(others, on) is None:
             if on <= to_on:
@@ -174,7 +179,7 @@ async def prepare_pause(session: AsyncSession, firm: Firm, sip_id: uuid.UUID, *,
     after = [*others, *([SipPause(sip_id=row.id, from_on=from_on, to_on=to_on)] if to_on >= from_on else [])]
     return {"sip": row, "account": await session.get(Account, row.account_id), "instrument": await session.get(Instrument, row.instrument_id),
             "from_on": from_on, "to_on": to_on, "document": named, "resume": bool(resume), "before": before, "stops": stops,
-            "resumes": resumes, "next": upcoming(row, first, today, after)}
+            "resumes": resumes, "next": upcoming(row, first, today, after, calendar)}
 
 
 async def pause(session: AsyncSession, firm: Firm, sip_id: uuid.UUID, *, by: str, **terms) -> SipPause:
@@ -322,9 +327,11 @@ async def prepare(session: AsyncSession, firm: Firm, account_id: uuid.UUID, *, i
     goal = await _goal(session, firm, account, goal_id)
     first = next_instalment(day, starts_on, today)
     schedule = {"id": "", "amount": value, "day": day, "starts_on": starts_on, "ends_on": ends_on, "simulated": bool(simulated), **step}
+    calendar = (await market_holidays.standing(session, firm)).fund
     return {"account": account, "mandate": mandate, "instrument": inst, "amount": value, "day": day,
             "starts_on": starts_on, "ends_on": ends_on, "evidence": None if simulated else named, "simulated": bool(simulated),
             "licence": licences.track_for(firm, mandate), "first": first, "step": step, "goal": goal,
+            "first_runs": try_day(first, calendar), "calendar": calendar.said(first, try_day(first, calendar)),
             "next_step": sip_step_up.next_step(schedule, first), "step_label": sip_step_up.label(schedule, markets.money_for(firm)),
             "debit_mandate": await _mandate_limit(session, firm, account, schedule)}
 
@@ -422,10 +429,11 @@ async def run_due(session: AsyncSession, firm: Firm, today: date | None = None) 
     today = today or firm_time.today(firm)
     rows = (await session.execute(select(Sip).where(Sip.firm_id == firm.id, Sip.ended_on.is_(None)))).scalars().all()
     held = await pauses(session, firm.id)
+    calendar = (await market_holidays.standing(session, firm)).fund
     out = {"bought": 0, "missed": 0}
     missed_in: dict[uuid.UUID, Account] = {}
     for row in rows:
-        on = pending(row, first_instalment(row, firm), today)
+        on = pending(row, first_instalment(row, firm), today, calendar)
         if on is None:
             continue
         month = on.strftime("%Y-%m")
@@ -436,6 +444,9 @@ async def run_due(session: AsyncSession, firm: Firm, today: date | None = None) 
         entry = {"month": month, "on": today.isoformat(), "amount": due}
         if on != today:
             entry["due_on"] = on.isoformat()
+            waited = calendar.passed_over(on, today)
+            if waited:
+                entry["holidays"] = waited
         if sip_step_up.steps_by(terms, on):
             entry["step_ups"] = sip_step_up.steps_by(terms, on)
         account = await session.get(Account, row.account_id)
@@ -498,12 +509,13 @@ async def run_due(session: AsyncSession, firm: Firm, today: date | None = None) 
 
 
 def _row(row: Sip, inst: Instrument | None, account: Account | None, firm: Firm, today: date, goal: Goal | None = None,
-         paused: list[SipPause] | None = None) -> dict:
+         paused: list[SipPause] | None = None, calendar: market_holidays.Calendar = market_holidays.WEEKDAYS) -> dict:
     tags = (inst.values_tags or {}) if inst else {}
     last = (row.history or [])[-1] if row.history else None
     active = _active(row, today) or (row.ended_on is None and row.starts_on > today)
     terms = sip_step_up.terms(row)
-    coming = upcoming(row, first_instalment(row, firm), today, paused) if active else None
+    coming = upcoming(row, first_instalment(row, firm), today, paused, calendar) if active else None
+    runs = try_day(coming, calendar) if coming else None
     due = amount_due(row, today) if active else float(row.amount)
     if coming is not None and paused:
         due = sip_step_up.amount_on(terms, coming)
@@ -525,6 +537,9 @@ def _row(row: Sip, inst: Instrument | None, account: Account | None, firm: Firm,
         "status": "active" if active else "ended", "ended_on": row.ended_on.isoformat() if row.ended_on else None,
         "end_reason": row.end_reason, "simulated": row.simulated, "evidence_ref": row.evidence_ref,
         "next_instalment": coming.isoformat() if coming else None,
+        # The day the next one is tried, where its dated day is not a business day (B-468).
+        "next_runs_on": runs.isoformat() if runs and runs != coming else None,
+        "next_waits_for": calendar.passed_over(coming, runs) if coming else [],
         "pause": {"from_on": stop.from_on.isoformat(), "to_on": stop.to_on.isoformat(), "running": stop.from_on <= today,
                   "document": stop.document} if stop else None,
         "instalments": len(tried),
@@ -546,8 +561,9 @@ async def for_firm(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID
     rows = (await session.execute(stmt.order_by(Sip.starts_on))).scalars().all()
     today = firm_time.today(firm)
     held = await pauses(session, firm.id, [r.id for r in rows])
+    calendar = (await market_holidays.standing(session, firm)).fund
     out = [_row(r, await session.get(Instrument, r.instrument_id), await session.get(Account, r.account_id), firm, today,
-                await session.get(Goal, r.goal_id) if r.goal_id else None, held.get(r.id))
+                await session.get(Goal, r.goal_id) if r.goal_id else None, held.get(r.id), calendar)
            for r in rows]
     if sip_mandates.applies(firm):
         for view, r in zip(out, rows):
@@ -555,5 +571,6 @@ async def for_firm(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID
             view["mandate"] = {"state": behind["state"], "label": behind["label"], "warning": behind["warning"],
                                "reference": behind["row"].reference if behind["row"] else None}
     return {"sips": out, "currency": firm.base_currency, "today": today.isoformat(),
+            "calendar": {"chip": calendar.chip(today), "said": calendar.said(today)},
             "active": sum(1 for r in out if r["status"] == "active"),
             "monthly": round(sum(r["amount"] for r in out if r["status"] == "active"), 2)}

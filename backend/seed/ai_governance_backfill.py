@@ -144,6 +144,11 @@ _TOOLS = [
      "Records from a document the day an order is expected in a registrar's or depository's file. Confirm-gated; it resolves no break."),
     ("set_recon_tolerances", "Set Reconciliation Tolerances (tool)", "tool", "Head of Operations", "medium",
      "Records the unit and paise tolerances with a reason on the audit log. Confirm-gated, administrator only."),
+    # Exchange, settlement and fund holidays (B-468).
+    ("read_market_holidays", "Read Market Holidays (tool)", "tool", "Head of Operations", "low",
+     "Reads the holiday lists a person recorded from the circulars and the years with none recorded. Staff only."),
+    ("record_market_holidays", "Record Market Holidays (tool)", "tool", "Head of Operations", "medium",
+     "Records a year's exchange, settlement or fund holidays from the circular, which moves settlement, NAV, SIP, STP and filing due days. Confirm-gated, operations or compliance; no holiday is assumed and nothing on record is rewritten."),
     ("resolve_recon_break", "Resolve Reconciliation Break (tool)", "tool", "Head of Operations", "medium",
      "Records who accepted, escalated, set aside or closed a reconciliation break, and why. Confirm-gated; it never changes holdings or cash."),
     ("record_protection_policy", "Record Protection Policy (tool)", "tool", "Head of Advice", "medium",

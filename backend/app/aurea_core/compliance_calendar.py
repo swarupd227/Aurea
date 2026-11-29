@@ -3,8 +3,9 @@
 Each obligation is the licence's, from its master circular, with the paragraph it rests on: an adviser's monthly
 complaint data, half-yearly report to IAASB, deposit revision, annual compliance audit and segregation certificate, and a
 portfolio manager's monthly report to SEBI and APMI. The due day is worked from the firm's calendar; where the circular
-gives a cadence and no day, the day used is named as assumed. Working days are weekdays: exchange holidays are not
-modelled.
+gives a cadence and no day, the day used is named as assumed. Working days are weekdays less the exchange holidays a
+person recorded from the circular (`market_holidays`, B-468; which calendar a SEBI circular means by a working day is
+assumed), and weekdays, said, for a year with none recorded.
 
 A filing is what a person in compliance says was made, with its reference, once per obligation and period, added and
 never edited. Nothing here files anything, and an unfiled period past its day reads overdue until someone records it.
@@ -24,7 +25,7 @@ from typing import Callable
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, licences, markets
+from app.aurea_core import firm_time, licences, market_holidays, markets
 from app.models.compliance_calendar import ComplianceFiling
 from app.models.tenant import Firm
 from app.provenance import ledger
@@ -53,14 +54,6 @@ class CalendarError(ValueError):
 
 def _month_end(y: int, m: int) -> date:
     return date(y, m, calendar.monthrange(y, m)[1])
-
-
-def _add_working_days(d: date, n: int) -> date:
-    while n:
-        d += timedelta(days=1)
-        if d.weekday() < 5:
-            n -= 1
-    return d
 
 
 def _months(start: date, end: date):
@@ -95,9 +88,9 @@ def _yearly(month: int, day: int):
     return gen
 
 
-def _pms_monthly(lo: date, hi: date):
+def _pms_monthly(lo: date, hi: date, calendar: market_holidays.Calendar = market_holidays.WEEKDAYS):
     for y, m in _months(lo - timedelta(days=40), hi):
-        yield f"{y}-{m:02d}", _add_working_days(_month_end(y, m), 7)
+        yield f"{y}-{m:02d}", calendar.add_open(_month_end(y, m), 7)
 
 
 @dataclass(frozen=True)
@@ -108,6 +101,7 @@ class Obligation:
     citation: str
     periods: Callable
     due_basis: str = "the circular"
+    working_days: bool = False      # the due day is counted in working days, so `periods` takes the exchange calendar
 
 
 OBLIGATIONS: tuple[Obligation, ...] = (
@@ -128,7 +122,7 @@ OBLIGATIONS: tuple[Obligation, ...] = (
                f"{IA_MC}: within six months of the financial year's end", _yearly(9, 30)),
     Obligation("pms_monthly_report", "Monthly report to SEBI and APMI", PMS,
                f"{PM_MC}: within 7 working days of the month's end", _pms_monthly,
-               due_basis="the circular; working days are weekdays, holidays not modelled"),
+               due_basis="the circular; working days", working_days=True),
 )
 BY_KEY = {o.key: o for o in OBLIGATIONS}
 
@@ -146,6 +140,22 @@ def _start(firm: Firm) -> date:
     return firm_time.today(firm, firm.created_at) if getattr(firm, "created_at", None) else firm_time.today(firm)
 
 
+def periods_of(firm: Firm, o: Obligation, calendar: market_holidays.Calendar = market_holidays.WEEKDAYS) -> list[tuple[str, date]]:
+    """An obligation's periods from the firm's start to a year and more ahead, each with its due day. `calendar` is the
+    exchange's, read where the due day is counted in working days."""
+    lo, hi = _start(firm), firm_time.today(firm) + timedelta(days=400)
+    found = o.periods(lo, hi, calendar) if o.working_days else o.periods(lo, hi)
+    return [(label, due) for label, due in found if due >= lo]
+
+
+def basis_of(o: Obligation, due: date, calendar: market_holidays.Calendar) -> str:
+    """How a due day was worked, with what its working days rest on."""
+    if not o.working_days:
+        return o.due_basis
+    month_end = due.replace(day=1) - timedelta(days=1)
+    return f"{o.due_basis} are {calendar.said(month_end, due)} (which calendar the circular means is assumed)"
+
+
 def officers(firm: Firm) -> list[dict]:
     recorded = ((firm.settings or {}).get("sebi_registration")) or {}
     return [{"key": k, "label": label, "value": recorded.get(k) or None} for k, label in OFFICERS]
@@ -160,8 +170,9 @@ async def overview(session: AsyncSession, firm: Firm) -> dict:
     filings = {(f.obligation, f.period): f for f in (await session.execute(
         select(ComplianceFiling).where(ComplianceFiling.firm_id == firm.id))).scalars().all()}
     items = []
+    calendar = (await market_holidays.standing(session, firm)).exchange
     for o in obligations_for(firm):
-        periods = sorted({(due, label) for label, due in o.periods(start, today + timedelta(days=400)) if due >= start})
+        periods = sorted({(due, label) for label, due in periods_of(firm, o, calendar)})
         upcoming_shown = False
         for due, label in periods:
             filed = filings.get((o.key, label))
@@ -172,7 +183,7 @@ async def overview(session: AsyncSession, firm: Firm) -> dict:
             state = ("filed" if filed else "overdue" if due < today
                      else "due_soon" if (due - today).days <= DUE_SOON_DAYS else "upcoming")
             items.append({"obligation": o.key, "label": o.label, "period": label, "due_on": due.isoformat(),
-                          "days": (due - today).days, "state": state, "citation": o.citation, "due_basis": o.due_basis,
+                          "days": (due - today).days, "state": state, "citation": o.citation, "due_basis": basis_of(o, due, calendar),
                           "licences": [licences.LICENCES[k].name for k in o.licences if k in licences.LICENCES],
                           "filed_on": filed.filed_on.isoformat() if filed else None,
                           "reference": filed.reference if filed else None,
@@ -206,7 +217,8 @@ async def prepare_filing(session: AsyncSession, firm: Firm, *, obligation: str |
     if o is None or o not in obligations_for(firm):
         raise CalendarError(f"The obligation is one of {', '.join(x.key for x in obligations_for(firm))}.")
     today = firm_time.today(firm)
-    known = {label: due for label, due in o.periods(_start(firm), today + timedelta(days=400))}
+    calendar = (await market_holidays.standing(session, firm)).exchange
+    known = dict(periods_of(firm, o, calendar))
     label = (period or "").strip()
     if label not in known:
         raise CalendarError(f"No {o.label.lower()} period called {label!r}; the calendar names them like "

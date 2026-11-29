@@ -9,6 +9,7 @@ import { STATUS_TEXT } from "@/app/workspace/components/artifacts/PriceFreshness
 import { useViewNav } from "./ViewNav";
 import { ViewHeader } from "./ViewHeader";
 import { PriceHistoryPanel } from "./PriceHistoryPanel";
+import { MarketHolidaysPanel } from "./MarketHolidaysPanel";
 import { firmLocale } from "@/lib/format";
 
 function n(v: number, d = 0) {
@@ -169,6 +170,7 @@ export function PricesView() {
       )}
 
       <PriceHistoryPanel />
+      <MarketHolidaysPanel />
     </div>
   );
 }

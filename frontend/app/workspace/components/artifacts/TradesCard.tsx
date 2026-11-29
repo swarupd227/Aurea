@@ -1,16 +1,29 @@
 import { money } from "@/lib/format";
 import { reviewDay } from "./ReviewsCard";
 
-/** Where a filled order stands: only one the book took reads settled. A break's reason is its chip's title. */
+/** The settlement chip, with the recorded holidays the day passed over beside it (B-468). */
 export function SettlementChip({ t }: { t: any }) {
+  if (!(t.holidays?.length > 0) || (t.settlement !== "settled" && t.settlement !== "unsettled")) return <SettlementState t={t} />;
+  return (
+    <span className="inline-flex flex-wrap gap-1">
+      <SettlementState t={t} />
+      <span className="chip tabular-nums text-ink-muted" data-testid="trade-holiday" title={`${t.holidays.map((h: any) => `${h.day} ${h.name}`).join(", ")}. ${t.settle_basis}`}>
+        {t.holidays.length} holiday{t.holidays.length === 1 ? "" : "s"}
+      </span>
+    </span>
+  );
+}
+
+/** Where a filled order stands: only one the book took reads settled. A break's reason is its chip's title. */
+function SettlementState({ t }: { t: any }) {
   if (t.settlement === "break") {
     return <span className="chip text-crit" title={t.break_reason ?? "Filled at the venue and refused by the book"} data-testid="trade-break">settlement break</span>;
   }
   if (t.settlement === "not_booked") {
     return <span className="chip text-warn" title="Filled, with no book entry on record" data-testid="trade-not-booked">not booked</span>;
   }
-  if (t.settlement === "settled") return <span className="chip text-ok" data-testid="trade-settled">settled {reviewDay(t.settles_on)}</span>;
-  if (t.settlement === "unsettled") return <span className="chip text-ink-muted" data-testid="trade-due">{t.settles_on ? `due ${reviewDay(t.settles_on)}` : "no settlement date"}</span>;
+  if (t.settlement === "settled") return <span className="chip text-ok" data-testid="trade-settled" title={t.settle_basis ?? undefined}>settled {reviewDay(t.settles_on)}</span>;
+  if (t.settlement === "unsettled") return <span className="chip text-ink-muted" data-testid="trade-due" title={t.settle_basis ?? undefined}>{t.settles_on ? `due ${reviewDay(t.settles_on)}` : "no settlement date"}</span>;
   return <span className="chip text-ink-muted">{t.status.replace(/_/g, " ")}</span>;
 }
 

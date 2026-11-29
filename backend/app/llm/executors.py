@@ -64,6 +64,7 @@ from app.llm.txn_register_executors import TxnRegisterExecutors
 from app.llm.statement_file_executors import StatementFileExecutors
 from app.llm.incident_executors import IncidentExecutors
 from app.llm.recon_queue_executors import ReconQueueExecutors
+from app.llm.market_holiday_executors import MarketHolidayExecutors
 from app.llm.india_rem_e_executors import IndiaRemEExecutors
 from app.llm.india_rem_d_executors import IndiaRemDExecutors
 from app.llm.india_governance_executors import IndiaGovernanceExecutors
@@ -133,7 +134,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -467,6 +468,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._incident_map(),
             # The break queue and the reconciliation certificate (B-472): app/llm/recon_queue_executors.py.
             **self._recon_queue_map(),
+            # Holiday lists from the circular (B-468): app/llm/market_holiday_executors.py.
+            **self._market_holiday_map(),
             # India row 13: app/llm/india_family_executors.py.
             **self._india_family_map(),
             # India row 14: app/llm/india_governance_executors.py.
@@ -2547,6 +2550,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                 tags = r["instrument"].values_tags or {}
                 return [("Account", r["account"].name), ("Fund", r["instrument"].name), ("Plan", (tags.get("fund_plan") or "").capitalize() or None),
                         ("Each month", f"{say(r['amount'])} on day {r['day']}"), ("First instalment", firm_time.spoken(r["first"])),
+                        ("First one runs", f"{firm_time.spoken(r['first_runs'])}; {r['calendar']}" if r["first_runs"] != r["first"] else None),
                         ("Step-up", r["step_label"] or "None on the registration"),
                         ("First step-up", f"{say(r['next_step']['amount'])} from {firm_time.spoken(dt.date.fromisoformat(r['next_step']['on']))}"
                          if r["next_step"] else None),
@@ -2555,7 +2559,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                         ("Ends", firm_time.spoken(r["ends_on"]) if r["ends_on"] else "Not set"),
                         ("Licence", r["licence"].name if r["licence"] else None),
                         ("Registration", "Simulated, demonstration firm" if r["simulated"] else r["evidence"]),
-                        ("Then", "Each instalment tried once at the latest NAV if the cash is there; a weekend waits for Monday")]
+                        ("Then", "Each instalment tried once at the latest NAV if the cash is there; a weekend or a recorded fund holiday "
+                                 "waits for the next business day")]
             r = await e.prepare_end(self.session, firm, _parse_uuid(inputs.get("sip_id") or "", "sip_id"), reason=inputs.get("reason"))
             return [("Account", r["account"].name if r["account"] else None), ("Fund", r["instrument"].name if r["instrument"] else None),
                     ("Each month", say(float(r["sip"].amount))), ("Reason", r["reason"]), ("Then", "Nothing more is bought; what it bought stays")]
@@ -5989,6 +5994,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._incident_preview(tool_key, inputs))
         if tool_key in ("record_break_follow_up", "record_recon_review", "issue_recon_certificate", "set_recon_age_bands"):      # B-472
             return rows(*await self._recon_queue_preview(tool_key, inputs))
+        if tool_key == "record_market_holidays":      # B-468
+            return rows(*await self._market_holiday_preview(inputs))
         if tool_key == "record_tax_inputs":
             return rows(*await self._tax_inputs_preview(inputs))
         if tool_key in ("record_stated_return", "record_tax_review", "raise_harvest_tasks"):

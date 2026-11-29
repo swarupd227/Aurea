@@ -44,7 +44,10 @@ export function SipCard({ result }: { result: any }) {
                     <td className="px-3 py-1.5 text-right font-mono text-xs tabular-nums text-ink-muted">
                       {r.bought}/{r.instalments} · {r.units} units
                     </td>
-                    <td className="px-3 py-1.5 text-right font-mono text-xs text-ink-muted">{r.next_instalment ?? "—"}</td>
+                    <td className="px-3 py-1.5 text-right font-mono text-xs text-ink-muted">
+                      {r.next_instalment ?? "—"}
+                      {r.next_runs_on && <div className="text-[11px]" data-testid="sip-runs-on" title={(r.next_waits_for ?? []).map((h: any) => `${h.day} ${h.name}`).join(", ") || result.calendar?.said}>runs {r.next_runs_on}</div>}
+                    </td>
                   </tr>
                 );
               })}

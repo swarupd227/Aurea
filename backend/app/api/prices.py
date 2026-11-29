@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_firm
-from app.aurea_core import price_freshness
+from app.aurea_core import market_holidays, price_freshness
 from app.core.db import get_db
 from app.core.decision_rights import STAFF
 from app.core.security import UserRole, require_roles
@@ -37,3 +37,10 @@ async def refresh(user: User = StaffDep, firm: Firm = Depends(current_firm), db:
         return await price_freshness.refresh_prices(db, firm.id)
     except price_freshness.RefreshRefused as exc:
         raise HTTPException(status_code=409, detail=str(exc))
+
+
+@router.get("/holidays")
+async def holidays(user: User = StaffDep, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+    """The holiday lists on record (B-468). Reading only: a list is recorded through the conversation's tool, behind its
+    Confirm card."""
+    return await market_holidays.overview(db, firm, role=user.role)

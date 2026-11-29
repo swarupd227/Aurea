@@ -201,7 +201,7 @@ async def main() -> int:
             check("an undecided scheme shows both days and chooses none",
                   (row["rule"], [(o["rule"], o["nav_day"]) for o in row["options"]]),
                   (None, [("standard", WED.isoformat()), ("liquid_overnight", (WED + timedelta(days=1)).isoformat())]))
-            words = nav_day.order_words(row, unknown["day"])
+            words = nav_day.order_words(row)
             check("and says it is not assessed", ("not assessed" in words, "standard cut-off 3:00 pm" in words, "liquid or overnight cut-off 1:30 pm" in words),
                   (True, True, True))
             check("a share, a sale of nothing and another firm's symbol give no rows",
@@ -217,8 +217,8 @@ async def main() -> int:
             check("the realisation rule is assumed and counsel has not reviewed it",
                   ("Rule assumed" in said["Funds realised"], "Counsel: " + counsel_review.STATES["not_reviewed"].lower() in said["Funds realised"]),
                   (True, True))
-            check("when it was worked, and that holidays are not modelled",
-                  ("2:50 pm" in said["Worked at"], "holidays not modelled" in said["Worked at"], "consent" in said["Worked at"]), (True, True, False))
+            check("when it was worked, and that no fund holiday list is recorded",
+                  ("2:50 pm" in said["Worked at"], "no fund holiday list is recorded" in said["Worked at"], "consent" in said["Worked at"]), (True, True, False))
             check("the paper venue says its fill may not be that day's NAV", said["Paper fill"], nav_day.PAPER)
             after = dict(await nav_day.card_rows(s, india, [{"symbol": "FUND", "side": "sell"}], at=ist(WED, "15:10"), waits=True))
             check("a redemption after the cut-off says so, has no funds row, and waits for consent",

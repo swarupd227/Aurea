@@ -27,7 +27,7 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import advisers, firm_time, india_money, sip as sip_engine, sip_mandates, sip_step_up
+from app.aurea_core import advisers, firm_time, india_money, market_holidays, sip as sip_engine, sip_mandates, sip_step_up
 from app.core.db import utcnow
 from app.models.engagement import Task
 from app.models.graph import Account, Household, Mandate
@@ -86,6 +86,7 @@ async def find(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID | N
     funds = {i.id: i.name for i in (await session.execute(select(Instrument).where(
         Instrument.id.in_([s.instrument_id for s in sips] or [uuid.uuid4()])))).scalars().all()}
     held = await sip_engine.pauses(session, firm.id, [s.id for s in sips])
+    calendar = (await market_holidays.standing(session, firm)).fund     # the days an instalment is tried (B-468)
     done: dict[str, list[SipFollowUp]] = {}
     for f in (await session.execute(select(SipFollowUp).where(SipFollowUp.firm_id == firm.id)
                                     .order_by(SipFollowUp.created_at, SipFollowUp.id))).scalars().all():
@@ -153,10 +154,11 @@ async def find(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID | N
                 due_on=date.fromisoformat(h.get("due_on") or h["on"]))
 
         on = sip_engine.first_instalment(row, firm)
-        while sip_engine.try_day(on) < today - timedelta(days=1):
-            if (row.ends_on is not None and on > row.ends_on) or (row.ended_on is not None and sip_engine.try_day(on) >= row.ended_on):
+        while sip_engine.try_day(on, calendar) < today - timedelta(days=1):
+            if ((row.ends_on is not None and on > row.ends_on)
+                    or (row.ended_on is not None and sip_engine.try_day(on, calendar) >= row.ended_on)):
                 break
-            month, since = _month(on), sip_engine.try_day(on)
+            month, since = _month(on), sip_engine.try_day(on, calendar)
             if month not in tried and sip_engine.paused_by(held.get(row.id), on) is None:
                 add(f"miss|{row.id}|{month}", "not_tried", account=account, row=row, failed_on=since,
                     recovery=instalment_recovery(month, since), month=month,

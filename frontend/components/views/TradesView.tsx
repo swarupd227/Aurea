@@ -29,7 +29,7 @@ export function TradesView({ household = null }: { household?: string | null }) 
       </div>
       <Card className="mb-4"><div className="flex flex-wrap gap-1.5">
         <span className="chip text-ink-muted">last {data.days} days</span>
-        {data.settle_days != null && <span className="chip text-ink-muted">settles T+{data.settle_days}, holidays not modelled</span>}
+        {data.settle_days != null && <span className="chip text-ink-muted" data-testid="trades-calendar" title={data.calendar?.said}>settles T+{data.settle_days}, {data.calendar?.chip ?? "holidays not modelled"}</span>}
         {data.paper_venue && <span className="chip text-warn">paper venue: no market reached</span>}
         {s.settlement_breaks > 0 && <span className="chip text-ink-muted">breaks listed whatever their age</span>}
         {s.not_booked > 0 && <span className="chip text-warn" title="Filled, with no book entry on record">{s.not_booked} not booked</span>}

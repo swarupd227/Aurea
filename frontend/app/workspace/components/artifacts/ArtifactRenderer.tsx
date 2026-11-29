@@ -31,6 +31,7 @@ import { PriceHistoryCard } from "./PriceHistoryCard";
 import { ReconciliationCard } from "./ReconciliationCard";
 import { StatementFileCard } from "./StatementFileCard";
 import { ReconQueueCard } from "./ReconQueueCard";
+import { MarketHolidaysCard } from "./MarketHolidaysCard";
 import { CareFundingChips, ProtectionCard } from "./ProtectionCard";
 import { HealthCoverCard, PolicyValuesCard } from "./HealthCoverCard";
 import { AdviceFileCard } from "./AdviceFileCard";
@@ -904,6 +905,10 @@ export function artifactCard(artifact: Artifact) {
       case "review_error":
         if (!Array.isArray(artifact.result?.errors)) return null;
         return <ErrorRegisterCard result={artifact.result as any} />;
+      case "read_market_holidays":
+      case "record_market_holidays":
+        if (!Array.isArray(artifact.result?.calendars)) return null;
+        return <MarketHolidaysCard result={artifact.result as any} />;
       case "read_statement_files":
       case "import_statement_file":
         if (artifact.result?.file === undefined) return null;

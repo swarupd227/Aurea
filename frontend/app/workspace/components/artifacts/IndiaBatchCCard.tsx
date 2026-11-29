@@ -23,7 +23,8 @@ export function NavClockRows({ clock }: { clock: any }) {
   if (!clock) return null;
   return (
     <div className="flex flex-wrap items-center gap-1.5 px-3 py-1.5" data-testid="nav-clock">
-      <span className="mr-auto text-xs text-ink-soft" title={`Worked at ${clock.time} on ${clock.day}, firm time. Weekdays only: holidays are not modelled`}>If sent now · {clock.day} {clock.time}</span>
+      <span className="mr-auto text-xs text-ink-soft" title={`Worked at ${clock.time} on ${clock.day}, firm time: ${clock.calendar?.said}`}>If sent now · {clock.day} {clock.time}</span>
+      {clock.calendar && <span className="chip text-ink-muted" data-testid="nav-clock-calendar" title={clock.calendar.said}>{clock.calendar.chip}</span>}
       {(clock.rows ?? []).map((r: any) => (
         <span key={`${r.rule}-${r.side}`} className="chip tabular-nums text-ink-muted" data-testid="nav-clock-row"
               title={`${r.rule_label}, cut-off ${r.cutoff} (${r.cutoff_label}).${r.side === "buy" ? ` This day only if funds are realised by ${r.funds_by}; later money takes its own day. ${clock.realisation_rule?.source ?? ""}` : ""}`}>

@@ -20,7 +20,7 @@ from decimal import ROUND_DOWN, Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, markets, pledges, sip
+from app.aurea_core import firm_time, market_holidays, markets, pledges, sip
 from app.models.graph import Account
 from app.models.portfolio import Holding, Instrument
 from app.models.stp import Stp
@@ -38,9 +38,10 @@ async def running(session: AsyncSession, *, firm_id: uuid.UUID, account_ids, tod
     rows = (await session.execute(select(Stp).where(Stp.firm_id == firm_id, Stp.account_id.in_(ids), Stp.ended_on.is_(None))
                                   .order_by(Stp.day_of_month, Stp.created_at, Stp.id))).scalars().all()
     out: dict[tuple, list[dict]] = {}
+    calendar = (await market_holidays.standing(session, await session.get(Firm, firm_id))).fund if rows else market_holidays.WEEKDAYS
     for row in rows:
-        due = sip.next_instalment(row.day_of_month, row.first_on, today, row.last_month)
-        if row.ends_on is not None and due > row.ends_on:
+        due = sip.upcoming(row, row.first_on, today, None, calendar)      # one waiting out a holiday still draws (B-468)
+        if due is None:
             continue
         target = await session.get(Instrument, row.target_instrument_id)
         out.setdefault((row.account_id, row.source_instrument_id), []).append(

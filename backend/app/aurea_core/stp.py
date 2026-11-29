@@ -6,7 +6,8 @@ That instruction is the client's consent to exactly these transfers: one account
 of the same fund house in, a fixed amount, monthly, from a start date to an end date or until it is ended. Nothing is
 transferred before the first date the Confirm card showed. So it keeps
 the SIP's rules (`sip.py`): a licence that places no trades takes none, the plan bought is the licence's, and each
-transfer is tried once a month, on or after its day. A fund is liquid only where research recorded its debt kind as
+transfer is tried once a month, on or after its day; a day that is not a business day (a weekend, or a fund holiday
+recorded from the circular, B-468) waits for the next one, as a SIP's does. A fund is liquid only where research recorded its debt kind as
 liquid from a document, or, with no debt kind recorded, where AMFI's category heading says Liquid Fund.
 
 A transfer is two orders or neither: units of the liquid fund redeemed for the amount, rounded down to three decimals,
@@ -32,7 +33,7 @@ from sqlalchemy import inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aurea_core import (cash_movement, counsel_review, firm_time, frictions, fund_switches, gain_budget, law_figures,
-                            licences, markets, order_guard, scheme_facts, shelf, sip)
+                            licences, market_holidays, markets, order_guard, scheme_facts, shelf, sip)
 from app.models.graph import Account, Mandate
 from app.models.portfolio import Holding, Instrument, Price
 from app.models.stp import Stp
@@ -266,23 +267,26 @@ async def _transfer(session: AsyncSession, firm: Firm, row: Stp, month: str) -> 
     }
 
 
-def _active(row: Stp, today: date) -> bool:
-    return row.ended_on is None and row.starts_on <= today and (row.ends_on is None or today <= row.ends_on)
-
-
 async def run_due(session: AsyncSession, firm: Firm, today: date | None = None) -> dict:
     """Make this month's transfer for every STP that has reached its day and not yet been tried this month."""
     today = today or firm_time.today(firm)
-    month = today.strftime("%Y-%m")
     rows = (await session.execute(select(Stp).where(Stp.firm_id == firm.id, Stp.ended_on.is_(None))
                                   .order_by(Stp.day_of_month, Stp.created_at, Stp.id))).scalars().all()
+    calendar = (await market_holidays.standing(session, firm)).fund
     out = {"transferred": 0, "missed": 0}
     for row in rows:
-        if not _active(row, today) or today < row.first_on or today.day < row.day_of_month or row.last_month == month:
+        on = sip.pending(row, row.first_on, today, calendar)       # the SIP's reading of which instalment is due
+        if on is None:
             continue
+        month = on.strftime("%Y-%m")
         row.last_month = month
         await session.flush()       # before the savepoint, so a transfer rolled back still counts as this month's try
         entry = {"month": month, "on": today.isoformat(), "amount": float(row.amount)}
+        if on != today:
+            entry["due_on"] = on.isoformat()
+            waited = calendar.passed_over(on, today)
+            if waited:
+                entry["holidays"] = waited
         try:
             entry.update(await _transfer(session, firm, row, month))
             out["transferred"] += 1
@@ -332,6 +336,7 @@ async def prepare(session: AsyncSession, firm: Firm, account_id: uuid.UUID, *, s
     if ends_on is not None and ends_on < today:
         raise StpError("That end date has passed, so nothing would be transferred.")
     first = sip.next_instalment(day, starts_on, today)
+    calendar = (await market_holidays.standing(session, firm)).fund
     if ends_on is not None and first > ends_on:
         raise StpError("No transfer date falls between the start and the end.")
     for other in (await session.execute(select(Stp).where(
@@ -349,6 +354,7 @@ async def prepare(session: AsyncSession, firm: Firm, account_id: uuid.UUID, *, s
     return {"account": account, "mandate": mandate, "source": out_of, "target": into, "amount": value, "day": day,
             "starts_on": starts_on, "ends_on": ends_on, "evidence": None if simulated else named, "simulated": bool(simulated),
             "licence": licences.track_for(firm, mandate), "first": first, "liquid_basis": basis, "held": held,
+            "first_runs": sip.try_day(first, calendar), "calendar": calendar.said(first, sip.try_day(first, calendar)),
             "today": now, "today_missed": missed}
 
 
@@ -413,21 +419,24 @@ def _scheme(inst: Instrument | None) -> dict:
             "plan": tags.get("fund_plan"), "amc": tags.get("amc")}
 
 
-async def _row(session: AsyncSession, firm: Firm, row: Stp, today: date) -> dict:
+async def _row(session: AsyncSession, firm: Firm, row: Stp, today: date, calendar: market_holidays.Calendar) -> dict:
     source = await session.get(Instrument, row.source_instrument_id)
     target = await session.get(Instrument, row.target_instrument_id)
     account = await session.get(Account, row.account_id)
     history = list(row.history or [])
     done = [h for h in history if h.get("status") == "transferred"]
-    upcoming = sip.next_instalment(row.day_of_month, row.first_on, today, row.last_month)
-    active = row.ended_on is None and (row.ends_on is None or today <= row.ends_on)
+    upcoming = sip.upcoming(row, row.first_on, today, None, calendar) if row.ended_on is None else None
+    runs = sip.try_day(upcoming, calendar) if upcoming else None
+    active = row.ended_on is None and (row.ends_on is None or today <= row.ends_on or upcoming is not None)
     return {
         "id": str(row.id), "account": account.name if account else None, "source": _scheme(source), "target": _scheme(target),
         "amount": float(row.amount), "currency": firm.base_currency, "day_of_month": row.day_of_month,
         "starts_on": row.starts_on.isoformat(), "ends_on": row.ends_on.isoformat() if row.ends_on else None,
         "status": "active" if active else "ended", "ended_on": row.ended_on.isoformat() if row.ended_on else None,
         "end_reason": row.end_reason, "simulated": row.simulated, "evidence_ref": row.evidence_ref,
-        "next_transfer": upcoming.isoformat() if active and (row.ends_on is None or upcoming <= row.ends_on) else None,
+        "next_transfer": upcoming.isoformat() if upcoming else None,
+        "next_runs_on": runs.isoformat() if runs and runs != upcoming else None,
+        "next_waits_for": calendar.passed_over(upcoming, runs) if upcoming else [],
         "tried": len(history), "transferred": len(done), "missed": len(history) - len(done),
         "units_redeemed": round(sum(float(h["redeem"]["units"]) for h in done), 3),
         "units_bought": round(sum(float(h["purchase"]["units"]) for h in done), 3),
@@ -448,8 +457,10 @@ async def for_firm(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID
         stmt = stmt.where(Stp.account_id.in_(ids)) if ids else stmt.where(Stp.id.is_(None))
     rows = (await session.execute(stmt.order_by(Stp.starts_on, Stp.created_at, Stp.id))).scalars().all()
     today = firm_time.today(firm)
-    out = [await _row(session, firm, r, today) for r in rows]
+    calendar = (await market_holidays.standing(session, firm)).fund
+    out = [await _row(session, firm, r, today, calendar) for r in rows]
     result = {"stps": out, "currency": firm.base_currency, "today": today.isoformat(),
+              "calendar": {"chip": calendar.chip(today), "said": calendar.said(today)},
               "active": sum(1 for r in out if r["status"] == "active"),
               "monthly": round(sum(r["amount"] for r in out if r["status"] == "active"), 2),
               "tax_note": TAX_SAID, "load_note": LOAD_SAID,

@@ -34,7 +34,7 @@ from datetime import date
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import blotter, error_register, firm_time, kyc_india, markets, mf_figures, mf_orders, sip_failures
+from app.aurea_core import blotter, error_register, firm_time, kyc_india, market_holidays, markets, mf_figures, mf_orders, sip_failures
 from app.aurea_core.billing import account_owners
 from app.core.db import utcnow
 from app.core.security import UserRole
@@ -150,8 +150,9 @@ async def _order_chips(session: AsyncSession, firm: Firm, ids: set[uuid.UUID], r
     for oid, done in (await session.execute(select(Execution.order_id, Execution.settled).where(
             Execution.firm_id == firm.id, Execution.order_id.in_(list(ids))))).all():
         booked[oid] = booked.get(oid, True) and bool(done)
-    symbols = dict((await session.execute(select(Instrument.id, Instrument.symbol).where(Instrument.firm_id == firm.id))).all())
+    instruments = {i.id: i for i in (await session.execute(select(Instrument).where(Instrument.firm_id == firm.id))).scalars().all()}
     figures_ = await mf_figures.values(session, firm) if any(o.id in recs for o in orders) else {}
+    calendars = await market_holidays.standing(session, firm)
     errors: dict[uuid.UUID, list[str]] = {}
     if role is not None and UserRole(role) in error_register.READERS:
         for row, steps in await error_register._rows(session, firm.id):
@@ -164,12 +165,13 @@ async def _order_chips(session: AsyncSession, firm: Firm, ids: set[uuid.UUID], r
     for o in orders:
         day = firm_time.today(firm, o.created_at)
         filled = float(o.filled_quantity or 0)
-        settles = blotter.settlement_date(day, market) if filled and market else None
+        settles = (blotter.settlement_date(day, market, blotter.settlement_calendar(calendars, instruments.get(o.instrument_id)))
+                   if filled and market else None)
         rec = recs.get(o.id)
         out[o.id] = {"order_id": str(o.id), "confirmation": blotter.confirmation(o, day) if filled else None, "side": str(o.side),
-                     "symbol": symbols.get(o.instrument_id, "?"), "status": str(o.status),
+                     "symbol": getattr(instruments.get(o.instrument_id), "symbol", "?"), "status": str(o.status),
                      "settlement": blotter.settlement_state(o, fills_booked=booked.get(o.id, False), settles=settles, today=today) if filled else None,
-                     "nav_state": mf_orders.compare(rec, o, today, figures_)["state"] if rec is not None else None,
+                     "nav_state": mf_orders.compare(rec, o, today, figures_, calendars.fund)["state"] if rec is not None else None,
                      "errors": sorted(errors.get(o.id, []))}
     return out
 

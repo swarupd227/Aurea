@@ -35,7 +35,7 @@ from decimal import Decimal, InvalidOperation
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, markets, mf_figures, mf_orders
+from app.aurea_core import firm_time, market_holidays, markets, mf_figures, mf_orders
 from app.aurea_core.billing import account_owners
 from app.aurea_core.blotter import confirmation
 from app.aurea_core.orders import booked, is_break
@@ -199,7 +199,8 @@ async def _nav_check(session: AsyncSession, firm: Firm, order: Order) -> tuple[o
     rec = (await mf_orders._latest(session, firm.id, [order.id])).get(order.id)
     if rec is None:
         return None
-    return rec, mf_orders.compare(rec, order, firm_time.today(firm), await mf_figures.values(session, firm))
+    return rec, mf_orders.compare(rec, order, firm_time.today(firm), await mf_figures.values(session, firm),
+                                  (await market_holidays.standing(session, firm)).fund)
 
 
 async def _recon_break(session: AsyncSession, firm: Firm, ref, *, lock: bool = False) -> ReconBreak:

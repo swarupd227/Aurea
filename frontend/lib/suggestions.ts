@@ -207,6 +207,7 @@ export function pageSuggestions(pathname: string, role: string, ctx: SuggestionC
         { label: "Fetch prices now", prompt: "Fetch prices now." },
         { label: "Failed symbols", prompt: "Did the last price run fail for any symbol, and why?" },
         { label: "History from files", prompt: "What price history has been loaded from files, and who loaded it?" },
+        { label: "Market holidays", prompt: "Which exchange, settlement and fund holiday lists are on file, and which years are not recorded?" },
       ];
     case "/studio/consolidation":
       return [

@@ -160,3 +160,5 @@ from app.models import statement_files  # noqa: F401,E402
 from app.models import incidents  # noqa: F401,E402
 # The weekly review of the break queue and the reconciliation certificate (B-472).
 from app.models import recon_queue  # noqa: F401,E402
+# A year's exchange, settlement and fund holiday lists, recorded from the circular (B-468).
+from app.models import market_holiday  # noqa: F401,E402

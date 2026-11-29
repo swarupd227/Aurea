@@ -335,6 +335,7 @@ async def main() -> int:
             first = sip.next_instalment(1, today - timedelta(days=40), today)
             check("the first transfer date is the card's", row.first_on, first)
             await refused("the same transfer twice over the same dates", record(a), "already running")
+            first = sip.try_day(first)       # a weekend waits for Monday (B-468), so the runs below are on the days they are tried
             if first > today:
                 check("nothing before the first date shown", await stp.run_due(s, india, today=today), {"transferred": 0, "missed": 0})
             check("it transfers", await stp.run_due(s, india, today=first), {"transferred": 1, "missed": 0})
@@ -369,9 +370,9 @@ async def main() -> int:
             check("the switch rule with counsel's word", [(f["key"], "counsel" in f) for f in read["law"]], [("in_switch_rule", True)])
             says("the message states the transfer and the tax", read["message"], "booked gain ₹3,200", "not an exchange")
 
-            second = first + timedelta(days=32)
+            second = sip.try_day(sip.month_after(first.replace(day=1)))
             check("the next month transfers again", await stp.run_due(s, india, today=second), {"transferred": 1, "missed": 0})
-            third = second + timedelta(days=32)
+            third = sip.try_day(sip.month_after(second.replace(day=1)))
             held_before = await state(a)
             check("too few units: missed", await stp.run_due(s, india, today=third), {"transferred": 0, "missed": 1})
             says("  saying what is held", row.history[-1]["reason"], "holds 30 units", "below", "part-transferred")
@@ -618,7 +619,7 @@ async def main() -> int:
             await ex(users["ann"]).decide_recommendation({"recommendation_id": str(required.id), "action": "approve"})
             await s.flush()
             check("it is placed", str(required.status), "executed")
-            first_due = excluded_row.first_on
+            first_due = sip.try_day(excluded_row.first_on)
             await stp.run_due(s, india, today=first_due)
             check("and the transfer then misses, as said", excluded_row.history[-1]["status"], "missed")
             await stp.end(s, india, excluded_row.id, by="ann@t.test", reason="Next case")

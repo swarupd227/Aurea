@@ -43,6 +43,7 @@ export function StpCard({ result }: { result: any }) {
             <div className="text-right font-mono text-xs tabular-nums text-ink-muted">
               {money(r.amount, ccy)} · day {r.day_of_month}
               <div>{r.next_transfer ?? "—"}</div>
+              {r.next_runs_on && <div data-testid="stp-runs-on" title={(r.next_waits_for ?? []).map((h: any) => `${h.day} ${h.name}`).join(", ") || result.calendar?.said}>runs {r.next_runs_on}</div>}
             </div>
           </div>
           <div className="mt-1 flex flex-wrap gap-1">

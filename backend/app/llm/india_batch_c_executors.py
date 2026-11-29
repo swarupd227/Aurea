@@ -202,7 +202,8 @@ class IndiaBatchCExecutors:
                     rows.append(("NAV date by the rule", spoken(date.fromisoformat(c["expected"]))))
                     rows.append(("Reading", "Matches the rule" if c["state"] == "matches" else f"Differs by {c['gap_days']:+d} day(s): reported as a break, nothing repaired. {c['likely_cause']}"))
                 return [*rows, ("Replaces", "Nothing on file" if p["before"] is None else "An earlier record for this order, which stays"), ("Reason", r.reason),
-                        ("Evidence", r.source_document), ("Note", "The cut-off times and the realisation rule are assumed until recorded or reviewed; holidays are not modelled. It writes no holding, unit or cash")]
+                        ("Business days", c["calendar"]),      # B-468
+                        ("Evidence", r.source_document), ("Note", "The cut-off times and the realisation rule are assumed until recorded or reviewed. It writes no holding, unit or cash")]
             if tool_key == "record_group_entity":
                 p = await ds.prepare_entity(self.session, firm, self.role, **_terms(inputs, ENTITY_TERMS))
                 return [("Company", p["name"]), ("Recording", "It has left the group" if p["kind"] == "ended" else "A company in the group"),

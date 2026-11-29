@@ -16,11 +16,12 @@ date and the NAV date were not told apart. This module records the facts and wor
   reported     an order whose recorded NAV day differs from the one the rule gives, as a break with its likely cause. Nothing is repaired: no
                holding, unit or cash is written, and a break is cleared by a corrected record from the registrar's confirmation or a person's note
 
-The rule: an order taken up to the cut-off on a business day gets that day's NAV, one taken after it (or on a weekend) the next business
-day's. Every purchase, whatever its amount, gets the later of that and the day the funds were realised (B-464: the Rs 2 lakh line once read
+The rule: an order taken up to the cut-off on a business day gets that day's NAV, one taken after it (or on a day that is not one) the next
+business day's. Every purchase, whatever its amount, gets the later of that and the day the funds were realised (B-464: the Rs 2 lakh line once read
 here was superseded), so the day the funds were realised must be on file or the order is "not assessed"; the day recorded is read as realised
-before the cut-off. A redemption has no realisation step. Business days are weekdays: exchange and AMC holidays are not modelled, so near a
-holiday the rule's day may be earlier than the registrar's, and that shows as a break a person can clear. A scheme's category is not read from
+before the cut-off. A redemption has no realisation step. Business days are weekdays less the fund holidays a person recorded from the
+circular (`market_holidays`, B-468): with none recorded for a year they are weekdays, said, so near a holiday that is on no list the rule's
+day may be earlier than the registrar's, and that shows as a break a person can clear. A scheme's category is not read from
 its name: the person records the rule the order was treated under. No record does not mean the order was mishandled.
 """
 from __future__ import annotations
@@ -31,7 +32,7 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, law_figures, licences, markets, mf_figures
+from app.aurea_core import firm_time, law_figures, licences, market_holidays, markets, mf_figures
 from app.aurea_core.billing import account_owners
 from app.core.db import utcnow
 from app.core.security import UserRole
@@ -47,7 +48,7 @@ RTAS = {"cams": "CAMS", "kfintech": "KFintech"}
 RULES = {"standard": "Standard cut-off", "liquid_overnight": "Liquid or overnight scheme"}
 REALISATION = "in_mf_realisation_rule"
 FIGURES = ("in_mf_cutoff_standard", "in_mf_cutoff_liquid_purchase", "in_mf_cutoff_liquid_redemption", REALISATION)
-NOT_MODELLED = ["exchange and AMC holidays (a business day here is a weekday)", "a scheme's category (the person records the rule it was treated under)",
+NOT_MODELLED = ["holidays on no recorded list (a business day is a weekday that is not a recorded fund holiday)", "a scheme's category (the person records the rule it was treated under)",
                 "the time funds were realised within the day (a day recorded is read as before the cut-off)",
                 "how long a payment takes to be realised (no rail timing is on file)",
                 "a separate day convention for a liquid or overnight scheme (the same rule is read for it; the circular has not been read)",
@@ -75,17 +76,6 @@ def in_force(firm: Firm | None) -> bool:
 def is_fund(instrument: Instrument | None) -> bool:
     tags = (instrument.values_tags or {}) if instrument else {}
     return bool(tags.get("amfi_code") or tags.get("fund_plan"))
-
-
-def _business(day: date) -> bool:
-    return day.weekday() < 5
-
-
-def _next_business(day: date, *, inclusive: bool) -> date:
-    d = day if inclusive else day + timedelta(days=1)
-    while not _business(d):
-        d += timedelta(days=1)
-    return d
 
 
 def _minutes(value: str | None) -> int:
@@ -122,23 +112,31 @@ def _clock(minutes: int) -> str:
 
 
 def nav_date_for(*, side: str, rule: str, order_on: date, order_time: str, funds_realised_on: date | None, today: date,
-                 figures: dict | None = None) -> dict:
-    """The NAV day the rule gives, with how it got there, or why it cannot be said. Pure: it reads `law_figures` and the firm's recorded `figures`."""
+                 figures: dict | None = None, calendar: market_holidays.Calendar = market_holidays.WEEKDAYS) -> dict:
+    """The NAV day the rule gives, with how it got there, or why it cannot be said. Pure: it reads `law_figures`, the firm's recorded `figures`
+    and the fund `calendar` it is handed (weekdays when none is)."""
     cutoff = cutoff_for(rule, side, today, figures)
     mins = _minutes(order_time)
-    in_time = _business(order_on) and mins <= cutoff
-    base = _next_business(order_on, inclusive=in_time)
+    in_time = calendar.is_open(order_on) and mins <= cutoff
+    base = calendar.next_open(order_on, inclusive=in_time)
     basis = [f"Taken at {_time_label(mins)} against a cut-off of {_time_label(cutoff)}: "
              + ("in time, so that day's NAV" if in_time else "after the cut-off, or not a business day, so the next business day's NAV")]
+    def done(last: date, **found) -> dict:
+        """With the fund holidays passed over on the way and what the business days rest on."""
+        passed = calendar.passed_over(order_on, last)
+        if passed:
+            basis.append("Recorded fund holiday passed over: " + ", ".join(f"{h['day']} ({h['name']})" for h in passed))
+        return {"base": base, "basis": basis, "cutoff": cutoff, "holidays": passed, "calendar": calendar.said(order_on, last), **found}
+
     if side == "buy":
         if funds_realised_on is None:
-            return {"state": "not_assessed", "nav_date": None, "base": base, "basis": basis, "cutoff": cutoff,
-                    "needs": "the day the funds were realised, which the NAV of every purchase follows"}
-        realised = _next_business(funds_realised_on, inclusive=True)
+            return done(base, state="not_assessed", nav_date=None,
+                        needs="the day the funds were realised, which the NAV of every purchase follows")
+        realised = calendar.next_open(funds_realised_on, inclusive=True)
         nav = max(base, realised)
         basis.append(f"Funds realised {realised.isoformat()}: the NAV follows the later of the two")
-        return {"state": "assessed", "nav_date": nav, "base": base, "basis": basis, "cutoff": cutoff, "realisation": True}
-    return {"state": "assessed", "nav_date": base, "base": base, "basis": basis, "cutoff": cutoff, "realisation": False}
+        return done(nav, state="assessed", nav_date=nav, realisation=True)
+    return done(base, state="assessed", nav_date=base, realisation=False)
 
 
 def _time_label(minutes: int) -> str:
@@ -146,15 +144,16 @@ def _time_label(minutes: int) -> str:
     return f"{h % 12 or 12}:{m:02d} {'am' if h < 12 else 'pm'}"
 
 
-def compare(rec: MfOrderRecord, order: Order | None, today: date, figures: dict | None = None) -> dict:
+def compare(rec: MfOrderRecord, order: Order | None, today: date, figures: dict | None = None,
+            calendar: market_holidays.Calendar = market_holidays.WEEKDAYS) -> dict:
     """The record against the rule: the day the rule gives, the day reported, whether they differ and the likely cause."""
     amount = float(rec.amount_inr) if rec.amount_inr is not None else (
         round(float(order.filled_quantity or 0) * float(order.avg_fill_price or 0), 2) if order is not None and float(order.filled_quantity or 0) else None)
     side = str(order.side) if order is not None else "buy"
     rule = nav_date_for(side=side, rule=rec.cutoff_rule, order_on=rec.order_on, order_time=rec.order_time,
-                        funds_realised_on=rec.funds_realised_on, today=today, figures=figures)
+                        funds_realised_on=rec.funds_realised_on, today=today, figures=figures, calendar=calendar)
     out = {"side": side, "amount": amount, "expected": rule["nav_date"].isoformat() if rule["nav_date"] else None, "state": rule["state"],
-           "basis": rule["basis"], "needs": rule.get("needs"), "reported": rec.nav_date_reported.isoformat(), "differs": False, "gap_days": None, "likely_cause": None}
+           "basis": rule["basis"], "holidays": rule["holidays"], "calendar": rule["calendar"], "needs": rule.get("needs"), "reported": rec.nav_date_reported.isoformat(), "differs": False, "gap_days": None, "likely_cause": None}
     if rule["state"] != "assessed":
         return out
     gap = (rec.nav_date_reported - rule["nav_date"]).days
@@ -162,7 +161,7 @@ def compare(rec: MfOrderRecord, order: Order | None, today: date, figures: dict 
     if gap:
         out["state"], out["differs"] = "differs", True
         out["likely_cause"] = ("The registrar allotted a later day than the rule gives: the funds may have been realised later than recorded, the order may have been "
-                               "treated as after the cut-off, or a holiday the rule does not know intervened." if gap > 0 else
+                               "treated as after the cut-off, or a holiday on no recorded list intervened." if gap > 0 else
                                "The registrar allotted an earlier day than the rule gives: the time the rail took the order, or the day funds were realised, may be mis-recorded.")
     else:
         out["state"] = "matches"
@@ -186,10 +185,11 @@ async def for_blotter(session: AsyncSession, firm: Firm, order_ids: list[uuid.UU
     today = firm_time.today(firm)
     recs = await _latest(session, firm.id, order_ids)
     figs = await mf_figures.values(session, firm)
+    calendar = (await market_holidays.standing(session, firm)).fund
     orders = {o.id: o for o in (await session.execute(select(Order).where(Order.id.in_(list(recs) or [uuid.uuid4()])))).scalars().all()}
     out = {}
     for oid, r in recs.items():
-        c = compare(r, orders.get(oid), today, figs)
+        c = compare(r, orders.get(oid), today, figs, calendar)
         out[str(oid)] = {"order_on": r.order_on.isoformat(), "order_time": r.order_time, "nav_date": r.nav_date_reported.isoformat(), "expected_nav_date": c["expected"],
                          "nav_state": c["state"], "rail": r.rail, "rail_label": RAILS.get(r.rail, r.rail), "rta": r.rta, "rta_label": RTAS.get(r.rta, r.rta),
                          "folio": r.folio}
@@ -274,7 +274,8 @@ async def prepare(session: AsyncSession, firm: Firm, role, *, order_id, rail: st
                           order_time=order_time.strip(), funds_realised_on=realised, nav_date_reported=nav, amount_inr=amount, source_document=document.strip(),
                           exit_load_charged=load,
                           reason=(reason or "").strip() or None, recorded_by="")
-    return {"order": order, "instrument": inst, "record": probe, "before": before, "check": compare(probe, order, today, await mf_figures.values(session, firm)), "today": today}
+    found = compare(probe, order, today, await mf_figures.values(session, firm), (await market_holidays.standing(session, firm)).fund)
+    return {"order": order, "instrument": inst, "record": probe, "before": before, "check": found, "today": today}
 
 
 async def record(session: AsyncSession, firm: Firm, role, *, by: str, **terms) -> dict:
@@ -298,6 +299,7 @@ async def overview(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID
         return {"applies": False, "as_of": today.isoformat(), "orders": []}
     recs = await _latest(session, firm.id, order_ids)
     figs = await mf_figures.values(session, firm)
+    calendar = (await market_holidays.standing(session, firm)).fund
     orders = {o.id: o for o in (await session.execute(select(Order).where(Order.firm_id == firm.id))).scalars().all()}
     owners = await account_owners(session, firm.id)
     nobody = {"account": None, "holder": None, "household_id": None, "household": None}
@@ -314,7 +316,7 @@ async def overview(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID
         if o is None or (keep is not None and o.account_id not in keep):
             continue
         inst = insts.get(o.instrument_id)
-        c = compare(rec, o, today, figs)
+        c = compare(rec, o, today, figs, calendar)
         rows.append({"order_id": str(oid), "symbol": inst.symbol if inst else None, "fund": inst.name if inst else None, **(owners.get(o.account_id) or nobody),
                      "side": c["side"], "amount": c["amount"], "rail": rec.rail, "rail_label": RAILS.get(rec.rail, rec.rail), "rta": rec.rta,
                      "rta_label": RTAS.get(rec.rta, rec.rta), "folio": rec.folio, "rule": rec.cutoff_rule, "rule_label": RULES.get(rec.cutoff_rule),
@@ -341,6 +343,7 @@ async def overview(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID
 
     return {"applies": True, "as_of": today.isoformat(), "scope": "household" if household_id else "firm", "orders": rows,
             "if_sent_now": await nav_day.clock(session, firm),
+            "calendar": {"chip": calendar.chip(today), "said": calendar.said(today)},
             "breaks": sum(1 for r in rows if r["state"] == "differs"), "not_assessed": sum(1 for r in rows if r["state"] == "not_assessed"),
             "unrecorded": len(without_rail), "without_rail": without_rail, "folios": list(folios.values()),
             "rails": RAILS, "figures": law_figures.cited(list(FIGURES), today), "figure_set": await mf_figures.overview(session, firm), "not_modelled": NOT_MODELLED, "said": SAID,

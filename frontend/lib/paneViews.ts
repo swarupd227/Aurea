@@ -660,6 +660,8 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "read_price_history":
     case "load_price_history":
     case "withdraw_price_history":
+    case "read_market_holidays":
+    case "record_market_holidays":
       return "/studio/prices";
     case "read_beneficiary_audit":
       return "/studio/beneficiary-audit";
