@@ -672,6 +672,13 @@ async def tools(s) -> None:
     log = (await s.execute(select(AuditEvent).where(AuditEvent.event_type == "reconciliation.tolerances_set"))).scalars().one()
     check("on the audit log with the reason", (log.actor_email, log.detail["reason"], log.detail["after"]),
           (users[R.ADMIN].email, terms["reason"], {"units": "0.01", "cash": "0.50"}))
+    from app.aurea_core import platform_admin
+    try:        # B-490: the firm profile and its settings tool cannot write the tolerances around the reason
+        platform_admin.prepare_firm(g.firm, settings={"reconciliation": {"unit_tolerance": "5", "cash_tolerance": "5000"}})
+        said = None
+    except platform_admin.AdminError as exc:
+        said = str(exc)
+    check("the generic settings route refuses them", said, "reconciliation are set through their own controls, not here.")
     await rc.recheck(s, g.firm.id)
     check("a statement already loaded keeps its tolerance, so nothing reported is cleared by the change",
           [float(x.difference) for x in await g.breaks(a)], [-0.004])
