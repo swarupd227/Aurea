@@ -215,19 +215,18 @@ async def main() -> int:
             print("\n=== B-330: the cut-off figures, assumed until recorded ===")
             fs = await mf_figures.overview(s, firm)
             states = {f["key"]: f["state"] for f in fs["figures"]}
-            check("the seed recorded one figure and left three assumed", (states["in_mf_cutoff_standard"], states["in_mf_large_amount"], fs["recorded"], fs["assumed"]), ("recorded", "assumed", 1, 3))
+            check("the seed recorded one figure and left two assumed", (states["in_mf_cutoff_standard"], states["in_mf_cutoff_liquid_purchase"], fs["recorded"], fs["assumed"]), ("recorded", "assumed", 1, 2))
             check("a recorded figure reads 'recorded: <circular>' and an assumed one 'assumed'", (next(f for f in fs["figures"] if f["key"] == "in_mf_cutoff_standard")["state_label"].startswith("recorded: "),
-                                                                                                 next(f for f in fs["figures"] if f["key"] == "in_mf_large_amount")["state_label"]), (True, "assumed"))
+                                                                                                 next(f for f in fs["figures"] if f["key"] == "in_mf_cutoff_liquid_purchase")["state_label"]), (True, "assumed"))
             ov = await mf_orders.overview(s, firm)
             breaks_before = ov["breaks"]
             states_before = sorted((r["order_id"], r["state"]) for r in ov["orders"])
             check("the orders overview carries the figure set", ov["figure_set"]["recorded"], 1)
             figs_default = {}
-            base = dict(side="buy", rule="standard", order_on=WED, order_time="14:30", amount=10_000.0, funds_realised_on=None, today=WED)
+            base = dict(side="buy", rule="standard", order_on=WED, order_time="14:30", funds_realised_on=WED, today=WED)
             check("with no recorded figure 14:30 is in time (assumed 3:00 pm)", mf_orders.nav_date_for(**base)["nav_date"], WED)
             check("with a recorded 14:00 it is after the cut-off", mf_orders.nav_date_for(**base, figures={"in_mf_cutoff_standard": 840})["nav_date"], WED + timedelta(days=1))
-            check("a recorded large-purchase line of Rs 1 lakh makes a Rs 150,000 purchase need realisation",
-                  (mf_orders.nav_date_for(**{**base, "amount": 150_000.0})["state"], mf_orders.nav_date_for(**{**base, "amount": 150_000.0}, figures={"in_mf_large_amount": 100_000})["state"]), ("assessed", "not_assessed"))
+            await refused("the retired amount line is no longer a figure to record (B-464)", mf_figures.prepare(s, firm, UserRole.COMPLIANCE, figure_key="in_mf_large_amount", value="100000", source="SEBI circular dated 1 Jan", as_of=today, reason="A new reading"), "one of")
             await refused("a role outside compliance and operations is refused", mf_figures.prepare(s, firm, UserRole.ADVISER, figure_key="in_mf_cutoff_standard", value="14:00", source="SEBI circular dated 1 Jan", as_of=today, reason="A new reading"), "compliance or operations")
             await refused("an unknown figure is refused", mf_figures.prepare(s, firm, UserRole.COMPLIANCE, figure_key="in_mf_other", value="14:00", source="SEBI circular dated 1 Jan", as_of=today, reason="A new reading"), "one of")
             await refused("a cut-off must be a time", mf_figures.prepare(s, firm, UserRole.COMPLIANCE, figure_key="in_mf_cutoff_standard", value="25:99", source="SEBI circular dated 1 Jan", as_of=today, reason="A new reading"), "within the day")

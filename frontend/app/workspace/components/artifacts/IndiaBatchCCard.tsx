@@ -18,16 +18,35 @@ function Whose({ row }: { row: any }) {
   return text ? <span className="ml-1.5 text-xs text-ink-muted" data-testid="row-whose">{text}</span> : null;
 }
 
+/** The NAV day each kind of order would get if sent at the moment the figures were read. */
+export function NavClockRows({ clock }: { clock: any }) {
+  if (!clock) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 px-3 py-1.5" data-testid="nav-clock">
+      <span className="mr-auto text-xs text-ink-soft" title={`Worked at ${clock.time} on ${clock.day}, firm time. Weekdays only: holidays are not modelled`}>If sent now · {clock.day} {clock.time}</span>
+      {(clock.rows ?? []).map((r: any) => (
+        <span key={`${r.rule}-${r.side}`} className="chip tabular-nums text-ink-muted" data-testid="nav-clock-row"
+              title={`${r.rule_label}, cut-off ${r.cutoff} (${r.cutoff_label}).${r.side === "buy" ? ` This day only if funds are realised by ${r.funds_by}; later money takes its own day. ${clock.realisation_rule?.source ?? ""}` : ""}`}>
+          {r.rule === "liquid_overnight" ? "Liquid" : "Standard"} {r.side} · NAV {r.nav_day} · {r.side === "buy" ? "funds by" : "cut-off"} {r.cutoff}
+          {r.cutoff_state === "assumed" && <span className="ml-1 text-warn">assumed</span>}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** Each recorded mutual fund order: the order date and the NAV date apart, the rail and the registrar, and what the cut-off rule gives. */
 export function MfOrderRows({ data }: { data: any }) {
   return (
     <div className="divide-y divide-border-soft" data-testid="mf-orders">
+      <NavClockRows clock={data.if_sent_now} />
       {(data.orders ?? []).map((o: any) => (
         <div key={o.order_id} className="flex flex-wrap items-center gap-1.5 px-3 py-1.5" data-testid="mf-order" title={o.likely_cause ?? (o.needs ? `Needs ${o.needs}` : (o.basis ?? []).join(" ")) }>
           <span className="mr-auto text-sm text-ink">{o.symbol} · {o.side}<Whose row={o} /></span>
           <span className="chip text-ink-muted" title="The rail the order travelled by">{o.rail_label}</span>
           <span className="chip text-ink-muted" title={o.folio ? `Folio ${o.folio}` : "Folio not recorded"}>{o.rta_label}</span>
           <span className="chip tabular-nums text-ink-muted" title={`Taken at ${o.order_time}`}>Order {o.order_on}</span>
+          {o.side === "buy" && o.funds_realised_on && <span className="chip tabular-nums text-ink-muted" title="The day the funds were realised, as recorded" data-testid="mf-order-funds">Funds {o.funds_realised_on}</span>}
           <span className="chip tabular-nums text-ink-muted" title="As the registrar reports it">NAV {o.nav_date}</span>
           {o.expected_nav_date && o.state === "differs" && <span className="chip tabular-nums text-ink-muted" title="The day the cut-off rule gives">Rule {o.expected_nav_date}</span>}
           {o.amount != null && <span className="chip tabular-nums text-ink-muted">{money(o.amount, "INR")}</span>}

@@ -560,9 +560,10 @@ ALL: tuple[LawFigure, ...] = (
               "are exempt; the Income-tax Act 2025's renumbered sections were not read", date(2026, 11, 25)),
     LawFigure("in_gift_other_threshold", "A gift from anyone else is income in the receiver's hands only when what they received in the year goes above this", 50_000, "INR",
               "Income-tax Act 1961 s.56(2)(x), as understood; the Income-tax Act 2025's renumbered section was not read", date(2026, 11, 25)),
-    # ── India: the L100 batch C items (B-294, B-297, B-298). The L100 edition says cut-off time decides which day's NAV an order gets and that
-    # for a large amount it depends on when the funds are realised (section 6.1), but gives no time and no amount, so every figure here is
-    # ASSUMED from SEBI's mutual fund cut-off circulars as understood, and says verify against the circular before relying on it. None was re-read.
+    # ── India: the L100 batch C items (B-294, B-297, B-298) and the realisation rule (B-464). The L100 edition says cut-off time decides which
+    # day's NAV an order gets (section 6.1) and gives no time; the L200-4 edition (section 3) states the times and that every purchase follows the
+    # day funds are realised. Both are learning documents, so every figure here is ASSUMED and says verify against the circular before relying on
+    # it. No circular was read.
     LawFigure("in_mf_cutoff_standard", "Mutual fund purchase or redemption (not a liquid or overnight scheme): an order taken before this time of day (minutes after midnight, firm time; 900 is 3:00 pm) gets that day's NAV, one after it the next business day's", 900, "minutes",
               "ASSUMED: SEBI's mutual fund cut-off circulars (the 3:00 pm cut-off for equity, hybrid and debt schemes) as understood; the L100 India edition (Nov 2026) "
               "section 6.1 says the cut-off decides the day's NAV and gives no time; verify against the circular, which was not re-read", date(2026, 11, 25)),
@@ -571,11 +572,10 @@ ALL: tuple[LawFigure, ...] = (
               "which was not re-read", date(2026, 11, 25)),
     LawFigure("in_mf_cutoff_liquid_redemption", "A liquid or overnight scheme's redemption: the cut-off is this time of day (minutes after midnight; 900 is 3:00 pm)", 900, "minutes",
               "ASSUMED: SEBI's cut-off circulars for liquid and overnight schemes as understood; verify against the circular, which was not re-read", date(2026, 11, 25)),
-    LawFigure("in_mf_large_amount", "A purchase at or above this amount gets the NAV of the day the funds are realised, if later than the cut-off's day", 200_000, "INR",
-              "ASSUMED: the line SEBI drew for the realisation rule before it applied the rule to every purchase except liquid and overnight (February 2020 circular, "
-              "effective 2021), as understood; the L100 India edition (section 6.1) says for large amounts the NAV depends on when funds are realised and gives no figure; "
-              "verify against the circular, which was not re-read. Here the realisation rule is applied to a purchase at or above it, and a purchase below it is read on its cut-off alone",
-              date(2026, 11, 25)),
+    LawFigure("in_mf_realisation_rule", "Every purchase of mutual fund units, whatever its amount, gets the NAV of the day the scheme realises the funds, where that is later than the day the cut-off gives", None, "rule",
+              "ASSUMED: L200-4 India edition (Nov 2026) section 3, a learning document: since the 2021 rule change every purchase gets the NAV of the day funds are "
+              "realised by the scheme, regardless of amount; that they must be realised before that day's cut-off is as understood. SEBI's circular was not read; "
+              "verify against it. It replaces the Rs 2 lakh line read until now, which that change superseded", date(2026, 11, 29)),
     LawFigure("in_ia_group_commission_rule", "An Investment Adviser, and at group level its family of entities, may not earn distribution commission from a client it advises", None, "rule",
               "SEBI (Investment Advisers) Regulations 2013 as amended in 2020 (segregation of advisory and distribution) and the IA Master Circular, as read in the L100 India edition "
               "(Nov 2026) sections 3.1 and 13; the regulations were not re-read, and who counts as the family of entities is for counsel", date(2026, 11, 25)),

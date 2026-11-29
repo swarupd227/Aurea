@@ -44,6 +44,9 @@ A gain budget of 10,000 on a mandate, which onboarding used to write when none w
 onboarding that created the mandate records none and nothing shows a person setting it; every other one is named with why
 it is left (B-425, B-459, `seed/india_b425.py`).
 
+A demonstration mutual fund purchase recorded with no realisation day gains one as a correction (B-464,
+`india_batch_c.realisation_days`), only where the standing record is the seed's own; the one meant to read "not assessed" stays.
+
 Every run also moves the dated demonstration scenarios back to their distance from today (`seed/india_redate.py`) and rewrites the
 description of an open reminder task still in the older wording.
 
@@ -184,6 +187,7 @@ async def main() -> None:
         from seed import india_batch_c
 
         batch_c = await india_batch_c.add(s, firm)
+        realised = await india_batch_c.realisation_days(s, firm)    # B-464: a record the seed made, never a person's
         from seed import india_rem_e
 
         rem_e = await india_rem_e.add(s, firm)
@@ -339,6 +343,7 @@ async def main() -> None:
           f"Demonstration figures: {figure_rows} record(s). Mehta risk profile confirmation and advice bases: {mehta_confirmed}. Consent labels put right: {relabelled}. Anjali Mehta's slab put right: {slab_put_right}. Mehta family: {mehta_homes} household(s) added. "
           f"Agreements and the NRI checklist: {agreement_rows} record(s) added or re-dated. Program cost documents: {cost_rows} added. Program selections: {program_rows} added. Manager diligence and illiquidity budget: {diligence_rows} demonstration record(s) added. Transition records: {transition_rows} added or re-dated. Scheme facts: {scheme_rows} added. Scheme screen references: {screen_rows} added. Research file: {research_rows} demonstration record(s) added. Planning assumption vintage: {cma_versions} version(s) added. Asset mix: {mix_rows} record(s) added. Model versions: {model_versions} added. Allocation policies: {policy_rows} added. Construction case: {case_rows} record(s) added.\n"
           + "".join(f"SKIPPED. {line}\n" for line in (*cma_skipped, *model_skipped, *mehta_skipped, *agreement_skipped, *cost_skipped, *program_skipped, *diligence_skipped, *transition_skipped, *mix_skipped, *policy_skipped, *case_skipped)))
+    print(f"Mutual fund orders: {realised} demonstration record(s) given the day their funds were realised.")
     for line in old_budgets:
         print(f"GAIN BUDGET. {line}")
     print(f"Construction scoreboard: {bands['opened']} band sighting(s) opened, {bands['closed']} closed.")

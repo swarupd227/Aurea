@@ -727,7 +727,7 @@ async def g_batch_e(P: Proof):
     async with P.section("Mutual fund cut-off figures", "operations"):
         r = await P.tool("operations", "read_mf_figures")
         P.ok("A figure the firm recorded reads recorded and the others read assumed", "operations",
-             len(r["figures"]) == 4 and r["recorded"] >= 1 and all(f["state_label"] == "assumed" or f["state_label"].startswith("recorded: ") for f in r["figures"]),
+             len(r["figures"]) == 3 and r["recorded"] >= 1 and all(f["state_label"] == "assumed" or f["state_label"].startswith("recorded: ") for f in r["figures"]),
              (r["recorded"], r["assumed"]))
     async with P.section("A client's own language and WhatsApp requests (the page's read)", "client"):
         v = await client_channel_request.view(P.session, P.firm, P.houses["The Sharma Family"].id)

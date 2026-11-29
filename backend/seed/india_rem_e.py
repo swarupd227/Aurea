@@ -7,7 +7,7 @@ Every record is invented for the demonstration firm and says so in its evidence.
 
   Agreements    each household the gate reads, whose agreement is on file, recorded as carrying Annexure A and the MITC (invented): without it the gate now
                 says "agreement incomplete" for every one of them
-  Cut-off       the standard cut-off recorded as 15:00 from an invented citation, so the page shows one figure as recorded and three as assumed
+  Cut-off       the standard cut-off recorded as 15:00 from an invented citation, so the page shows one figure as recorded and two as assumed
   Family        a second group company that holds an ARN (invented) determined outside the family by counsel (invented), and the first left awaiting counsel
 """
 from __future__ import annotations
@@ -44,11 +44,11 @@ async def add(s: AsyncSession, firm: Firm) -> int:
         await agreement_contents.record(s, firm, UserRole.OPERATIONS, by=BY, household_id=st["household_id"], annexure_a=True, mitc=True,
                                         document=f"Signed advisory agreement with Annexure A and the MITC, filed ({SOURCE})")
         n += 1
-    # B-330: one figure recorded from a circular, the other three left assumed.
+    # B-330: one figure recorded from a circular, the other two left assumed.
     compliance = (await s.execute(select(User).where(User.firm_id == firm.id, User.role == UserRole.COMPLIANCE).order_by(User.email))).scalars().first()
     await mf_figures.record(s, firm, UserRole.COMPLIANCE, by=BY, actor=compliance, figure_key="in_mf_cutoff_standard", value="15:00",
                             source="Demonstration entry: the firm's reading of SEBI's uniform cut-off circular (invented citation, not verified)",
-                            as_of=today - timedelta(days=90), reason="Demonstration: shows one figure recorded beside three assumed")
+                            as_of=today - timedelta(days=90), reason="Demonstration: shows one figure recorded beside two assumed")
     n += 1
     # B-331: counsel's determination for one entity; the other awaits counsel.
     doc = f"The group structure chart, filed ({SOURCE})"

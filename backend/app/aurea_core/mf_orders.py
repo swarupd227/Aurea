@@ -1,23 +1,24 @@
 """How a mutual fund order travelled, and which day's NAV it got (L100 India edition section 6.1, B-294).
 
 A mutual fund order does not settle like a share. It reaches the fund house by a rail (BSE StAR MF, NSE NMF II, MFCentral, the AMC's own
-site), the registrar (CAMS or KFintech) holds the folio and allots the units, and the day's NAV it gets depends on a cut-off time and, for a
-large purchase, on when the money was realised. `blotter.py` works a settlement date from the market and says nothing of that, so the order
+site), the registrar (CAMS or KFintech) holds the folio and allots the units, and the day's NAV it gets depends on a cut-off time and, for
+every purchase, on when the money was realised. `blotter.py` works a settlement date from the market and says nothing of that, so the order
 date and the NAV date were not told apart. This module records the facts and works the one thing the rule gives:
 
   recorded     the rail, the registrar, the folio, the rule the order was treated under, when the rail took it, when funds were realised (a
                purchase) and the NAV day the registrar reports, each from the rail's or the registrar's confirmation, never invented; and,
                on a redemption, the exit load the confirmation shows (B-434): none recorded is not nil, and a correction that does not
                state it keeps the one on file
-  worked       the NAV day the cut-off rule gives from the order's time (`law_figures`: the cut-off times and the large-amount line, each
-               ASSUMED from SEBI's circulars as understood and unreviewed by counsel, because the L100 edition gives the rule and no figure, until the
-               firm records the circular's own through `mf_figures`, which the check then reads and shows as "recorded: <source>", B-330)
+  worked       the NAV day the cut-off rule gives from the order's time (`law_figures`: the cut-off times and the realisation rule, each
+               ASSUMED from SEBI's circulars as understood and unreviewed by counsel; a cut-off time stands assumed until the firm records the
+               circular's own through `mf_figures`, which the check then reads and shows as "recorded: <source>", B-330). `nav_day.py` asks the
+               same rule about the present moment, so a person sees the day before the order is sent (B-464)
   reported     an order whose recorded NAV day differs from the one the rule gives, as a break with its likely cause. Nothing is repaired: no
                holding, unit or cash is written, and a break is cleared by a corrected record from the registrar's confirmation or a person's note
 
 The rule: an order taken up to the cut-off on a business day gets that day's NAV, one taken after it (or on a weekend) the next business
-day's. A purchase at or above the large-amount line, and any purchase in a liquid or overnight scheme, gets the later of that and the day the
-funds were realised, so the day the funds were realised must be on file or the order is "not assessed"; the day recorded is read as realised
+day's. Every purchase, whatever its amount, gets the later of that and the day the funds were realised (B-464: the Rs 2 lakh line once read
+here was superseded), so the day the funds were realised must be on file or the order is "not assessed"; the day recorded is read as realised
 before the cut-off. A redemption has no realisation step. Business days are weekdays: exchange and AMC holidays are not modelled, so near a
 holiday the rule's day may be earlier than the registrar's, and that shows as a break a person can clear. A scheme's category is not read from
 its name: the person records the rule the order was treated under. No record does not mean the order was mishandled.
@@ -44,12 +45,16 @@ RECORDERS = frozenset({UserRole.OPERATIONS, UserRole.ADVISER, UserRole.PARAPLANN
 RAILS = {"bse_star_mf": "BSE StAR MF", "nse_nmf": "NSE NMF II", "mfcentral": "MFCentral", "amc_direct": "The AMC directly", "other": "Another rail"}
 RTAS = {"cams": "CAMS", "kfintech": "KFintech"}
 RULES = {"standard": "Standard cut-off", "liquid_overnight": "Liquid or overnight scheme"}
-FIGURES = ("in_mf_cutoff_standard", "in_mf_cutoff_liquid_purchase", "in_mf_cutoff_liquid_redemption", "in_mf_large_amount")
+REALISATION = "in_mf_realisation_rule"
+FIGURES = ("in_mf_cutoff_standard", "in_mf_cutoff_liquid_purchase", "in_mf_cutoff_liquid_redemption", REALISATION)
 NOT_MODELLED = ["exchange and AMC holidays (a business day here is a weekday)", "a scheme's category (the person records the rule it was treated under)",
-                "the time funds were realised within the day (a day recorded is read as before the cut-off)", "switches and systematic transfers"]
-SAID = ("The NAV day the cut-off rule gives, from the order's time. The cut-off times and the large-amount line are assumed from SEBI's circulars and not "
-        "reviewed by counsel, until the firm records the circular's own (they read 'assumed' until then); a difference is reported for a person to look at "
-        "and nothing is changed.")
+                "the time funds were realised within the day (a day recorded is read as before the cut-off)",
+                "how long a payment takes to be realised (no rail timing is on file)",
+                "a separate day convention for a liquid or overnight scheme (the same rule is read for it; the circular has not been read)",
+                "switches and systematic transfers"]
+SAID = ("The NAV day the cut-off rule gives, from the order's time and, for every purchase, the day the funds were realised. The cut-off times and the "
+        "realisation rule are assumed from SEBI's circulars and not reviewed by counsel; a cut-off time reads 'assumed' until the firm records the "
+        "circular's own. A difference is reported for a person to look at and nothing is changed.")
 
 
 class MfOrderError(ValueError):
@@ -101,17 +106,22 @@ def _figure(key: str, today: date, figures: dict | None) -> float:
     return float(law_figures.value(key, today))
 
 
-def cutoff_for(rule: str, side: str, today: date, figures: dict | None = None) -> int:
+def cutoff_key(rule: str, side: str) -> str:
+    """The law figure that holds this order's cut-off time."""
     if rule == "liquid_overnight":
-        return int(_figure("in_mf_cutoff_liquid_purchase" if side == "buy" else "in_mf_cutoff_liquid_redemption", today, figures))
-    return int(_figure("in_mf_cutoff_standard", today, figures))
+        return "in_mf_cutoff_liquid_purchase" if side == "buy" else "in_mf_cutoff_liquid_redemption"
+    return "in_mf_cutoff_standard"
+
+
+def cutoff_for(rule: str, side: str, today: date, figures: dict | None = None) -> int:
+    return int(_figure(cutoff_key(rule, side), today, figures))
 
 
 def _clock(minutes: int) -> str:
     return f"{minutes // 60}:{minutes % 60:02d}"
 
 
-def nav_date_for(*, side: str, rule: str, order_on: date, order_time: str, amount: float | None, funds_realised_on: date | None, today: date,
+def nav_date_for(*, side: str, rule: str, order_on: date, order_time: str, funds_realised_on: date | None, today: date,
                  figures: dict | None = None) -> dict:
     """The NAV day the rule gives, with how it got there, or why it cannot be said. Pure: it reads `law_figures` and the firm's recorded `figures`."""
     cutoff = cutoff_for(rule, side, today, figures)
@@ -120,15 +130,10 @@ def nav_date_for(*, side: str, rule: str, order_on: date, order_time: str, amoun
     base = _next_business(order_on, inclusive=in_time)
     basis = [f"Taken at {_time_label(mins)} against a cut-off of {_time_label(cutoff)}: "
              + ("in time, so that day's NAV" if in_time else "after the cut-off, or not a business day, so the next business day's NAV")]
-    large = _figure("in_mf_large_amount", today, figures)
-    needs_realisation = side == "buy" and (rule == "liquid_overnight" or (amount is not None and float(amount) >= large))
-    if side == "buy" and rule != "liquid_overnight" and amount is None:
-        return {"state": "not_assessed", "nav_date": None, "base": base, "basis": basis, "cutoff": cutoff,
-                "needs": "the amount, to say whether the realisation rule applies"}
-    if needs_realisation:
+    if side == "buy":
         if funds_realised_on is None:
             return {"state": "not_assessed", "nav_date": None, "base": base, "basis": basis, "cutoff": cutoff,
-                    "needs": "the day the funds were realised, which the NAV of a large or liquid-scheme purchase follows"}
+                    "needs": "the day the funds were realised, which the NAV of every purchase follows"}
         realised = _next_business(funds_realised_on, inclusive=True)
         nav = max(base, realised)
         basis.append(f"Funds realised {realised.isoformat()}: the NAV follows the later of the two")
@@ -146,7 +151,7 @@ def compare(rec: MfOrderRecord, order: Order | None, today: date, figures: dict 
     amount = float(rec.amount_inr) if rec.amount_inr is not None else (
         round(float(order.filled_quantity or 0) * float(order.avg_fill_price or 0), 2) if order is not None and float(order.filled_quantity or 0) else None)
     side = str(order.side) if order is not None else "buy"
-    rule = nav_date_for(side=side, rule=rec.cutoff_rule, order_on=rec.order_on, order_time=rec.order_time, amount=amount,
+    rule = nav_date_for(side=side, rule=rec.cutoff_rule, order_on=rec.order_on, order_time=rec.order_time,
                         funds_realised_on=rec.funds_realised_on, today=today, figures=figures)
     out = {"side": side, "amount": amount, "expected": rule["nav_date"].isoformat() if rule["nav_date"] else None, "state": rule["state"],
            "basis": rule["basis"], "needs": rule.get("needs"), "reported": rec.nav_date_reported.isoformat(), "differs": False, "gap_days": None, "likely_cause": None}
@@ -332,7 +337,10 @@ async def overview(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID
                 without_rail.append({"order_id": str(oid), "symbol": inst.symbol, "fund": inst.name, "side": str(o.side),
                                      "units": float(o.filled_quantity), **(owners.get(o.account_id) or nobody)})
     without_rail.sort(key=lambda r: (r["household"] or "", r["account"] or "", r["symbol"], r["order_id"]))
+    from app.aurea_core import nav_day      # it imports this module
+
     return {"applies": True, "as_of": today.isoformat(), "scope": "household" if household_id else "firm", "orders": rows,
+            "if_sent_now": await nav_day.clock(session, firm),
             "breaks": sum(1 for r in rows if r["state"] == "differs"), "not_assessed": sum(1 for r in rows if r["state"] == "not_assessed"),
             "unrecorded": len(without_rail), "without_rail": without_rail, "folios": list(folios.values()),
             "rails": RAILS, "figures": law_figures.cited(list(FIGURES), today), "figure_set": await mf_figures.overview(session, firm), "not_modelled": NOT_MODELLED, "said": SAID,

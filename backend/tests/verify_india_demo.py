@@ -746,7 +746,7 @@ async def main() -> int:
             check("every gated household's agreement is recorded as carrying Annexure A and the MITC",
                   all([(await _contents.standing(s, firm.id, __import__("uuid").UUID(g["household_id"]))) is not None for g in gated]), True)
             fig = {f["key"]: f["state"] for f in (await _figures.overview(s, firm))["figures"]}
-            check("one cut-off figure is recorded and the other three are assumed", sorted(fig.values()), ["assumed", "assumed", "assumed", "recorded"])
+            check("one cut-off figure is recorded and the other two are assumed", sorted(fig.values()), ["assumed", "assumed", "recorded"])
             sep = await _sep.check(s, firm)
             check("the subsidiary awaits counsel and is flagged; the associate was determined outside",
                   ([f["determination"] for f in sep["flags"]], len(sep["determined_outside"]) <= 1), (["awaiting_counsel"], True))

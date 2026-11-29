@@ -173,7 +173,7 @@ ANCHORS: tuple[Anchor, ...] = (
         _r("in_mf_cutoff_standard", "Cut-off, most schemes", _NAV),
         _r("in_mf_cutoff_liquid_purchase", "Cut-off, liquid purchase", _NAV),
         _r("in_mf_cutoff_liquid_redemption", "Cut-off, liquid redemption", _NAV),
-        _r("in_mf_large_amount", "Large purchase line", _NAV),
+        _r("in_mf_realisation_rule", "Funds realised, every purchase", _NAV),
         _r("in_euin_rule", "Distributor and employee numbers", _AGREE),
         _r("in_mf_commission_disclosure", "Commission disclosure", _AGREE),
     ), (

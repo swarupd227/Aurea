@@ -2,7 +2,7 @@
 comparison (B-297), and each adviser's NISM certificate with the advertisement pre-approval (B-298).
 
 Covers each assumed figure in the counsel tracker as not reviewed and saying verify; the NAV day the cut-off rule gives (in time, on the cut-off minute, after
-it, over a weekend, a large amount following the day funds were realised, a liquid scheme, a redemption, a missing fact as "not assessed"); a record against
+it, over a weekend, every purchase following the day funds were realised (B-464), a liquid scheme, a redemption, a missing fact as "not assessed"); a record against
 the rule, a difference reported as a break and nothing repaired, a correction needing a reason with the earlier row kept; the blotter showing order date and
 NAV date apart; the group, a trail and the flag for compliance (never a finding), "not assessed" with no group, the comparison from recorded ratios and "not
 assessed" where one is missing; each adviser's certificate state, the countdown, the reminder (once), and a warning (never a block) for the adviser who would
@@ -61,13 +61,13 @@ async def refused(label: str, coro, contains: str | None = None) -> None:
         print(f"  FAIL  {label}: was not refused")
 
 
-NEW_KEYS = ("in_mf_cutoff_standard", "in_mf_cutoff_liquid_purchase", "in_mf_cutoff_liquid_redemption", "in_mf_large_amount", "in_ia_group_commission_rule",
+NEW_KEYS = ("in_mf_cutoff_standard", "in_mf_cutoff_liquid_purchase", "in_mf_cutoff_liquid_redemption", "in_mf_realisation_rule", "in_ia_group_commission_rule",
             "in_nism_validity_years", "in_ad_preapproval_rule")
 WED = date(2026, 11, 25)       # a Wednesday
 
 
 def rule(**kw):
-    base = dict(side="buy", rule="standard", order_on=WED, order_time="10:30", amount=10_000.0, funds_realised_on=None, today=WED)
+    base = dict(side="buy", rule="standard", order_on=WED, order_time="10:30", funds_realised_on=None, today=WED)
     base.update(kw)
     return mf_orders.nav_date_for(**base)
 
@@ -96,27 +96,27 @@ async def main() -> int:
             check("all seven are in the counsel tracker, not reviewed", [states.get(k) for k in NEW_KEYS], ["not_reviewed"] * len(NEW_KEYS))
             check("the cut-off figures say they are assumed and to verify", all("ASSUMED" in law_figures.get(k).source and "verify" in law_figures.get(k).source.lower()
                                                                             for k in NEW_KEYS[:4]), True)
-            check("the cut-offs are 3:00 pm, 1:30 pm and 3:00 pm and the line Rs 2 lakh",
-                  [law_figures.value(k) for k in NEW_KEYS[:4]], [900, 810, 900, 200_000])
+            check("the cut-offs are 3:00 pm, 1:30 pm and 3:00 pm", [law_figures.value(k) for k in NEW_KEYS[:3]], [900, 810, 900])
+            check("the realisation rule holds no amount line, and the old line is retired",
+                  (law_figures.get(NEW_KEYS[3]).unit, law_figures.get(NEW_KEYS[3]).value, "in_mf_large_amount" in law_figures.VERSIONS), ("rule", None, False))
 
             print("\n=== B-294: the NAV day the cut-off rule gives ===")
-            check("in time on a business day: that day", rule()["nav_date"], WED)
-            check("on the cut-off minute: still that day", rule(order_time="15:00")["nav_date"], WED)
-            check("a minute after: the next business day", rule(order_time="15:01")["nav_date"], WED + timedelta(days=1))
-            check("after the cut-off on a Friday: Monday", rule(order_on=date(2026, 11, 27), order_time="16:00")["nav_date"], date(2026, 11, 30))
-            check("on a Saturday: Monday", rule(order_on=date(2026, 11, 28), order_time="10:00")["nav_date"], date(2026, 11, 30))
-            check("a large purchase follows the day funds were realised", rule(amount=500_000.0, funds_realised_on=WED + timedelta(days=1))["nav_date"], WED + timedelta(days=1))
-            check("a large purchase realised the same day: that day", rule(amount=500_000.0, funds_realised_on=WED)["nav_date"], WED)
-            check("a large purchase after the cut-off keeps the later day", rule(amount=500_000.0, order_time="16:00", funds_realised_on=WED)["nav_date"], WED + timedelta(days=1))
-            big = rule(amount=500_000.0)
-            check("a large purchase with no realisation day is not assessed, and says what it needs", (big["state"], "funds were realised" in big["needs"]), ("not_assessed", True))
-            check("a purchase one rupee under the line is read on its cut-off alone", rule(amount=199_999.0)["nav_date"], WED)
-            check("a buy with no amount is not assessed", rule(amount=None)["state"], "not_assessed")
+            check("in time on a business day: that day", rule(funds_realised_on=WED)["nav_date"], WED)
+            check("on the cut-off minute: still that day", rule(order_time="15:00", funds_realised_on=WED)["nav_date"], WED)
+            check("a minute after: the next business day", rule(order_time="15:01", funds_realised_on=WED)["nav_date"], WED + timedelta(days=1))
+            check("after the cut-off on a Friday: Monday", rule(order_on=date(2026, 11, 27), order_time="16:00", funds_realised_on=date(2026, 11, 27))["nav_date"], date(2026, 11, 30))
+            check("on a Saturday: Monday", rule(order_on=date(2026, 11, 28), order_time="10:00", funds_realised_on=date(2026, 11, 28))["nav_date"], date(2026, 11, 30))
+            check("a purchase follows the later day its funds were realised", rule(funds_realised_on=WED + timedelta(days=1))["nav_date"], WED + timedelta(days=1))
+            check("funds realised on a weekend: the next business day", rule(funds_realised_on=date(2026, 11, 28))["nav_date"], date(2026, 11, 30))
+            check("after the cut-off with funds in keeps the later day", rule(order_time="16:00", funds_realised_on=WED)["nav_date"], WED + timedelta(days=1))
+            none = rule()
+            check("a purchase with no realisation day is not assessed, whatever it is for, and says what it needs",
+                  (none["state"], none["nav_date"], "every purchase" in none["needs"]), ("not_assessed", None, True))
             check("a liquid purchase at 1:30 pm with funds in: that day", rule(rule="liquid_overnight", order_time="13:30", funds_realised_on=WED)["nav_date"], WED)
             check("a liquid purchase a minute after: the next day", rule(rule="liquid_overnight", order_time="13:31", funds_realised_on=WED)["nav_date"], WED + timedelta(days=1))
             check("a liquid purchase with no realisation day is not assessed", rule(rule="liquid_overnight", order_time="10:00")["state"], "not_assessed")
-            check("a redemption has no realisation step and needs no amount", rule(side="sell", amount=None, order_time="14:59")["nav_date"], WED)
-            check("a liquid redemption's cut-off is 3:00 pm", rule(side="sell", rule="liquid_overnight", order_time="14:30", amount=None)["nav_date"], WED)
+            check("a redemption has no realisation step", rule(side="sell", order_time="14:59")["nav_date"], WED)
+            check("a liquid redemption's cut-off is 3:00 pm", rule(side="sell", rule="liquid_overnight", order_time="14:30")["nav_date"], WED)
 
             print("\n=== B-294: what the seed recorded, and the break ===")
             ov = await mf_orders.overview(s, firm)
@@ -154,7 +154,8 @@ async def main() -> int:
             await refused("a firm outside India is refused", mf_orders.prepare(s, Firm(jurisdiction="NZ", settings={}), UserRole.OPERATIONS, **common), "Indian firm")
             check("a refusal writes nothing", (await s.execute(select(func.count()).select_from(MfOrderRecord))).scalar_one(), n0)
             fixed = await mf_orders.record(s, firm, UserRole.OPERATIONS, by="test", **{**common, "order_on": date.fromisoformat(brk["order_on"]), "order_time": brk["order_time"],
-                                                                                         "nav_date_reported": date.fromisoformat(brk["expected_nav_date"]), "reason": "The registrar corrected its allotment"})
+                                                                                         "nav_date_reported": date.fromisoformat(brk["expected_nav_date"]),
+                                                                                         "funds_realised_on": date.fromisoformat(brk["order_on"]), "reason": "The registrar corrected its allotment"})
             check("a correction stands over the break, and the earlier row stays", (fixed["orders"][0]["state"] if fixed["orders"] else None,
                                                                                   (await s.execute(select(func.count()).select_from(MfOrderRecord))).scalar_one()), ("matches", n0 + 1))
             check("no break is left, and a break never wrote a holding", ((await mf_orders.overview(s, firm))["breaks"],
@@ -314,7 +315,8 @@ async def main() -> int:
             comp_ex = ToolExecutors(s, compliance.id, UserRole.COMPLIANCE, firm.id)
             res_ex = ToolExecutors(s, research.id, UserRole.RESEARCH_CIO, firm.id)
             card = await ops_ex.preview_change("record_mf_order", {**{k: str(v) for k, v in common.items()}, "order_id": str(order.id), "reason": "Another look at the confirmation",
-                                                                     "order_on": brk["order_on"], "order_time": "16:10", "nav_date_reported": brk["order_on"]})
+                                                                     "order_on": brk["order_on"], "order_time": "16:10", "nav_date_reported": brk["order_on"],
+                                                                     "funds_realised_on": brk["order_on"]})
             check("the order card says a difference is a break and nothing is repaired", any("break, nothing repaired" in r["value"] for r in card["rows"]), True)
             card = await comp_ex.preview_change("record_group_entity", {"name": "Third Group Co (invented)", "relationship": "sister", "holds_arn": True, "arn": "ARN-9", "document": "Chart, filed"})
             check("the entity card says the ARN is not checked", any("not checked against AMFI" in r["value"] for r in card["rows"]), True)

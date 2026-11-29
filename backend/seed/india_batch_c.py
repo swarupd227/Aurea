@@ -5,8 +5,9 @@ Every record is invented for the demonstration firm and says so in its evidence.
 `seed.india_demo` when the firm is built and from `seed.india_demo_backfill` on a firm built before it; it adds nothing where a group entity is on file.
 
   Karthik Iyer      four orders in the Parag Parikh Flexi Cap direct plan: one on its cut-off day, one the registrar allotted a day later than the rule
-                    gives (a break, reported and not repaired), a large purchase whose NAV follows the day its funds were realised, and a large
-                    purchase with no realisation day on file ("not assessed")
+                    gives (a break, reported and not repaired), one whose NAV follows the later day its funds were realised, and one with no
+                    realisation day on file ("not assessed"). Every purchase follows that day (B-464), so the first two carry it too; on a firm
+                    seeded before, `realisation_days` adds it as a correction, and leaves a record a person made as it is
   The group         a subsidiary that holds an ARN (invented) and a parent that holds none; the subsidiary earns trail from the first household the
                     Investment Adviser advises, on a statement compliance recorded: a flag for compliance, not a finding
   Expense ratios    two schemes' direct and regular plans, and a third scheme with only its direct plan (the comparison reads "not assessed")
@@ -65,6 +66,34 @@ async def _order(s: AsyncSession, firm: Firm, account: Account, inst: Instrument
     return o
 
 
+# The two seeded orders written with no realisation day, by their amounts. The last, of Rs 3 lakh, stays without one on purpose.
+REALISED_THE_DAY_TAKEN = (10_000, 25_000)
+REALISED_REASON = ("Demonstration correction (invented): the day the funds were realised is added, because every purchase's NAV follows it. "
+                   "The day taken is the day the order was taken")
+
+
+async def realisation_days(s: AsyncSession, firm: Firm) -> int:
+    """On a firm seeded before B-464: the demonstration purchases gain the day their funds were realised, as a correction appended to the
+    record. Only where the record standing is still the seed's own and has none, so a person's record is never overwritten and a second
+    run adds nothing."""
+    if not (firm.settings or {}).get("demonstration") or not mf_orders.applies(firm):
+        return 0
+    n = 0
+    for rec in (await mf_orders._latest(s, firm.id)).values():
+        if (rec.recorded_by != BY or rec.funds_realised_on is not None or rec.amount_inr is None
+                or float(rec.amount_inr) not in REALISED_THE_DAY_TAKEN):
+            continue
+        order = await s.get(Order, rec.order_id)
+        if order is None or str(order.side) != "buy":
+            continue
+        await mf_orders.record(s, firm, UserRole.OPERATIONS, by=BY, order_id=rec.order_id, rail=rec.rail, rta=rec.rta, cutoff_rule=rec.cutoff_rule,
+                               order_on=rec.order_on, order_time=rec.order_time, funds_realised_on=rec.order_on, nav_date_reported=rec.nav_date_reported,
+                               folio=rec.folio, amount_inr=float(rec.amount_inr), reason=REALISED_REASON,
+                               document=f"Rail and registrar confirmation with the realisation day, filed ({SOURCE})")
+        n += 1
+    return n
+
+
 async def add(s: AsyncSession, firm: Firm) -> int:
     if (await s.execute(select(GroupEntity.id).where(GroupEntity.firm_id == firm.id).limit(1))).first():
         return 0
@@ -82,10 +111,10 @@ async def add(s: AsyncSession, firm: Firm) -> int:
         evidence = f"Rail and registrar confirmation, filed ({SOURCE})"
         o1 = await _order(s, firm, account, fund, d1, 10_000, 70)
         await mf_orders.record(s, firm, UserRole.OPERATIONS, by=BY, order_id=o1.id, rail="bse_star_mf", rta="cams", cutoff_rule="standard", order_on=d1, order_time="10:30",
-                               nav_date_reported=d1, folio="DEMO-1234567/01", amount_inr=10_000, document=evidence)
+                               funds_realised_on=d1, nav_date_reported=d1, folio="DEMO-1234567/01", amount_inr=10_000, document=evidence)
         o2 = await _order(s, firm, account, fund, d2, 25_000, 70)
         await mf_orders.record(s, firm, UserRole.OPERATIONS, by=BY, order_id=o2.id, rail="nse_nmf", rta="cams", cutoff_rule="standard", order_on=d2, order_time="14:50",
-                               nav_date_reported=_next_weekday(d2), folio="DEMO-1234567/01", amount_inr=25_000, document=evidence)
+                               funds_realised_on=d2, nav_date_reported=_next_weekday(d2), folio="DEMO-1234567/01", amount_inr=25_000, document=evidence)
         o3 = await _order(s, firm, account, fund, d3, 500_000, 70)
         await mf_orders.record(s, firm, UserRole.OPERATIONS, by=BY, order_id=o3.id, rail="mfcentral", rta="cams", cutoff_rule="standard", order_on=d3, order_time="11:00",
                                funds_realised_on=_next_weekday(d3), nav_date_reported=_next_weekday(d3), folio="DEMO-1234567/01", amount_inr=500_000, document=evidence)

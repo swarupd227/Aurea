@@ -60,9 +60,11 @@ class IndiaBatchCExecutors:
             result["message"] = "A mutual fund order's rail and NAV day are recorded for an Indian firm."
         else:
             whose = "Across the firm, each row naming its household: " if result["scope"] == "firm" else ""
+            from app.aurea_core import nav_day
+
             result["message"] = (f"{whose}{len(result['orders'])} order(s) recorded, {result['breaks']} whose NAV date differs from the cut-off rule's (reported, nothing repaired), "
                                  f"{result['not_assessed']} not assessed, {result['unrecorded']} mutual fund order(s) with no rail on file. {mf_orders.SAID} "
-                                 f"Not modelled: {'; '.join(result['not_modelled'])}.")
+                                 f"{nav_day.said(result['if_sent_now'])} Not modelled: {'; '.join(result['not_modelled'])}.")
         return result
 
     async def read_distribution_separation(self, inputs: dict[str, Any]) -> dict[str, Any]:
@@ -200,7 +202,7 @@ class IndiaBatchCExecutors:
                     rows.append(("NAV date by the rule", spoken(date.fromisoformat(c["expected"]))))
                     rows.append(("Reading", "Matches the rule" if c["state"] == "matches" else f"Differs by {c['gap_days']:+d} day(s): reported as a break, nothing repaired. {c['likely_cause']}"))
                 return [*rows, ("Replaces", "Nothing on file" if p["before"] is None else "An earlier record for this order, which stays"), ("Reason", r.reason),
-                        ("Evidence", r.source_document), ("Note", "The cut-off times are assumed and not reviewed by counsel; holidays are not modelled. It writes no holding, unit or cash")]
+                        ("Evidence", r.source_document), ("Note", "The cut-off times and the realisation rule are assumed until recorded or reviewed; holidays are not modelled. It writes no holding, unit or cash")]
             if tool_key == "record_group_entity":
                 p = await ds.prepare_entity(self.session, firm, self.role, **_terms(inputs, ENTITY_TERMS))
                 return [("Company", p["name"]), ("Recording", "It has left the group" if p["kind"] == "ended" else "A company in the group"),

@@ -196,6 +196,7 @@ async def page(Session, db, firm_id) -> None:
     def settled(view: dict) -> str:
         view = json.loads(json.dumps(view, default=str))
         view.get("calendar", {}).pop("licences", None)      # named from a set, so their order is any order
+        view.get("mf_orders", {}).pop("if_sent_now", None)  # the NAV day if sent at this minute (B-464), and the two reads are apart
         return json.dumps(view, sort_keys=True)
 
     check("and the same page", settled(once) == settled(plain), True)

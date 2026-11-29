@@ -1202,6 +1202,9 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         from app.aurea_core import fund_switches
 
         switched = await fund_switches.card_rows(self.session, firm, r["consent"].orders or []) if given else []   # B-438
+        from app.aurea_core import nav_day
+
+        switched += await nav_day.card_rows(self.session, firm, r["consent"].orders or []) if given else []   # B-464: placed on this answer
         return [("Proposal", rec.title), ("Mandate", rec.subject_label),
                 ("Answer", "Yes: the orders are placed now" if given else "No: nothing is placed"),
                 ("How", channel.replace("_", " ")), ("Evidence", (inputs.get("evidence_ref") or "").strip() or None),
@@ -5698,7 +5701,10 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         from app.aurea_core import fund_switches, scheme_lines
 
         switched = await fund_switches.card_rows(self.session, firm, orders) if action in ("approve", "modify") else []   # B-438
-        return [*rows, *switched, ("Model version", f"{worked['model']} {worked['label']}" if worked else None),
+        from app.aurea_core import nav_day
+
+        nav_rows = await nav_day.card_rows(self.session, firm, orders, waits=waits) if action in ("approve", "modify") else []   # B-464
+        return [*rows, *switched, *nav_rows, ("Model version", f"{worked['model']} {worked['label']}" if worked else None),
                 *scheme_lines.card_rows(rec.modified_payload or rec.payload or {}),   # what is not bought as the model names it (B-432)
                 # Free cash and SIP flow before any trim, and the task approval raises (B-435).
                 *(new_money.card_rows(rec.modified_payload or rec.payload or {}, say, with_approval=True)
@@ -6960,6 +6966,9 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
 
         # B-458: a sale of a fund a systematic transfer draws from is a person's to make; the card names what it leaves.
         rows += [(stp_holds.LABEL, stp_holds.sale_words(r, say)) for r in await stp_holds.sales(self.session, firm, filling)]
+        from app.aurea_core import nav_day
+
+        rows += await nav_day.card_rows(self.session, firm, filling)      # B-464: each fund order's NAV day if sent now
         for note in a["review"].get("notes") or []:
             rows.append(("Note", note))
         if a["review"].get("gain_budget"):       # B-433: what the set does to each selling taxpayer's budget

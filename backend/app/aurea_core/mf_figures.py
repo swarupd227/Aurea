@@ -1,9 +1,9 @@
-"""The mutual fund cut-off times and the large-amount line, as the firm records them from the circular (B-330).
+"""The mutual fund cut-off times, as the firm records them from the circular (B-330).
 
-`mf_orders.nav_date_for` works the NAV day an order should get from four figures: the standard cut-off, a liquid or overnight scheme's purchase and
-redemption cut-offs, and the amount at or above which a purchase follows the day funds were realised. The L100 India edition gives the rule and no
-figure, so the platform carries each in `law_figures` as ASSUMED from SEBI's circulars as understood, unreviewed. This module lets the firm replace an
-assumed figure with the circular's own:
+`mf_orders.nav_date_for` works the NAV day an order should get from three times of day: the standard cut-off and a liquid or overnight scheme's
+purchase and redemption cut-offs. The platform carries each in `law_figures` as ASSUMED from SEBI's circulars as understood, unreviewed. That
+every purchase follows the day its funds were realised is a rule and not a figure a firm sets: B-464 retired the amount line once recorded here,
+and a row already stored under it stays on file and is read by nothing. This module lets the firm replace an assumed time with the circular's own:
 
   assumed    no row for the figure: the platform's `law_figures` default is read, and every screen says "assumed".
   recorded   compliance or operations records the value with the circular it comes from, the circular's date and a reason. Added and never
@@ -35,7 +35,6 @@ FIGURES = {
     "in_mf_cutoff_standard": ("Standard cut-off", "time"),
     "in_mf_cutoff_liquid_purchase": ("Liquid or overnight purchase cut-off", "time"),
     "in_mf_cutoff_liquid_redemption": ("Liquid or overnight redemption cut-off", "time"),
-    "in_mf_large_amount": ("Large-purchase line", "inr"),
 }
 
 
@@ -53,10 +52,6 @@ def clock(minutes: float) -> str:
     return f"{m // 60}:{m % 60:02d}"
 
 
-def _shown(key: str, value: float) -> str:
-    return clock(value) if FIGURES[key][1] == "time" else f"Rs {value:,.0f}"
-
-
 async def _rows(session: AsyncSession, firm_id: uuid.UUID) -> dict[str, MfFigure]:
     out: dict[str, MfFigure] = {}
     for r in (await session.execute(select(MfFigure).where(MfFigure.firm_id == firm_id).order_by(MfFigure.created_at, MfFigure.id))).scalars().all():
@@ -68,34 +63,22 @@ async def values(session: AsyncSession, firm: Firm | None) -> dict[str, float]:
     """The figures the firm recorded, by key. A key absent from the result is read from the platform's assumed default."""
     if not applies(firm):
         return {}
-    return {k: float(r.value) for k, r in (await _rows(session, firm.id)).items()}
+    return {k: float(r.value) for k, r in (await _rows(session, firm.id)).items() if k in FIGURES}
 
 
-def _value(key: str, raw) -> float:
-    unit = FIGURES[key][1]
-    if unit == "time":
-        text = str(raw).strip()
-        if ":" in text:
-            try:
-                hh, mm = text.split(":")
-                minutes = int(hh) * 60 + int(mm)
-            except ValueError:
-                raise FigureError("Give the cut-off as HH:MM, 24-hour, as the circular states it.")
-        else:
-            try:
-                minutes = int(float(text))
-            except ValueError:
-                raise FigureError("Give the cut-off as HH:MM, 24-hour, as the circular states it.")
-        if not (0 < minutes < 24 * 60):
-            raise FigureError("A cut-off is a time within the day.")
-        return float(minutes)
+def _value(raw) -> float:
+    text = str(raw).strip()
     try:
-        amount = float(str(raw).replace(",", "").replace("Rs", "").strip())
-    except ValueError:
-        raise FigureError("Give the line in rupees, as the circular states it.")
-    if amount <= 0:
-        raise FigureError("The line must be more than nothing.")
-    return round(amount, 2)
+        if ":" in text:
+            hh, mm = text.split(":")
+            minutes = int(hh) * 60 + int(mm)
+        else:
+            minutes = int(float(text))
+    except (ValueError, OverflowError):
+        raise FigureError("Give the cut-off as HH:MM, 24-hour, as the circular states it.")
+    if not (0 < minutes < 24 * 60):
+        raise FigureError("A cut-off is a time within the day.")
+    return float(minutes)
 
 
 async def prepare(session: AsyncSession, firm: Firm, role, *, figure_key: str | None = None, value=None, source: str | None = None, as_of=None,
@@ -109,7 +92,7 @@ async def prepare(session: AsyncSession, firm: Firm, role, *, figure_key: str | 
         raise FigureError(f"The figure is one of {', '.join(FIGURES)}.")
     if value in (None, ""):
         raise FigureError("Give the figure as the circular states it.")
-    new = _value(key, value)
+    new = _value(value)
     if len((source or "").strip()) < 5:
         raise FigureError("Name the circular the figure comes from, with its number or date.")
     if len(source.strip()) > 300:
@@ -126,9 +109,9 @@ async def prepare(session: AsyncSession, firm: Firm, role, *, figure_key: str | 
     before = (await _rows(session, firm.id)).get(key)
     current = float(before.value) if before is not None else float(law_figures.value(key, today))
     if new == current and before is not None:
-        raise FigureError(f"Nothing changes: {FIGURES[key][0]} is already recorded as {_shown(key, new)}.")
-    return {"key": key, "label": FIGURES[key][0], "value": new, "shown": _shown(key, new), "source": source.strip(), "as_of": day, "reason": reason.strip(),
-            "before": before, "was": _shown(key, current), "was_state": "recorded" if before is not None else "assumed"}
+        raise FigureError(f"Nothing changes: {FIGURES[key][0]} is already recorded as {clock(new)}.")
+    return {"key": key, "label": FIGURES[key][0], "value": new, "shown": clock(new), "source": source.strip(), "as_of": day, "reason": reason.strip(),
+            "before": before, "was": clock(current), "was_state": "recorded" if before is not None else "assumed"}
 
 
 async def record(session: AsyncSession, firm: Firm, role, *, by: str, actor=None, **terms) -> dict:
@@ -157,11 +140,11 @@ async def overview(session: AsyncSession, firm: Firm) -> dict:
     for key, (label, unit) in FIGURES.items():
         r = rows.get(key)
         default = float(law_figures.value(key, today))
-        out.append({"key": key, "label": label, "unit": unit, "value": float(r.value) if r else default, "shown": _shown(key, float(r.value) if r else default),
+        out.append({"key": key, "label": label, "unit": unit, "value": float(r.value) if r else default, "shown": clock(float(r.value) if r else default),
                     "state": "recorded" if r else "assumed", "state_label": f"recorded: {r.source}" if r else "assumed",
                     "source": r.source if r else (cited.get(key) or {}).get("source"), "as_of": r.as_of.isoformat() if r else None,
                     "reason": r.reason if r else None, "recorded_by": r.recorded_by if r else None,
-                    "default": _shown(key, default), "default_differs": bool(r) and float(r.value) != default})
+                    "default": clock(default), "default_differs": bool(r) and float(r.value) != default})
     return {"applies": True, "as_of": today.isoformat(), "figures": out, "recorded": sum(1 for f in out if f["state"] == "recorded"),
             "assumed": sum(1 for f in out if f["state"] == "assumed"), "can_record": sorted(r.value for r in RECORDERS),
             "said": "A figure reads assumed until compliance or operations records the circular's own. Recording changes what the NAV-date check reads and nothing else."}
