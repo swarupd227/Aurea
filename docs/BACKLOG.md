@@ -137,8 +137,6 @@ document at a time.
 | ID | Item | Where it stands | Size |
 |---|---|---|---|
 | B-467 | Broker paper for equity: contract note, auction, running account | Not started. Feeds: broker. Drop candidate | S |
-| B-468 | Exchange and fund holidays recorded from the circular | Not started. Merge candidate into B-464 | S |
-| B-469 | **Demo.** Corporate actions for an Indian direct holder | Not started. Buyback tax: counsel; event feed: licence | L |
 | B-471 | Transaction-level matching | Not started. Merge candidate into B-470 | M |
 | B-473 | Payout promises kept | Not started. Showing it to the client: owner | S |
 | B-474 | Cash and NAV wait for settlement; orders released in cut-off waves | Blocked: owner decision (changes the paper venue and the rebalancer) | M |
@@ -242,9 +240,11 @@ A new product and who to offer it to: raised 22 Nov by a prospective client. The
 | B-486 | What the order-records fix left: nothing resolves a settlement break, and a break does not block closing an exit | B-463 | 29 Nov. Also for the owner: seeded demonstration purchases that were never booked now read "not booked" |
 | B-487 | Other yes-or-no tool inputs are still advertised to the model as text | B-479 | 29 Nov. On consent a "false" was read as yes, fixed there; the other tools have not been checked one by one |
 | B-488 | Rolling back a proposal that still awaits the client's answer leaves its mandate blocked | B-479 | 29 Nov, seen while building; not fixed |
-| B-489 | What the SIP failure queue left: a systematic transfer still runs on a weekend and on a NAV of any age, and a SIP order sent to a wealth platform reads missed until the sync brings its trade back | B-465 | 29 Nov, seen while building |
+| B-489 | What the SIP failure queue left: a systematic transfer still runs on a NAV of any age (its weekend run was fixed by B-468), and a SIP order sent to a wealth platform reads missed until the sync brings its trade back | B-465 | 29 Nov, seen while building |
 | B-491 | What the incident register left: a mistyped noticing time cannot be corrected, and there is no demonstration incident or drill | B-477 | 29 Nov, seen while building |
 | B-492 | What the break queue left: nothing reminds anyone of the weekly review, and the match rate counts holdings and not cash | B-472 | 29 Nov, reported by the build |
+| B-493 | Clocks still counted on weekdays, whatever holiday list is recorded: FIU and PML clocks, deposit and senior holds, the Indian rebuy clear-on date, transition dates and onboarding clocks | B-468 | 29 Nov, reported by the build |
+| B-494 | An Indian dividend not yet posted can still be suggested as the cause of a cash break, though Indian issuer money never reaches account cash | B-469, B-470 | 29 Nov, reported by the B-469 build |
 
 ## Parked until a client needs it
 
@@ -275,6 +275,8 @@ B-26 waits for a real custodian statement.
 
 | ID | Item | Proven so far |
 |---|---|---|
+| B-469 | Corporate actions for an Indian direct holder: a notice, record-date holders, one adviser task per account and event, an election from evidence before the deadline, posting and verification of dividend, IDCW, split, bonus, demerger, rights, buyback and open offer, and timeliness misses by name; Indian issuer money goes to the bank | Built 29 Nov, merged locally, **not deployed**. Suite `verify_holder_actions` 203 (on its branch). Buyback tax: counsel; event feed: licence; additional rights applications left out. Defaults to confirm: PMS accounts also credit the bank; paraplanners read firm-wide; an allotment with no election posts after the deadline, labelled; the verifier may be the poster; cost rules are assumed. No production frontend build, browser or real-model check yet. Left: B-494 |
+| B-468 | Exchange, clearing and fund holiday lists recorded from the circular: settlement, NAV day, fund settlement, SIP and systematic-transfer run days and the PMS monthly due day follow them | Built 29 Nov, merged locally, **not deployed**. Suite `verify_market_holidays` 112 (on its branch). Indian firms only; a systematic transfer now waits out weekends too; SEBI working days use the exchange list (assumed); no list is seeded. No production frontend build or real-model check yet. Left: B-493 |
 | B-472 | Break queue and reconciliation certificate: owners, status notes and expected days on breaks, age bands, match rate, a recorded weekly review, and a certificate per source and period that is refused while a break lacks a status and names what it does not cover | Built 29 Nov, merged locally, **not deployed**. Suite `verify_recon_queue` 105 (on its branch). Shown beside bills and reports and blocks nothing: whether it should block is an **owner decision**. With no age line recorded every standing break needs a status; advisers, paraplanners and research read figures only. No demonstration certificate (B-483), production frontend build or real-model check yet. Left: B-492 |
 | B-490 | The general admin settings route and its tool can no longer write the reconciliation tolerances: only their own tool does, with a reason on the audit log | Fixed 29 Nov, merged locally, **not deployed**. Suites `verify_statement_files` 157, reconciliation 104, admin controls 40, admin tools 267, India money 142, India remainder D 125 |
 | B-477 | Incidents and their steps, playbook versions, drills and change-freeze windows, recorded by compliance behind cards, with the CERT-In clock from noticing for an incident classified cyber | Built 29 Nov, merged locally, **not deployed**. Suite `verify_incidents` 159 (on its branch). Deploy needs `python -m seed.ai_governance_backfill`. The CERT-In hours are assumed and unreviewed; CSCRF and exchange clocks: counsel; nothing is filed or sent; a freeze enforces nothing. Left: B-491. No production frontend build or real-model check yet |
