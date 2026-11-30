@@ -162,7 +162,6 @@ reproduced). Build order: B-498, B-500 and B-501 first.
 
 | ID | Item | Where it stands | Size |
 |---|---|---|---|
-| B-505 | **Demo.** Performance engine holes: splits, short histories, unpriced transfers and invented demonstration fund NAVs (E18 to E21) | Not started | M |
 | B-506 | **Demo.** What was charged, on a proper invoice, with GST and every fee taken (E14, E15) | Not started. GST rate assumed; whether inside the cap: counsel | M |
 | B-507 | **Demo.** XIRR and TWRR, both labelled, with a recorded return policy | Not started. Held-away XIRR: vendor or file | L |
 | B-508 | Net of fees, and realised tax beside the return | Not started. Estimates | M |
@@ -269,6 +268,7 @@ reproduced). Build order: B-498, B-500 and B-501 first.
 | B-518 | What the fee gates left: a billing debit ignores cash held back for a payment request; whether an Indian adviser may debit at all needs a per-licence method, a payment recorded from evidence and counsel's wording | B-501 | 30 Nov, reported by the build |
 | B-519 | What the client gates left: any staff role can approve a Meeting Companion proposal, which writes goals a client reads; a billing approval notice bypasses the shared message gate; no conversation tool withdraws a message; paraplanners lack the Recommendations page; the promise-of-return refusal is India only | B-498 | 30 Nov, reported by the build |
 | B-520 | What the report and analytics fixes left: a plan baseline carries no price basis; compliance has no conversation tool to withdraw a report; PMS fees are outside analytics' fee figures (B-506); the hours estimate, quality weights and stress shocks in analytics are still assumed figures | B-499, B-504 | 30 Nov, reported by the builds |
+| B-521 | What the performance fix left: the price basis of a bonus issue is not settled, a split posting outside India also restates lots bought after the record date (to be confirmed and fixed), and it is assumed, not verified, that the price source restates earlier closes from a split's ex date | B-505 | 30 Nov, reported by the build |
 
 ## Parked until a client needs it
 
@@ -299,6 +299,7 @@ B-26 waits for a real custodian statement.
 
 | ID | Item | Proven so far |
 |---|---|---|
+| B-505 | The performance engine's four holes: a split month reads the price move, a transfer with no value or an unshown split basis leaves that holding out of its month and says so, the holding limiting a window is named, and no seed writes a fund NAV (E18 to E21 were real) | Built 30 Nov, merged locally, **not deployed**. Suite `verify_performance_holes` 64 after the merge. After the deploy `python -m seed.fund_nav_backfill` lists the invented fund rows; `--remove` deletes only those proven seeded. Left: B-521. No browser check |
 | B-510 | Fee terms change or end from the signed document, confirmed by a second person; each part is billed once, a leaving client nothing in advance, and a bill past the last day is credited in full and rebilled pro rata, with the repayment recorded from evidence (E17 was real: one advance quarter could be billed twice) | Built 30 Nov, merged locally, **not deployed**. Suite `verify_fee_terms` 119 after the merge. No future dates; a rebill returns no cash; closed mandates are listed unbilled; page buttons only beside the conversation. No demonstration terms (B-516), Postgres, browser or real-model check yet |
 | B-499 | A client report says what it rests on: day, prices with synthetic holdings named, estimates, and the disclosure words compliance records or that none are recorded; only the recorded adviser publishes, never before India's paperwork (E9 was real) | Built 30 Nov, merged locally, **not deployed**. Suite `verify_report_basis` 124. Disclosure wording: counsel; synthetic prices are named, not refused; old drafts need redrafting. After the deploy `python -m seed.report_basis_backfill` lists past publications. No browser or real-model check |
 | B-502, B-503 | A composite states one window for return, benchmark and dispersion; a benchmark shows its basis, currency and dates, and gives no outperformance figure unless it is a recorded total return covering every account (E5, E6 were real) | Built 30 Nov, merged locally, **not deployed**. Suites `verify_like_for_like`, `verify_composites`. Total return data: B-509. No browser or real-model check |
