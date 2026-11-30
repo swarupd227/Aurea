@@ -342,6 +342,9 @@ async def bootstrap() -> None:
         # B-469: an election's quantity and evidence, tax as stated, and who verified. Empty on every entitlement before.
         for column in ("elected_quantity NUMERIC(24,6)", "evidence_ref VARCHAR(300)", "tax_deducted NUMERIC(20,2)", "verified_by VARCHAR(200)"):
             await conn.execute(text(f"ALTER TABLE corporate_action_entitlement ADD COLUMN IF NOT EXISTS {column}"))
+        # B-506: GST beside a fee. Empty on every bill before, which is never given one.
+        await conn.execute(text("ALTER TABLE invoice ADD COLUMN IF NOT EXISTS tax_rate NUMERIC(6,4)"))
+        await conn.execute(text("ALTER TABLE invoice ADD COLUMN IF NOT EXISTS tax_amount NUMERIC(20,2)"))
 
         # Seed default segments and mandate type configs for each firm (idempotent).
         firms = (await conn.execute(text("SELECT id FROM firm"))).fetchall()

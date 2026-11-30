@@ -47,7 +47,8 @@ async def main() -> int:
 
 async def _run(db) -> int:
     wanted = ["firm", "household", "person", "mandate", "account", "instrument", "holding",
-              "fee_schedule", "firm_segment", "billing_run", "invoice", "legal_entity"]
+              "fee_schedule", "firm_segment", "billing_run", "invoice", "legal_entity",
+              "fee_arrangement", "pms_fee_line", "pms_fee_debit", "fee_refund", "fee_repayment"]
     tables = [Base.metadata.tables[n] for n in wanted]
     async with db.begin() as conn:
         await conn.run_sync(lambda c: Base.metadata.create_all(c, tables=tables))

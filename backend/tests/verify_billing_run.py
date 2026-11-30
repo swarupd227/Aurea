@@ -68,7 +68,9 @@ async def run() -> None:
               # a fee is debited only on the client's authority, from the consent registry (B-501)
               "consent_record", "onboarding_case",
               # the overview counts fee terms waiting and refunds due beside the bills (B-510)
-              "fee_terms_change", "fee_refund", "fee_repayment"]
+              "fee_terms_change", "fee_refund", "fee_repayment",
+              # read_billing lists the performance fees taken beside the bills, and the GST rate it cites with counsel's mark (B-506)
+              "pms_fee_line", "pms_fee_debit", "counsel_review", "figure_watch"]
     async with db.begin() as conn:
         await conn.run_sync(lambda c: Base.metadata.create_all(
             c, tables=[Base.metadata.tables[n] for n in wanted]))

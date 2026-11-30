@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.aurea_core.graph import household_brain
 from app.llm.admin_executors import AdminToolExecutors
 from app.llm.consolidation_executors import ConsolidationExecutors
+from app.llm.gst_executors import GstExecutors
 from app.llm.health_cover_executors import HealthCoverExecutors
 from app.llm.pmla_executors import PmlaExecutors
 from app.llm.retirement_stack_executors import RetirementStackExecutors
@@ -139,7 +140,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -293,6 +294,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             "credit_invoice": self.credit_invoice,
             # Fee terms changed, ended and refunded (B-510): app/llm/fee_terms_executors.py.
             **self._fee_terms_map(),
+            "record_gst_registration": self.record_gst_registration,
             "read_composites": self.read_composites,
             "read_composite_report": self.read_composite_report,
             "read_firm_definition_check": self.read_firm_definition_check,
@@ -4113,7 +4115,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         return result
 
     async def explain_invoice(self, inputs: dict[str, Any]) -> dict[str, Any]:
-        from app.aurea_core import billing_views
+        from app.aurea_core import billing_views, gst, markets
         from app.models.billing import Invoice
 
         if inputs.get("invoice_id"):
@@ -4134,25 +4136,31 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         if view is None:
             raise ExecutorError(f"Invoice {invoice_id} not found or access denied")
         calc, val = view.get("calculation") or {}, (view.get("calculation") or {}).get("valuation") or {}
+        said = lambda v: markets.money(v, view["currency"], dp=2)  # noqa: E731
+        tax = (f" plus GST {said(view['tax_amount'])} ({said(view['total'])} in all; {gst.RATE_SAID})" if view["tax_amount"] is not None
+               else " with no tax line (no GSTIN on file)" if (view.get("gst") or {}).get("state") == "no_gstin" else "")
         view["message"] = (
             f"{view['number'] or 'Draft'} for {view['household_name'] or view['mandate_name']}: "
-            f"{view['currency']} {view['amount']:,.2f} for {view['covered_from'] or view['period_start']} to "
+            f"{said(view['amount'])}{tax} for {view['covered_from'] or view['period_start']} to "
             f"{view['covered_to'] or view['period_end']}, "
-            f"on a balance of {calc.get('billable_value', 0):,.2f} valued on {val.get('basis_date')} "
+            f"on a balance of {said(calc.get('billable_value') or 0)} valued on {val.get('basis_date')} "
             f"(oldest price {val.get('oldest_price_date') or 'not recorded'}; a single snapshot, not an "
             f"average balance)."
         )
         return view
 
     async def _billing_preview(self, inputs: dict[str, Any]) -> list[tuple[str, Any]]:
-        from app.aurea_core import billing_run
+        from app.aurea_core import billing_run, gst, markets
 
         r = await billing_run.what_would_bill(self.session, self.firm_id)
         if r["waiting"] is not None:
             return [("Awaiting approval", f"The run for {r['waiting'].as_of.isoformat()}"),
                     ("Effect", "No new run is drafted while that one is open")]
-        amounts = "; ".join(f"{c} {v:,.2f}" for c, v in r["amounts"].items())
-        return [("Bills", str(r["bills"])), ("To issue", amounts or "Nothing"), ("Held by a block", str(r["blocked"])),
+        amounts = "; ".join(markets.money(v, c, dp=2) for c, v in r["amounts"].items())
+        tax = gst.status(await self._firm())
+        said = (f"Added beside each fee at {tax['rate']:.0%} ({gst.RATE_SAID})" if tax["recorded"]
+                else "No GSTIN on file: no tax line") if tax["applies"] else None
+        return [("Bills", str(r["bills"])), ("To issue", amounts or "Nothing"), ("GST", said), ("Held by a block", str(r["blocked"])),
                 ("Already billed", str(r["already_billed"])), ("No fee agreement", str(r["no_agreement"])),
                 ("Effect", "Nothing is issued or taken until it is approved")]
 
@@ -4212,11 +4220,14 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             raise ExecutorError(str(exc))
 
     async def _credit_preview(self, inputs: dict[str, Any]) -> list[tuple[str, Any]]:
+        from app.aurea_core import markets
+
         inv, reason, r = await self._invoice_to_credit(inputs)
-        amount = f"{inv.currency} {float(inv.amount):,.2f}"
+        said = lambda v: markets.money(float(v), inv.currency, dp=2)  # noqa: E731
         return [("Invoice", inv.invoice_number), ("Client", inv.household_name or inv.mandate_name),
-                ("Period", f"{inv.period_start.isoformat()} to {inv.period_end.isoformat()}"), ("Credited", amount),
-                ("Back to cash", f"{inv.currency} {r['returned']:,.2f} across {r['accounts']} account(s)" if r["returned"]
+                ("Period", f"{inv.period_start.isoformat()} to {inv.period_end.isoformat()}"), ("Credited", said(inv.amount)),
+                ("GST credited", said(inv.tax_amount) if inv.tax_amount is not None else None),
+                ("Back to cash", f"{said(r['returned'])} across {r['accounts']} account(s)" if r["returned"]
                  else "Nothing, no fee was taken"), ("Reason", reason)]
 
     async def credit_invoice(self, inputs: dict[str, Any]) -> dict[str, Any]:
@@ -6220,6 +6231,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._admin_preview(tool_key, inputs))
         if tool_key in ("record_manager_affiliation", "record_pms_unit_value", "record_pms_verification", "debit_pms_fee_line"):
             return rows(*await self._india_rem_d_preview(tool_key, inputs))
+        if tool_key == "record_gst_registration":
+            return rows(*await self._gst_preview(inputs))
         if tool_key in ("record_pep_approval", "record_screening_list_update", "run_delta_rescreen", "record_party_father_name",
                         "record_fiu_report"):
             return rows(*await self._pmla_preview(tool_key, inputs))

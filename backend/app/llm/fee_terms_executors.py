@@ -130,7 +130,7 @@ class FeeTermsExecutors:
             return [(f"Runs past the last day: {r['number']}",
                      f"Charged {markets.money(r['charged'], r['currency'], dp=2)} for {r['days']} days; {r['days_run']} ran, "
                      f"{markets.money(r['earned'], r['currency'], dp=2)}; unexpired {markets.money(r['unexpired'], r['currency'], dp=2)}"
-                     + (", taken" if r["taken"] else ", not taken")) for r in past]
+                     + (", GST included" if r["includes_gst"] else "") + (", taken" if r["taken"] else ", not taken")) for r in past]
 
         try:
             if tool_key in ("change_fee_terms", "end_fee_terms"):
@@ -172,10 +172,12 @@ class FeeTermsExecutors:
                 p = await fee_terms.prepare_rebill(self.session, self.firm_id, self.role, invoice_id=inputs.get("invoice_id"))
                 inv = p["invoice"]
                 money = lambda v: markets.money(v, inv.currency, dp=2)  # noqa: E731
+                taxed = lambda fee, tax: f" (fee {money(fee)} and GST {money(tax)})" if tax is not None else ""  # noqa: E731
                 return [("Client", inv.household_name or inv.mandate_name), ("Bill", inv.invoice_number),
                         ("Charges for", f"{spoken(p['window'][0])} to {spoken(p['window'][1])}, {p['days']} days"),
-                        ("Terms ran to", spoken(p["arrangement"].ended_on)), ("Credited in full", money(inv.amount)),
-                        ("Billed again", f"{money(p['earned'])} for {p['days_run']} days"),
+                        ("Terms ran to", spoken(p["arrangement"].ended_on)),
+                        ("Credited in full", money(p["charged_total"]) + taxed(inv.amount, inv.tax_amount)),
+                        ("Billed again", f"{money(p['earned_total'])}{taxed(p['earned'], p['earned_tax'])} for {p['days_run']} days"),
                         ("To be repaid", money(p["refund"]) if p["refund"] > 0 else "Nothing: the fee was not taken"),
                         ("Cash", "No cash moves now: what was taken stands against the new bill, and the repayment is recorded from evidence"
                          if p["taken"] else "The new bill is taken from cash only with the client's authority and the cash for it")]

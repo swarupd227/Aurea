@@ -18,6 +18,7 @@ import { ChannelRequests } from "@/app/workspace/components/artifacts/IndiaRemEC
 import { MyKycPeople } from "@/app/workspace/components/artifacts/IndiaKycRegistryCard";
 import { MyOnboardingAccounts } from "@/app/workspace/components/artifacts/MyOnboardingCard";
 import { constructionTerms } from "@/app/workspace/components/artifacts/IpsCard";
+import { FeeYearsTable, GstChips, MandateFeeTable, PerformanceFeeTable } from "@/app/workspace/components/artifacts/FeeYears";
 
 const ROUTE = "/canvas";
 
@@ -457,7 +458,10 @@ const SOURCE: Record<string, string> = {
 function Fees({ fees, qs }: { fees: any; qs: string }) {
   const ccy: string | undefined = fees.currency || undefined;
   const onFile = fees.source !== "not_on_file";
-  const notOnFile = <span className="chip text-ink-muted" data-testid="fees-not-on-file">not on file</span>;
+  // Schedules in more than one currency have no single rate: the mandates below carry each.
+  const notOnFile = onFile && fees.mandates?.length
+    ? <span className="chip text-ink-muted">by mandate</span>
+    : <span className="chip text-ink-muted" data-testid="fees-not-on-file">not on file</span>;
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-1 gap-3 cq-sm:grid-cols-3">
@@ -473,11 +477,11 @@ function Fees({ fees, qs }: { fees: any; qs: string }) {
           {onFile && fees.annual_fee != null ? (
             <>
               <Figure>{money(fees.annual_fee, ccy)}</Figure>
-              <span className="chip mt-1 text-ink-muted">estimate</span>
+              <span className="chip mt-1 text-ink-muted">estimate{fees.gst?.applies ? " · before GST" : ""}</span>
             </>
           ) : notOnFile}
         </Tile>
-        <Tile label={fees.billed_ytd != null ? "Billed this year" : "Year to date"} testId="fees-billed-ytd">
+        <Tile label={fees.billed_ytd != null ? `Charged ${fees.financial_year ?? "this year"}` : "Year to date"} testId="fees-billed-ytd">
           {fees.billed_ytd != null ? <Figure>{money(fees.billed_ytd, ccy)}</Figure>
             : onFile && fees.ytd_fee != null ? (
               <>
@@ -487,6 +491,9 @@ function Fees({ fees, qs }: { fees: any; qs: string }) {
             ) : <span className="chip text-ink-muted">nothing billed</span>}
         </Tile>
       </div>
+
+      {fees.gst?.applies && <div className="flex flex-wrap gap-1.5"><GstChips gst={fees.gst} /></div>}
+      <MandateFeeTable rows={fees.mandates} currency={ccy} />
 
       {fees.invoices?.length > 0 && (
         <div className="overflow-x-auto">
@@ -502,7 +509,10 @@ function Fees({ fees, qs }: { fees: any; qs: string }) {
                 <tr key={i.id}>
                   <td className="py-1.5 pr-3 text-ink">{i.number}{i.kind === "credit_note" ? " · credit" : ""}</td>
                   <td className="py-1.5 pr-3 font-mono text-ink-muted">{i.period_start} → {i.period_end}</td>
-                  <td className="py-1.5 text-right font-mono tabular-nums text-ink">{money(i.amount, i.currency || ccy, 2)}</td>
+                  <td className="py-1.5 text-right font-mono tabular-nums text-ink">
+                    {money(i.total ?? i.amount, i.currency || ccy, 2)}
+                    {i.tax_amount != null && <div className="text-[10px] text-ink-muted">incl. GST {money(i.tax_amount, i.currency || ccy, 2)}</div>}
+                  </td>
                   <td className="py-1.5 pl-3">
                     <span className={`chip ${i.status === "credited" || i.kind === "credit_note" ? "text-ink-muted" : i.paid ? "text-ok" : "text-warn"}`}>
                       {i.status === "credited" ? "credited" : i.kind === "credit_note" ? "credit applied" : i.paid ? "paid" : "unpaid"}
@@ -517,6 +527,9 @@ function Fees({ fees, qs }: { fees: any; qs: string }) {
           </table>
         </div>
       )}
+
+      <PerformanceFeeTable rows={fees.performance_fees} />
+      <FeeYearsTable years={fees.years} />
 
       {fees.applicable_segment && (
         <div className="flex flex-wrap gap-1.5">

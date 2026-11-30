@@ -233,6 +233,10 @@ ALL: tuple[LawFigure, ...] = (
               "SEBI Master Circular for Investment Advisers (6 Feb 2026) para 1(iii)", date(2026, 2, 6)),
     LawFigure("in_ia_fee_aua_cap", "Investment Adviser fee cap, AUA mode, share of AUA per family a year", 0.025, "rate",
               "SEBI Master Circular for Investment Advisers (6 Feb 2026) para 1(iii)", date(2026, 2, 6)),
+    # The tax shown beside an Indian firm's fee (B-506, `gst.py`). Assumed and for counsel; whether SEBI's cap counts it is not decided.
+    LawFigure("in_gst_fee_rate", "ASSUMED: Goods and services tax added to a fee for advice or portfolio management, rate", 0.18, "rate",
+              "ASSUMED: L200-5 India edition (Nov 2026) section 4, a learning document, adds GST at 18 per cent to an adviser's fee; neither "
+              "the GST Acts nor a rate notification was read, and it is not reviewed by counsel", date(2026, 11, 30)),
     # ── India: residency (row 7). Taken from the research report's reading of 31 Oct 2026 and the statute's text as
     # amended by the Finance Act 2020. The Income-tax Act 2025 (in force from 1 Apr 2026) carries the test under a
     # renumbered section that was not read, so each is checked by a qualified person before a client relies on it.

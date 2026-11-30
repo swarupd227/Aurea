@@ -14,7 +14,7 @@ from collections import Counter
 from sqlalchemy import select
 
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
-from app.aurea_core import billing_run, fee_gates
+from app.aurea_core import billing_run, fee_gates, gst, markets
 from app.models.billing import BillingRun, Invoice
 from app.models.client_experience import Message
 from app.models.enums import AgentKey, AutonomyTier, MessageAuthor
@@ -22,7 +22,7 @@ from app.models.identity import User
 
 
 def _money(by_currency: dict) -> str:
-    return " + ".join(f"{cur} {amt:,.2f}" for cur, amt in by_currency.items()) or "nothing"
+    return " + ".join(markets.money(amt, cur, dp=2) for cur, amt in by_currency.items()) or "nothing"
 
 
 class BillingAgent(BaseAgent):
@@ -56,6 +56,8 @@ class BillingAgent(BaseAgent):
         n, held = summary.get("invoices", len(invoices)), summary.get("blocked", 0)
 
         parts = [f"{n} bill(s) drafted, {total} billable"]
+        if summary.get("tax_by_currency"):
+            parts.append(f"GST {_money(summary['tax_by_currency'])} beside it ({gst.RATE_SAID})")
         if held:
             parts.append(f"{held} held by a block ({', '.join(f'{c} x{k}' for c, k in blocks.items())})")
         if warns:
@@ -84,6 +86,7 @@ class BillingAgent(BaseAgent):
             subject=Subject("firm", ctx.firm.id, ctx.firm.name),
             payload={"billing_run_id": str(run.id), "as_of": run.as_of.isoformat(), "invoices": n,
                      "held": held, "amount_by_currency": summary.get("amount_by_currency", {}),
+                     **({"tax_by_currency": summary["tax_by_currency"]} if summary.get("tax_by_currency") else {}),
                      "no_agreement": [u["mandate_name"] for u in unagreed], "acknowledge": []},
             evidence={"blocks": dict(blocks), "warnings": dict(warns),
                       "already_billed": summary.get("already_billed", 0)},
@@ -136,7 +139,11 @@ class BillingAgent(BaseAgent):
                         "no_authority": "not taken from your account: no authority to debit fees is on file",
                         "insufficient_cash": "not yet paid - there was not enough cash in the account to take it",
                         }.get(inv.debit_status, "not taken from your account")
-                lines.append(f"{inv.invoice_number}: {inv.currency} {float(inv.amount):,.2f} for "
+                fee = markets.money(float(inv.amount), inv.currency, dp=2)
+                if inv.tax_amount is not None:
+                    fee += (f" plus GST {markets.money(float(inv.tax_amount), inv.currency, dp=2)} "
+                            f"({markets.money(float(gst.total(inv)), inv.currency, dp=2)} in all)")
+                lines.append(f"{inv.invoice_number}: {fee} for "
                              f"{(inv.calculation or {}).get('covered_from') or inv.period_start.isoformat()} to "
                              f"{(inv.calculation or {}).get('covered_to') or inv.period_end.isoformat()}, {paid}.")
             session.add(Message(
@@ -153,7 +160,9 @@ class BillingAgent(BaseAgent):
             return {"reversed": False, "note": "There is nothing issued to offset."}
         result = await billing_run.credit_run(
             ctx.session, run, reason="Billing run rolled back", by="billing rollback")
+        money = markets.money_for(ctx.firm)
+        tax = f" plus GST {money(result['tax'])}" if "tax" in result else ""
         return {"reversed": result["credit_notes"] > 0,
                 "note": (f"Offset {result['credit_notes']} bill(s) with credit notes totalling "
-                         f"{result['credited']:,.2f}; fees already taken were returned to cash as separate "
+                         f"{money(result['credited'])}{tax}; fees already taken were returned to cash as separate "
                          "entries. The original bills are kept.")}

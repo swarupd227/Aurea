@@ -51,8 +51,8 @@ class FeeRefund(Base):
     credit_note_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("invoice.id", ondelete="CASCADE"))
     rebill_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("invoice.id", ondelete="SET NULL"), nullable=True)
     currency: Mapped[str] = mapped_column(String(8))
-    charged: Mapped[float] = mapped_column(Numeric(20, 2))                 # what was taken
-    earned: Mapped[float] = mapped_column(Numeric(20, 2))                  # the days the terms ran, billed again
+    charged: Mapped[float] = mapped_column(Numeric(20, 2))                 # what was taken, any GST included
+    earned: Mapped[float] = mapped_column(Numeric(20, 2))                  # the days the terms ran, billed again, GST included
     due: Mapped[float] = mapped_column(Numeric(20, 2))                     # the unexpired part, to go back
     terms_ended_on: Mapped[date] = mapped_column(Date)                     # the last day the terms ran
     taken_on: Mapped[date] = mapped_column(Date)                           # when the fee left the client's cash

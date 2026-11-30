@@ -1,5 +1,6 @@
 import { firmLocale } from "@/lib/format";
 import { API_BASE, getToken } from "@/lib/api";
+import { PerformanceFeeTable, type PerformanceFee } from "./FeeYears";
 
 interface Check {
   code: string;
@@ -18,6 +19,16 @@ interface InvoicePayload {
   period_end: string;
   amount: number;
   currency: string;
+  tax_rate?: number | null;
+  tax_amount?: number | null;
+  total?: number;
+  gst?: { state: "charged" | "no_gstin" | "no_line"; gstin?: string; place_of_supply?: string; source?: string } | null;
+  issued_on?: string | null;
+  covered_from?: string | null;
+  covered_to?: string | null;
+  final_part?: boolean;
+  pro_rata_of?: string | null;
+  performance_fees?: PerformanceFee[];
   checks: Check[];
   overrides: { code: string; accepted_by: string; reason?: string }[];
   debit_status: string | null;
@@ -62,7 +73,7 @@ async function downloadPdf(id: string, number: string | null) {
     if (!r.ok) return;
     const a = document.createElement("a");
     a.href = URL.createObjectURL(await r.blob());
-    a.download = `${number ?? "invoice-draft"}.pdf`;
+    a.download = `${number ?? "invoice-not-issued"}.pdf`;
     a.click();
   } catch {}
 }
@@ -92,9 +103,31 @@ export function InvoiceCard({ result }: { result: InvoicePayload }) {
           <div className="text-[10px] uppercase tracking-wide text-ink-muted">{result.kind === "credit_note" ? "Credited" : "Fee"}</div>
           <div className="font-mono text-xl tabular-nums text-ink">{money(Math.abs(result.amount), cur)}</div>
         </div>
-        <div className="font-mono text-xs text-ink-muted">{result.period_start} → {result.period_end}</div>
+        {result.tax_amount != null && (
+          <>
+            <div data-testid="invoice-gst">
+              <div className="text-[10px] uppercase tracking-wide text-ink-muted">GST {((result.tax_rate ?? 0) * 100).toFixed(0)}%</div>
+              <div className="font-mono text-xl tabular-nums text-ink-muted">{money(Math.abs(result.tax_amount), cur)}</div>
+            </div>
+            <div data-testid="invoice-total">
+              <div className="text-[10px] uppercase tracking-wide text-ink-muted">Total</div>
+              <div className="font-mono text-xl tabular-nums text-ink">{money(Math.abs(result.total ?? result.amount), cur)}</div>
+            </div>
+          </>
+        )}
+        <div className="font-mono text-xs text-ink-muted">{result.covered_from ?? result.period_start} → {result.covered_to ?? result.period_end}</div>
         <div className="flex flex-wrap gap-1.5">
           <span className="chip text-ink-muted">{result.status}</span>
+          {result.issued_on !== undefined && (
+            result.issued_on && result.status !== "void"
+              ? <span className="chip text-ink-muted">issued {result.issued_on}</span>
+              : <span className="chip text-warn" data-testid="invoice-not-issued">not issued</span>
+          )}
+          {(result.pro_rata_of || result.final_part) && <span className="chip text-ink-muted">{result.pro_rata_of ? `pro rata of ${result.pro_rata_of}` : "last part"}</span>}
+          {result.gst?.state === "charged" && <span className="chip text-ink-muted">GSTIN {result.gst.gstin} · {result.gst.place_of_supply}</span>}
+          {result.gst?.state === "charged" && <span className="chip text-ink-muted" title={result.gst.source}>GST rate assumed · not reviewed</span>}
+          {result.gst?.state === "no_gstin" && <span className="chip text-warn" data-testid="invoice-no-gst">no GSTIN on file · no GST line</span>}
+          {result.gst?.state === "no_line" && <span className="chip text-ink-muted" data-testid="invoice-no-gst">no GST line</span>}
           {payment && <span className={`chip ${payment.tone}`} title={result.debit_reason ?? undefined}>{payment.text}</span>}
           {c.schedule && <span className="chip text-ink-muted">{c.schedule.name}</span>}
           {c.billing_frequency && <span className="chip text-ink-muted">{c.billing_frequency} · {c.billing_method}</span>}
@@ -147,6 +180,13 @@ export function InvoiceCard({ result }: { result: InvoicePayload }) {
             ))}
           </tbody>
         </table>
+      )}
+
+      {(result.performance_fees?.length ?? 0) > 0 && (
+        <div className="border-t border-border-soft">
+          <div className="px-3 pt-2"><span className="chip text-ink-muted">taken separately · not part of this invoice</span></div>
+          <PerformanceFeeTable rows={result.performance_fees} />
+        </div>
       )}
 
       <div className="flex flex-wrap gap-1.5 border-t border-border-soft px-3 py-2">

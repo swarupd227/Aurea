@@ -11,6 +11,7 @@ export interface FeeCap {
   second_opinion_fee: number | null;
   over: boolean;
   exempt: boolean;
+  excludes_gst?: boolean;
   members: string[];
   households: string[];
   household_ids: string[];
@@ -72,6 +73,7 @@ export function FeeCapTable({ caps }: { caps: FeeCap[] }) {
         </tbody>
       </table>
       <div className="flex flex-wrap gap-1.5 px-3 py-2">
+        {caps.some((c) => c.excludes_gst) && <span className="chip text-ink-muted" data-testid="fee-cap-excludes-gst">excludes GST · unreviewed</span>}
         {law.map((f) => (
           <span key={f.key} className="chip text-ink-muted" title={f.source}>{f.label} · as of {f.as_of} · unreviewed</span>
         ))}

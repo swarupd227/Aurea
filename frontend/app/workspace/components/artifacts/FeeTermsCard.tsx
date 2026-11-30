@@ -17,9 +17,9 @@ export interface FeeTermsPayload {
   household_name: string | null;
   mandates: { mandate_id: string; mandate_name: string; household_name: string | null; leaving: string | null; closed: boolean; running: Terms | null; ended: Terms[] }[];
   waiting: { change_id: string; kind: "change" | "end"; mandate_id: string; mandate_name: string; household_name: string | null; effective_on: string; after: Terms | null; document: string; recorded_by: string }[];
-  unexpired: { invoice_id: string; number: string | null; mandate_name: string; household_name: string | null; currency: string; last_day: string; days: number; days_run: number; charged: number; earned: number; unexpired: number; taken: boolean }[];
+  unexpired: { invoice_id: string; number: string | null; mandate_name: string; household_name: string | null; currency: string; last_day: string; days: number; days_run: number; charged: number; earned: number; unexpired: number; includes_gst?: boolean; taken: boolean }[];
   final_parts: { mandate_id: string; mandate_name: string; household_name: string | null; from: string; to: string; amount: number; currency: string; state: string; checks: { code: string; detail: string }[] }[];
-  refunds: { refund_id: string; mandate_name: string; household_name: string | null; currency: string; due: number; repaid: number; outstanding: number; state: string; terms_ended_on: string; days: number; invoice_number: string | null; rebill_number: string | null }[];
+  refunds: { refund_id: string; mandate_name: string; household_name: string | null; currency: string; due: number; repaid: number; outstanding: number; state: string; terms_ended_on: string; days: number; invoice_number: string | null; rebill_number: string | null; includes_gst?: boolean }[];
   refund_days: string;
 }
 
@@ -91,7 +91,7 @@ export function FeeTermsTables({ data, say, all = true }: { data: FeeTermsPayloa
               <td className={num}>{u.days_run} / {u.days}</td>
               <td className={`${num} text-ink-muted`}>{money(u.charged, u.currency)}</td>
               <td className={`${num} text-ink-muted`}>{money(u.earned, u.currency)}</td>
-              <td className={`${num} text-ink`}>{money(u.unexpired, u.currency)}{!u.taken && <div className="text-[10px] text-ink-muted">not taken</div>}</td>
+              <td className={`${num} text-ink`}>{money(u.unexpired, u.currency)}{u.includes_gst && <div className="text-[10px] text-ink-muted">incl. GST</div>}{!u.taken && <div className="text-[10px] text-ink-muted">not taken</div>}</td>
               <td className={cell}>
                 {say && (
                   <button className="btn-outline" data-testid="fee-terms-rebill"
@@ -127,7 +127,7 @@ export function FeeTermsTables({ data, say, all = true }: { data: FeeTermsPayloa
             <tr key={r.refund_id}>
               <Who name={[r.invoice_number, r.rebill_number].filter(Boolean).join(" → ")} sub={r.household_name ?? r.mandate_name} />
               <td className={date}>{r.terms_ended_on}</td>
-              <td className={`${num} text-ink`}>{money(r.due, r.currency)}</td>
+              <td className={`${num} text-ink`}>{money(r.due, r.currency)}{r.includes_gst && <div className="text-[10px] text-ink-muted">incl. GST</div>}</td>
               <td className={`${num} text-ink-muted`}>{money(r.repaid, r.currency)}</td>
               <td className={`${num} text-ink-muted`} title={data.refund_days}>{r.days}</td>
               <td className={cell}>

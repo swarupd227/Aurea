@@ -21,7 +21,7 @@ from datetime import date, timezone
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import billing, billing_reconcile, consents, firm_time, markets
+from app.aurea_core import billing, billing_reconcile, consents, firm_time, gst, markets
 from app.models.billing import BillingRun, Invoice
 from app.models.consent_registry import ConsentRecord
 from app.models.graph import Account, Mandate
@@ -146,11 +146,16 @@ async def review(session: AsyncSession, run: BillingRun, *, acknowledge=()) -> l
     fresh = await recheck(session, run, drafts)
     accepted = set(acknowledge) & set(PRICE_BLOCKS)
     out, spent = [], {}
+    firm = await session.get(Firm, run.firm_id)
+    today = firm_time.today(firm)
     for inv in drafts:
         checks = billing_reconcile.merge_checks(fresh[inv.id]["checks"], await billing_reconcile.reconcile_invoice(session, inv))
         blocks = [c for c in checks if c["severity"] == "block"]
+        # The tax as approving now would add it (gst.py): what leaves the cash is the fee and the tax.
+        _, tax, said = gst.worked(firm, inv.amount, today)
         row = {"invoice_id": str(inv.id), "mandate_name": inv.mandate_name, "household_name": inv.household_name,
                "household_id": str(inv.household_id) if inv.household_id else None, "amount": float(inv.amount), "currency": inv.currency,
+               "tax_amount": None if tax is None else float(tax), "total": round(float(inv.amount) + float(tax or 0), 2), "gst": said,
                "checks": checks, "fee_cap": fresh[inv.id]["fee_cap"], "accepted": [], "why": None}
         if any(c["code"] not in accepted for c in blocks):
             row.update(outcome="held", why="; ".join(c["detail"] for c in blocks))
@@ -160,7 +165,7 @@ async def review(session: AsyncSession, run: BillingRun, *, acknowledge=()) -> l
             accounts = (await session.execute(select(Account).where(
                 Account.firm_id == inv.firm_id, Account.mandate_id == inv.mandate_id))).scalars().all()
             cash = spent.get(inv.mandate_id, sum(float(a.cash_balance or 0) for a in accounts))
-            amount = float(inv.amount)
+            amount = row["total"]
             if amount <= 0:
                 row.update(outcome="nothing_due")
             elif not may["granted"]:
@@ -184,7 +189,7 @@ def family_caps(entries: list[dict]) -> list[dict]:
         key = (view.get("year"), view.get("exempt", False), view.get("cap"), view.get("billed_this_year"), view.get("this_bill"),
                view.get("yearly_charge"), tuple((view.get("family") or {}).get("members") or []) or e.get("household_id"))
         row = out.setdefault(key, {**{k: view.get(k) for k in (
-            "year", "cap", "basis", "billed_this_year", "this_bill", "yearly_charge", "second_opinion_fee", "over")},
+            "year", "cap", "basis", "billed_this_year", "this_bill", "yearly_charge", "second_opinion_fee", "over", "excludes_gst")},
             "exempt": view.get("exempt", False), "members": (view.get("family") or {}).get("members") or [], "households": [],
             "household_ids": [], "figures": [f for f in view.get("figures", []) if f["key"] in ("in_ia_fee_fixed_cap", "in_ia_fee_aua_cap")]
             or view.get("figures", [])})
@@ -230,14 +235,23 @@ async def card_rows(session: AsyncSession, firm_id: uuid.UUID, rec, *, acknowled
         return []
     rows = await review(session, run, acknowledge=acknowledge)
 
-    def totals(which: list[dict]) -> str:
+    def money(which: list[dict], key: str) -> str:
         by: dict[str, float] = {}
         for r in which:
-            by[r["currency"]] = by.get(r["currency"], 0.0) + r["amount"]
-        return f"{len(which)} bill(s)" + (", " + " + ".join(markets.money(v, c, dp=2) for c, v in by.items()) if by else "")
+            by[r["currency"]] = by.get(r["currency"], 0.0) + r[key]
+        return " + ".join(markets.money(v, c, dp=2) for c, v in by.items())
+
+    def totals(which: list[dict], key: str) -> str:
+        return f"{len(which)} bill(s)" + (", " + money(which, key) if which else "")
 
     issued = [r for r in rows if r["outcome"] != "held"]
-    out = [("Issued", totals(issued)), ("Taken from cash", totals([r for r in rows if r["outcome"] == "take"]))]
+    out = [("Issued", totals(issued, "amount"))]
+    taxed = [r for r in issued if r["tax_amount"] is not None]
+    if taxed:
+        out.append(("GST", f"{money(taxed, 'tax_amount')} ({gst.RATE_SAID})"))
+    elif any((r["gst"] or {}).get("state") == "no_gstin" for r in issued):
+        out.append(("GST", "No GSTIN on file: no tax line"))
+    out.append(("Taken from cash", totals([r for r in rows if r["outcome"] == "take"], "total")))
     for r in rows:
         name = r["mandate_name"]
         if r["outcome"] == "held":
@@ -288,6 +302,6 @@ async def taken_without_gate(session: AsyncSession, firm_id: uuid.UUID, *, house
         if why:
             out.append({"id": str(inv.id), "number": inv.invoice_number, "mandate_name": inv.mandate_name,
                         "household_name": inv.household_name, "household_id": str(inv.household_id) if inv.household_id else None,
-                        "amount": float(inv.amount), "currency": inv.currency,
+                        "amount": float(gst.total(inv)), "currency": inv.currency,     # what left the cash, tax included
                         "taken_on": firm_time.today(firm, inv.debited_at).isoformat() if inv.debited_at else None, "why": why})
     return out

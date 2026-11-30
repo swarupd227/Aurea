@@ -13,7 +13,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import billing_run, fee_gates, fee_terms, firm_time
+from app.aurea_core import billing_run, fee_gates, fee_terms, fees_taken, firm_time, gst
 from app.models.tenant import Firm
 from app.models.billing import BillingRun, Invoice
 from app.models.enums import RecommendationStatus
@@ -32,6 +32,10 @@ def invoice_view(inv: Invoice, *, detail: bool = False, credit_of_number: str | 
         "covered_from": (inv.calculation or {}).get("covered_from"), "covered_to": (inv.calculation or {}).get("covered_to"),
         "final_part": bool((inv.calculation or {}).get("final_part")), "pro_rata_of": (inv.calculation or {}).get("pro_rata_of"),
         "amount": float(inv.amount), "currency": inv.currency,
+        # The fee, any tax beside it, and what the bill asks for (gst.py).
+        "tax_rate": None if inv.tax_rate is None else float(inv.tax_rate),
+        "tax_amount": None if inv.tax_amount is None else float(inv.tax_amount),
+        "total": float(gst.total(inv)), "gst": (inv.calculation or {}).get("gst"),
         "checks": inv.checks or [], "overrides": inv.overrides or [],
         "debit_status": inv.debit_status,
         "shortfall": (inv.debit_detail or {}).get("shortfall"),
@@ -88,6 +92,12 @@ async def _at_approval(session: AsyncSession, run: BillingRun, out: dict) -> Non
         if fresh:
             row["checks"] = fresh["checks"]
             row["at_approval"] = {"outcome": fresh["outcome"], "why": fresh["why"]}
+            row.update({k: fresh[k] for k in ("tax_amount", "total", "gst")})
+    tax: dict[str, float] = {}
+    for r in now.values():
+        if r["outcome"] != "held" and r["tax_amount"] is not None:
+            tax[r["currency"]] = round(tax.get(r["currency"], 0.0) + r["tax_amount"], 2)
+    out["summary"] = {k: v for k, v in out["summary"].items() if k != "tax_by_currency"} | ({"tax_by_currency": tax} if tax else {})
     out["fee_caps"] = fee_gates.family_caps(list(now.values()))
 
 
@@ -107,15 +117,22 @@ async def overview(session: AsyncSession, firm_id: uuid.UUID) -> dict:
     from app.aurea_core.billing import preview
     pv = await preview(session, firm_id)
     billed: dict[str, float] = {}
+    taxed: dict[str, float] = {}
+    performance: dict[str, float] = {}
     issued = (await session.execute(
         select(Invoice).where(Invoice.firm_id == firm_id, Invoice.status.in_(("issued", "debited", "credited"))
                               | (Invoice.kind == "credit_note")))).scalars().all()
-    # This year and an invoice's year are both the firm's, not the server's.
+    # This year is the market's financial year, and a bill's day is the firm's, not the server's (B-506).
     firm = await session.get(Firm, firm_id)
-    year = firm_time.today(firm).year
+    year = fees_taken.financial_year(firm, firm_time.today(firm))
     for i in issued:
-        if i.issued_at and firm_time.today(firm, i.issued_at).year == year:
+        if i.issued_at and year["start"] <= firm_time.today(firm, i.issued_at) <= year["end"]:
             billed[i.currency] = round(billed.get(i.currency, 0.0) + float(i.amount), 2)
+            if i.tax_amount is not None:
+                taxed[i.currency] = round(taxed.get(i.currency, 0.0) + float(i.tax_amount), 2)
+    for p in await fees_taken.performance_fees(session, firm):
+        if year["start"] <= date.fromisoformat(p["taken_on"]) <= year["end"]:
+            performance[p["currency"]] = round(performance.get(p["currency"], 0.0) + p["amount"], 2)
     out = {
         "open_run": await run_view(session, open_run, with_invoices=True) if open_run else None,
         "exceptions": {
@@ -129,6 +146,10 @@ async def overview(session: AsyncSession, firm_id: uuid.UUID) -> dict:
         "recent_runs": [await run_view(session, r) for r in recent],
         "billed_this_year": billed,
         "fee_terms": await fee_terms.open_items(session, firm_id),
+        "financial_year": year["label"],
+        "gst_this_year": taxed,
+        "performance_this_year": performance,
+        "gst": gst.status(firm),
     }
     # Each adviser family's cap: as the waiting run reads it where one bills the family, else as it stands today.
     waiting = (out["open_run"] or {}).get("fee_caps") or []
@@ -158,15 +179,38 @@ async def household_invoices(session: AsyncSession, firm_id: uuid.UUID, househol
     from app.aurea_core.billing import preview
 
     caps = fee_gates.family_caps((await preview(session, firm_id))["arrangements"])
+    firm = await session.get(Firm, firm_id)
+    performance = await fees_taken.performance_fees(session, firm, household_id=household_id)
     out = {"household_id": str(household_id),
+           # Every fee taken, by financial year, performance fees included (fees_taken.py).
+           "years": fees_taken.by_year(firm, rows, performance, await fees_taken.repayments(session, firm, household_id=household_id)),
+           "performance_fees": performance, "gst": gst.status(firm),
            "invoices": [invoice_view(i, credit_of_number=await _number_of(session, i.credit_of_id)) for i in rows],
            "fee_caps": [c for c in caps if str(household_id) in c["household_ids"]],
            "taken_without_gate": await fee_gates.taken_without_gate(session, firm_id, household_id=household_id)}
     return await _beside_reconciliation(session, firm_id, out, [household_id])
 
 
+async def invoice_document(session: AsyncSession, firm: Firm, inv: Invoice) -> dict:
+    """One bill as a person reads it, on a card or as a PDF: the day it was issued on the firm's calendar, its tax, and
+    any performance fee taken for the same period, which is not part of it."""
+    view = invoice_view(inv, detail=True, credit_of_number=await _number_of(session, inv.credit_of_id))
+    if inv.status == "draft":     # not issued: it reads as approving it today would tax it
+        rate, tax, said = gst.worked(firm, inv.amount, firm_time.today(firm))
+        view.update(tax_rate=None if rate is None else float(rate), tax_amount=None if tax is None else float(tax),
+                    total=float(inv.amount) + float(tax or 0), gst=said)
+    if view["gst"] is None and gst.applies(firm):
+        view["gst"] = {"state": "no_line"}
+    view["issued_on"] = firm_time.today(firm, inv.issued_at).isoformat() if inv.issued_at else None
+    view["set_off_from"] = (inv.debit_detail or {}).get("set_off_from")     # covered by what an earlier bill took
+    view["performance_fees"] = (await fees_taken.performance_fees(
+        session, firm, mandate_id=inv.mandate_id, period_start=inv.period_start)
+        if inv.kind == "invoice" and inv.mandate_id else [])
+    return view
+
+
 async def invoice_detail(session: AsyncSession, firm_id: uuid.UUID, invoice_id: uuid.UUID) -> dict | None:
     inv = await session.get(Invoice, invoice_id)
     if inv is None or inv.firm_id != firm_id:
         return None
-    return invoice_view(inv, detail=True, credit_of_number=await _number_of(session, inv.credit_of_id))
+    return await invoice_document(session, await session.get(Firm, firm_id), inv)

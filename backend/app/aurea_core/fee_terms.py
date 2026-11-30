@@ -10,7 +10,8 @@ never had their last part billed, and a client who was leaving was still billed 
   bill       The billing engine bills each day of a mandate once: the old terms to their last day, valued on the book as it
              stood then, and the new terms from the next (`billing._calculate`). Both go through a billing run and its gates.
   refund     A standing bill that runs past the last day is credited in full and the days that ran are billed again pro
-             rata. What was taken stands against that bill; the rest is owed back.
+             rata. What was taken stands against that bill; the rest is owed back. A bill that carried GST is billed again
+             at its own rate and registration, and what stands, what is unexpired and what is owed back count the tax.
   repaid     A person records the money going back, from its evidence. The days since the terms ended are reported. No
              service level is set: none was given, so none is supplied.
 
@@ -26,7 +27,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import billing, billing_run, fees as fees_core, firm_time, markets
+from app.aurea_core import billing, billing_run, fees as fees_core, firm_time, gst, markets
 from app.core import decision_rights
 from app.core.db import utcnow
 from app.models.billing import BillingRun, FeeArrangement, Invoice
@@ -131,6 +132,16 @@ def pro_rata(amount, window: tuple[date, date], last_day: date) -> dict:
     return {"days": days, "days_run": ran, "earned": earned, "unexpired": _d(amount) - earned}
 
 
+def split(inv: Invoice, window: tuple[date, date], last_day: date) -> dict:
+    """A bill split at the last day: the fee pro rata, and what that comes to with the tax the bill carries (gst.py). The
+    tax on the days that ran is worked at the bill's own rate; the unexpired figure is what the bill asked for less what
+    stands, so the two always add to it."""
+    part = pro_rata(inv.amount, window, last_day)
+    tax = None if inv.tax_rate is None else gst.tax_on(part["earned"], inv.tax_rate)
+    charged, stands = gst.total(inv), part["earned"] + (tax or 0)
+    return {**part, "earned_tax": tax, "charged_total": charged, "earned_total": stands, "unexpired_total": charged - stands}
+
+
 async def _bills_past(session: AsyncSession, firm_id: uuid.UUID, arrangement_id: uuid.UUID, last_day: date) -> list[dict]:
     """The standing bills of these terms that charge for a day after `last_day`."""
     out = []
@@ -139,7 +150,7 @@ async def _bills_past(session: AsyncSession, firm_id: uuid.UUID, arrangement_id:
             Invoice.status.in_(billing.STANDING)).order_by(Invoice.period_start, Invoice.invoice_number))).scalars().all():
         window = billing.covered_days(inv.period_start, inv.period_end, inv.calculation)
         if window and window[1] > last_day:
-            out.append({"invoice": inv, "window": window, **pro_rata(inv.amount, window, last_day)})
+            out.append({"invoice": inv, "window": window, **split(inv, window, last_day)})
     return out
 
 
@@ -148,8 +159,8 @@ def _past_view(row: dict, last_day: date) -> dict:
     return {"invoice_id": str(inv.id), "number": inv.invoice_number, "mandate_id": str(inv.mandate_id) if inv.mandate_id else None,
             "mandate_name": inv.mandate_name, "household_name": inv.household_name, "currency": inv.currency,
             "from": row["window"][0].isoformat(), "to": row["window"][1].isoformat(), "last_day": last_day.isoformat(),
-            "days": row["days"], "days_run": row["days_run"], "charged": float(inv.amount), "earned": float(row["earned"]),
-            "unexpired": float(row["unexpired"]), "taken": inv.debit_status == "posted"}
+            "days": row["days"], "days_run": row["days_run"], "charged": float(row["charged_total"]), "earned": float(row["earned_total"]),
+            "unexpired": float(row["unexpired_total"]), "includes_gst": inv.tax_amount is not None, "taken": inv.debit_status == "posted"}
 
 
 async def _billed_through(session: AsyncSession, firm_id: uuid.UUID, mandate_id: uuid.UUID) -> date | None:
@@ -348,10 +359,10 @@ async def prepare_rebill(session: AsyncSession, firm_id: uuid.UUID, role, *, inv
     window = billing.covered_days(inv.period_start, inv.period_end, inv.calculation)
     if window is None or window[1] <= arr.ended_on:
         raise FeeTermsError(f"This bill charges for no day after {arr.ended_on.isoformat()}, so nothing of it is unexpired.")
-    split = pro_rata(inv.amount, window, arr.ended_on)
+    part = split(inv, window, arr.ended_on)
     taken = inv.debit_status == "posted"
-    return {"invoice": inv, "arrangement": arr, "window": window, "taken": taken, "refund": split["unexpired"] if taken else Decimal(0),
-            **split}
+    return {"invoice": inv, "arrangement": arr, "window": window, "taken": taken, "refund": part["unexpired_total"] if taken else Decimal(0),
+            **part}
 
 
 def _split_accounts(paid: list[dict], amount: Decimal) -> list[dict]:
@@ -382,8 +393,9 @@ async def rebill(session: AsyncSession, firm_id: uuid.UUID, role, *, by: str, in
     again = None
     if p["earned"] > 0:
         now = utcnow()
+        tax = {} if p["earned_tax"] is None else {"tax_by_currency": {inv.currency: float(p["earned_tax"])}}
         run = BillingRun(firm_id=firm_id, as_of=today, status="issued", trigger="fee_terms", approved_by=by, approved_at=now,
-                         summary={"invoices": 1, "result": {"issued": 1, "issued_by_currency": {inv.currency: float(p["earned"])}}})
+                         summary={"invoices": 1, "result": {"issued": 1, "issued_by_currency": {inv.currency: float(p["earned"])}, **tax}})
         session.add(run)
         await session.flush()
         calc = {**(inv.calculation or {}), "covered_from": p["window"][0].isoformat(), "covered_to": arr.ended_on.isoformat(),
@@ -395,6 +407,8 @@ async def rebill(session: AsyncSession, firm_id: uuid.UUID, role, *, by: str, in
             firm_id=firm_id, run_id=run.id, kind="invoice", status="issued", arrangement_id=arr.id, mandate_id=inv.mandate_id,
             household_id=inv.household_id, mandate_name=inv.mandate_name, household_name=inv.household_name,
             period_start=inv.period_start, period_end=inv.period_end, amount=p["earned"], currency=inv.currency, calculation=calc,
+            # The bill's own rate and registration (in `calc`), never today's: it is the same supply, for fewer days (B-506).
+            tax_rate=inv.tax_rate, tax_amount=p["earned_tax"],
             checks=[{"code": "pro_rata_rebill", "severity": "info",
                      "detail": f"{p['days_run']} of the {p['days']} days of {inv.invoice_number}, billed again."}],
             overrides=list(inv.overrides or []), issued_at=now, issued_by=by,
@@ -403,7 +417,7 @@ async def rebill(session: AsyncSession, firm_id: uuid.UUID, role, *, by: str, in
         await session.flush()
         if p["taken"]:
             again.status, again.debit_status, again.debited_at = "debited", "posted", taken_at
-            again.debit_detail = {"accounts": _split_accounts(paid, p["earned"]), "set_off_from": inv.invoice_number}
+            again.debit_detail = {"accounts": _split_accounts(paid, gst.total(again)), "set_off_from": inv.invoice_number}
         else:
             await billing_run.post_debit(session, again)
     refund = None
@@ -411,14 +425,14 @@ async def rebill(session: AsyncSession, firm_id: uuid.UUID, role, *, by: str, in
         refund = FeeRefund(
             firm_id=firm_id, mandate_id=inv.mandate_id, household_id=inv.household_id, mandate_name=inv.mandate_name,
             household_name=inv.household_name, invoice_id=inv.id, credit_note_id=note.id, rebill_id=again.id if again else None,
-            currency=inv.currency, charged=inv.amount, earned=p["earned"], due=p["refund"], terms_ended_on=arr.ended_on,
+            currency=inv.currency, charged=p["charged_total"], earned=p["earned_total"], due=p["refund"], terms_ended_on=arr.ended_on,
             taken_on=firm_time.today(firm, taken_at) if taken_at else today, status="outstanding", raised_by=by)
         session.add(refund)
     note.debit_detail = {"set_off": again.invoice_number if again else None, "refund_due": float(p["refund"])}
     await session.flush()
     await ledger.append_entry(session, firm_id=firm_id, event_type="fee_rebilled_pro_rata", actor=by, content={
         "invoice": inv.invoice_number, "credit_note": note.invoice_number, "rebill": again.invoice_number if again else None,
-        "charged": float(inv.amount), "earned": float(p["earned"]), "refund_due": float(p["refund"]),
+        "charged": float(p["charged_total"]), "earned": float(p["earned_total"]), "refund_due": float(p["refund"]),
         "last_day": arr.ended_on.isoformat()})
     return {"invoice": inv, "credit_note": note, "rebill": again, "refund": refund, **{k: p[k] for k in ("days", "days_run", "earned")}}
 
@@ -512,8 +526,10 @@ async def refunds(session: AsyncSession, firm_id: uuid.UUID, mandate_ids: set | 
         return []
     paid = await _repayments(session, firm_id, [r.id for r in rows])
     ids = [i for r in rows for i in (r.invoice_id, r.credit_note_id, r.rebill_id) if i]
-    numbers = dict((await session.execute(select(Invoice.id, Invoice.invoice_number).where(
-        Invoice.firm_id == firm_id, Invoice.id.in_(ids)))).all())
+    found = (await session.execute(select(Invoice.id, Invoice.invoice_number, Invoice.tax_amount).where(
+        Invoice.firm_id == firm_id, Invoice.id.in_(ids)))).all()
+    numbers = {i: number for i, number, _ in found}
+    taxed = {i for i, _, tax in found if tax is not None}
     today = await firm_time.today_of(session, firm_id)
     out = []
     for r in rows:
@@ -526,7 +542,7 @@ async def refunds(session: AsyncSession, firm_id: uuid.UUID, mandate_ids: set | 
             "household_id": str(r.household_id) if r.household_id else None, "household_name": r.household_name,
             "invoice_number": numbers.get(r.invoice_id), "credit_note_number": numbers.get(r.credit_note_id),
             "rebill_number": numbers.get(r.rebill_id), "currency": r.currency, "charged": float(r.charged), "earned": float(r.earned),
-            "due": float(r.due), "repaid": float(repaid), "outstanding": float(outstanding),
+            "due": float(r.due), "repaid": float(repaid), "outstanding": float(outstanding), "includes_gst": r.invoice_id in taxed,
             "state": "repaid" if outstanding <= 0 else "outstanding", "terms_ended_on": r.terms_ended_on.isoformat(),
             "days": (until - r.terms_ended_on).days,
             "repayments": [{"amount": float(x.amount), "repaid_on": x.repaid_on.isoformat(), "method": x.method,

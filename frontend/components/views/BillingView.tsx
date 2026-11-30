@@ -6,6 +6,7 @@ import { Card, Empty, ErrorState, SkeletonList } from "@/components/ui";
 import { FeeCapTable, TakenWithoutGateTable } from "@/app/workspace/components/artifacts/FeeGates";
 import { FeeTermsTables, type FeeTermsPayload } from "@/app/workspace/components/artifacts/FeeTermsCard";
 import { InvoiceCard } from "@/app/workspace/components/artifacts/InvoiceCard";
+import { GstChips } from "@/app/workspace/components/artifacts/FeeYears";
 import { ReconStanding, type ReconBeside } from "@/app/workspace/components/artifacts/ReconStanding";
 import { api, getUser } from "@/lib/api";
 import { firmCurrency, firmLocale } from "@/lib/format";
@@ -69,7 +70,10 @@ function InvoiceTable({ rows, onOpen, openId, testId, recon }: { rows: any[]; on
                 {i.covered_from ?? i.period_start} → {i.covered_to ?? i.period_end}
                 {(i.final_part || i.pro_rata_of) && <div className="text-[10px]">{i.pro_rata_of ? `pro rata of ${i.pro_rata_of}` : "last part"}</div>}
               </td>
-              <td className={`py-1.5 pr-3 text-right font-mono tabular-nums whitespace-nowrap ${i.amount < 0 ? "text-ok" : "text-ink"}`}>{money(i.amount, i.currency)}</td>
+              <td className={`py-1.5 pr-3 text-right font-mono tabular-nums whitespace-nowrap ${i.amount < 0 ? "text-ok" : "text-ink"}`}>
+                {money(i.amount, i.currency)}
+                {i.tax_amount != null && <div className="text-[10px] text-ink-muted">GST {money(i.tax_amount, i.currency)}</div>}
+              </td>
               <td className="py-1.5 pr-3 whitespace-nowrap">
                 <span className={`font-mono text-xs ${i.status === "held" ? "text-crit" : i.status === "debited" ? "text-ok" : "text-ink-muted"}`}>{i.status}</span>
                 {i.debit_status === "insufficient_cash" && <div className="font-mono text-[10px] text-warn">unpaid · short {i.shortfall?.toLocaleString(firmLocale())}</div>}
@@ -165,6 +169,9 @@ export function BillingView({ focusInvoice = null }: { focusInvoice?: string | n
             {ex.held.length > 0 && <span className="chip bg-crit-bg text-crit">{ex.held.length} held</span>}
             {ex.unpaid.length > 0 && <span className="chip bg-warn-bg text-warn">{ex.unpaid.length} unpaid</span>}
             {ex.no_agreement.length > 0 && <span className={chip}>{ex.no_agreement.length} without agreement</span>}
+            <GstChips gst={data.gst} />
+            {Object.keys(data.gst_this_year ?? {}).length > 0 && <span className={chip}>GST billed {totals(data.gst_this_year)}</span>}
+            {Object.keys(data.performance_this_year ?? {}).length > 0 && <span className={chip}>performance fees taken {totals(data.performance_this_year)}</span>}
           </>
         }
         actions={
@@ -180,8 +187,8 @@ export function BillingView({ focusInvoice = null }: { focusInvoice?: string | n
 
       <div className="mb-6 grid grid-cols-2 gap-3 cq-md:grid-cols-5">
         {[
-          ["Billed this year", totals(data.billed_this_year), ""],
-          ["Awaiting approval", run ? totals(run.summary?.amount_by_currency) : "—", run ? "text-warn" : ""],
+          [`Billed ${data.financial_year ?? "this year"}`, totals(data.billed_this_year), ""],
+          ["Awaiting approval", run ? `${totals(run.summary?.amount_by_currency)}${run.summary?.tax_by_currency ? ` · GST ${totals(run.summary.tax_by_currency)}` : ""}` : "—", run ? "text-warn" : ""],
           ["No agreement", String(ex.no_agreement.length), ex.no_agreement.length ? "text-warn" : ""],
           ["Held", String(ex.held.length), ex.held.length ? "text-crit" : ""],
           ["Unpaid", String(ex.unpaid.length), ex.unpaid.length ? "text-warn" : ""],

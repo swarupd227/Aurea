@@ -964,6 +964,7 @@ export function artifactCard(artifact: Artifact) {
       case "read_billing":
       case "run_billing":
       case "credit_invoice":
+      case "record_gst_registration":
         if (!Array.isArray(artifact.result?.invoices)) return null;
         return <BillingCard result={artifact.result as any} />;
       case "read_fee_terms":

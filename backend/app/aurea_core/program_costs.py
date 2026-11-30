@@ -583,7 +583,8 @@ async def _fee_cap(session: AsyncSession, firm: Firm, household_id: uuid.UUID, a
     over = advice["amount"] is not None and advice["amount"] > view["cap"] + 0.005
     return {"state": "read", "cap": view["cap"], "basis": view["basis"], "year": view["year"], "over": bool(over or view["over"]),
             "billed_this_year": view["billed_this_year"], "yearly_charge": view["yearly_charge"], "figures": figures,
-            "said": f"Cap for {view['year']}: {_money(firm, view['cap'])} ({view['basis']}). The billing run holds a bill over it."}
+            "excludes_gst": view.get("excludes_gst", False),
+            "said": f"Cap for {view['year']}: {_money(firm, view['cap'])} ({view['basis']}). GST is not counted. The billing run holds a bill over it."}
 
 
 # -- Columns -------------------------------------------------------------------------------------------------------------

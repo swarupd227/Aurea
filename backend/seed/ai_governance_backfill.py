@@ -520,6 +520,9 @@ _TOOLS = [
      "Reads when the firm shows a return, who recorded that and why. Staff only."),
     ("record_return_policy", "Record Return Policy (tool)", "tool", "Head of Compliance", "medium",
      "Records the minimum months and value below which a return is not shown, with a reason. Confirm-gated, compliance or research."),
+    # The firm's GST registration (B-506).
+    ("record_gst_registration", "Record GST Registration (tool)", "tool", "Head of Operations", "high",
+     "Records the firm's GSTIN and place of supply from the certificate, which decides whether tax is added to bills and taken with fees. Confirm-gated, administrator only."),
 ]
 
 # The planning engines (B-189): owned by the head of advice, who sets the assumptions they run on. Retirement and

@@ -645,9 +645,15 @@ async def client_report(session: AsyncSession, firm: Firm, mandate_id) -> dict:
         for p in months:
             twr *= 1.0 + float(p["return"])
         twr = round(twr - 1.0, 4)
-    fees = float(sum(float(i.amount) for i in (await session.execute(select(Invoice).where(
+    bills = (await session.execute(select(Invoice).where(
         Invoice.firm_id == firm.id, Invoice.mandate_id == mandate.id, Invoice.status.in_(("issued", "debited", "credited")),
-        Invoice.period_end >= start, Invoice.period_end <= end))).scalars().all()))
+        Invoice.period_end >= start, Invoice.period_end <= end))).scalars().all()
+    # Every fee charged for the quarter: the bills, the tax beside them, and performance fees taken from cash (B-506).
+    fees = float(sum(float(i.amount) for i in bills))
+    tax = float(sum(float(i.tax_amount or 0) for i in bills))
+    from app.aurea_core import fees_taken
+
+    taken = sum(p["amount"] for p in await fees_taken.performance_fees(session, firm, mandate_id=mandate.id, ending=(start, end)))
     agreement = s["agreement"]
     from app.aurea_core import pms_ledger
 
@@ -670,7 +676,8 @@ async def client_report(session: AsyncSession, firm: Firm, mandate_id) -> dict:
             "price_source": None if not months else "synthetic" if prices["synthetic"] else "declared" if prices["declared"] else "market",
             "benchmarks": [{"name": b, "return": None, "note": "Not on file: APMI's benchmark values are not fetched here"}
                            for b in (agreement["benchmarks"] if agreement else [])],
-            "fees_billed": round(fees, 2), "basis": "monthly-linked, securities only, gross of fees",
+            "fees_billed": round(fees, 2), "fees_tax": round(tax, 2), "performance_fees_taken": round(taken, 2),
+            "fees_total": round(fees + tax + taken, 2), "basis": "monthly-linked, securities only, gross of fees",
             "unit_twrr": {"return": unit_twrr.get("return"), "months": unit_twrr.get("months", 0), "gaps": unit_twrr.get("gaps", []), "reason": unit_twrr.get("reason")},
             "verification": verification,
             "publishable": stateable,

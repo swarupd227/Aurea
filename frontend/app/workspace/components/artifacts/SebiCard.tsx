@@ -60,6 +60,7 @@ export function FeeCapChips({ cap }: { cap: any }) {
         {money(charged, "INR")} of {money(cap.cap, "INR")}
       </span>
       <span className="chip text-ink-muted">{cap.year}</span>
+      {cap.excludes_gst && <span className="chip text-ink-muted" data-testid="fee-cap-excludes-gst">excludes GST · unreviewed</span>}
       {cap.over && <span className="chip text-crit">Bill held</span>}
       {cap.second_opinion_fee > 0 && <span className="chip tabular-nums text-ink-muted" title="A second-opinion fee counts toward the family's year">incl. second opinion {money(cap.second_opinion_fee, "INR")}</span>}
     </>

@@ -171,6 +171,7 @@ export function ProgramCostTable({ view }: { view: any }) {
         <span className={`chip ${cap?.over ? "text-crit" : "text-ink-muted"}`} title={cap?.said} data-testid="program-cost-cap">
           fee cap: {cap?.state === "read" ? `${money(cap.cap, ccy)}${cap.over ? " · over" : ""}` : cap?.state === "exempt" ? "not capped" : "not assessed"}
         </span>
+        {cap?.excludes_gst && <span className="chip text-ink-muted">cap excludes GST · unreviewed</span>}
         {(cap?.figures ?? []).some((f: any) => f.counsel?.state !== "confirmed") && <span className="chip text-ink-muted">cap figures not reviewed</span>}
       </div>
       {view.compounding && (

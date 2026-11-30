@@ -11,7 +11,8 @@ This reads a billing preview and adds a block to each bill that would take a fam
 schedule's own yearly charge, whichever is more), and to any bill for a family with no signed agreement on file (no fee
 before it, para 1(ii)(g)). It is read when a run is drafted and again when it is approved (`fee_gates`), and a block on a
 bill holds it; nothing here lowers a fee, because what the client is charged is the agreement's, and a person changes
-the agreement. A mandate held by a trust, company or other non-individual is outside the cap. The
+the agreement. A mandate held by a trust, company or other non-individual is outside the cap. GST on a
+fee is not counted (`gst.py`): that is an assumption nobody has reviewed, and the view says so. The
 family of client is what a person recorded (sebi_family.py; the household stands in for it where none is, and says so).
 
 An accredited investor is outside the cap too, but only as a person recorded the certificate (accredited.py, B-291): that person's own
@@ -194,6 +195,7 @@ async def apply(session: AsyncSession, firm, entries: list[dict], as_of: date) -
         view = {"cap": round(cap, 2), "basis": basis, "billed_this_year": round(billed, 2), "this_bill": round(this_bill, 2),
                 "yearly_charge": round(yearly, 2), "aua": round(aua, 2), "year": year["label"],
                 "over": charged > cap + 0.005, "second_opinion_fee": round(second, 2), "fee_terms": adviser_fees.terms_view(fee_terms, start, end),
+                "excludes_gst": True,     # read on the fee alone (gst.py); whether the tax counts is for counsel
                 "stands_in": None if recorded else pre_advice.STANDS_IN,
                 "family": {"basis": "recorded" if recorded else "household",
                            "members": [m["name"] for m in family.members] if family else []},
@@ -210,7 +212,7 @@ async def apply(session: AsyncSession, firm, entries: list[dict], as_of: date) -
             if view["over"]:
                 e["checks"].append(_check("sebi_fee_cap",
                                           f"Charges {markets.money(charged, 'INR')} for {year['label']} against the family's cap of "
-                                          f"{markets.money(cap, 'INR')} ({basis}; {pre_advice.CITATION}, para 1(iii))."))
+                                          f"{markets.money(cap, 'INR')} ({basis}; {pre_advice.CITATION}, para 1(iii)). GST is not counted."))
     for rows in by_household.values():
         for e in rows:
             e["blocked"] = any(c["severity"] == "block" for c in e["checks"])

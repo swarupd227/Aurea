@@ -22,6 +22,8 @@ that make a bill defensible:
                          credits it in full and bills the days they ran: the cash already taken stands
                          against that bill, and the rest is a refund a person records as repaid.
   once                   A day of a mandate is on one standing bill, whichever fee terms billed it.
+  tax                    `amount` is the fee; any GST sits beside it (`gst.py`), worked on the draft
+                         and again at approval. The debit takes both and a credit note offsets both.
 """
 from __future__ import annotations
 
@@ -33,7 +35,7 @@ from decimal import Decimal
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import fee_gates, firm_time
+from app.aurea_core import fee_gates, firm_time, gst
 from app.aurea_core.billing import entry_billed, preview, standing_days
 from app.aurea_core.billing_reconcile import merge_checks, reconcile_invoice
 from app.core.db import utcnow
@@ -167,6 +169,7 @@ async def propose_run(
     # Reconcile each against the agreement it claims to follow, now that it has an id.
     for inv in drafts:
         inv.checks = merge_checks(inv.checks, await reconcile_invoice(session, inv))
+    tax = await gst.stamp(session, firm_id, drafts)
     await session.flush()
 
     by_currency: dict[str, float] = defaultdict(float)
@@ -175,7 +178,7 @@ async def propose_run(
             by_currency[inv.currency] += float(inv.amount)
     run.summary = {"invoices": len(drafts),
                    "blocked": sum(1 for i in drafts if any(c["severity"] == "block" for c in i.checks)),
-                   "amount_by_currency": {k: round(v, 2) for k, v in by_currency.items()},
+                   "amount_by_currency": {k: round(v, 2) for k, v in by_currency.items()}, **tax,
                    "already_billed": already, "no_agreement": pv["no_agreement"]}
     await session.flush()
     return run
@@ -190,7 +193,7 @@ async def post_debit(session: AsyncSession, invoice: Invoice) -> dict:
     fee that quietly liquidated a client's holdings would be a trade nobody approved."""
     if invoice.status != "issued" or invoice.debit_status == "posted":
         raise BillingError("Only an issued bill whose fee has not been taken is debited.")
-    amount = _d(invoice.amount)
+    amount = gst.total(invoice)    # the fee and its tax
     if amount <= 0:
         invoice.debit_status, invoice.debit_detail = "nothing_due", {}
         return {"status": "nothing_due"}
@@ -221,7 +224,8 @@ async def post_debit(session: AsyncSession, invoice: Invoice) -> dict:
             firm_id=invoice.firm_id, account_id=acc.id, instrument_id=None, txn_type="fee",
             quantity=0, price=0, amount=take, trade_date=today,
             lineage={"invoice_id": str(invoice.id), "invoice_number": invoice.invoice_number,
-                     "period_start": invoice.period_start.isoformat(), "period_end": invoice.period_end.isoformat()},
+                     "period_start": invoice.period_start.isoformat(), "period_end": invoice.period_end.isoformat(),
+                     **({"fee": float(invoice.amount), "tax": float(invoice.tax_amount)} if invoice.tax_amount is not None else {})},
         ))
         taken.append({"account_id": str(acc.id), "amount": float(take)})
         remaining -= take
@@ -251,6 +255,7 @@ async def approve_run(
     # Between proposal and approval a schedule can be edited, an agreement withdrawn, a fee term recorded or a price
     # grow old: every gate is worked again, on all the drafts together, before any is issued.
     fresh = await fee_gates.recheck(session, run, drafts)
+    await gst.stamp(session, run.firm_id, drafts)    # the tax as the registration stands at approval
     now = utcnow()
     counts = {"issued": 0, "held": 0, "debited": 0, "insufficient_cash": 0, "no_authority": 0, "overridden": 0}
     issued_by_currency: dict[str, float] = defaultdict(float)
@@ -282,7 +287,8 @@ async def approve_run(
 
     run.status, run.approved_by, run.approved_at = "issued", approved_by, now
     run.summary = {**(run.summary or {}), "result": {**counts, "issued_by_currency": {
-        k: round(v, 2) for k, v in issued_by_currency.items()}}}
+        k: round(v, 2) for k, v in issued_by_currency.items()},
+        **gst.summed([i for i in drafts if i.status in ("issued", "debited")])}}
     await session.flush()
     return run.summary["result"]
 
@@ -314,7 +320,7 @@ async def credit_invoice(session: AsyncSession, invoice: Invoice, *, reason: str
         arrangement_id=inv.arrangement_id, mandate_id=inv.mandate_id, household_id=inv.household_id,
         mandate_name=inv.mandate_name, household_name=inv.household_name,
         period_start=inv.period_start, period_end=inv.period_end, amount=-_d(inv.amount), currency=inv.currency,
-        calculation={"credit_of": inv.invoice_number}, checks=[], issued_at=now, issued_by=by,
+        calculation={"credit_of": inv.invoice_number, **gst.carried(inv)}, **gst.offset(inv), checks=[], issued_at=now, issued_by=by,
         credit_reason=reason, invoice_number=await _next_number(session, inv.firm_id, "CN", today),
     )
     session.add(note)
@@ -348,4 +354,5 @@ async def credit_run(session: AsyncSession, run: BillingRun, *, reason: str, by:
     if run.status == "issued":
         run.status = "credited"
     await session.flush()
-    return {"credit_notes": len(notes), "credited": round(sum(-float(n.amount) for n in notes), 2)}
+    return {"credit_notes": len(notes), "credited": round(sum(-float(n.amount) for n in notes), 2),
+            **({"tax": round(sum(-float(n.tax_amount or 0) for n in notes), 2)} if any(n.tax_amount is not None for n in notes) else {})}

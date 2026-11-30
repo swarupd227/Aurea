@@ -107,8 +107,8 @@ FIRM_FIELDS = ("name", "legal_name", "jurisdiction", "regulator", "base_currency
 BRANDING_NAMES = {"primary": "primary_color", "accent": "accent_color", "tagline": "tagline", "logo_text": "logo_text",
                   "logo_url": "logo_url"}
 # Settings that only their own routes change, each with its own checks: the regulatory rules, the foundation
-# policy, the capital market assumptions, PII handling and the reconciliation tolerances (B-490).
-RESERVED_SETTINGS = {"compliance", "foundation", "cmas", "pii", "kyc_review_months", "india_money", "reconciliation"}
+# policy, the capital market assumptions, PII handling, the reconciliation tolerances (B-490) and the GST registration (B-506).
+RESERVED_SETTINGS = {"compliance", "foundation", "cmas", "pii", "kyc_review_months", "india_money", "reconciliation", "gst"}
 # The tasks a model is chosen for (app/llm/service.TASK_DEFAULTS).
 MODEL_TASKS = ("advice", "narrative", "classify")
 

@@ -10,7 +10,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, goal_tradeoff, planning, report_basis
+from app.aurea_core import fees_taken, firm_time, goal_tradeoff, gst, planning, report_basis
 from app.aurea_core.graph import household_brain
 from app.models.client_experience import Message
 from app.models.engagement import ClientReport
@@ -121,23 +121,34 @@ async def home(session: AsyncSession, household_id: uuid.UUID, *, firm: Firm) ->
 
 
 async def billing(session: AsyncSession, firm: Firm, household_id: uuid.UUID) -> dict:
-    """What this household has actually been billed: issued bills and credit notes only. A client never
-    sees a draft or a held bill. The year is the firm's calendar year."""
+    """What this household has actually been charged: issued bills and credit notes, any tax beside them, and any
+    performance fee taken from cash. A client never sees a draft or a held bill. A year is the market's financial year,
+    and `billed_ytd` is everything charged in this one, in the firm's currency."""
     from app.models.billing import Invoice
 
     rows = (await session.execute(
         select(Invoice).where(Invoice.firm_id == firm.id, Invoice.household_id == household_id,
-                              Invoice.status.in_(("issued", "debited", "credited")))
+                              Invoice.status.in_(fees_taken.ISSUED))
         .order_by(Invoice.issued_at.desc()))).scalars().all()
-    year = firm_time.today(firm).year
-    billed_ytd = sum(float(i.amount) for i in rows if i.issued_at and firm_time.today(firm, i.issued_at).year == year)
+    performance = await fees_taken.performance_fees(session, firm, household_id=household_id)
+    years = fees_taken.by_year(firm, rows, performance, await fees_taken.repayments(session, firm, household_id=household_id))
+    year = fees_taken.financial_year(firm, firm_time.today(firm))["label"]
+    this_year = [y for y in years if y["financial_year"] == year]
+    mine = [y for y in this_year if y["currency"] == firm.base_currency]
+    # Nothing ever charged is no figure, not a zero; nor is a year charged only in another currency (listed by year).
+    billed_ytd = round(sum(y["total"] for y in mine), 2) + 0.0 if years and (mine or not this_year) else None
     return {
         "invoices": [{
             "id": str(i.id), "number": i.invoice_number, "kind": i.kind, "status": i.status,
             "period_start": i.period_start.isoformat(), "period_end": i.period_end.isoformat(),
-            "amount": float(i.amount), "currency": i.currency, "paid": i.debit_status == "posted",
+            "amount": float(i.amount), "tax_amount": None if i.tax_amount is None else float(i.tax_amount),
+            "total": float(gst.total(i)), "currency": i.currency, "paid": i.debit_status == "posted",
         } for i in rows],
-        "billed_ytd": round(billed_ytd, 2) if rows else None,
+        "performance_fees": performance,
+        "years": years,
+        "financial_year": year,
+        "billed_ytd": billed_ytd,
+        "gst": gst.client_status(firm),
     }
 
 
@@ -146,49 +157,103 @@ async def billing(session: AsyncSession, firm: Firm, household_id: uuid.UUID) ->
 THRESHOLD_CURRENCY = "USD"
 
 
-async def fee_terms(session: AsyncSession, firm: Firm, household_id: uuid.UUID) -> dict:
-    """The fee for this household: the schedule confirmed at onboarding where its mandate carries one,
-    else the firm's segment estimate, labelled as one. With neither, the fee is not on file - no rate
-    is supplied in its place."""
+async def _by_mandate(session: AsyncSession, firm: Firm, mandates: list, balances: dict) -> dict | None:
+    """The yearly fee across the household's mandates, each on its own schedule; None where none has one and no terms
+    have ended. A mandate whose terms ended with none after them carries no fee and says when, and where that leaves no
+    fee at all the reading is "not on file", never a segment estimate standing in for terms that were ended."""
     from app.aurea_core import fees as fees_core
+    from app.models.billing import FeeArrangement
+    from app.models.onboarding import FeeSchedule
+
+    every = (await session.execute(select(FeeArrangement).where(
+        FeeArrangement.firm_id == firm.id, FeeArrangement.mandate_id.in_([m.id for m in mandates])))).scalars().all() if mandates else []
+    arrangements = {a.mandate_id: a for a in every if a.status == "active" and a.is_confirmed}
+    running = {a.mandate_id for a in every if a.status == "active"}
+    ended = {a.mandate_id: a.ended_on for a in sorted((a for a in every if a.status == "ended" and a.ended_on),
+                                                      key=lambda a: a.ended_on) if a.mandate_id not in running}
+    # Mandates billed together reach a breakpoint on their combined balance, as `billing` reads them.
+    groups: dict[tuple, list] = {}
+    schedules: dict = {}
+    for m in mandates:
+        arr = arrangements.get(m.id)
+        sid = None if m.id in ended else arr.fee_schedule_id if arr else m.fee_schedule_id
+        schedule = await session.get(FeeSchedule, sid) if sid else None
+        if schedule is None or schedule.firm_id != firm.id:
+            continue
+        schedules[sid] = schedule
+        key = (sid, arr.billing_frequency, arr.billing_method) if arr and arr.householding else (sid, m.id)
+        groups.setdefault(key, []).append(m)
+    if not groups and not ended:
+        return None
+    fee: dict = {}                            # mandate id to (schedule, its yearly fee)
+    computed = []
+    for key, members in groups.items():
+        schedule = schedules[key[0]]
+        value = sum(balances.get(m.id, 0.0) for m in members)
+        result = fees_core.compute_annual_fee(schedule, value)
+        computed.append((schedule, result))
+        for m in members:
+            share = balances.get(m.id, 0.0) / value if value else 1 / len(members)
+            fee[m.id] = (schedule, (result["annual_fee"] or 0.0) * share)
+    rows = []
+    for m in mandates:
+        schedule, annual = fee.get(m.id, (None, None))
+        balance = balances.get(m.id, 0.0)
+        rows.append({"mandate_id": str(m.id), "mandate_name": m.name, "balance": round(balance, 2),
+                     "fee_schedule_name": schedule.name if schedule else None,
+                     "currency": (schedule.currency or firm.base_currency) if schedule else None,
+                     "annual_fee": None if annual is None else round(annual, 2),
+                     "fee_bps": round(annual / balance * 10_000, 2) if annual is not None and balance else None,
+                     "terms_ended_on": ended[m.id].isoformat() if m.id in ended else None})
+    if not groups:
+        return {"source": "not_on_file", "currency": firm.base_currency, "fee_bps": None, "fee_pct": None, "annual_fee": None,
+                "monthly_fee": None, "fee_schedule_name": None, "breakdown": [], "mandates": rows}
+    currencies = {s.currency or firm.base_currency for s, _ in computed}
+    annual = sum(v for _, v in fee.values()) if len(currencies) == 1 else None    # nothing here converts
+    covered = sum(balances.get(i, 0.0) for i in fee)
+    one = computed[0][1] if len(computed) == 1 else None
+    bps = (one["effective_bps"] or 0.0) if one else (round(annual / covered * 10_000, 2) if annual is not None and covered else None)
+    names = sorted({s.name for s, _ in computed})
+    return {"currency": currencies.pop() if len(currencies) == 1 else firm.base_currency, "fee_bps": bps,
+            "fee_pct": None if bps is None else round(bps / 100, 4),
+            "annual_fee": None if annual is None else round(annual, 2),
+            "monthly_fee": None if annual is None else round(annual / 12, 2),
+            "fee_schedule_name": names[0] if len(names) == 1 else f"{len(names)} schedules",
+            "breakdown": one["breakdown"] if one else [], "mandates": rows}
+
+
+async def fee_terms(session: AsyncSession, firm: Firm, household_id: uuid.UUID) -> dict:
+    """The fee for this household: each mandate on the schedule it is billed on (its confirmed fee arrangement's, else the
+    one confirmed at onboarding), with mandates billed on their combined balance read together. A mandate with no
+    schedule is listed with no fee, never charged another's. With no schedule on any, the firm's segment estimate,
+    labelled as one. With neither, the fee is not on file - no rate is supplied in its place. Fees are before any tax."""
     from app.aurea_core.performance import household_account_ids
     from app.models.graph import Account, Mandate
-    from app.models.onboarding import FeeSchedule
     from app.models.portfolio import Holding
     from app.models.tenant import FirmSegment
 
     # Every account under every person and entity in the household, cash included: the balance billing charges on.
     account_ids = await household_account_ids(session, household_id, firm_id=firm.id) or []
-    total_aum = 0.0
+    balances: dict = {}                       # mandate id (or None) to what its accounts hold
     mandates: list[Mandate] = []
     if account_ids:
-        mandate_ids = {a.mandate_id for a in (await session.execute(
-            select(Account).where(Account.id.in_(account_ids)))).scalars().all() if a.mandate_id}
-        mandates = (await session.execute(
-            select(Mandate).where(Mandate.firm_id == firm.id, Mandate.id.in_(mandate_ids)))).scalars().all() if mandate_ids else []
-        held = (await session.execute(
-            select(func.coalesce(func.sum(Holding.market_value), 0)).where(Holding.account_id.in_(account_ids)))).scalar_one()
-        cash = (await session.execute(
-            select(func.coalesce(func.sum(Account.cash_balance), 0)).where(Account.id.in_(account_ids)))).scalar_one()
-        total_aum = float(held) + float(cash)
-    months = firm_time.today(firm).month
+        accounts = (await session.execute(select(Account).where(Account.id.in_(account_ids)))).scalars().all()
+        held = dict((await session.execute(
+            select(Holding.account_id, func.coalesce(func.sum(Holding.market_value), 0))
+            .where(Holding.account_id.in_(account_ids)).group_by(Holding.account_id))).all())
+        for a in accounts:
+            balances[a.mandate_id] = balances.get(a.mandate_id, 0.0) + float(held.get(a.id, 0)) + float(a.cash_balance or 0)
+        ids = {m for m in balances if m}
+        mandates = (await session.execute(select(Mandate).where(Mandate.firm_id == firm.id, Mandate.id.in_(ids))
+                                          .order_by(Mandate.name))).scalars().all() if ids else []
+    total_aum = float(sum(balances.values()))
+    today = firm_time.today(firm)
+    months = (today.month - fees_taken.financial_year(firm, today)["start"].month) % 12 + 1
 
-    schedule = None
-    for m in mandates:
-        if m.fee_schedule_id:
-            schedule = await session.get(FeeSchedule, m.fee_schedule_id)
-            if schedule and schedule.firm_id == firm.id:
-                break
-            schedule = None
-    if schedule:
-        computed = fees_core.compute_annual_fee(schedule, total_aum)
-        annual = computed["annual_fee"] or 0.0
-        bps = computed["effective_bps"] or 0.0
-        return {"aum": total_aum, "currency": schedule.currency or firm.base_currency, "fee_bps": bps,
-                "fee_pct": round(bps / 100, 4), "annual_fee": round(annual, 2), "monthly_fee": round(annual / 12, 2),
-                "ytd_fee": round(annual / 12 * months, 2), "source": "confirmed_fee_schedule",
-                "fee_schedule_name": schedule.name, "breakdown": computed["breakdown"],
-                "applicable_segment": None, "fee_schedule": []}
+    scheduled = await _by_mandate(session, firm, mandates, balances)
+    if scheduled:
+        return {"aum": total_aum, "source": "confirmed_fee_schedule", "applicable_segment": None, "fee_schedule": [],
+                **scheduled, "ytd_fee": None if scheduled["annual_fee"] is None else round(scheduled["annual_fee"] / 12 * months, 2)}
 
     segments = (await session.execute(
         select(FirmSegment).where(FirmSegment.firm_id == firm.id, FirmSegment.is_active.is_(True))

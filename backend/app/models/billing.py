@@ -127,6 +127,9 @@ class Invoice(Base):
     amount: Mapped[float] = mapped_column(Numeric(20, 2), default=0)        # negative on a credit note
     currency: Mapped[str] = mapped_column(String(8), default="INR")
     status: Mapped[str] = mapped_column(String(16), default="draft", index=True)
+    # Tax beside the fee, never inside `amount` (aurea_core/gst.py, B-506). Empty where no tax line is carried.
+    tax_rate: Mapped[float | None] = mapped_column(Numeric(6, 4), nullable=True)
+    tax_amount: Mapped[float | None] = mapped_column(Numeric(20, 2), nullable=True)
 
     # The full working: bands, accounts, valuation date and price age - what lets a bill
     # explain itself, and what a reconciliation re-derives and compares against.

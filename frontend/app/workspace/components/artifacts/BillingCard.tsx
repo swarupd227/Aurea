@@ -1,6 +1,7 @@
 import { firmCurrency, firmLocale } from "@/lib/format";
 import { FeeCapTable, TakenWithoutGateTable, type FeeCap, type TakenWithoutGate } from "./FeeGates";
 import { ReconStanding, type ReconBeside } from "./ReconStanding";
+import { FeeYearsTable, GstChips, PerformanceFeeTable, type FeeYear, type GstStanding, type PerformanceFee } from "./FeeYears";
 interface Check {
   code: string;
   severity: "block" | "warn" | "info";
@@ -19,6 +20,8 @@ interface InvoiceRow {
   period_end: string;
   amount: number;
   currency: string;
+  tax_amount?: number | null;
+  total?: number;
   checks: Check[];
   debit_status: string | null;
   shortfall?: number | null;
@@ -42,10 +45,16 @@ interface BillingPayload {
   scope?: "firm" | "household";
   household_name?: string;
   invoices: InvoiceRow[];
-  open_run?: { as_of: string; awaiting_decision?: boolean; summary?: { amount_by_currency?: Record<string, number> } } | null;
+  open_run?: { as_of: string; awaiting_decision?: boolean; summary?: { amount_by_currency?: Record<string, number>; tax_by_currency?: Record<string, number> } } | null;
   exceptions?: { no_agreement: Unagreed[]; held: InvoiceRow[]; unpaid: InvoiceRow[]; taken_without_gate?: TakenWithoutGate[]; not_billed?: { mandate_id: string; why: string }[] } | null;
   fee_terms?: { waiting: number; to_rebill: number; refunds_outstanding: number };
   billed_this_year?: Record<string, number>;
+  financial_year?: string;
+  gst_this_year?: Record<string, number>;
+  performance_this_year?: Record<string, number>;
+  gst?: GstStanding;
+  years?: FeeYear[];
+  performance_fees?: PerformanceFee[];
   reconciliation?: ReconBeside;
   fee_caps?: FeeCap[];
   taken_without_gate?: TakenWithoutGate[];
@@ -73,6 +82,8 @@ export function BillingCard({ result }: { result: BillingPayload }) {
   const ex = result.exceptions;
   const billed = Object.entries(result.billed_this_year ?? {});
   const runAmounts = Object.entries(result.open_run?.summary?.amount_by_currency ?? {});
+  const runTax = Object.entries(result.open_run?.summary?.tax_by_currency ?? {});
+  const sum = (by?: Record<string, number>) => Object.entries(by ?? {}).map(([c, a]) => money(a, c)).join(" + ");
 
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-surface" data-testid="billing-card">
@@ -82,18 +93,35 @@ export function BillingCard({ result }: { result: BillingPayload }) {
           <span className="font-mono text-xs text-warn">
             run awaiting approval · {result.open_run.as_of}
             {runAmounts.length > 0 && ` · ${runAmounts.map(([c, a]) => money(a, c)).join(" + ")}`}
+            {runTax.length > 0 && ` · GST ${runTax.map(([c, a]) => money(a, c)).join(" + ")}`}
           </span>
         )}
       </div>
 
+      {result.gst?.applies && (
+        <div className="flex flex-wrap gap-1.5 px-3 pt-2"><GstChips gst={result.gst} /></div>
+      )}
+
       {firm && (
         <div className="flex flex-wrap gap-x-6 gap-y-2 px-3 py-3">
           <div>
-            <div className="text-[10px] uppercase tracking-wide text-ink-muted">Billed this year</div>
+            <div className="text-[10px] uppercase tracking-wide text-ink-muted">Billed {result.financial_year ?? "this year"}</div>
             <div className="font-mono text-base tabular-nums text-ink">
               {billed.length ? billed.map(([c, a]) => money(a, c)).join(" + ") : "—"}
             </div>
           </div>
+          {Object.keys(result.gst_this_year ?? {}).length > 0 && (
+            <div>
+              <div className="text-[10px] uppercase tracking-wide text-ink-muted">GST on them</div>
+              <div className="font-mono text-base tabular-nums text-ink-muted">{sum(result.gst_this_year)}</div>
+            </div>
+          )}
+          {Object.keys(result.performance_this_year ?? {}).length > 0 && (
+            <div data-testid="billing-performance-fees">
+              <div className="text-[10px] uppercase tracking-wide text-ink-muted">Performance fees taken</div>
+              <div className="font-mono text-base tabular-nums text-ink-muted">{sum(result.performance_this_year)}</div>
+            </div>
+          )}
           {ex && (
             <div className="flex flex-wrap items-end gap-1.5">
               <Chip text={`${ex.no_agreement.length} no agreement`} tone={ex.no_agreement.length ? "text-warn" : undefined} />
@@ -136,6 +164,7 @@ export function BillingCard({ result }: { result: BillingPayload }) {
                   </td>
                   <td className={`px-3 py-1.5 text-right font-mono tabular-nums whitespace-nowrap ${i.amount < 0 ? "text-ok" : "text-ink"}`}>
                     {money(i.amount, i.currency)}
+                    {i.tax_amount != null && <div className="text-[10px] text-ink-muted">GST {money(i.tax_amount, i.currency)}</div>}
                   </td>
                   <td className="px-3 py-1.5 whitespace-nowrap">
                     <span className={`font-mono text-xs ${STATUS_TONE[i.status] ?? "text-ink-muted"}`}>{i.status}</span>
@@ -178,11 +207,13 @@ export function BillingCard({ result }: { result: BillingPayload }) {
       )}
 
       <div className="divide-y divide-border-soft border-t border-border-soft empty:hidden">
+        <FeeYearsTable years={result.years} />
+        <PerformanceFeeTable rows={result.performance_fees} />
         <FeeCapTable caps={result.fee_caps ?? []} />
         <TakenWithoutGateTable rows={ex?.taken_without_gate ?? result.taken_without_gate ?? []} />
       </div>
 
-      {result.invoices.length === 0 && !(ex && ex.no_agreement.length > 0) && (
+      {result.invoices.length === 0 && !(ex && ex.no_agreement.length > 0) && !result.performance_fees?.length && (
         <div className="px-3 py-3 font-mono text-xs text-ink-muted">No invoices</div>
       )}
     </div>

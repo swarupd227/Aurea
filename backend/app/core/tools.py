@@ -129,7 +129,7 @@ TOOLS: dict[str, Tool] = {
         key="read_billing",
         name="Read Billing",
         speaking_agent="billing",
-        description="Billing position. With a household: its invoices and credit notes, whether each was paid from cash, and any checks raised on them. Without one: the billing run waiting for approval, the exceptions (mandates with no fee agreement on file, bills held by a block, bills issued but unpaid for lack of cash or of an authority to debit fees, fees already taken that fail a check now in force) and what has been billed this year. A waiting run reads as approving it now would find it, with why a bill would be held or not taken. Where an adviser's fee cap applies, each family's cap.",
+        description="Billing position. With a household: its invoices and credit notes, whether each was paid from cash, and any checks raised on them. Without one: the billing run waiting for approval, the exceptions (mandates with no fee agreement on file, bills held by a block, bills issued but unpaid for lack of cash or of an authority to debit fees, fees already taken that fail a check now in force) and what has been billed this year. A waiting run reads as approving it now would find it, with why a bill would be held or not taken. Where an adviser's fee cap applies, each family's cap (it does not count GST). Fees are shown before tax, with any GST beside them; for an Indian firm, whether a GSTIN is on file. With a household, every fee taken by financial year, performance fees included.",
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[
@@ -168,6 +168,24 @@ TOOLS: dict[str, Tool] = {
         inputs=[],
         output=ToolOutput("object", "The proposed run, its bills and their checks"),
         roles_required={UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.COMPLIANCE, UserRole.ADMIN},
+    ),
+
+    "record_gst_registration": Tool(
+        key="record_gst_registration",
+        name="Record GST Registration",
+        speaking_agent="billing",
+        description="India: records the firm's GSTIN and place of supply from the GST registration certificate, with a reason for the audit log; withdraw records a cancelled registration from its order instead. With one on file, bills drafted or issued from then carry GST beside the fee, at a rate that is assumed and not reviewed by counsel: the debit takes fee and tax, a credit note offsets both, and SEBI's fee cap does not count the tax. With none on file there is no tax line. No bill already issued is changed. A performance fee line carries no tax, and the tax split between central, state and integrated tax is not worked. The firm's administrator only; read_billing shows what is on file.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this GST registration?",
+        inputs=[
+            ToolInput("gstin", "string", "The 15 character GSTIN, as the certificate prints it. Leave out with withdraw", required=False),
+            ToolInput("place_of_supply", "string", "The place of supply (a state), as the certificate or the firm's tax adviser states it. Leave out with withdraw", required=False),
+            ToolInput("document", "string", "The certificate or order this is from, and where it is filed", required=True),
+            ToolInput("reason", "string", "Why it changes, for the audit log", required=True),
+            ToolInput("withdraw", "string", "yes to record that the registration on file was cancelled", required=False),
+        ],
+        output=ToolOutput("object", "The billing position, with the registration recorded"),
+        roles_required={UserRole.ADMIN},
     ),
 
     "credit_invoice": Tool(
@@ -8075,7 +8093,7 @@ TOOLS: dict[str, Tool] = {
         key="read_my_fees",
         name="Read My Fees",
         speaking_agent="astra",
-        description="The fee the client is charged, where it comes from, and what they have been billed this year.",
+        description="The fee the client is charged (each mandate on its own schedule, before tax), where it comes from, and every fee charged by financial year: bills, any GST beside them, and performance fees taken from cash.",
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[],

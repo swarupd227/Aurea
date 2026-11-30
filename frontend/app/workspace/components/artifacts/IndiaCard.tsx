@@ -186,10 +186,13 @@ export function PmsReportCard({ result }: { result: any }) {
         {tile("Opening", result.opening_value == null ? "-" : money(result.opening_value, "INR"))}
         {tile("Closing", result.closing_value == null ? "-" : money(result.closing_value, "INR"))}
         {tile(BASIS_TEXT[result.return_basis] ?? "Return", result.return == null ? "Not assessed" : pct(result.return), "pms-report-return")}
-        {tile("Fees billed", money(result.fees_billed, "INR"))}
+        {tile("Fees charged", money(result.fees_total ?? result.fees_billed, "INR"), "pms-report-fees")}
       </div>
       <div className="flex flex-wrap gap-1.5 border-t border-border-soft px-3 py-2" data-testid="pms-report-prices">
         <span className="chip text-ink-muted" title="The basis of the opening, closing and book figures">{result.basis}</span>
+        <span className="chip tabular-nums text-ink-muted">Billed {money(result.fees_billed, "INR")}</span>
+        {!!result.fees_tax && <span className="chip tabular-nums text-ink-muted">GST {money(result.fees_tax, "INR")}</span>}
+        {!!result.performance_fees_taken && <span className="chip tabular-nums text-ink-muted">Performance fee taken {money(result.performance_fees_taken, "INR")}</span>}
         {result.return_basis === "unit_values" && result.book_return != null && <span className="chip tabular-nums text-ink-muted">Book gross {pct(result.book_return)}</span>}
         {result.unit_twrr?.return == null && <span className="chip text-warn" title={result.unit_twrr?.reason}>Per unit: not assessed</span>}
         {(result.not_assessed ?? []).map((why: string) => <span key={why} className="chip text-warn" title={why}>Book: not assessed</span>)}
