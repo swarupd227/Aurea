@@ -95,6 +95,9 @@ a person's own record stands in the way of.
 A demonstration authority to debit fees (B-501, `seed/fee_authority_backfill.py`) is added for a household whose fee terms the
 seed wrote and that has no fee-debit record of any kind; each record says no client gave it.
 
+Invented NAV history an earlier seed wrote for a fund (B-505, `seed/fund_nav_backfill.py`) is listed here and left as it
+is: removing it is `python -m seed.fund_nav_backfill --remove`.
+
 Run: python -m seed.india_demo_backfill
 """
 from __future__ import annotations
@@ -352,6 +355,10 @@ async def main() -> None:
         from seed import fee_authority_backfill
 
         fee_authorities = await fee_authority_backfill.add(s, firm)
+        # B-505: lists the invented NAV history an earlier seed wrote for a fund; removes nothing.
+        from seed import fund_nav_backfill
+
+        _, fund_navs = await fund_nav_backfill.run(s, firm)
         await s.commit()
         from app.conduit.service import sync_market_data
         priced = await sync_market_data(s, firm.id)
@@ -402,6 +409,8 @@ async def main() -> None:
     print(f"Fee-debit authority: {fee_authorities} demonstration record(s) added.")
     for line in old_budgets:
         print(f"GAIN BUDGET. {line}")
+    for line in fund_navs:
+        print(f"INVENTED FUND NAV. {line}")
     print(f"Construction scoreboard: {bands['opened']} band sighting(s) opened, {bands['closed']} closed.")
     if stale_rebalances:
         print(f"REPORT. {stale_rebalances} open rebalancing proposal(s) predate their model version, so approving one is "

@@ -556,7 +556,8 @@ async def _extra_household(s, firm, adviser, instruments, balanced, growth, spec
 
 
 async def _seed_price_history(s, firm_id):
-    """Store ~12 months of real monthly closes per public instrument (powers attribution)."""
+    """Store ~12 months of real monthly closes per public instrument (powers attribution). A mutual fund is left out: its
+    NAV is AMFI's, by scheme code, and none is ever invented for it (B-505)."""
     from app.conduit.marketdata import fetch_history_yahoo
 
     instruments = (
@@ -565,6 +566,8 @@ async def _seed_price_history(s, firm_id):
     ).scalars().all()
     added = 0
     for inst in instruments:
+        if (inst.values_tags or {}).get("amfi_code"):
+            continue
         hist = await fetch_history_yahoo(inst.symbol)
         invented = len(hist) < 2
         if invented:

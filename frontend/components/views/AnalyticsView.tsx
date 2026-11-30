@@ -9,6 +9,7 @@ import { Card, ErrorState, SkeletonList } from "@/components/ui";
 import { AllocationDonut } from "@/components/Charts";
 import { useApi } from "@/lib/hooks";
 import { money, pct, titleCase } from "@/lib/format";
+import { windowChips } from "@/lib/performanceWindow";
 import { ViewHeader } from "./ViewHeader";
 
 const TABS = [
@@ -165,6 +166,7 @@ export function AnalyticsView() {
               {pf.performance.disclosures?.ledger_gap_lots > 0 && (
                 <span className={warnChip}>{pf.performance.disclosures.ledger_gap_lots} purchase(s) not in ledger</span>
               )}
+              {windowChips(pf.performance.disclosures).map((c) => <span key={c.text} className={c.warn ? warnChip : muted}>{c.text}</span>)}
               {pf.performance.disclosures?.stale_days > 45 && (
                 <span className={warnChip}>Prices as of {pf.performance.disclosures.as_of}</span>
               )}

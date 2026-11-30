@@ -16,6 +16,7 @@ import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 import { ViewLink, useViewNav } from "./ViewNav";
 import { ViewHeader, chip } from "./ViewHeader";
 import { BenchmarkChips } from "@/app/workspace/components/artifacts/BenchmarkCard";
+import { windowChips } from "@/lib/performanceWindow";
 
 const HOUSEHOLD_AGENTS = [
   { key: "meeting_prep", label: "Meeting prep" },
@@ -175,6 +176,7 @@ function HouseholdPerformance({ householdId }: { householdId: string }) {
         {d.declared_price_symbols?.length > 0 && <span className="chip bg-border-soft text-ink-muted">Stated valuation: {d.declared_price_symbols.join(", ")}</span>}
         {d.unpriced_flat_symbols.length > 0 && <span className="chip bg-border-soft text-warn">Held flat: {d.unpriced_flat_symbols.join(", ")}</span>}
         {d.ledger_gap_lots > 0 && <span className="chip bg-border-soft text-warn">{d.ledger_gap_lots} purchase(s) not in ledger</span>}
+        {windowChips(d).map((c) => <span key={c.text} className={`chip bg-border-soft ${c.warn ? "text-warn" : "text-ink-muted"}`}>{c.text}</span>)}
         {d.stale_days > 45 && <span className="chip bg-border-soft text-warn">Prices as of {d.as_of}</span>}
       </div>
     </Card>

@@ -1,3 +1,4 @@
+import { windowChips, type WindowDisclosures } from "@/lib/performanceWindow";
 import { BenchmarkChips, type BenchmarkComparison } from "./BenchmarkCard";
 
 interface Period {
@@ -13,7 +14,7 @@ interface Attribution {
   weight: number;
 }
 
-interface Disclosures {
+interface Disclosures extends WindowDisclosures {
   synthetic_price_symbols: string[];
   declared_price_symbols?: string[];
   unpriced_flat_symbols: string[];
@@ -81,6 +82,7 @@ export function PerformanceCard({ result }: { result: PerformancePayload }) {
   if (d.unpriced_flat_symbols.length) chips.push({ text: `Held flat, no price history: ${d.unpriced_flat_symbols.join(", ")}`, warn: true });
   if (d.ledger_gap_lots > 0) chips.push({ text: `${d.ledger_gap_lots} purchase(s) not in the ledger`, warn: true });
   if (d.periods_skipped > 0) chips.push({ text: `${d.periods_skipped} month(s) skipped, no capital` });
+  chips.push(...windowChips(d));
   if (d.stale_days !== null && d.stale_days > 45) chips.push({ text: `Prices as of ${d.as_of}`, warn: true });
   if (!result.benchmark && result.benchmark_unmeasured) chips.push({ text: `Benchmark ${result.benchmark_unmeasured}: no price at ${result.start}`, warn: true });
 

@@ -676,6 +676,9 @@ async def apply(session: AsyncSession, firm: Firm, action: CorporateAction, row:
         holding.quantity = _d(holding.quantity) + p["shares"]
         row.share_amount = p["shares"]
         basis["ratio"] = float(ratio)
+        today = firm_time.today(firm)
+        engine.split_line(session, action, row, account, added=p["shares"], ratio=ratio, today=today,
+                          restated_through=engine.position_day(action) or today, document=p["document"])
     elif kind == BONUS_ISSUE:
         own = await _holding(session, firm.id, account.id, action.instrument_id)
         if p["shares"] > 0:

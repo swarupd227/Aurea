@@ -19,6 +19,14 @@ What it cannot do, and says so in `disclosures` rather than papering over:
   - Gross of fees. Fee data is not reliably linked per account.
   - Prices are monthly closes. A synthetic price is named, an instrument with no price
     history is held flat and named, and the window ends at the last price on file.
+  - A month-end is measured when every holding held that day has a close for it. A holding whose history starts late or has
+    ended limits the window, and `window_limited_by` names it; one sold or not yet bought that day limits nothing.
+  - A transfer of a position booked with no value (no price on the day) is not a flow of nothing: the holding is left out of
+    the month it moved, named in `left_out`, and no money-weighted return is given. Both sides of a move between accounts
+    measured together cancel, and nothing is left out.
+  - A posted split moves units at no flow from its ex date (B-505). A close stored before the ex date, or by a source that
+    never restates (AMFI, a stated valuation), stands on the old shares; one the price feed stored from the ex date on is
+    read as restated by the feed onto the new shares. Where nothing shows which, the holding is left out of the month.
   - Corporate actions posted for a direct holder (B-469) move units as the book did: bonus
     shares at no flow from the ex date, demerged shares as value leaving the parent for the
     resulting company at its price that day, allotted and reinvested units as purchases,
@@ -43,6 +51,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.aurea_core import firm_time
 from app.aurea_core.pricing import month_end_points, price_basis
 from app.core.db import utcnow
+from app.models.corporate_actions import SPLIT_SHARES, CorporateAction, CorporateActionEntitlement
 from app.models.enums import AssetClass
 from app.models.graph import Account, Household, LegalEntity, Mandate, Person
 from app.models.portfolio import (
@@ -55,13 +64,15 @@ _INCOME_TYPES = {"dividend", "distribution", "rights_renounced"}
 _BOUGHT = ("buy", "transfer_in", "rights_allotment", "idcw_units")
 _SOLD = ("sell", "transfer_out", "buyback", "open_offer")
 _MONTHLY_BARS = "yahoo_history"     # every writer of this source asks the feed for monthly bars
+_RESTATES = ("yahoo", _MONTHLY_BARS)            # the price feed restates earlier closes onto the shares after a split
+_NEVER_RESTATES = ("amfi", "declared_valuation")  # a NAV or a stated valuation stands as it was given for its day
 
 
 def _month_end(d: date) -> date:
     return (d.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
 
 
-def _bars_at_month_end(prices, raw: dict, basis_on: dict) -> None:
+def _bars_at_month_end(prices, raw: dict, basis_on: dict, row_of: dict) -> None:
     """Dates each monthly bar at its month's end, where it was fetched after the month ended and is the month's only price.
     One fetched inside its month carries a part month and keeps its date."""
     for p in prices:
@@ -75,10 +86,82 @@ def _bars_at_month_end(prices, raw: dict, basis_on: dict) -> None:
             continue
         points[end] = points.pop(p.as_of)
         basis_on[(p.instrument_id, end)] = basis_on[(p.instrument_id, p.as_of)]
+        row_of[(p.instrument_id, end)] = p
 
 
 def _f(x) -> float:
     return float(x or 0)
+
+
+def _share_basis(row: Price, day: date, ex: date) -> str | None:
+    """Whether the close standing for `day` is on the shares before a split with this ex date ("old") or after it ("new");
+    None where nothing shows which."""
+    if day >= ex:
+        return "new"
+    stored = [t.date() for t in (row.created_at, row.updated_at) if t is not None]
+    if not stored:
+        return None
+    if row.source in _RESTATES and max(stored) >= ex:
+        return "new"
+    return "old" if max(stored) < ex or row.source in _NEVER_RESTATES else None
+
+
+async def _splits_without_a_line(session: AsyncSession, firm_id: uuid.UUID, account_ids: list, written: set) -> list[dict]:
+    """Splits posted to these accounts before a posting wrote its ledger line (B-505), read from the posted entitlement:
+    the units it added, its ratio and the event's own dates. Nothing is written."""
+    rows = (await session.execute(
+        select(CorporateActionEntitlement, CorporateAction)
+        .join(CorporateAction, CorporateAction.id == CorporateActionEntitlement.corporate_action_id)
+        .where(CorporateActionEntitlement.firm_id == firm_id, CorporateActionEntitlement.account_id.in_(account_ids),
+               CorporateActionEntitlement.status.in_(("posted", "verified", "claim_raised")),
+               CorporateAction.action_type.in_(("split", "reverse_split")))
+    )).all()
+    out = []
+    for row, action in rows:
+        ratio = _f((row.cost_basis_adjustment or {}).get("ratio"))
+        if str(row.id) in written or row.posted_at is None or row.share_amount is None or ratio <= 0:
+            continue
+        done = row.posted_at.date()
+        day = min(action.ex_date or action.record_date or action.payable_date or done, done)
+        out.append({"account_id": row.account_id, "instrument_id": action.instrument_id, "day": day,
+                    "added": _f(row.share_amount), "ratio": ratio, "restated_through": done})
+    return out
+
+
+def _calendar(reference: list[date], sorted_dates: dict) -> list[date]:
+    """The month-ends to try: the longest history's, and the months before it begins or after it ends that another holding
+    has, so a history that ended or started late does not by itself end the window."""
+    outside: dict[tuple[int, int], date] = {}
+    for ds in sorted(sorted_dates.values(), key=lambda ds: (len(ds), ds[-1])):     # the longest history that has the month names its day
+        for d in ds:
+            if (reference[0] - d).days > _SNAP_DAYS or (d - reference[-1]).days > _SNAP_DAYS:
+                outside[(d.year, d.month)] = d
+    out = list(reference)
+    for d in sorted(outside.values()):
+        if all(abs((d - x).days) > _SNAP_DAYS for x in out):
+            out.append(d)
+    return sorted(out)
+
+
+def _window_limits(grid: list[date], blocked: list[tuple], symbol, sorted_dates: dict) -> list[dict]:
+    """Which holdings had no close on month-ends that were not measured: the one just before the window, the one just
+    after it and any inside it."""
+    if len(grid) < 2:
+        found = [("all", blocked)]
+    else:
+        found = [("start", [b for b in blocked if b[0] < grid[0]][-1:]),
+                 ("end", [b for b in blocked if b[0] > grid[-1]][:1]),
+                 ("inside", [b for b in blocked if grid[0] < b[0] < grid[-1]])]
+    out = []
+    for edge, rows in found:
+        months: dict = defaultdict(list)
+        for day, missing in rows:
+            for iid in missing:
+                months[iid].append(day)
+        out += [{"symbol": symbol(iid), "edge": edge, "months": len(days), "no_price_at": days[0].isoformat(),
+                 "first_price": sorted_dates[iid][0].isoformat(), "last_price": sorted_dates[iid][-1].isoformat()}
+                for iid, days in sorted(months.items(), key=lambda kv: symbol(kv[0]))]
+    return out
 
 
 def _empty(account_value: float = 0.0, **disclosure) -> dict:
@@ -155,6 +238,17 @@ async def performance_for_accounts(
     buy_qty: dict[tuple, float] = defaultdict(float)
     demergers: list = []
     adjusted: set[uuid.UUID] = set()     # instruments a bonus or demerger touched
+    splits: dict[uuid.UUID, set[tuple[date, float]]] = defaultdict(set)     # (ex date, new units per old)
+    restated: dict[tuple, list[tuple[date, float]]] = defaultdict(list)     # per account: lots acquired to a day, restated by
+    unvalued_moves: dict[tuple, float] = defaultdict(float)                 # (instrument, day): units transferred with no value
+    split_lines: set[str] = set()
+
+    def split(account_id, iid, day: date, added: float, ratio: float, through: date) -> None:
+        events[iid].append((day, added, 0.0))
+        if ratio > 0:
+            splits[iid].add((day, ratio))
+            restated[(account_id, iid)].append((through, ratio))
+
     for t in txns:
         if t.instrument_id is None:
             continue
@@ -164,6 +258,20 @@ async def performance_for_accounts(
             events[t.instrument_id].append((date.fromisoformat(ex) if ex else t.trade_date, _f(t.quantity), 0.0))
             buy_qty[(t.account_id, t.instrument_id, t.trade_date)] += _f(t.quantity)
             adjusted.add(t.instrument_id)
+        elif kind == SPLIT_SHARES:
+            line = t.lineage or {}
+            through = line.get("restated_through")
+            split(t.account_id, t.instrument_id, t.trade_date, _f(t.quantity), _f(line.get("ratio")),
+                  date.fromisoformat(through) if through else t.trade_date)
+            split_lines.add(str(line.get("entitlement_id")))
+        elif (kind in ("transfer_in", "transfer_out") and _f(t.quantity) and not _f(t.amount)
+              and (not _f(t.price) or _f(t.quantity) * _f(t.price) >= 0.01)):
+            # The units moved; what they were worth is not on file, which is not the same as nothing.
+            moved = _f(t.quantity) if kind == "transfer_in" else -_f(t.quantity)
+            events[t.instrument_id].append((t.trade_date, moved, 0.0))
+            unvalued_moves[(t.instrument_id, t.trade_date)] += moved
+            if moved > 0:
+                buy_qty[(t.account_id, t.instrument_id, t.trade_date)] += moved
         elif kind == "demerger_shares":
             demergers.append(t)
             # Its lots keep the parent's dates: they are not purchases the ledger missed.
@@ -178,6 +286,9 @@ async def performance_for_accounts(
             income[t.instrument_id].append((t.trade_date, _f(t.amount)))
         # Other transaction types (capital calls etc.) are not modelled as sleeve flows.
 
+    for found in await _splits_without_a_line(session, firm_id, account_ids, split_lines):
+        split(found["account_id"], found["instrument_id"], found["day"], found["added"], found["ratio"], found["restated_through"])
+
     # A tax lot with no matching buy in the ledger is a purchase the ledger never recorded.
     # It still moved the position, so it is dated by the lot - and counted in the disclosure.
     lot_qty: dict[tuple, float] = defaultdict(float)
@@ -189,9 +300,15 @@ async def performance_for_accounts(
         lot_cost[key] += _f(lot.quantity) * _f(lot.cost_per_unit)
     gap_dates: list[date] = []
     for key, qty in lot_qty.items():
+        account_id, iid, acquired = key
+        # A split restated the lots it reached: they are compared with the ledger in the units they were bought in.
+        factor = 1.0
+        for through, ratio in restated.get((account_id, iid), []):
+            if acquired <= through:
+                factor *= ratio
+        qty /= factor
         gap = qty - buy_qty.get(key, 0.0)
-        if gap > 1e-6:
-            _, iid, acquired = key
+        if gap > 2e-6 / min(factor, 1.0):
             avg_cost = lot_cost[key] / qty if qty else 0.0
             events[iid].append((acquired, gap, gap * avg_cost))
             gap_dates.append(acquired)
@@ -209,11 +326,13 @@ async def performance_for_accounts(
     )).scalars().all() if instrument_ids else []
     raw: dict[uuid.UUID, dict[date, float]] = defaultdict(dict)
     basis_on: dict[tuple[uuid.UUID, date], str] = {}
+    row_of: dict[tuple[uuid.UUID, date], Price] = {}
     for p in prices:
         raw[p.instrument_id][p.as_of] = _f(p.close)
         basis_on[(p.instrument_id, p.as_of)] = price_basis(p.source, p.is_real)
+        row_of[(p.instrument_id, p.as_of)] = p
     if whole_months:
-        _bars_at_month_end(prices, raw, basis_on)
+        _bars_at_month_end(prices, raw, basis_on, row_of)
     # Demerged shares carry their value out of the parent and into the resulting company, at its first price from the day.
     unvalued: set[uuid.UUID] = set()
     for t in demergers:
@@ -278,31 +397,55 @@ async def performance_for_accounts(
                     best = (gap, ds[j])
         return best[1] if best else None
 
-    # The longest history sets the calendar. (It used to be the most COMMON exact date list,
-    # which only worked while instruments shared dates; month-end closes fall on different
-    # trading days, so every list is unique and "most common" would pick one arbitrarily.)
-    reference = max(sorted_dates.values(), key=lambda ds: (len(ds), ds[-1]))
-    grid: list[date] = []
-    px: dict[uuid.UUID, dict[date, float]] = {iid: {} for iid in priced}
-    used: dict[uuid.UUID, dict[date, date]] = {iid: {} for iid in priced}      # the day of the close that stood for each grid date
-    for g in reference:
-        snapped = {iid: snap(iid, g) for iid in priced}
-        if all(v is not None for v in snapped.values()):
-            grid.append(g)
-            for iid, v in snapped.items():
-                px[iid][g] = closes[iid][v]
-                used[iid][g] = v
-    if len(grid) < 2:
-        return _empty(account_value, **base_disclosure)
-    # Only a purchase inside the measured window matters; seed lots predate the ledger by design.
-    base_disclosure["ledger_gap_lots"] = sum(1 for d in gap_dates if grid[0] < d <= grid[-1])
-
     def qty_at(iid, d: date) -> float:
         q = q_now.get(iid, 0.0)
         for ed, sq, _ in events.get(iid, []):
             if ed > d:
                 q -= sq
         return max(q, 0.0)
+
+    # The longest history sets the calendar. (It used to be the most COMMON exact date list,
+    # which only worked while instruments shared dates; month-end closes fall on different
+    # trading days, so every list is unique and "most common" would pick one arbitrarily.)
+    reference = max(sorted_dates.values(), key=lambda ds: (len(ds), ds[-1]))
+    grid: list[date] = []
+    blocked: list[tuple[date, list]] = []      # month-ends not measured, and the holdings with no close for them
+    px: dict[uuid.UUID, dict[date, float]] = {iid: {} for iid in priced}
+    used: dict[uuid.UUID, dict[date, date]] = {iid: {} for iid in priced}      # the day of the close that stood for each grid date
+    for g in _calendar(reference, sorted_dates):
+        snapped = {iid: snap(iid, g) for iid in priced}
+        held = [iid for iid in priced if qty_at(iid, g) > _EPS]
+        missing = [iid for iid in held if snapped[iid] is None]
+        # With nothing held that day, every history has to reach it.
+        if not missing and (held or all(v is not None for v in snapped.values())):
+            grid.append(g)
+            for iid, v in snapped.items():
+                if v is not None:
+                    px[iid][g] = closes[iid][v]
+                    used[iid][g] = v
+        elif missing:
+            blocked.append((g, missing))
+
+    limits = _window_limits(grid, blocked, symbol, sorted_dates)
+    if limits:
+        base_disclosure["window_limited_by"] = limits
+    if len(grid) < 2:
+        return _empty(account_value, **base_disclosure)
+    # Only a purchase inside the measured window matters; seed lots predate the ledger by design.
+    base_disclosure["ledger_gap_lots"] = sum(1 for d in gap_dates if grid[0] < d <= grid[-1])
+
+    def units_at(iid, g: date) -> float | None:
+        """What is held at a grid date, in the units its close is struck in; None where a split leaves that unknown."""
+        q = qty_at(iid, g)
+        if q <= _EPS:
+            return 0.0
+        for ex, ratio in splits.get(iid, ()):
+            side = _share_basis(row_of[(iid, used[iid][g])], used[iid][g], ex)
+            if side is None:
+                return None
+            if side != ("new" if g >= ex else "old"):
+                q = q * ratio if side == "new" else q / ratio
+        return q
 
     def asset_class(iid) -> str:
         i = instruments.get(iid)
@@ -314,16 +457,26 @@ async def performance_for_accounts(
     class_factor: dict[str, float] = defaultdict(lambda: 1.0)
     mwr_flows: list[tuple[date, float]] = []
     skipped = 0
+    left_out: list[dict] = []
 
     for a, b in zip(grid, grid[1:]):
         span = max((b - a).days, 1)
         by_class: dict[str, dict[str, float]] = defaultdict(
             lambda: {"va": 0.0, "vb": 0.0, "f": 0.0, "wf": 0.0, "inc": 0.0})
         period_flows: list[tuple[date, float]] = []
+        left_before = len(left_out)
         for iid in priced:
+            held_a, held_b = units_at(iid, a), units_at(iid, b)
+            moved = sorted(d for (i, d), q in unvalued_moves.items() if i == iid and a < d <= b and abs(q) > 1e-6)
+            why = (f"transferred on {', '.join(d.isoformat() for d in moved)} with no price" if moved
+                   else "split: the shares an earlier price stands on are not shown" if held_a is None or held_b is None
+                   else None)
+            if why:
+                left_out.append({"symbol": symbol(iid), "start": a.isoformat(), "end": b.isoformat(), "reason": why})
+                continue
             c = by_class[asset_class(iid)]
-            c["va"] += qty_at(iid, a) * px[iid][a]
-            c["vb"] += qty_at(iid, b) * px[iid][b]
+            c["va"] += held_a * px[iid][a] if held_a else 0.0
+            c["vb"] += held_b * px[iid][b] if held_b else 0.0
             for ed, _, flow in events.get(iid, []):
                 if a < ed <= b:
                     c["f"] += flow
@@ -345,7 +498,7 @@ async def performance_for_accounts(
         inc = sum(c["inc"] for c in by_class.values())
         denom = va + wf
         if denom <= _EPS:
-            skipped += 1  # no capital invested yet - there is nothing to measure a return on
+            skipped += len(left_out) == left_before  # no capital invested yet - there is nothing to measure a return on
             continue
 
         gain = vb - va - f_tot + inc
@@ -366,6 +519,8 @@ async def performance_for_accounts(
                         "net_flow": round(f_tot, 2), "income": round(inc, 2),
                         "return": round(r, 6)})
 
+    if left_out:
+        base_disclosure["left_out"] = left_out
     if not periods:
         return _empty(account_value, periods_skipped=skipped, **base_disclosure)
 
@@ -376,10 +531,13 @@ async def performance_for_accounts(
         iid for iid in priced
         if any(qty_at(iid, g) > _EPS for g in grid if start_date <= g <= end_date)
         or any(start_date < e[0] <= end_date for e in [*events.get(iid, []), *income.get(iid, [])])}
+    split_in = sorted({symbol(i) for i in priced for ex, _ in splits.get(i, ()) if start_date < ex})
+    if split_in:
+        base_disclosure["split_symbols"] = split_in
     base_disclosure["currencies"] = sorted({instruments[i].currency for i in counted if i in instruments and instruments[i].currency})
     mwr_flows.append((end_date, periods[-1]["end_value"]))
     mwr_flows.sort(key=lambda x: x[0])
-    irr = _irr(mwr_flows)
+    irr = None if left_out else _irr(mwr_flows)     # a holding left out of a month leaves the money flows incomplete
     mwr = None
     if irr is not None:
         years = max((end_date - start_date).days, 1) / 365.0
@@ -682,8 +840,12 @@ async def household_performance(session: AsyncSession, household_id: uuid.UUID, 
         withheld = list(compared["not_like_for_like"])
         if uncovered:
             withheld.append(f"benchmark covers {len(covered)} of {len(covered) + len(uncovered)} accounts")
-        if any(a["end"] != b["start"] for a, b in zip(result["periods"], result["periods"][1:])):
+        out_of = sorted({x["symbol"] for x in d.get("left_out", [])})
+        if (any(a["end"] != b["start"] for a, b in zip(result["periods"], result["periods"][1:]))
+                and (d["periods_skipped"] or not out_of)):
             withheld.append("months with no capital inside the window")
+        if out_of:
+            withheld.append(f"left out of a month: {', '.join(out_of)}")
         if d["synthetic_price_symbols"]:
             withheld.append(f"synthetic portfolio price: {', '.join(d['synthetic_price_symbols'])}")
         if d["unpriced_flat_symbols"]:
@@ -701,6 +863,27 @@ async def household_performance(session: AsyncSession, household_id: uuid.UUID, 
                       "weighting": "each covered account's value today, fixed over the window, not rebalanced"},
     })
     return result
+
+
+def window_notes(disclosures: dict) -> list[str]:
+    """What the conversation says about splits, holdings left out of a month and what limits the window."""
+    out = []
+    if disclosures.get("split_symbols"):
+        out.append("split counted from its ex date: " + ", ".join(disclosures["split_symbols"]))
+    by: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for x in disclosures.get("left_out", []):
+        by[(x["symbol"], x["reason"])].append(x["end"])
+    for (name, why), ends in by.items():
+        out.append(f"{name} left out of {len(ends)} month(s) to {ends[-1]} ({why}), so no money-weighted return")
+    for x in disclosures.get("window_limited_by", []):
+        out.append(
+            f"window starts later: no {x['symbol']} price for {x['no_price_at']} (its first is {x['first_price']})"
+            if x["edge"] == "start" else
+            f"window ends earlier: no {x['symbol']} price for {x['no_price_at']} (its last is {x['last_price']})"
+            if x["edge"] == "end" else
+            f"{x['months']} month-end(s) not measured apart: no {x['symbol']} price" if x["edge"] == "inside" else
+            f"no common month-ends: {x['symbol']} priced {x['first_price']} to {x['last_price']}")
+    return out
 
 
 def benchmark_note(result: dict) -> str:

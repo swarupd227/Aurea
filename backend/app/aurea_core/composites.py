@@ -56,7 +56,7 @@ async def account_return_series(session: AsyncSession, account_id: uuid.UUID) ->
     account = await session.get(Account, account_id)
     if account is None:
         return {"periods": [], "starts": [], "start_values": [], "returns": [], "account_value": 0.0, "start": None,
-                "end": None, "currencies": [], "synthetic_price_symbols": [], "flat_price_symbols": []}
+                "end": None, "currencies": [], "synthetic_price_symbols": [], "flat_price_symbols": [], "left_out_symbols": []}
     perf = await performance.performance_for_accounts(session, [account_id], firm_id=account.firm_id, whole_months=True)
     d = perf["disclosures"]
     return {
@@ -68,6 +68,7 @@ async def account_return_series(session: AsyncSession, account_id: uuid.UUID) ->
         "start": perf["start"], "end": perf["end"],
         "currencies": d.get("currencies", []),
         "synthetic_price_symbols": d["synthetic_price_symbols"], "flat_price_symbols": d["unpriced_flat_symbols"],
+        "left_out_symbols": sorted({x["symbol"] for x in d.get("left_out", [])}),    # of a month, by the engine (B-505)
     }
 
 
@@ -311,6 +312,7 @@ async def composite_report(session: AsyncSession, composite: Composite) -> dict:
         "currencies": currencies,
         "synthetic_price_symbols": sorted({x for p in per_account for x in p["synthetic_price_symbols"]}),
         "flat_price_symbols": sorted({x for p in per_account for x in p["flat_price_symbols"]}),
+        "left_out_symbols": sorted({x for p in per_account for x in p["left_out_symbols"]}),
         "ex_post_std_dev": {
             "value": ex_post_std_dev, "months_used": months_used, "annualised": annualised,
             "months_required_for_gips": GIPS_MIN_MONTHS,
@@ -342,6 +344,8 @@ def summary(report: dict) -> str:
                     f"{b['end_on']}) {b['return']:+.1%}")
     elif d["label"]:
         said.append(f"benchmark {d['label']} not measured: {', '.join(d['reasons']) or 'no window'}")
+    if report.get("left_out_symbols"):
+        said.append(f"left out of a month (no value for a transfer, or an unreadable split): {', '.join(report['left_out_symbols'])}")
     std = report["ex_post_std_dev"]
     if std["value"] is not None:
         said.append(f"ex-post std dev {std['value']:.1%} {'annualised' if std['annualised'] else 'monthly, not annualised'} "

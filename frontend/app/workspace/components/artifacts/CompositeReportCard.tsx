@@ -79,6 +79,7 @@ export interface CompositePeriod {
   currencies?: string[];
   synthetic_price_symbols?: string[];
   flat_price_symbols?: string[];
+  left_out_symbols?: string[];
   benchmark_disclosure?: BenchmarkDisclosure;
 }
 
@@ -103,6 +104,7 @@ export function CompositeChips({ report: r }: { report: CompositePeriod }) {
   if ((r.currencies?.length ?? 0) > 1) chips.push({ text: `${r.currencies!.join(" + ")} not converted`, warn: true });
   if (r.synthetic_price_symbols?.length) chips.push({ text: `Synthetic price: ${r.synthetic_price_symbols.join(", ")}`, warn: true });
   if (r.flat_price_symbols?.length) chips.push({ text: `Held flat: ${r.flat_price_symbols.join(", ")}`, warn: true });
+  if (r.left_out_symbols?.length) chips.push({ text: `Left out of a month: ${r.left_out_symbols.join(", ")}`, warn: true });
   if (!chips.length) return null;
   return (
     <div className="flex flex-wrap gap-1.5" data-testid="composite-period">

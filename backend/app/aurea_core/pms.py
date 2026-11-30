@@ -374,6 +374,17 @@ def _stale_reason(symbols: list[str], start: date, end: date) -> str:
             "so the period is not measured.")
 
 
+def left_out_reason(perf: dict, chain: list[dict], *, history: bool = False) -> str | None:
+    """Why a book window may not be measured: a holding left out of one of its months (B-505), so its values and flows are
+    short of it. `history` reads the earlier months too, which a high-water mark does."""
+    first, last = chain[0]["start"], chain[-1]["end"]
+    found = [x for x in perf["disclosures"].get("left_out", []) if x["end"] <= last and (history or x["end"] > first)]
+    if not found:
+        return None
+    said = "; ".join(sorted({f"{x['symbol']} in the month to {x['end']} ({x['reason']})" for x in found}))
+    return f"A holding is left out of the returns, {said}, so the period is not measured."
+
+
 def performance_fee(agreement: PmsAgreement, periods: list[dict], start: date, end: date) -> dict:
     """The performance fee the agreement's terms give for [start, end] on the monthly-linked returns, charged only above
     the client's own high-water mark and the hurdle for the period. An estimate; None, with the reason, unless the returns
@@ -421,8 +432,9 @@ async def work_fee(session: AsyncSession, firm: Firm, agreement: PmsAgreement, m
     chain, _ = book_window(perf["periods"], start, end)
     if estimate.get("estimate") is not None and chain:
         prices = book_prices(perf, chain, start, end, history=bool(agreement.high_water_mark))
-        if prices["stale"]:
-            estimate = {"estimate": None, "reason": _stale_reason(prices["stale"], start, end)}
+        short = left_out_reason(perf, chain, history=bool(agreement.high_water_mark))
+        if prices["stale"] or short:
+            estimate = {"estimate": None, "reason": short or _stale_reason(prices["stale"], start, end)}
         flags = {"synthetic_price_symbols": prices["synthetic"], "declared_price_symbols": prices["declared"],
                  "flat_price_symbols": prices["held_flat"]}
     # The unit-value ledger a person recorded from the manager's statements makes the high-water mark exact (B-283); without a value
@@ -622,8 +634,9 @@ async def client_report(session: AsyncSession, firm: Firm, mandate_id) -> dict:
     prices = {"synthetic": [], "declared": [], "held_flat": []}
     if months:
         found = book_prices(perf, months, start, end)
-        if found["stale"]:
-            months, why = [], _stale_reason(found["stale"], start, end)
+        short = left_out_reason(perf, months)
+        if found["stale"] or short:
+            months, why = [], short or _stale_reason(found["stale"], start, end)
         else:
             prices = {k: found[k] for k in prices}
     twr = None

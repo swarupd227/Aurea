@@ -41,8 +41,9 @@ async def main() -> int:
     wanted = ["firm", "account", "instrument", "price", "holding", "mandate",
               "model_portfolio", "composite", "txn", "tax_lot",   # the return engine reads the ledger
               "ledger_entry",                                     # benchmark changes are read from it
-              "benchmark_basis"]
-    tables = [Base.metadata.tables[n] for n in wanted]
+              "benchmark_basis",
+              "corporate_action", "corporate_action_entitlement"]  # a split posted before it wrote a ledger line (B-505)
+    tables =[Base.metadata.tables[n] for n in wanted]
     async with db.begin() as conn:
         await conn.run_sync(lambda c: Base.metadata.create_all(c, tables=tables))
     Session = async_sessionmaker(db, expire_on_commit=False)

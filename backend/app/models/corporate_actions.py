@@ -29,6 +29,9 @@ ENTITLEMENT_STATUSES = ("pending", "elected", "posted", "verified", "claim_raise
 # Transaction kinds a posted event writes that change a position (B-469), read when the book is rolled back to a date.
 SHARES_IN = ("bonus_shares", "demerger_shares", "rights_allotment", "idcw_units")
 SHARES_OUT = ("buyback", "open_offer")
+# The units a posted split or reverse split added (negative where it took them), at no money (B-505). Performance reads it;
+# the book is never rolled back by it, because a split's date and ratio are not enough to do that safely (reconciliation).
+SPLIT_SHARES = "split_shares"
 
 
 class CorporateAction(Base):

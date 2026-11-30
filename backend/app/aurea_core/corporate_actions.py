@@ -30,7 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.aurea_core import firm_time, markets, reconciliation, wash_sale
 from app.core.db import utcnow
 from app.foundation import owners
-from app.models.corporate_actions import ACTION_TYPES, BONUS_ISSUE, CorporateAction, CorporateActionEntitlement
+from app.models.corporate_actions import ACTION_TYPES, BONUS_ISSUE, SPLIT_SHARES, CorporateAction, CorporateActionEntitlement
 from app.models.graph import Account, Household, LegalEntity, Mandate, Person
 from app.models.portfolio import Holding, Instrument, TaxLot, Transaction
 from app.models.tenant import Firm
@@ -547,6 +547,20 @@ async def post_entitlement(
     return row
 
 
+def split_line(session: AsyncSession, action: CorporateAction, row: CorporateActionEntitlement, account: Account, *,
+               added: Decimal, ratio: Decimal, today: date, restated_through: date, document: str | None = None) -> None:
+    """The ledger line of a posted split (B-505): the units it added, at no money, dated the day the price changed - the ex
+    date where one is on record, else the record or payable date - and never after the day it was posted. `restated_through`
+    is the latest acquisition day among the lots it restated."""
+    day = min(action.ex_date or action.record_date or action.payable_date or today, today)
+    session.add(Transaction(
+        firm_id=action.firm_id, account_id=account.id, instrument_id=action.instrument_id, txn_type=SPLIT_SHARES,
+        quantity=added, price=Decimal(0), amount=Decimal(0), trade_date=day,
+        lineage={"corporate_action_id": str(action.id), "entitlement_id": str(row.id), "ratio": float(ratio),
+                 "restated_through": restated_through.isoformat(), "outside_account": True,     # no cash moved
+                 **({"document": document} if document else {})}))
+
+
 async def _apply_mechanical(session: AsyncSession, action: CorporateAction, row: CorporateActionEntitlement,
                             account: Account, holding: Holding | None, *, bank: dict | None = None) -> None:
     """`bank`: the money went to the holder's bank (an Indian direct holder), so account cash is left alone; it carries
@@ -580,6 +594,8 @@ async def _apply_mechanical(session: AsyncSession, action: CorporateAction, row:
             lot.cost_per_unit = _d(lot.cost_per_unit) / ratio  # total cost basis unchanged
         row.share_amount = new_qty - old_qty
         row.cost_basis_adjustment = {"kind": "split", "ratio": float(ratio)}
+        today = await firm_time.today_of(session, action.firm_id)
+        split_line(session, action, row, account, added=new_qty - old_qty, ratio=ratio, today=today, restated_through=today)
 
     elif action.action_type == "return_of_capital":
         per_share = _d(details.get("cash_per_share"))

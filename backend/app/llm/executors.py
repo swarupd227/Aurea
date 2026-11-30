@@ -760,10 +760,9 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
 
         d = result["disclosures"]
         if result["twr"] is None:
-            result["message"] = (
+            result["message"] = " ".join([
                 "Performance could not be measured - there is not enough price history on file "
-                "for this household's holdings."
-            )
+                "for this household's holdings.", *(f"{n[0].upper()}{n[1:]}." for n in performance.window_notes(d))])
             return result
 
         notes = ["securities only", "gross of fees", "no deposits or withdrawals recorded"]
@@ -776,6 +775,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             )
         if d["stale_days"] and d["stale_days"] > 45:
             notes.append(f"latest price is {d['stale_days']} days old")
+        notes += performance.window_notes(d)
         mwr = f", money-weighted {result['mwr']['period']:+.1%}" if result["mwr"] else ""
         result["message"] = (
             f"Time-weighted return {result['twr']:+.1%}{mwr} over {result['months']} month(s) "
