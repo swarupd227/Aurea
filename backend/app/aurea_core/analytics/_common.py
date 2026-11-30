@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,6 +32,11 @@ def age_from(dob: str | None, today: date) -> int | None:
         return today.year - y - ((today.month, today.day) < (m, d))
     except Exception:
         return None
+
+
+def trailing_year(today: date) -> tuple[date, date]:
+    """The period the money figures are read over: the 365 days ending on the firm's today."""
+    return today - timedelta(days=364), today
 
 
 def pct(n: float, d: float) -> float:

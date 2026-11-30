@@ -1,37 +1,38 @@
-"""Layer 2.1 — Client & household intelligence (Analytics Companion §2.1)."""
+"""Layer 2.1 — Client & household intelligence (Analytics Companion §2.1).
+
+Only what is on file (B-504). Wallet share is read for a household with something recorded or declared as held away;
+for any other it is not assessed, because nothing on file does not mean nothing is held. A client's fee is what was
+billed to them over the stated period. No lifetime value or value tier is worked out: the firm records nothing either
+could rest on."""
 from __future__ import annotations
 
 import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core.analytics import assumptions as A
-from app.aurea_core.analytics._common import gather_brains, positions_of
-
-
-def _annuity_pv(annual: float, years: int, rate: float) -> float:
-    if rate <= 0:
-        return annual * years
-    return annual * (1 - (1 + rate) ** -years) / rate
+from app.aurea_core import firm_time
+from app.aurea_core.analytics import billed
+from app.aurea_core.analytics._common import gather_brains, positions_of, trailing_year
+from app.models.tenant import Firm
 
 
 async def compute(session: AsyncSession, firm_id: uuid.UUID, brains: list[dict] | None = None) -> dict:
     brains = brains if brains is not None else await gather_brains(session, firm_id)
+    firm = await session.get(Firm, firm_id)
+    frm, to = trailing_year(firm_time.today(firm))
+    fees = await billed.compute(session, firm, frm, to)
 
     firm_aum = 0.0
     by_class: dict[str, float] = {}
     public = private = 0.0
-    households = []
+    clients = []
     wallet = []
-    clv_rows = []
-    tiers: dict[str, int] = {}
-    nextgen_total = nextgen_engaged = 0
+    nextgen_total = 0
     multi_entity = 0
     n_persons = n_entities = n_relationships = 0
 
     for b in brains:
         hh = b["household"]
-        seg = hh["segment"]
         aum = b["totals"]["total_value"]
         firm_aum += aum
         for k, v in b["totals"]["by_asset_class"].items():
@@ -47,36 +48,22 @@ async def compute(session: AsyncSession, firm_id: uuid.UUID, brains: list[dict] 
         n_relationships += len(b.get("relationships", []))
         if len(b["entities"]) > 0 and len(b["persons"]) > 0:
             multi_entity += 1
-        ng = [p for p in b["persons"] if p.get("is_next_gen")]
-        nextgen_total += len(ng)
+        nextgen_total += sum(1 for p in b["persons"] if p.get("is_next_gen"))
 
-        # Wallet-share & held-away.
-        held_away = b["totals"].get("held_away", 0)
+        # Wallet share, only where something held elsewhere is on file.
+        held_away = b["totals"].get("held_away", 0) or 0
         if held_away > 0:
             total_wealth = aum + held_away
-        else:
-            share = A.wallet_share_default(seg)
-            total_wealth = aum / share if share else aum
-            held_away = max(total_wealth - aum, 0.0)
-        share = round(aum / total_wealth, 4) if total_wealth else 1.0
-        wallet.append({"household": hh["name"], "aum": round(aum, 2),
-                       "held_away": round(held_away, 2), "total_wealth": round(total_wealth, 2),
-                       "wallet_share": share})
+            wallet.append({"household": hh["name"], "aum": round(aum, 2),
+                           "held_away": round(held_away, 2), "total_wealth": round(total_wealth, 2),
+                           "wallet_share": round(aum / total_wealth, 4)})
 
-        # CLV & segmentation.
-        tier = A.value_tier(aum)
-        tiers[tier] = tiers.get(tier, 0) + 1
-        annual_fee = aum * A.fee_rate(seg)
-        clv = _annuity_pv(annual_fee, A.tenure(seg), A.CLV_DISCOUNT_RATE)
-        clv_rows.append({"household": hh["name"], "segment": seg, "tier": tier,
-                         "aum": round(aum, 2), "annual_fee": round(annual_fee, 2),
-                         "lifetime_value": round(clv, 2)})
+        fee = fees["by_household"].get(hh["id"])
+        clients.append({"id": hh["id"], "household": hh["name"], "segment": hh["segment"], "aum": round(aum, 2),
+                        "fees_billed": fee, "lifetime_value": None})
 
-        households.append({"id": hh["id"], "name": hh["name"], "segment": seg,
-                           "aum": round(aum, 2), "tier": tier})
-
-    total_held_away = sum(w["held_away"] for w in wallet)
-    firm_wallet_share = round(firm_aum / (firm_aum + total_held_away), 4) if (firm_aum + total_held_away) else 1.0
+    held_total = sum(w["held_away"] for w in wallet)
+    managed = sum(w["aum"] for w in wallet)
 
     return {
         "total_portfolio": {
@@ -90,12 +77,13 @@ async def compute(session: AsyncSession, firm_id: uuid.UUID, brains: list[dict] 
             "relationships": n_relationships, "multi_entity_households": multi_entity,
             "next_gen_members": nextgen_total,
         },
+        # Over the households with something on file, never the whole firm.
         "wallet_share": {
-            "firm_wallet_share": firm_wallet_share, "held_away_total": round(total_held_away, 2),
-            "consolidation_opportunity": round(total_held_away, 2), "by_household": wallet,
+            "firm_wallet_share": round(managed / (managed + held_total), 4) if wallet else None,
+            "held_away_total": round(held_total, 2) if wallet else None,
+            "households_on_file": len(wallet), "households_not_assessed": len(brains) - len(wallet),
+            "by_household": sorted(wallet, key=lambda w: w["wallet_share"]),
         },
-        "clv_segmentation": {
-            "total_lifetime_value": round(sum(r["lifetime_value"] for r in clv_rows), 2),
-            "by_tier": tiers, "clients": sorted(clv_rows, key=lambda r: -r["lifetime_value"]),
-        },
+        "clients": sorted(clients, key=lambda r: -r["aum"]),
+        "fees_period": {"from": fees["from"], "to": fees["to"]},
     }

@@ -18,7 +18,7 @@ const TABS = [
   { id: "advice", label: "Advice" },
   { id: "practice", label: "Practice" },
   { id: "risk", label: "Risk & data" },
-  { id: "adoption", label: "Adoption & ROI" },
+  { id: "adoption", label: "Adoption" },
   { id: "scorecards", label: "Adviser Scorecards" },
   { id: "onboarding", label: "Onboarding ops" },
   { id: "pte", label: "PTE 2020-02" },
@@ -31,6 +31,17 @@ const thead = "text-left text-[10px] uppercase tracking-wide text-ink-muted";
 const grid3 = "grid gap-4 cq-sm:grid-cols-2 cq-md:grid-cols-3";
 const levelText = (l: string) => (l === "high" ? "text-crit" : l === "medium" ? "text-warn" : "text-ok");
 const levelChip = (l: string) => (l === "high" ? "bg-crit-bg text-crit" : l === "medium" ? "bg-warn-bg text-warn" : "bg-ok-bg text-ok");
+// A figure nothing on file can be worked into is said to be, never shown as nothing or a dash (B-504).
+const NA = <span className="text-ink-muted">Not assessed</span>;
+const orNA = (v: number | null | undefined, show: (v: number) => ReactNode) => (v === null || v === undefined ? NA : show(v));
+const NOT_COMPARED: Record<string, string> = {
+  return_not_measured: "return not measured",
+  no_benchmark: "no benchmark",
+  benchmark_not_measured: "benchmark not measured",
+  other_currency: "other currency",
+  accounts_without_benchmark: "no benchmark",
+  not_like_with_like: "not like for like",
+};
 
 /** The firm's figures - portfolios, clients, the practice and risk - one tab at a time. Read only. */
 export function AnalyticsView() {
@@ -46,6 +57,8 @@ export function AnalyticsView() {
   }
   const h = data.headline;
   const ci = data.client_intelligence, pf = data.portfolio, ad = data.advice, pr = data.practice, rd = data.risk_data;
+  const fees = pr.fees, flows = pr.growth.net_new_money, wallet = ci.wallet_share;
+  const period = `${pr.period.from} to ${pr.period.to}`;
 
   return (
     <div className="view-container">
@@ -66,15 +79,14 @@ export function AnalyticsView() {
         <div className="mb-4 grid grid-cols-2 gap-3 cq-md:grid-cols-4" data-testid="analytics-headline">
           <Kpi icon={Wallet} label="Firm AUM" value={money(h.firm_aum)} onClick={() => setTab("portfolio")} />
           <Kpi icon={Users} label="Clients" value={h.clients} onClick={() => setTab("client")} />
-          <Kpi icon={TrendingUp} label="Total return" value={pct(h.total_return)} accent="positive" onClick={() => setTab("portfolio")} />
-          <Kpi icon={Wallet} label="Wallet share" value={pct(h.firm_wallet_share, 0)}
-            hint={`${money(h.consolidation_opportunity)} held away`} onClick={() => setTab("client")} />
-          <Kpi icon={PiggyBank} label="Firm margin" value={pct(h.firm_margin, 0)}
-            hint={`${money(h.fee_revenue)} est. fee revenue`} onClick={() => setTab("practice")} />
-          <Kpi icon={Target} label="Goals on track" value={h.goals_on_track_pct === null ? "—" : pct(h.goals_on_track_pct, 0)} onClick={() => setTab("client")} />
-          <Kpi icon={AlertTriangle} label="At-risk clients" value={h.attrition_high}
-            accent={h.attrition_high ? "critical" : undefined} onClick={() => setTab("client")} />
-          <Kpi icon={Database} label="Data quality" value={pct(h.data_quality_score, 0)} accent="positive" onClick={() => setTab("risk")} />
+          <Kpi icon={TrendingUp} label="Total return" value={orNA(h.total_return, (v) => pct(v))} onClick={() => setTab("portfolio")} />
+          <Kpi icon={Wallet} label="Wallet share" value={orNA(h.wallet_share_on_file, (v) => pct(v, 0))}
+            hint={h.held_away_on_file === null ? "None on file held away" : `${money(h.held_away_on_file)} held away · ${wallet.households_on_file} on file`}
+            onClick={() => setTab("client")} />
+          <Kpi icon={PiggyBank} label="Fees billed" value={orNA(h.fees_billed, (v) => money(v))} hint="Invoices · 12 months" onClick={() => setTab("practice")} />
+          <Kpi icon={Activity} label="Net new money" value={orNA(h.net_new_money, (v) => money(v))} hint="Recorded movements · 12 months" onClick={() => setTab("practice")} />
+          <Kpi icon={Target} label="Goals on track" value={orNA(h.goals_on_track_pct, (v) => pct(v, 0))} onClick={() => setTab("client")} />
+          <Kpi icon={Database} label="Data quality" value={orNA(h.data_quality_score, (v) => pct(v, 0))} onClick={() => setTab("risk")} />
         </div>
       )}
 
@@ -99,19 +111,26 @@ export function AnalyticsView() {
           </Card>
           <Card>
             <CardTitle>Wallet-share & held-away</CardTitle>
-            <BarList items={ci.wallet_share.by_household.map((w: any) => ({ label: w.household, value: w.wallet_share, right: pct(w.wallet_share, 0) }))} />
-            <Metric k="Consolidation opportunity" v={money(ci.wallet_share.consolidation_opportunity)} />
+            <div data-testid="analytics-wallet-share">
+              <BarList items={wallet.by_household.map((w: any) => ({ label: w.household, value: w.wallet_share, right: pct(w.wallet_share, 0) }))} />
+              <Metric k="Held away on file" v={orNA(wallet.held_away_total, (v) => money(v))} />
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <span className={muted}>declared or recorded</span>
+                <span className={muted}>{wallet.households_on_file} on file</span>
+                {wallet.households_not_assessed > 0 && <span className={warnChip}>{wallet.households_not_assessed} not assessed</span>}
+              </div>
+            </div>
           </Card>
           <Card className="cq-sm:col-span-2 cq-md:col-span-3">
-            <CardTitle>Lifetime value & segmentation</CardTitle>
-            <div className="mb-3 flex flex-wrap gap-2">
-              {Object.entries(ci.clv_segmentation.by_tier).map(([t, n]: any) => (
-                <span key={t} className="chip bg-border-soft text-ink-soft">{t}: {n}</span>
-              ))}
-              <span className="chip ml-auto bg-border-soft text-ink">Total CLV {money(ci.clv_segmentation.total_lifetime_value)}</span>
+            <CardTitle>Clients</CardTitle>
+            <div className="mb-3 flex flex-wrap gap-1.5">
+              <span className={muted}>billed {ci.fees_period.from} to {ci.fees_period.to}</span>
+              <span className={muted}>lifetime value not assessed</span>
             </div>
-            <Table head={["Client", "Segment", "Tier", "AUM", "Annual fee", "Lifetime value"]}
-              rows={ci.clv_segmentation.clients.map((c: any) => [c.household, titleCase(c.segment), c.tier, money(c.aum), money(c.annual_fee), money(c.lifetime_value)])} />
+            <div data-testid="analytics-clients">
+              <Table head={["Client", "Segment", "AUM", "Fees billed", "Lifetime value"]}
+                rows={ci.clients.map((c: any) => [c.household, titleCase(c.segment), money(c.aum), c.fees_billed === null ? "None on file" : money(c.fees_billed), NA])} />
+            </div>
           </Card>
         </div>
       </Layer>
@@ -121,17 +140,15 @@ export function AnalyticsView() {
         <div className={grid3}>
           <Card>
             <CardTitle>Performance & attribution{pf.performance.period ? ` · ${pf.performance.period}` : ""}</CardTitle>
-            <Metric k="Time-weighted return" v={pct(pf.performance.total_return)} accent={pf.performance.total_return == null ? undefined : pf.performance.total_return >= 0 ? "positive" : "critical"} />
+            <Metric k="Time-weighted return" v={orNA(pf.performance.total_return, (v) => pct(v))} accent={pf.performance.total_return == null ? undefined : pf.performance.total_return >= 0 ? "positive" : "critical"} />
             {pf.performance.mwr && (
               <Metric k="Money-weighted return" v={pct(pf.performance.mwr.period)} accent={pf.performance.mwr.period >= 0 ? "positive" : "critical"} />
             )}
-            {pf.performance.benchmark_symbol && (
-              <Metric k={`Benchmark (${pf.performance.benchmark_symbol})`} v={pf.performance.benchmark_return != null ? pct(pf.performance.benchmark_return) : "—"} />
+            <Metric k="Unrealised gains" v={orNA(pf.performance.unrealised_gains, (v) => money(v))} />
+            <Metric k="Unrealised losses" v={orNA(pf.performance.unrealised_losses, (v) => money(v))} />
+            {pf.performance.holdings_without_cost > 0 && (
+              <div className="mt-1"><span className={warnChip}>{pf.performance.holdings_without_cost} holding(s) with no cost on file</span></div>
             )}
-            {pf.performance.alpha != null && (
-              <Metric k="Alpha vs benchmark" v={pct(pf.performance.alpha)} accent={pf.performance.alpha >= 0 ? "positive" : "critical"} />
-            )}
-            <Metric k="Unrealised gain" v={money(pf.performance.unrealised_gain)} />
             <div className="mt-2"><BarList items={pf.performance.attribution.map((a: any) => ({ label: titleCase(a.asset_class), value: Math.max(a.contribution, 0), right: pct(a.contribution) }))} /></div>
             <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border-soft pt-2" data-testid="performance-disclosures">
               <span className={muted}>Securities only</span>
@@ -155,35 +172,58 @@ export function AnalyticsView() {
           </Card>
           <Card>
             <CardTitle>Whole-portfolio risk</CardTitle>
-            <Metric k="Expected return" v={pct(pf.risk.expected_return)} />
-            <Metric k="Volatility" v={pct(pf.risk.volatility)} />
-            <Metric k="1y 95% VaR" v={money(pf.risk.var_95_1y)} />
-            <Metric k="Stress (GFC)" v={`${pct(pf.risk.stress_test?.gfc_2008?.impact_pct)} · ${money(pf.risk.stress_test?.gfc_2008?.impact_value)}`} />
+            <Metric k="Expected return" v={orNA(pf.risk.expected_return, (v) => pct(v))} />
+            <Metric k="Volatility" v={orNA(pf.risk.volatility, (v) => pct(v))} />
+            <Metric k="1y 95% VaR" v={orNA(pf.risk.var_95_1y, (v) => money(v))} />
+            <Metric k="Stress (GFC)" v={pf.risk.stress_test?.gfc_2008 ? `${pct(pf.risk.stress_test.gfc_2008.impact_pct)} · ${money(pf.risk.stress_test.gfc_2008.impact_value)}` : NA} />
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <span className={warnChip}>estimate</span>
+              <span className={muted}>{pf.risk.returns_basis} returns</span>
+              <span className={muted}>fixed scenario shocks</span>
+            </div>
           </Card>
           <Card>
-            <CardTitle>Drift & tax</CardTitle>
+            <CardTitle>Drift</CardTitle>
             <Metric k="Mandates monitored" v={pf.drift.mandates_monitored} />
             <Metric k="Breaching tolerance" v={pf.drift.mandates_breached} accent={pf.drift.mandates_breached ? "critical" : undefined} />
-            <Metric k="Harvestable losses" v={money(pf.tax.harvestable_losses)} />
-            <Metric k="Estimated tax alpha" v={money(pf.tax.estimated_tax_alpha)} accent="positive" />
+          </Card>
+          <Card className="cq-sm:col-span-2 cq-md:col-span-3">
+            <CardTitle>Against benchmarks</CardTitle>
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              <span className={muted}>each household against its own</span>
+              <span className={muted}>no book benchmark</span>
+            </div>
+            <div data-testid="analytics-benchmarks">
+              <Table head={["Client", "Window", "Return", "Benchmark", "Benchmark return", "Difference"]}
+                rows={pf.performance.against_benchmarks.map((r: any) => [
+                  r.household,
+                  r.from ? `${r.from} to ${r.to}` : "—",
+                  orNA(r.return, (v) => pct(v)),
+                  r.benchmark ?? "—",
+                  orNA(r.benchmark_return, (v) => pct(v)),
+                  r.not_compared
+                    ? <span key="why" className={warnChip}>{NOT_COMPARED[r.not_compared] ?? r.not_compared}{r.uncovered_accounts.length ? `: ${r.uncovered_accounts.join(", ")}` : ""}</span>
+                    : pct(r.alpha),
+                ])} />
+            </div>
           </Card>
           <Card>
             <CardTitle>Goals-based projections</CardTitle>
             <Metric k="Goals tracked" v={pf.goals.total} />
             <Metric k="On track" v={pf.goals.on_track} />
-            <Metric k="Avg probability" v={pf.goals.avg_probability === null ? "—" : pct(pf.goals.avg_probability, 0)} />
+            <Metric k="Avg probability" v={orNA(pf.goals.avg_probability, (v) => pct(v, 0))} />
           </Card>
           <Card>
             <CardTitle>Values / ESG alignment</CardTitle>
-            <Metric k="Not excluded by tag, no provider" v={pct(pf.esg.alignment_score, 0)} accent={pf.esg.alignment_score >= 0.95 ? "positive" : "critical"} />
+            <Metric k="Not excluded by tag, no provider" v={orNA(pf.esg.alignment_score, (v) => pct(v, 0))} accent={pf.esg.alignment_score == null ? undefined : pf.esg.alignment_score >= 0.95 ? "positive" : "critical"} />
             <Metric k="Equity value" v={money(pf.esg.equity_value)} />
             <Metric k="Excluded / conflicting" v={money(pf.esg.excluded_value)} accent={pf.esg.excluded_value ? "critical" : undefined} />
           </Card>
           <Card>
             <CardTitle>Alternatives</CardTitle>
             <Metric k="Alternatives value" v={money(pf.alternatives.value)} />
-            <Metric k="% of book" v={pct(pf.alternatives.pct_of_book, 0)} />
-            <Metric k="Illiquid" v={pct(pf.alternatives.illiquid_pct, 0)} />
+            <Metric k="% of book" v={orNA(pf.alternatives.pct_of_book, (v) => pct(v, 0))} />
+            <Metric k="Illiquid" v={orNA(pf.alternatives.illiquid_pct, (v) => pct(v, 0))} />
           </Card>
         </div>
       </Layer>
@@ -199,22 +239,28 @@ export function AnalyticsView() {
             <Metric k="Signals across the book" v={ad.opportunities.total} />
           </Card>
           <Card>
-            <CardTitle>Attrition / churn risk</CardTitle>
-            {ad.attrition.by_household.map((a: any, i: number) => (
-              <div key={i} className="mb-2">
-                <div className="flex justify-between gap-2 text-sm">
-                  <span className="text-ink-soft">{a.household}</span>
-                  <span className={`tabular-nums ${levelText(a.level)}`}>{titleCase(a.level)} {pct(a.risk, 0)}</span>
-                </div>
-                {a.factors.length > 0 && <div className="text-[11px] text-ink-muted">{a.factors.join(" · ")}</div>}
-              </div>
-            ))}
+            <CardTitle>Goal tracking</CardTitle>
+            <Metric k="Goals on track" v={`${ad.goal_tracking.on_track}/${ad.goal_tracking.total}`} />
+            <Metric k="Avg goal probability" v={orNA(ad.goal_tracking.avg_probability, (v) => pct(v, 0))} />
           </Card>
           <Card>
-            <CardTitle>Goal tracking & engagement</CardTitle>
-            <Metric k="Goals on track" v={`${ad.goal_tracking.on_track}/${ad.goal_tracking.total}`} />
-            <Metric k="Avg goal probability" v={ad.goal_tracking.avg_probability === null ? "—" : pct(ad.goal_tracking.avg_probability, 0)} />
-            <Metric k="Avg engagement" v={ad.engagement.avg_score === null ? "—" : pct(ad.engagement.avg_score, 0)} />
+            <CardTitle>Contact on record</CardTitle>
+            <Metric k="No meeting on record" v={ad.contact.no_meeting_on_record} />
+            <Metric k="No client message" v={ad.contact.no_client_message} />
+            <Metric k="Heirs not through their journey" v={ad.contact.heirs_not_through_journey} />
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <span className={muted}>attrition risk not assessed</span>
+              <span className={muted}>engagement score not assessed</span>
+            </div>
+          </Card>
+          <Card className="cq-sm:col-span-2 cq-md:col-span-3">
+            <CardTitle>By household</CardTitle>
+            <div data-testid="analytics-contact">
+              <Table head={["Client", "Meetings", "Client messages", "Heirs through journey", "Goals off track"]}
+                rows={ad.contact.by_household.map((c: any) => [
+                  c.household, c.meetings, c.client_messages, c.heirs ? `${c.heirs_journey_completed}/${c.heirs}` : "—", c.goals_off_track,
+                ])} />
+            </div>
           </Card>
         </div>
       </Layer>
@@ -226,83 +272,96 @@ export function AnalyticsView() {
             <CardTitle>Capacity & productivity</CardTitle>
             <Metric k="Agent runs" v={pr.capacity.agent_runs} />
             <Metric k="Decisions made" v={pr.capacity.decisions} />
-            <Metric k="Hours reclaimed" v={`${pr.capacity.hours_reclaimed}h`} accent="positive" />
+            <Metric k="Hours reclaimed" v={`${pr.capacity.hours_reclaimed}h`} />
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <span className={warnChip}>estimate</span>
+              <span className={muted}>{pr.capacity.minutes_per_decision} min a decision</span>
+            </div>
+          </Card>
+          <Card>
+            <CardTitle>Fees billed</CardTitle>
+            <div data-testid="fee-billing-position">
+              <Metric k="Billed" v={fees.billed === null ? "None on file" : money(fees.billed)} />
+              <Metric k="Unpaid" v={fees.unpaid === null ? "None on file" : money(fees.unpaid)} />
+              <Metric k="Held" v={fees.held === null ? "None on file" : money(fees.held)} />
+              {Object.entries(fees.by_segment).map(([s, v]: any) => <Metric key={s} k={titleCase(s)} v={money(v)} />)}
+              {fees.unattributed !== 0 && <Metric k="No household" v={money(fees.unattributed)} />}
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <span className={muted}>{period}</span>
+                <span className={muted}>advisory invoices less credit notes</span>
+                {fees.other_currency > 0 && <span className={warnChip}>{fees.other_currency} in another currency</span>}
+              </div>
+            </div>
+          </Card>
+          <Card>
+            <CardTitle>Net new money</CardTitle>
+            <div data-testid="analytics-net-new-money">
+              <Metric k="Money in" v={orNA(flows.money_in, (v) => money(v))} />
+              <Metric k="Deposits returned" v={orNA(flows.returned, (v) => money(v))} />
+              <Metric k="Payments out" v={orNA(flows.payments_out, (v) => money(v))} />
+              <Metric k="Transfers in" v={orNA(flows.transfers_in, (v) => money(v))} />
+              <Metric k="Transfers out" v={orNA(flows.transfers_out, (v) => money(v))} />
+              <Metric k="Net" v={orNA(flows.net, (v) => money(v))} />
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <span className={muted}>{period}</span>
+                <span className={muted}>{flows.movements} recorded movement(s)</span>
+                <span className={muted}>trades not counted</span>
+                {flows.other_currency > 0 && <span className={warnChip}>{flows.other_currency} in another currency</span>}
+                {flows.unvalued.map((u: any, i: number) => (
+                  <span key={i} className={warnChip}>No value: {[u.household, u.what, u.on].filter(Boolean).join(" · ")}</span>
+                ))}
+              </div>
+            </div>
           </Card>
           <Card>
             <CardTitle>Cost-to-serve & profitability</CardTitle>
-            <Metric k="Fee revenue" v={money(pr.cost_to_serve.revenue)} />
-            <Metric k="Revenue yield (ROA)"
-              v={pr.capacity.firm_aum > 0
-                ? `${Math.round((pr.cost_to_serve.revenue / pr.capacity.firm_aum) * 10000)} bps`
-                : "—"} />
-            <Metric k="Cost to serve" v={money(pr.cost_to_serve.cost)} />
-            <Metric k="Profit" v={money(pr.cost_to_serve.profit)} accent="positive" />
-            <Metric k="Firm margin" v={pct(pr.cost_to_serve.firm_margin, 0)} />
+            <div data-testid="analytics-profitability">
+              <Metric k="Cost to serve" v={NA} />
+              <Metric k="Profit" v={NA} />
+              <Metric k="Margin" v={NA} />
+              <Metric k="Revenue yield" v={NA} />
+              <Metric k="Lifetime value" v={NA} />
+              <div className="mt-2"><span className={muted}>no cost on file</span></div>
+            </div>
           </Card>
           <Card>
-            <CardTitle>Growth & referral</CardTitle>
+            <CardTitle>Pipeline & onboarding</CardTitle>
             <Metric k="Onboarding pipeline" v={pr.growth.pipeline_cases} />
-            <Metric k="Net New Assets (NNA)" v={money(pr.growth.net_new_assets ?? 0)} accent={pr.growth.net_new_assets > 0 ? "positive" : undefined} />
-            <Metric k="Consolidation opportunity" v={money(pr.growth.consolidation_opportunity)} />
-            <Metric k="Referral-ready clients" v={pr.growth.referral_ready_clients} />
-            <Metric k="NIGO rate" v={pr.growth.nigo_rate != null ? `${Math.round((pr.growth.nigo_rate ?? 0) * 100)}%` : "—"} />
-          </Card>
-          <Card className="cq-sm:col-span-2">
-            <CardTitle>Fee & margin by segment</CardTitle>
-            <Table head={["Segment", "Revenue", "Rate (bps)", "Margin"]}
-              rows={Object.entries(pr.fee_margin?.by_segment || {}).map(([s, v]: any) => [
-                titleCase(s),
-                money(v.revenue),
-                `${Math.round(v.effective_rate * 10000)} bps`,
-                pct(v.margin, 0),
-              ])} />
-            <div className="mt-3 flex flex-wrap gap-1.5" data-testid="fee-billing-position">
-              <span className={muted}>revenue is an estimate from segment rates</span>
-              <span className={muted}>
-                Billed this year {pr.fee_margin.billed_this_year == null ? "—" : money(pr.fee_margin.billed_this_year)}
-              </span>
-              {pr.fee_margin.fee_at_risk != null && (
-                <span className={pr.fee_margin.fee_at_risk > 0 ? warnChip : muted}>
-                  Unpaid {money(pr.fee_margin.unpaid)} · held {money(pr.fee_margin.held)}
-                </span>
-              )}
-            </div>
+            <Metric k="NIGO rate" v={orNA(pr.growth.nigo_rate, (v) => `${Math.round(v * 100)}%`)} />
           </Card>
           <Card>
             <CardTitle>M&A / book integration</CardTitle>
             <Metric k="Acquisitions" v={pr.book_integration.acquisitions} />
             <Metric k="Committed" v={pr.book_integration.committed} />
             <Metric k="Open conflicts" v={pr.book_integration.open_conflicts} />
-            <Metric k="Recon. progress" v={pct(pr.book_integration.reconciliation_progress, 0)} />
+            <Metric k="Recon. progress" v={orNA(pr.book_integration.reconciliation_progress, (v) => pct(v, 0))} />
           </Card>
         </div>
       </Layer>
 
-      {/* 2.6 Adoption & ROI */}
-      <Layer active={tab === "adoption"} title="Adoption & ROI" icon={Zap}>
+      {/* 2.6 Adoption */}
+      <Layer active={tab === "adoption"} title="Adoption" icon={Zap}>
         {adoptionLoading || !adoptionData ? (
           <SkeletonList count={2} />
         ) : (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 cq-sm:grid-cols-3 cq-md:grid-cols-5" data-testid="adoption-summary">
-              <Kpi icon={Users} label="Active advisers" value={adoptionData.summary.total_advisers_active} />
+            <div className="grid grid-cols-2 gap-3 cq-sm:grid-cols-4" data-testid="adoption-summary">
+              <Kpi icon={Users} label="People deciding" value={adoptionData.summary.people_deciding} />
               <Kpi icon={Activity} label="Agent runs" value={adoptionData.summary.total_agent_runs} />
               <Kpi icon={CheckCircle2} label="Decisions made" value={adoptionData.summary.total_decisions} />
-              <Kpi icon={Clock} label="Hours saved" value={`${adoptionData.summary.hours_saved}h`} accent="positive" />
-              <Kpi icon={PiggyBank} label="Cost displaced" value={money(adoptionData.summary.cost_displaced_usd)} accent="positive"
-                hint="Analyst time at $75/h" />
+              <Kpi icon={Clock} label="Hours reclaimed" value={`${adoptionData.summary.hours_reclaimed}h`} />
             </div>
 
             <div className="flex flex-wrap gap-1.5" data-testid="adoption-basis">
               <span className={warnChip}>estimate</span>
-              <span className={muted}>25 min a decision</span>
-              <span className={muted}>15 min an agent run</span>
-              <span className={muted}>$75 an hour</span>
+              <span className={muted}>{adoptionData.summary.minutes_per_decision} min a decision</span>
+              <span className={muted}>runs not counted</span>
+              <span className={muted}>cost displaced not assessed</span>
             </div>
 
             <div className="grid gap-4 cq-md:grid-cols-2">
               <Card>
-                <CardTitle>Agent usage & adviser uptake</CardTitle>
+                <CardTitle>Agent usage & uptake</CardTitle>
                 {adoptionData.by_agent.length === 0 ? (
                   <div className="py-4 text-center text-sm text-ink-muted">No agent runs recorded yet.</div>
                 ) : (
@@ -321,11 +380,11 @@ export function AnalyticsView() {
                                   {pct(a.approval_rate ?? 0, 0)} approved
                                 </span>
                               )}
-                              <span>{a.advisers_using} adviser{a.advisers_using !== 1 ? "s" : ""}</span>
+                              <span>{a.advisers_using} deciding</span>
                             </div>
                           </div>
                           <Bar value={Math.min(uptakePct * 100, 100)} />
-                          <div className="mt-0.5 text-[10px] text-ink-muted">{pct(uptakePct, 0)} adviser uptake</div>
+                          <div className="mt-0.5 text-[10px] text-ink-muted">{pct(uptakePct, 0)} of people deciding</div>
                         </div>
                       );
                     })}
@@ -334,7 +393,7 @@ export function AnalyticsView() {
               </Card>
 
               <Card>
-                <CardTitle>Adviser engagement leaderboard</CardTitle>
+                <CardTitle>Decisions by person</CardTitle>
                 {adoptionData.by_adviser.length === 0 ? (
                   <div className="py-4 text-center text-sm text-ink-muted">No decisions recorded yet.</div>
                 ) : (
@@ -342,7 +401,7 @@ export function AnalyticsView() {
                     <table className="w-full text-sm">
                       <thead className="text-xs uppercase tracking-wide text-ink-muted">
                         <tr>
-                          <th className="py-1.5 text-left">Adviser</th>
+                          <th className="py-1.5 text-left">Person</th>
                           <th className="py-1.5 text-right">Decisions</th>
                           <th className="py-1.5 text-right">Approval</th>
                           <th className="py-1.5 text-right">Agents used</th>
@@ -429,7 +488,7 @@ export function AnalyticsView() {
                     <th className={th}>Adviser</th>
                     <th className={`${th} text-right`}>AUM</th>
                     <th className={`${th} text-right`}>Households</th>
-                    <th className={`${th} text-right`}>Recs approved (90d)</th>
+                    <th className={`${th} text-right`}>Proposals approved (90d)</th>
                     <th className={`${th} text-right`}>Meetings (90d)</th>
                   </tr>
                 </thead>
@@ -463,7 +522,7 @@ export function AnalyticsView() {
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3 cq-md:grid-cols-4" data-testid="onboarding-summary">
               <Kpi icon={ClipboardList} label="Total cases" value={obData.total_cases} />
-              <Kpi icon={CheckCircle2} label="First-pass yield" value={`${Math.round(obData.first_pass_yield * 100)}%`} accent="positive" />
+              <Kpi icon={CheckCircle2} label="First-pass yield" value={orNA(obData.first_pass_yield, (v) => `${Math.round(v * 100)}%`)} />
               <Kpi icon={AlertTriangle} label="NIGO cases" value={obData.nigo.total} accent={obData.nigo.total > 0 ? "critical" : undefined} />
               <Kpi icon={Clock} label="EDD backlog" value={obData.edd_backlog.pending_count} accent={obData.edd_backlog.pending_count > 0 ? "critical" : undefined} />
             </div>
@@ -486,11 +545,11 @@ export function AnalyticsView() {
                 <CardTitle>Cycle time (approved cases)</CardTitle>
                 <div className="mb-3 flex gap-4">
                   <div className="text-center">
-                    <div className="text-xl font-semibold tabular-nums text-ink">{obData.cycle_time.overall_p50_days}d</div>
+                    <div className="text-xl font-semibold tabular-nums text-ink">{orNA(obData.cycle_time.overall_p50_days, (v) => `${v}d`)}</div>
                     <div className="text-[11px] text-ink-muted">P50</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-xl font-semibold tabular-nums text-ink">{obData.cycle_time.overall_p90_days}d</div>
+                    <div className="text-xl font-semibold tabular-nums text-ink">{orNA(obData.cycle_time.overall_p90_days, (v) => `${v}d`)}</div>
                     <div className="text-[11px] text-ink-muted">P90</div>
                   </div>
                 </div>
@@ -498,7 +557,8 @@ export function AnalyticsView() {
                   <Table
                     head={["Type", "Count", "P50", "P90"]}
                     rows={obData.cycle_time.by_registration_type.map((r: any) => [
-                      r.registration_type.replace(/_/g, " "), r.count, `${r.p50_days}d`, `${r.p90_days}d`,
+                      r.registration_type.replace(/_/g, " "), r.count,
+                      orNA(r.p50_days, (v) => `${v}d`), orNA(r.p90_days, (v) => `${v}d`),
                     ])}
                   />
                 ) : (
@@ -518,8 +578,8 @@ export function AnalyticsView() {
                   }))} />
                 )}
                 <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border-soft pt-2">
-                  <span className={muted}>NIGO rate {Math.round(obData.nigo.rate * 100)}%</span>
-                  <span className={muted}>first-pass yield {Math.round(obData.first_pass_yield * 100)}%</span>
+                  <span className={muted}>NIGO rate {obData.nigo.rate == null ? "not assessed" : `${Math.round(obData.nigo.rate * 100)}%`}</span>
+                  <span className={muted}>first-pass yield {obData.first_pass_yield == null ? "not assessed" : `${Math.round(obData.first_pass_yield * 100)}%`}</span>
                 </div>
               </Card>
 
@@ -662,10 +722,11 @@ export function AnalyticsView() {
           </Card>
           <Card>
             <CardTitle>Data quality</CardTitle>
-            <Metric k="Score" v={pct(rd.data_quality.score, 0)} accent="positive" />
-            <Metric k="Completeness" v={pct(rd.data_quality.completeness, 0)} />
-            <Metric k="Timeliness" v={pct(rd.data_quality.timeliness, 0)} />
-            <Metric k="Avg confidence" v={pct(rd.data_quality.avg_confidence, 0)} />
+            <Metric k="Score" v={orNA(rd.data_quality.score, (v) => pct(v, 0))} />
+            <Metric k="Completeness" v={orNA(rd.data_quality.completeness, (v) => pct(v, 0))} />
+            <Metric k="Timeliness" v={orNA(rd.data_quality.timeliness, (v) => pct(v, 0))} />
+            <Metric k="Avg confidence" v={orNA(rd.data_quality.avg_confidence, (v) => pct(v, 0))} />
+            <div className="mt-2"><span className={muted}>platform score weights</span></div>
           </Card>
           <Card>
             <CardTitle>Agent performance</CardTitle>

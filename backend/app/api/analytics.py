@@ -52,7 +52,7 @@ async def get_risk_data(firm: Firm = Depends(current_firm), db: AsyncSession = D
 
 @router.get("/adoption")
 async def get_adoption(firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
-    """Layer 2.6 — Agent adoption, feature uptake, per-adviser engagement, and ROI metrics."""
+    """Layer 2.6 — Agent adoption, uptake, decisions by person and the estimated hours reclaimed."""
     return await adoption.compute(db, firm.id)
 
 
@@ -83,16 +83,17 @@ async def get_onboarding_metrics(firm: Firm = Depends(current_firm), db: AsyncSe
 
     m = onboarding_metrics.compute(list(cases), parties_by_case={}, disclosures_by_case={}, transfers_by_case={}, now=now)
     ct = m["cycle_time_days"]
+    # Nothing finished is not a cycle of no days or a yield of nothing: each is None until there is one (B-504).
     cycle_times = [
-        {"registration_type": rt, "count": s["n"], "p50_days": s["p50"] or 0.0, "p90_days": s["p90"] or 0.0}
+        {"registration_type": rt, "count": s["n"], "p50_days": s["p50"], "p90_days": s["p90"]}
         for rt, s in ct["by_registration_type"].items()
     ]
-    overall_p50 = ct["intake_to_activation"]["p50"] or 0.0
-    overall_p90 = ct["intake_to_activation"]["p90"] or 0.0
+    overall_p50 = ct["intake_to_activation"]["p50"]
+    overall_p90 = ct["intake_to_activation"]["p90"]
 
     nigo_count = sum(1 for c in cases if getattr(c, "nigo_flag", False))
     fpy = m["quality"]["first_pass_yield_pct"]
-    first_pass_yield = round(fpy / 100, 3) if fpy is not None else 0.0
+    first_pass_yield = round(fpy / 100, 3) if fpy is not None else None
 
     # NIGO root-cause breakdown
     nigo_causes: dict[str, int] = {}
@@ -138,7 +139,7 @@ async def get_onboarding_metrics(firm: Firm = Depends(current_firm), db: AsyncSe
         "first_pass_yield": first_pass_yield,
         "nigo": {
             "total": nigo_count,
-            "rate": round(nigo_count / total, 3) if total else 0.0,
+            "rate": round(nigo_count / total, 3) if total else None,
             "by_root_cause": nigo_causes,
         },
         "abandonment": {
@@ -255,19 +256,23 @@ async def get_scorecards(firm: Firm = Depends(current_firm), db: AsyncSession = 
             )).scalar_one()
             aum = float(aum_row)
 
-        # Recommendations approved in last 90 days.
+        # The proposals this person approved in the last 90 days, whether or not they have since been carried out.
+        # Counting the firm's under every adviser gave each of them work they never did (B-504).
         from datetime import timedelta
         from app.core.db import utcnow
-        since = utcnow() - timedelta(days=90)
+        now = utcnow()
+        since = now - timedelta(days=90)
         approved_count = (await db.execute(
             select(func.count(Recommendation.id)).where(
                 Recommendation.firm_id == firm.id,
-                Recommendation.status == RecommendationStatus.APPROVED,
-                Recommendation.updated_at >= since,
+                Recommendation.decided_by == adv.id,
+                Recommendation.status.in_([RecommendationStatus.APPROVED, RecommendationStatus.MODIFIED,
+                                           RecommendationStatus.EXECUTED]),
+                Recommendation.decided_at >= since,
             )
         )).scalar_one()
 
-        # Meetings in last 90 days for these households.
+        # Meetings dated in the last 90 days for these households: one still to come is not in it.
         meeting_count = 0
         if household_ids:
             meeting_count = (await db.execute(
@@ -275,6 +280,7 @@ async def get_scorecards(firm: Firm = Depends(current_firm), db: AsyncSession = 
                     Meeting.firm_id == firm.id,
                     Meeting.household_id.in_(household_ids),
                     Meeting.scheduled_at >= since,
+                    Meeting.scheduled_at <= now,
                 )
             )).scalar_one()
 

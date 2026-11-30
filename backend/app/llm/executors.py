@@ -5132,25 +5132,44 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
 
     async def read_analytics(self, inputs: dict[str, Any]) -> dict[str, Any]:
         """The Analytics page's headline figures (aurea_core.analytics.overview)."""
+        from app.aurea_core import markets
         from app.aurea_core.analytics import overview
 
         firm = await self._firm()
         full = await overview.compute_all(self.session, self.firm_id)
-        h = full["headline"]
+        h, period = full["headline"], full["period"]
+        money = lambda v: markets.money(v, firm.base_currency)  # noqa: E731
         bits = []
         if h.get("firm_aum") is not None:
-            bits.append(f"AUM {h['firm_aum']:,.0f} {firm.base_currency}")
+            bits.append(f"AUM {money(h['firm_aum'])}")
         bits.append(f"{h.get('clients', 0)} client household(s)")
         if h.get("data_quality_score") is not None:
             bits.append(f"data quality {h['data_quality_score']}")
         if h.get("drift_breaches"):
             bits.append(f"{h['drift_breaches']} mandate(s) outside tolerance")
-        # What each figure rests on, so no surface shows an estimate or a client's own declaration bare.
-        fee_basis = (full["practice"].get("fee_margin") or {}).get("fee_revenue_basis") or "estimate"
-        bases = {"fee_revenue": fee_basis, "firm_margin": "estimate (built on estimated revenue)",
-                 "firm_wallet_share": "declared", "consolidation_opportunity": "declared"}
-        return {"headline": h, "bases": bases, "currency": firm.base_currency,
-                "message": "Headline figures: " + "; ".join(bits) + "."}
+        span = f"in the 12 months to {period['to']}"
+        bits.append(f"fees billed {span} {money(h['fees_billed'])} (advisory invoices less credit notes)"
+                    if h["fees_billed"] is not None else f"no invoice on file {span}, so fees billed are not stated")
+        flows = full["practice"]["growth"]["net_new_money"]
+        if flows["net"] is None:
+            bits.append(f"net new money not assessed ({(flows['not_assessed'] or '').removeprefix('Not assessed: ').rstrip('.')})")
+        else:
+            bits.append(f"net new money {span} {money(flows['net'])} from recorded money movements, trades not counted"
+                        + (f", {len(flows['unvalued'])} movement(s) with no value left out" if flows["unvalued"] else "")
+                        + (f", {flows['other_currency']} in another currency left out" if flows["other_currency"] else ""))
+        wallet = full["client_intelligence"]["wallet_share"]
+        bits.append(f"{money(h['held_away_on_file'])} held away on file for {wallet['households_on_file']} household(s), "
+                    f"wallet share not assessed for the other {wallet['households_not_assessed']}"
+                    if h["held_away_on_file"] is not None else "nothing held away on file, so wallet share is not assessed")
+        # What each figure rests on, so no surface shows a figure bare.
+        bases = {"fees_billed": "invoices, 12 months", "net_new_money": "recorded movements, 12 months",
+                 "held_away_on_file": "on file", "wallet_share_on_file": "on file",
+                 "total_return": "securities, gross"}
+        return {"headline": h, "bases": {k: v for k, v in bases.items() if h.get(k) is not None}, "period": period,
+                "currency": firm.base_currency,
+                "message": "Headline figures: " + "; ".join(bits)
+                           + ". Cost to serve, margin, lifetime value and attrition risk are not assessed: nothing is on "
+                             "file to work them from."}
 
     def _start_args(self, inputs: dict[str, Any]) -> dict[str, Any]:
         return {k: inputs.get(k) for k in ("prospect_name", "registration_type", "segment", "risk_preference",

@@ -182,15 +182,17 @@ function HouseholdPerformance({ householdId }: { householdId: string }) {
 const INVESTOR_CLASS_LABEL: Record<string, string> = { accredited: "Accredited investor", qualified_purchaser: "Qualified purchaser" };
 
 function WalletShareTile({ heldAway, totalValue, investorClass }: { heldAway: number; totalValue: number; investorClass?: string | null }) {
-  const total = totalValue + heldAway;
-  const share = total > 0 ? totalValue / total : 1;
+  // Nothing on file held away is not a share of 100%: it is not assessed (B-504).
+  const share = heldAway > 0 ? totalValue / (totalValue + heldAway) : null;
   return (
     <div className="card p-4">
       <div className="tile-label">Wallet share</div>
-      <div className="mt-1 text-2xl font-semibold tabular-nums text-ink">{Math.round(share * 100)}%</div>
+      {share === null
+        ? <div className="mt-1 text-lg text-ink-muted">Not assessed</div>
+        : <div className="mt-1 text-2xl font-semibold tabular-nums text-ink">{Math.round(share * 100)}%</div>}
       {/* Held-away assets are what the client told us about, not custodied: called declared (rule 7). */}
       <div className="mt-0.5 text-[11px] text-ink-muted tabular-nums">
-        {heldAway > 0 ? `${money(heldAway)} declared held away` : "None declared held away"}
+        {heldAway > 0 ? `${money(heldAway)} declared held away` : "None on file held away"}
       </div>
       {/* A certification a person recorded from its document (aurea_core/shelf.py), never the managed value (B-125). */}
       {investorClass && <div className={`${chip} mt-1 text-[10px]`}>{INVESTOR_CLASS_LABEL[investorClass] ?? investorClass}</div>}

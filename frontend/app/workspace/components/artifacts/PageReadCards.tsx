@@ -222,19 +222,24 @@ export interface AnalyticsPayload {
   currency: string;
   headline: Record<string, number | boolean | null>;
   bases: Record<string, string>;
+  period?: { from: string; to: string };
 }
 
+// A row is drawn only where the answer carries its key, so an older answer's worked-up figures (fee revenue,
+// margin, attrition) are not drawn again (B-504).
 const FIGURES: { key: string; label: string; kind: "money" | "pct" | "num" | "ok" }[] = [
   { key: "firm_aum", label: "Assets under management", kind: "money" },
   { key: "clients", label: "Households", kind: "num" },
-  { key: "firm_wallet_share", label: "Wallet share", kind: "pct" },
-  { key: "consolidation_opportunity", label: "Consolidation opportunity", kind: "money" },
+  { key: "fees_billed", label: "Fees billed", kind: "money" },
+  { key: "net_new_money", label: "Net new money", kind: "money" },
+  { key: "held_away_on_file", label: "Held away on file", kind: "money" },
+  { key: "wallet_share_on_file", label: "Wallet share", kind: "pct" },
   { key: "total_return", label: "Total return", kind: "pct" },
   { key: "drift_breaches", label: "Mandates outside tolerance", kind: "num" },
   { key: "goals_on_track_pct", label: "Goals on track", kind: "pct" },
-  { key: "attrition_high", label: "High attrition risk", kind: "num" },
-  { key: "fee_revenue", label: "Fee revenue", kind: "money" },
-  { key: "firm_margin", label: "Margin", kind: "pct" },
+  { key: "cost_to_serve", label: "Cost to serve", kind: "money" },
+  { key: "margin", label: "Margin", kind: "pct" },
+  { key: "lifetime_value", label: "Lifetime value", kind: "money" },
   { key: "data_quality_score", label: "Data quality", kind: "pct" },
   { key: "ledger_valid", label: "Decision ledger", kind: "ok" },
 ];
@@ -242,7 +247,7 @@ const FIGURES: { key: string; label: string; kind: "money" | "pct" | "num" | "ok
 export function AnalyticsCard({ result }: { result: AnalyticsPayload }) {
   const h = result.headline;
   const show = (kind: string, v: any) => {
-    if (v === null || v === undefined) return "—";
+    if (v === null || v === undefined) return <span className="text-ink-muted">not assessed</span>;
     if (kind === "money") return money(v, result.currency);
     if (kind === "pct") return pct(v);
     if (kind === "ok") return v ? <span className="text-ok">verifies</span> : <span className="text-crit">broken</span>;
@@ -250,6 +255,11 @@ export function AnalyticsCard({ result }: { result: AnalyticsPayload }) {
   };
   return (
     <Frame title="Analytics" count={result.currency} testId="analytics-card">
+      {result.period && (
+        <div className="flex flex-wrap gap-1.5 border-b border-border-soft px-3 py-1.5">
+          <Chip>{result.period.from} to {result.period.to}</Chip>
+        </div>
+      )}
       <table className="w-full text-sm">
         <tbody className="divide-y divide-border-soft">
           {FIGURES.filter((f) => f.key in h).map((f) => (
@@ -257,7 +267,7 @@ export function AnalyticsCard({ result }: { result: AnalyticsPayload }) {
               <td className="px-3 py-1.5 text-ink">{f.label}</td>
               <td className="px-3 py-1.5 text-right font-mono text-xs tabular-nums text-ink">{show(f.kind, h[f.key])}</td>
               <td className="px-3 py-1.5 text-right">
-                {result.bases[f.key] && <Chip tone="text-warn">{result.bases[f.key].split(" ")[0]}</Chip>}
+                {result.bases[f.key] && <Chip>{result.bases[f.key]}</Chip>}
               </td>
             </tr>
           ))}

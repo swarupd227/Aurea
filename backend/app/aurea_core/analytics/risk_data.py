@@ -20,7 +20,8 @@ from app.provenance.ledger import ledger_count, verify_chain
 
 async def compute(session: AsyncSession, firm_id: uuid.UUID, brains: list[dict] | None = None) -> dict:
     # ── Conduct surveillance ──
-    flags = (await session.execute(select(SurveillanceFlag).where(SurveillanceFlag.firm_id == firm_id))).scalars().all()
+    flags = (await session.execute(select(SurveillanceFlag).where(
+        SurveillanceFlag.firm_id == firm_id, SurveillanceFlag.resolved.is_(False)))).scalars().all()
     by_sev: dict[str, int] = {}
     by_cat: dict[str, int] = {}
     for f in flags:
@@ -58,10 +59,14 @@ async def compute(session: AsyncSession, firm_id: uuid.UUID, brains: list[dict] 
     today = await firm_time.today_of(session, firm_id)
     fresh = sum(1 for p in latest if (today - p.as_of).days <=
                 (PRIVATE_MAX_STALE_DAYS if p.instrument_id in private_ids else PRICE_FRESH_DAYS))
-    completeness = with_lineage / n
-    timeliness = fresh / (len(latest) or 1)
-    accuracy = real / (len(latest) or 1)
-    dq_score = round((completeness * 0.3 + timeliness * 0.25 + accuracy * 0.2 + avg_conf * 0.25), 3)
+    # With no holding, or no price, there is nothing to score: not assessed, never 0%.
+    completeness = with_lineage / n if holdings else None
+    avg_conf = avg_conf if holdings else None
+    timeliness = fresh / len(latest) if latest else None
+    accuracy = real / len(latest) if latest else None
+    dq_score = (round((completeness * 0.3 + timeliness * 0.25 + accuracy * 0.2 + avg_conf * 0.25), 3)
+                if holdings and latest else None)
+    _r = lambda v: None if v is None else round(v, 3)  # noqa: E731
 
     # ── Agent performance (reuse the evaluation harness) ──
     evals = await latest_evaluations(session, firm_id)
@@ -74,11 +79,12 @@ async def compute(session: AsyncSession, firm_id: uuid.UUID, brains: list[dict] 
     return {
         "conduct": {"open_flags": len(flags), "by_severity": by_sev, "by_category": by_cat},
         "aml": {"by_status": aml, "total_hits": hits},
-        "data_quality": {"score": dq_score, "completeness": round(completeness, 3),
-                         "timeliness": round(timeliness, 3), "accuracy": round(accuracy, 3),
-                         "avg_confidence": round(avg_conf, 3), "holdings": len(holdings)},
+        "data_quality": {"score": dq_score, "completeness": _r(completeness),
+                         "timeliness": _r(timeliness), "accuracy": _r(accuracy),
+                         "avg_confidence": _r(avg_conf), "holdings": len(holdings),
+                         "weights": {"completeness": 0.3, "timeliness": 0.25, "accuracy": 0.2, "avg_confidence": 0.25}},
         "agent_performance": {"agents_evaluated": len(evals), "healthy": healthy,
                               "avg_quality": round(sum(e["quality_score"] for e in evals) / len(evals), 3) if evals else None,
                               "by_agent": evals},
-        "audit": {"ledger_entries": entries, "chain_valid": chain["valid"], "reconstructable": True},
+        "audit": {"ledger_entries": entries, "chain_valid": chain["valid"]},
     }

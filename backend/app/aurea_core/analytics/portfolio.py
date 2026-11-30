@@ -1,4 +1,9 @@
-"""Layer 2.2 — Portfolio & investment analytics (Analytics Companion §2.2)."""
+"""Layer 2.2 — Portfolio & investment analytics (Analytics Companion §2.2).
+
+The book has no benchmark of its own, so none is compared with it: each household is set beside its own, as
+`performance.household_performance` measures it, and the difference is shown only where the two match (B-504).
+Unrealised gains and losses are market value less the cost on file; a holding with no cost is counted and left out.
+No tax figure is worked here: the tax pages read each market's own engine."""
 from __future__ import annotations
 
 import uuid
@@ -11,6 +16,7 @@ from app.aurea_core import firm_time, ips, performance, planning
 from app.aurea_core.analytics._common import gather_brains, goal_projections_all, positions_of
 from app.models.graph import Account, Mandate
 from app.models.portfolio import Holding, Instrument, ModelPortfolio, TargetAllocation
+from app.models.tenant import Firm
 
 
 async def _drift_summary(session: AsyncSession, firm_id: uuid.UUID) -> dict:
@@ -69,6 +75,52 @@ async def _drift_summary(session: AsyncSession, firm_id: uuid.UUID) -> dict:
             "by_mandate": sorted(rows, key=lambda r: -r["max_drift"])}
 
 
+async def _against_benchmarks(session: AsyncSession, firm_id: uuid.UUID, brains: list[dict]) -> list[dict]:
+    """Each household beside its own benchmark, over its own measured window. `not_compared` names why a difference
+    is not shown: the return or the benchmark could not be measured, an account has no benchmark (named), the
+    benchmark is in another currency than a holding, or `performance` itself withheld it."""
+    instruments = {i.symbol: i for i in (await session.execute(
+        select(Instrument).where(Instrument.firm_id == firm_id))).scalars().all()}
+    rows = []
+    for b in brains:
+        if not b.get("accounts"):
+            continue
+        perf = await performance.household_performance(session, uuid.UUID(b["household"]["id"]), firm_id=firm_id)
+        spec_of = {}
+        for acc in b["accounts"]:
+            account = await session.get(Account, uuid.UUID(acc["id"]))
+            mandate = await session.get(Mandate, account.mandate_id) if account and account.mandate_id else None
+            model = await session.get(ModelPortfolio, mandate.model_portfolio_id) if mandate and mandate.model_portfolio_id else None
+            spec_of[acc["id"]] = model.benchmark_symbol if model else None
+        invested = [a for a in b["accounts"] if any(p["market_value"] > 0 for p in a.get("positions", []))]
+        uncovered = [a["name"] for a in invested if not spec_of.get(a["id"])]
+        held = {instruments[p["instrument"]].currency for a in invested for p in a.get("positions", [])
+                if p["instrument"] in instruments}
+        marks = {instruments[s].currency for a in invested for s, _ in performance.parse_benchmark(spec_of.get(a["id"]))
+                 if s in instruments}
+        label = perf.get("benchmark_label") or perf.get("benchmark_unmeasured")
+        benchmark, alpha = perf.get("benchmark_return"), perf.get("alpha")
+        if perf.get("twr") is None:
+            why, benchmark = "return_not_measured", None
+        elif not any(spec_of.values()):
+            why = "no_benchmark"
+        elif marks and len(held | marks) > 1:
+            why, benchmark = "other_currency", None
+        elif uncovered:
+            why = "accounts_without_benchmark"
+        elif benchmark is None:
+            why = "benchmark_not_measured"
+        elif alpha is None:
+            why = "not_like_with_like"
+        else:
+            why = None
+        rows.append({"household": b["household"]["name"], "household_id": b["household"]["id"],
+                     "return": perf.get("twr"), "from": perf.get("start"), "to": perf.get("end"),
+                     "benchmark": label, "benchmark_return": benchmark, "alpha": None if why else alpha,
+                     "not_compared": why, "uncovered_accounts": uncovered})
+    return sorted(rows, key=lambda r: (r["alpha"] is None, -(r["alpha"] or 0.0), r["household"]))
+
+
 async def compute(session: AsyncSession, firm_id: uuid.UUID, brains: list[dict] | None = None) -> dict:
     brains = brains if brains is not None else await gather_brains(session, firm_id)
     instruments = {
@@ -76,11 +128,9 @@ async def compute(session: AsyncSession, firm_id: uuid.UUID, brains: list[dict] 
     }
 
     total_mv = total_cost = 0.0
-    class_gain: dict[str, float] = {}
-    class_cost: dict[str, float] = {}
     by_class_mv: dict[str, float] = {}
-    harvestable = 0.0
-    unrealised_gains = 0.0
+    gains = losses = 0.0
+    with_cost = without_cost = 0
     alt_value = alt_illiquid = 0.0
     esg_equity = esg_excluded = 0.0
 
@@ -90,15 +140,17 @@ async def compute(session: AsyncSession, firm_id: uuid.UUID, brains: list[dict] 
             mv, cost = p["market_value"], p["cost_basis"]
             cls = p["asset_class"]
             total_mv += mv
-            total_cost += cost
             by_class_mv[cls] = by_class_mv.get(cls, 0.0) + mv
-            class_gain[cls] = class_gain.get(cls, 0.0) + (mv - cost)
-            class_cost[cls] = class_cost.get(cls, 0.0) + cost
-            gain = mv - cost
-            if gain < 0:
-                harvestable += -gain
+            # No cost on file is not a cost of nothing: the holding is left out of the gain and counted.
+            if cost <= 0:
+                without_cost += 1
             else:
-                unrealised_gains += gain
+                with_cost += 1
+                total_cost += cost
+                if mv < cost:
+                    losses += cost - mv
+                else:
+                    gains += mv - cost
             inst = instruments.get(p["instrument"])
             tags = (inst.values_tags or {}) if inst else {}
             if cls == "alternatives" or (inst and inst.market_type == "private"):
@@ -112,11 +164,15 @@ async def compute(session: AsyncSession, firm_id: uuid.UUID, brains: list[dict] 
                     esg_excluded += mv
 
     allocation = {k: round(v, 2) for k, v in by_class_mv.items()}
-    from app.models.tenant import Firm
 
     firm = await session.get(Firm, firm_id)
-    risk = planning.portfolio_risk(allocation, total_mv, cma=planning.effective_cma(firm.settings if firm else None))
-    stress = planning.stress_test(allocation)
+    # The returns every projection runs on: the firm's, else its market's suggestion, else the platform's, and said.
+    assumed = planning.assumption_set(firm.settings if firm else None, firm.jurisdiction if firm else None)
+    if total_mv > 0:
+        risk = planning.portfolio_risk(allocation, total_mv, cma={k: tuple(v) for k, v in assumed["cma"].items()})
+        stress = planning.stress_test(allocation)
+    else:
+        risk, stress = {"expected_return": None, "volatility": None, "var_95_1y": None, "var_95_pct": None}, {}
 
     # Performance & attribution: the real linked return from `performance.py`, not the old
     # "today's holdings at the earliest price" figure. None means it could not be measured
@@ -129,43 +185,26 @@ async def compute(session: AsyncSession, firm_id: uuid.UUID, brains: list[dict] 
     goals = await goal_projections_all(brains, await firm_time.today_of(session, firm_id))
     on_track = sum(1 for g in goals if g["on_track"])
 
-    # Benchmark alpha over exactly the window the book was measured on.
-    mandates_with_bm = (
-        await session.execute(
-            select(Mandate).where(Mandate.firm_id == firm_id, Mandate.model_portfolio_id.isnot(None))
-        )
-    ).scalars().all()
-    benchmark_return: float | None = None
-    benchmark_symbol_used: str | None = None
-    for mb in mandates_with_bm:
-        mp = await session.get(ModelPortfolio, mb.model_portfolio_id)
-        bm_sym = getattr(mp, "benchmark_symbol", None) if mp else None
-        bm = await performance.benchmark_return(session, firm_id, bm_sym, perf["start"], perf["end"])
-        if bm is not None:
-            benchmark_return, benchmark_symbol_used = bm, bm_sym
-            break
-    alpha = round(total_return - benchmark_return, 4) if (
-        benchmark_return is not None and total_return is not None) else None
-
     return {
         "performance": {"total_return": total_return, "mwr": perf["mwr"],
                         "period": period, "months": perf["months"],
                         "market_value": round(total_mv, 2), "start_value": perf["start_value"],
-                        "cost_basis": round(total_cost, 2), "unrealised_gain": round(total_mv - total_cost, 2),
+                        "cost_basis": round(total_cost, 2) if with_cost else None,
+                        "unrealised_gain": round(gains - losses, 2) if with_cost else None,
+                        "unrealised_gains": round(gains, 2) if with_cost else None,
+                        "unrealised_losses": round(losses, 2) if with_cost else None,
+                        "holdings_without_cost": without_cost,
                         "attribution": perf["attribution"], "disclosures": perf["disclosures"],
-                        "benchmark_symbol": benchmark_symbol_used,
-                        "benchmark_return": benchmark_return, "alpha": alpha},
-        "risk": {**risk, "stress_test": stress, "allocation": allocation},
+                        "against_benchmarks": await _against_benchmarks(session, firm_id, brains)},
+        "risk": {**risk, "stress_test": stress, "allocation": allocation, "returns_basis": assumed["source"]},
         "drift": await _drift_summary(session, firm_id),
-        "tax": {"harvestable_losses": round(harvestable, 2), "unrealised_gains": round(unrealised_gains, 2),
-                "estimated_tax_alpha": round(harvestable * 0.28, 2)},  # at a 28% rate
         "goals": {"total": len(goals), "on_track": on_track,
                   "avg_probability": round(sum(g["probability"] for g in goals) / len(goals), 3) if goals else None,
                   "by_goal": goals},
         "esg": {"equity_value": round(esg_equity, 2), "excluded_value": round(esg_excluded, 2),
-                "alignment_score": round(1 - (esg_excluded / esg_equity), 3) if esg_equity else 1.0},
+                "alignment_score": round(1 - (esg_excluded / esg_equity), 3) if esg_equity else None},
         "alternatives": {"value": round(alt_value, 2),
-                         "pct_of_book": round(alt_value / total_mv, 4) if total_mv else 0.0,
+                         "pct_of_book": round(alt_value / total_mv, 4) if total_mv else None,
                          "illiquid_value": round(alt_illiquid, 2),
-                         "illiquid_pct": round(alt_illiquid / alt_value, 4) if alt_value else 0.0},
+                         "illiquid_pct": round(alt_illiquid / alt_value, 4) if alt_value else None},
     }

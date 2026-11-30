@@ -4,6 +4,9 @@
 Share of wallet = managed AUM / (managed AUM + held-away). The agent scans the book for
 households with significant held-away exposure and generates personalised consolidation
 talking-point memos, calibrated to each household's life stage, goals, and estate picture.
+
+It reads only what is recorded or declared as held away (B-504). A household with nothing on file is not assessed
+and nothing is raised for it: no share is assumed for a client's segment.
 """
 from __future__ import annotations
 
@@ -13,7 +16,6 @@ from app.agents._common import firm_voice, narrate
 from app.agents._follow_up import FollowUpOnApproval
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
 from app.aurea_core import markets
-from app.aurea_core.analytics import assumptions as A
 from app.aurea_core.graph import household_brain, list_households
 from app.models.enums import AgentKey, AutonomyTier
 
@@ -22,16 +24,8 @@ _MIN_WALLET_SHARE_GAP = 0.20  # flag when wallet share is below 80%
 
 
 def _held_away_for_brain(brain: dict) -> float:
-    explicit = brain["totals"].get("held_away", 0)
-    if explicit:
-        return explicit
-    # Estimate from segment default wallet share if no explicit data
-    aum = brain["totals"].get("total_value", 0) or 0
-    seg = brain["household"].get("segment", "private_wealth")
-    default_share = A.wallet_share_default(seg) or 0.6
-    if default_share >= 1.0:
-        return 0.0
-    return max(aum / default_share - aum, 0.0)
+    """What is on file as held elsewhere; nothing on file is nothing to raise, never a guess."""
+    return float(brain["totals"].get("held_away") or 0)
 
 
 class WalletShareScoutAgent(FollowUpOnApproval, BaseAgent):
@@ -94,7 +88,7 @@ class WalletShareScoutAgent(FollowUpOnApproval, BaseAgent):
                 f"Generate a personalised consolidation talking-point memo for the adviser. "
                 f"Household: {hh['name']} | Jurisdiction: {jurisdiction or 'not a supported market'}\n"
                 f"Managed AUM: {currency} {aum:,.0f}\n"
-                f"Estimated held-away: {currency} {held_away:,.0f}\n"
+                f"Held away on file (declared or recorded): {currency} {held_away:,.0f}\n"
                 f"Wallet share: {wallet_share:.0%}\n"
                 f"Consolidation opportunity: {currency} {held_away:,.0f}\n"
                 f"{goal_context}\n"
@@ -106,8 +100,7 @@ class WalletShareScoutAgent(FollowUpOnApproval, BaseAgent):
             )
             fallback = (
                 f"Wallet share opportunity — {hh['name']}: "
-                f"{currency} {held_away:,.0f} held away ({wallet_share:.0%} consolidated). "
-                f"Consolidation would increase managed AUM by {held_away / aum:.0%}. "
+                f"{currency} {held_away:,.0f} held away on file ({wallet_share:.0%} consolidated). "
                 f"Raise at next review: integrated planning across all assets enables "
                 f"better tax, estate, and goal outcomes."
             )
@@ -122,7 +115,7 @@ class WalletShareScoutAgent(FollowUpOnApproval, BaseAgent):
                 title=f"Consolidation opportunity — {currency} {held_away:,.0f} held away — {hh['name']}",
                 summary=(
                     f"Wallet share {wallet_share:.0%}. "
-                    f"{currency} {held_away:,.0f} estimated at external custodians."
+                    f"{currency} {held_away:,.0f} on file as held elsewhere (declared or recorded)."
                 ),
                 rationale=memo,
                 confidence=0.75,
@@ -132,6 +125,7 @@ class WalletShareScoutAgent(FollowUpOnApproval, BaseAgent):
                     "signal": "wallet_share",
                     "aum": aum,
                     "held_away": held_away,
+                    "held_away_basis": "on_file",
                     "wallet_share": wallet_share,
                     "consolidation_opportunity": held_away,
                     "jurisdiction": jurisdiction,

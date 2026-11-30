@@ -25,8 +25,8 @@ def main():
 
     _, ov = call("/api/analytics/overview", token=tok)
     h = ov["headline"]
-    print(f"OVERVIEW: AUM={h['firm_aum']:.0f} clients={h['clients']} wallet_share={h['firm_wallet_share']:.0%} "
-          f"return={'n/a' if h['total_return'] is None else format(h['total_return'], '.0%')} margin={h['firm_margin']:.0%} DQ={h['data_quality_score']:.0%}")
+    print(f"OVERVIEW: AUM={h['firm_aum']:.0f} clients={h['clients']} fees_billed={h['fees_billed']} "
+          f"net_new_money={h['net_new_money']} wallet_share_on_file={h['wallet_share_on_file']} total_return={h['total_return']}")
     assert h["firm_aum"] > 0 and h["clients"] >= 3
     assert all(L in ov for L in ["client_intelligence", "portfolio", "advice", "practice", "risk_data"])
     assert len(ov["maturity"]) == 5
@@ -41,10 +41,9 @@ def main():
     ci, pf, pr, rd = ov["client_intelligence"], ov["portfolio"], ov["practice"], ov["risk_data"]
     print(f"  wallet-share households: {[(w['household'], w['wallet_share']) for w in ci['wallet_share']['by_household']]}")
     print(f"  attribution top: {pf['performance']['attribution'][0]}")
-    print(f"  fee by segment: { {s: v['effective_rate'] for s, v in pr['fee_margin']['by_segment'].items()} }")
+    print(f"  billed by segment: {pr['fees']['by_segment']}")
     print(f"  data-quality: {rd['data_quality']['score']} ledger_valid={rd['audit']['chain_valid']}")
-    assert ci["wallet_share"]["consolidation_opportunity"] > 0
-    assert pr["fee_margin"]["fee_revenue"] > 0
+    assert all(v is None for v in pr["profitability"].values())
     assert rd["data_quality"]["score"] > 0
 
     print("\nANALYTICS SMOKE PASSED")

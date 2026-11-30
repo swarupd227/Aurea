@@ -234,7 +234,9 @@ export function ProvenanceView() {
               ["Avg confidence", dq.data_quality.avg_confidence]].map(([label, v]: any) => (
               <div key={label} className="rounded-xl border border-border-soft p-3">
                 <div className="tile-label">{label}</div>
-                <div className={`text-xl font-semibold mt-1 tabular-nums ${v >= 0.9 ? "text-ok" : v >= 0.7 ? "text-warn" : "text-crit"}`}>{Math.round(v * 100)}%</div>
+                {v == null
+                  ? <div className="text-sm mt-2 text-ink-muted">Not assessed</div>
+                  : <div className={`text-xl font-semibold mt-1 tabular-nums ${v >= 0.9 ? "text-ok" : v >= 0.7 ? "text-warn" : "text-crit"}`}>{Math.round(v * 100)}%</div>}
               </div>
             ))}
           </div>

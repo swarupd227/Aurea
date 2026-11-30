@@ -260,7 +260,7 @@ CATALOGUE: dict[str, dict] = {
         "default_tier": AutonomyTier.TIER_1, "subject": "household",
         "senses": "Held-away asset data per person, managed AUM, household life stage, "
                   "goals, and estate situation.",
-        "acts": "Surfaces consolidation opportunities ranked by held-away magnitude. "
+        "acts": "Surfaces consolidation opportunities from what is recorded or declared as held away, largest first. "
                 "Generates personalised talking-point memos calibrated to each household's "
                 "life stage, goals, and estate situation — not generic boilerplate.",
         "checkpoint": "Adviser uses talking points at the next review meeting; no external action.",

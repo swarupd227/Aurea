@@ -18,7 +18,7 @@ MATURITY = [
     {"stage": "Diagnostic", "question": "Why did it happen?",
      "example": "Attribution and risk decomposition behind a result.", "live": True},
     {"stage": "Predictive", "question": "What is likely to happen?",
-     "example": "Drift, attrition and goal-probability forecasts.", "live": True},
+     "example": "Drift and goal-probability forecasts.", "live": True},
     {"stage": "Prescriptive", "question": "What should we do about it?",
      "example": "Next-best-action prompts with explained rationale.", "live": True},
     {"stage": "Agentic", "question": "Do it — with approval.",
@@ -48,22 +48,26 @@ async def compute_all(session: AsyncSession, firm_id: uuid.UUID) -> dict:
     rd = await risk_data.compute(session, firm_id, brains)
 
     goals = pf["goals"]
+    # A key here that once held a worked-up figure is not reused for another, so an answer kept on an old message
+    # never reads as today's (B-504).
     headline = {
         "firm_aum": ci["total_portfolio"]["firm_aum"],
         "clients": ci["householding"]["households"],
-        "firm_wallet_share": ci["wallet_share"]["firm_wallet_share"],
-        "consolidation_opportunity": ci["wallet_share"]["consolidation_opportunity"],
+        "fees_billed": pr["fees"]["billed"],
+        "net_new_money": pr["growth"]["net_new_money"]["net"],
+        "held_away_on_file": ci["wallet_share"]["held_away_total"],
+        "wallet_share_on_file": ci["wallet_share"]["firm_wallet_share"],
         "total_return": pf["performance"]["total_return"],
         "drift_breaches": pf["drift"]["mandates_breached"],
         "goals_on_track_pct": round(goals["on_track"] / goals["total"], 3) if goals["total"] else None,
-        "attrition_high": ad["attrition"]["high"],
-        "firm_margin": pr["cost_to_serve"]["firm_margin"],
-        "fee_revenue": pr["fee_margin"]["fee_revenue"],
+        "cost_to_serve": pr["profitability"]["cost_to_serve"],
+        "margin": pr["profitability"]["margin"],
+        "lifetime_value": pr["profitability"]["lifetime_value"],
         "data_quality_score": rd["data_quality"]["score"],
         "agents_healthy": rd["agent_performance"]["healthy"],
         "agents_total": rd["agent_performance"]["agents_evaluated"],
         "ledger_valid": rd["audit"]["chain_valid"],
     }
-    return {"headline": headline, "maturity": MATURITY, "layers": LAYER_META,
+    return {"headline": headline, "period": pr["period"], "maturity": MATURITY, "layers": LAYER_META,
             "client_intelligence": ci, "portfolio": pf, "advice": ad,
             "practice": pr, "risk_data": rd}
