@@ -166,3 +166,5 @@ from app.models import market_holiday  # noqa: F401,E402
 from app.models import benchmarks  # noqa: F401,E402
 # Fee terms changed or ended from the signed document, and what is refunded (B-510).
 from app.models import fee_terms  # noqa: F401,E402
+# The firm's return policy: when a return is too young or too small to show (B-507).
+from app.models import return_policy  # noqa: F401,E402

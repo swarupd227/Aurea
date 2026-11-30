@@ -5,6 +5,7 @@ import { Card, Empty, Spinner } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { money } from "@/lib/format";
 import { BenchmarkDisclosureView, CompositeChips } from "@/app/workspace/components/artifacts/CompositeReportCard";
+import { ReturnPolicyCard, type ReturnPolicyPayload } from "@/app/workspace/components/artifacts/ReturnPolicyCard";
 import { ViewHeader } from "./ViewHeader";
 
 function pct(n: number | null) {
@@ -109,6 +110,7 @@ function FirmDefinitionCheck() {
  * history it used. Reads only. */
 export function CompositesView() {
   const { data, loading } = useApi<any>("/api/composites");
+  const { data: returnPolicy } = useApi<ReturnPolicyPayload>("/api/core/return-policy");
 
   return (
     <div className="view-container">
@@ -119,6 +121,7 @@ export function CompositesView() {
 
       <div className="space-y-5">
         <FirmDefinitionCheck />
+        {returnPolicy?.history && <ReturnPolicyCard result={returnPolicy} />}
         {loading && <Spinner />}
         {!loading && !data?.items?.length && <Empty>No composites defined yet.</Empty>}
         {!loading && data?.items?.map((c: any) => (

@@ -17,6 +17,10 @@ What it cannot do, and says so in `disclosures` rather than papering over:
   - No external cash flows. Deposits and withdrawals are not recorded anywhere, so a
     client's own contributions cannot be separated from performance beyond what trades show.
   - Gross of fees. Fee data is not reliably linked per account.
+  - The money-weighted return is struck on every dated amount from the window's first measured month, a month that
+    measures nothing included (a month sold out of or bought back into moved money). What a person is shown, XIRR and
+    TWRR labelled, annualised from a year and never under one, and when the firm's return policy shows neither, is
+    `return_measures.py` (B-507).
   - Prices are monthly closes. A synthetic price is named, an instrument with no price
     history is held flat and named, and the window ends at the last price on file.
   - A month-end is measured when every holding held that day has a close for it. A holding whose history starts late or has
@@ -44,6 +48,7 @@ import uuid
 from bisect import bisect_left
 from collections import defaultdict
 from datetime import date, timedelta
+from types import SimpleNamespace
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -177,14 +182,15 @@ def _empty(account_value: float = 0.0, **disclosure) -> dict:
     }
 
 
-def _irr(cashflows: list[tuple[date, float]]) -> float | None:
-    """Annualised internal rate of return by bisection; None when no sign change exists."""
+def _irr(cashflows: list[tuple[date, float]], basis: float = 365.0) -> float | None:
+    """Internal rate of return by bisection, a year by default (`basis` is the days one unit of the rate covers);
+    None when no sign change exists."""
     if len(cashflows) < 2:
         return None
     t0 = cashflows[0][0]
 
     def npv(rate: float) -> float:
-        return sum(cf / (1.0 + rate) ** ((d - t0).days / 365.0) for d, cf in cashflows)
+        return sum(cf / (1.0 + rate) ** ((d - t0).days / basis) for d, cf in cashflows)
 
     lo, hi = -0.99, 10.0
     f_lo, f_hi = npv(lo), npv(hi)
@@ -206,20 +212,18 @@ def _irr(cashflows: list[tuple[date, float]]) -> float | None:
     return (lo + hi) / 2
 
 
-async def performance_for_accounts(
-    session: AsyncSession, account_ids: list[uuid.UUID], *, firm_id: uuid.UUID, whole_months: bool = False
-) -> dict:
-    """TWR, MWR and attribution for the combined securities held in these accounts."""
-    if not account_ids:
-        return _empty()
-
+async def read_ledger(session: AsyncSession, account_ids: list[uuid.UUID], *, firm_id: uuid.UUID,
+                      shares: dict[uuid.UUID, float] | None = None) -> SimpleNamespace:
+    """What is held today in these accounts and every dated movement of units and money behind it, as the engine reads it.
+    `shares` takes a pro-rata part of an account (a goal's recorded share of it): its units and money, scaled."""
     holdings = (await session.execute(
         select(Holding).where(Holding.firm_id == firm_id, Holding.account_id.in_(account_ids))
     )).scalars().all()
     txns = (await session.execute(
         select(Transaction).where(Transaction.firm_id == firm_id, Transaction.account_id.in_(account_ids))
     )).scalars().all()
-    account_value = sum(_f(h.market_value) for h in holdings)
+    weight = (lambda account_id: shares.get(account_id, 1.0)) if shares else (lambda account_id: 1.0)
+    account_value = sum(_f(h.market_value) * weight(h.account_id) for h in holdings)
 
     holding_by_id = {h.id: h for h in holdings}
     lots = (await session.execute(
@@ -229,8 +233,8 @@ async def performance_for_accounts(
     q_now: dict[uuid.UUID, float] = defaultdict(float)
     mv_now: dict[uuid.UUID, float] = defaultdict(float)
     for h in holdings:
-        q_now[h.instrument_id] += _f(h.quantity)
-        mv_now[h.instrument_id] += _f(h.market_value)
+        q_now[h.instrument_id] += _f(h.quantity) * weight(h.account_id)
+        mv_now[h.instrument_id] += _f(h.market_value) * weight(h.account_id)
 
     # Ledger events per instrument: (date, signed quantity, flow into the sleeve).
     events: dict[uuid.UUID, list[tuple[date, float, float]]] = defaultdict(list)
@@ -242,6 +246,8 @@ async def performance_for_accounts(
     restated: dict[tuple, list[tuple[date, float]]] = defaultdict(list)     # per account: lots acquired to a day, restated by
     unvalued_moves: dict[tuple, float] = defaultdict(float)                 # (instrument, day): units transferred with no value
     split_lines: set[str] = set()
+    unread: list[tuple] = []     # (instrument, day, kind): ledger lines naming an instrument that are read as no money flow
+    uncosted: list[tuple] = []   # (instrument, day): units acquired with no money on file
 
     def split(account_id, iid, day: date, added: float, ratio: float, through: date) -> None:
         events[iid].append((day, added, 0.0))
@@ -253,21 +259,23 @@ async def performance_for_accounts(
         if t.instrument_id is None:
             continue
         kind = str(t.txn_type).lower()
+        w = weight(t.account_id)
+        qty, amount = _f(t.quantity) * w, _f(t.amount) * w
         if kind == "bonus_shares":
             ex = (t.lineage or {}).get("ex_date")
-            events[t.instrument_id].append((date.fromisoformat(ex) if ex else t.trade_date, _f(t.quantity), 0.0))
-            buy_qty[(t.account_id, t.instrument_id, t.trade_date)] += _f(t.quantity)
+            events[t.instrument_id].append((date.fromisoformat(ex) if ex else t.trade_date, qty, 0.0))
+            buy_qty[(t.account_id, t.instrument_id, t.trade_date)] += qty
             adjusted.add(t.instrument_id)
         elif kind == SPLIT_SHARES:
             line = t.lineage or {}
             through = line.get("restated_through")
-            split(t.account_id, t.instrument_id, t.trade_date, _f(t.quantity), _f(line.get("ratio")),
+            split(t.account_id, t.instrument_id, t.trade_date, qty, _f(line.get("ratio")),
                   date.fromisoformat(through) if through else t.trade_date)
             split_lines.add(str(line.get("entitlement_id")))
         elif (kind in ("transfer_in", "transfer_out") and _f(t.quantity) and not _f(t.amount)
               and (not _f(t.price) or _f(t.quantity) * _f(t.price) >= 0.01)):
             # The units moved; what they were worth is not on file, which is not the same as nothing.
-            moved = _f(t.quantity) if kind == "transfer_in" else -_f(t.quantity)
+            moved = qty if kind == "transfer_in" else -qty
             events[t.instrument_id].append((t.trade_date, moved, 0.0))
             unvalued_moves[(t.instrument_id, t.trade_date)] += moved
             if moved > 0:
@@ -276,18 +284,23 @@ async def performance_for_accounts(
             demergers.append(t)
             # Its lots keep the parent's dates: they are not purchases the ledger missed.
             for part in (t.lineage or {}).get("lots") or []:
-                buy_qty[(t.account_id, t.instrument_id, date.fromisoformat(part["acquired_on"]))] += _f(part["quantity"])
+                buy_qty[(t.account_id, t.instrument_id, date.fromisoformat(part["acquired_on"]))] += _f(part["quantity"]) * w
         elif kind in _BOUGHT:
-            events[t.instrument_id].append((t.trade_date, _f(t.quantity), _f(t.amount)))
-            buy_qty[(t.account_id, t.instrument_id, t.trade_date)] += _f(t.quantity)
+            events[t.instrument_id].append((t.trade_date, qty, amount))
+            buy_qty[(t.account_id, t.instrument_id, t.trade_date)] += qty
+            if qty and not amount:
+                uncosted.append((t.instrument_id, t.trade_date))
         elif kind in _SOLD:
-            events[t.instrument_id].append((t.trade_date, -_f(t.quantity), -_f(t.amount)))
+            events[t.instrument_id].append((t.trade_date, -qty, -amount))
         elif kind in _INCOME_TYPES:
-            income[t.instrument_id].append((t.trade_date, _f(t.amount)))
-        # Other transaction types (capital calls etc.) are not modelled as sleeve flows.
+            income[t.instrument_id].append((t.trade_date, amount))
+        elif qty or amount:
+            # Other transaction types (capital calls etc.) are not modelled as sleeve flows.
+            unread.append((t.instrument_id, t.trade_date, kind))
 
     for found in await _splits_without_a_line(session, firm_id, account_ids, split_lines):
-        split(found["account_id"], found["instrument_id"], found["day"], found["added"], found["ratio"], found["restated_through"])
+        split(found["account_id"], found["instrument_id"], found["day"], found["added"] * weight(found["account_id"]),
+              found["ratio"], found["restated_through"])
 
     # A tax lot with no matching buy in the ledger is a purchase the ledger never recorded.
     # It still moved the position, so it is dated by the lot - and counted in the disclosure.
@@ -296,9 +309,10 @@ async def performance_for_accounts(
     for lot in lots:
         h = holding_by_id[lot.holding_id]
         key = (h.account_id, h.instrument_id, lot.acquired_on)
-        lot_qty[key] += _f(lot.quantity)
-        lot_cost[key] += _f(lot.quantity) * _f(lot.cost_per_unit)
+        lot_qty[key] += _f(lot.quantity) * weight(h.account_id)
+        lot_cost[key] += _f(lot.quantity) * weight(h.account_id) * _f(lot.cost_per_unit)
     gap_dates: list[date] = []
+    gaps: dict[uuid.UUID, int] = defaultdict(int)
     for key, qty in lot_qty.items():
         account_id, iid, acquired = key
         # A split restated the lots it reached: they are compared with the ledger in the units they were bought in.
@@ -312,6 +326,32 @@ async def performance_for_accounts(
             avg_cost = lot_cost[key] / qty if qty else 0.0
             events[iid].append((acquired, gap, gap * avg_cost))
             gap_dates.append(acquired)
+            gaps[iid] += 1
+            if avg_cost <= 0:
+                uncosted.append((iid, acquired))
+
+    return SimpleNamespace(account_value=account_value, q_now=q_now, mv_now=mv_now, events=events, income=income,
+                           demergers=demergers, adjusted=adjusted, splits=splits, unvalued_moves=unvalued_moves,
+                           gap_dates=gap_dates, gaps=gaps, unread=unread, uncosted=uncosted, weight=weight)
+
+
+async def performance_for_accounts(
+    session: AsyncSession, account_ids: list[uuid.UUID], *, firm_id: uuid.UUID, whole_months: bool = False,
+    shares: dict[uuid.UUID, float] | None = None, with_flows: bool = False,
+) -> dict:
+    """TWR, MWR and attribution for the combined securities held in these accounts (`shares`: pro-rata parts of them).
+    `with_flows` also returns `flows`, every dated amount the money-weighted return is struck on as the investor sees it,
+    and `part_history`, why a figure over this window would not stand on the whole of what was held and moved (B-507)."""
+    def extra(flows=(), part=()) -> dict:
+        return {"flows": list(flows), "part_history": list(part)} if with_flows else {}
+
+    if not account_ids:
+        return {**_empty(), **extra()}
+
+    led = await read_ledger(session, account_ids, firm_id=firm_id, shares=shares)
+    account_value, q_now, mv_now, events, income = led.account_value, led.q_now, led.mv_now, led.events, led.income
+    demergers, adjusted, splits = led.demergers, led.adjusted, led.splits
+    unvalued_moves, gap_dates = led.unvalued_moves, led.gap_dates
 
     parents = {uuid.UUID(t.lineage["from_instrument_id"]) for t in demergers if (t.lineage or {}).get("from_instrument_id")}
     instrument_ids = set(q_now) | set(events) | set(income) | {t.instrument_id for t in demergers} | parents
@@ -339,8 +379,9 @@ async def performance_for_accounts(
         parent = (t.lineage or {}).get("from_instrument_id")
         price = next((raw[t.instrument_id][d] for d in sorted(raw.get(t.instrument_id, {}))
                       if t.trade_date <= d <= t.trade_date + timedelta(days=_SNAP_DAYS * 6)), None)
-        value = _f(t.quantity) * price if price is not None else 0.0
-        events[t.instrument_id].append((t.trade_date, _f(t.quantity), value))
+        units = _f(t.quantity) * led.weight(t.account_id)
+        value = units * price if price is not None else 0.0
+        events[t.instrument_id].append((t.trade_date, units, value))
         adjusted.add(t.instrument_id)
         if parent:
             events[uuid.UUID(parent)].append((t.trade_date, 0.0, -value))
@@ -378,7 +419,7 @@ async def performance_for_accounts(
     if unvalued:
         base_disclosure["demerger_unvalued_symbols"] = sorted(symbol(i) for i in unvalued)
     if not priced:
-        return _empty(account_value, **base_disclosure)
+        return {**_empty(account_value, **base_disclosure), **extra()}
 
     # One common calendar to value every position on. Exchanges stamp a month's first close
     # a day apart (a NZ stock lands on the 31st, a US one on the 1st), so each instrument's
@@ -430,7 +471,7 @@ async def performance_for_accounts(
     if limits:
         base_disclosure["window_limited_by"] = limits
     if len(grid) < 2:
-        return _empty(account_value, **base_disclosure)
+        return {**_empty(account_value, **base_disclosure), **extra()}
     # Only a purchase inside the measured window matters; seed lots predate the ledger by design.
     base_disclosure["ledger_gap_lots"] = sum(1 for d in gap_dates if grid[0] < d <= grid[-1])
 
@@ -455,7 +496,7 @@ async def performance_for_accounts(
     factor = 1.0
     contribution: dict[str, float] = defaultdict(float)
     class_factor: dict[str, float] = defaultdict(lambda: 1.0)
-    mwr_flows: list[tuple[date, float]] = []
+    dated: list[tuple[date, float, str]] = []     # the investor's dated amounts: opening, trades, income, closing
     skipped = 0
     left_out: list[dict] = []
 
@@ -463,7 +504,7 @@ async def performance_for_accounts(
         span = max((b - a).days, 1)
         by_class: dict[str, dict[str, float]] = defaultdict(
             lambda: {"va": 0.0, "vb": 0.0, "f": 0.0, "wf": 0.0, "inc": 0.0})
-        period_flows: list[tuple[date, float]] = []
+        period_flows: list[tuple[date, float, str]] = []
         left_before = len(left_out)
         for iid in priced:
             held_a, held_b = units_at(iid, a), units_at(iid, b)
@@ -481,11 +522,11 @@ async def performance_for_accounts(
                 if a < ed <= b:
                     c["f"] += flow
                     c["wf"] += flow * (b - ed).days / span
-                    period_flows.append((ed, flow))
+                    period_flows.append((ed, flow, "trade"))
             for idt, amt in income.get(iid, []):
                 if a < idt <= b:
                     c["inc"] += amt
-                    period_flows.append((idt, -amt))
+                    period_flows.append((idt, -amt, "income"))
         for iid in unpriced:
             c = by_class[asset_class(iid)]
             c["va"] += flat_value[iid]
@@ -497,6 +538,12 @@ async def performance_for_accounts(
         wf = sum(c["wf"] for c in by_class.values())
         inc = sum(c["inc"] for c in by_class.values())
         denom = va + wf
+        # Investor's view: money into the sleeve is an outflow, proceeds and income come back. Once the window has begun
+        # every dated flow counts, in a month that measures nothing too: a month sold out of or bought back into moved money.
+        moved = [(d, -flow, kind) for d, flow, kind in period_flows]
+        started = bool(dated)
+        if started:
+            dated.extend(moved)
         if denom <= _EPS:
             skipped += len(left_out) == left_before  # no capital invested yet - there is nothing to measure a return on
             continue
@@ -510,10 +557,8 @@ async def performance_for_accounts(
                 class_factor[cls] *= 1.0 + (c["vb"] - c["va"] - c["f"] + c["inc"]) / cdenom
         factor *= 1.0 + r
 
-        if not mwr_flows:
-            mwr_flows.append((a, -va))
-        # Investor's view: money into the sleeve is an outflow, proceeds and income come back.
-        mwr_flows.extend((d, -flow) for d, flow in period_flows)
+        if not started:
+            dated.extend([(a, -va, "opening"), *moved])
         periods.append({"start": a.isoformat(), "end": b.isoformat(),
                         "start_value": round(va, 2), "end_value": round(vb, 2),
                         "net_flow": round(f_tot, 2), "income": round(inc, 2),
@@ -522,7 +567,7 @@ async def performance_for_accounts(
     if left_out:
         base_disclosure["left_out"] = left_out
     if not periods:
-        return _empty(account_value, periods_skipped=skipped, **base_disclosure)
+        return {**_empty(account_value, periods_skipped=skipped, **base_disclosure), **extra()}
 
     end_date = date.fromisoformat(periods[-1]["end"])
     start_date = date.fromisoformat(periods[0]["start"])
@@ -535,9 +580,10 @@ async def performance_for_accounts(
     if split_in:
         base_disclosure["split_symbols"] = split_in
     base_disclosure["currencies"] = sorted({instruments[i].currency for i in counted if i in instruments and instruments[i].currency})
-    mwr_flows.append((end_date, periods[-1]["end_value"]))
-    mwr_flows.sort(key=lambda x: x[0])
-    irr = None if left_out else _irr(mwr_flows)     # a holding left out of a month leaves the money flows incomplete
+    dated = sorted((x for x in dated if x[0] <= end_date), key=lambda x: x[0])
+    dated.append((end_date, periods[-1]["end_value"], "closing"))
+    # a holding left out of a month leaves the money flows incomplete
+    irr = None if left_out else _irr([(d, amount) for d, amount, _ in dated])
     mwr = None
     if irr is not None:
         years = max((end_date - start_date).days, 1) / 365.0
@@ -567,8 +613,31 @@ async def performance_for_accounts(
         boundaries = {"marks": marks, "flat": [
             {"symbol": symbol(iid), "basis": basis_on[(iid, max(closes[iid]))] if closes.get(iid) else None} for iid in unpriced]}
 
+    part: list[str] = []
+    if with_flows:
+        def inside(day: date) -> bool:
+            return start_date < day <= end_date
+
+        if unpriced:
+            part.append(f"held flat, no price history: {', '.join(sorted(symbol(i) for i in unpriced))}")
+        missed = sorted({symbol(i) for i in instrument_ids if i not in priced and i not in unpriced
+                         and any(inside(e[0]) for e in [*events.get(i, []), *income.get(i, [])])})
+        if missed:
+            part.append(f"traded with no price history: {', '.join(missed)}")
+        lines = sorted({f"{symbol(i)} ({kind.replace('_', ' ')})" for i, day, kind in led.unread if inside(day)})
+        if lines:
+            part.append(f"ledger lines not read as money flows: {', '.join(lines)}")
+        free = sorted({symbol(i) for i, day in led.uncosted if inside(day)})
+        if free:
+            part.append(f"acquired with no cost on file: {', '.join(free)}")
+        if unvalued:
+            part.append(f"demerged shares with no price: {', '.join(sorted(symbol(i) for i in unvalued))}")
+        if left_out:
+            part.append(f"left out of a month: {', '.join(sorted({x['symbol'] for x in left_out}))}")
+
     return {
         **boundaries,
+        **extra(({"on": d.isoformat(), "amount": round(amount, 2), "kind": kind} for d, amount, kind in dated), part),
         "twr": round(factor - 1.0, 4), "mwr": mwr,
         "start": periods[0]["start"], "end": periods[-1]["end"], "months": len(periods),
         "periods": periods, "start_value": periods[0]["start_value"],
@@ -827,7 +896,7 @@ async def household_performance(session: AsyncSession, household_id: uuid.UUID, 
     if account_ids is None:
         return None
     household = await session.get(Household, household_id)
-    result = await performance_for_accounts(session, account_ids, firm_id=firm_id)
+    result = await performance_for_accounts(session, account_ids, firm_id=firm_id, with_flows=True)
     accounts = (await session.execute(
         select(Account).where(Account.id.in_(account_ids)))).scalars().all() if account_ids else []
     symbol, covered, uncovered = await _household_benchmark(session, accounts, result["start"], result["end"])
@@ -862,7 +931,10 @@ async def household_performance(session: AsyncSession, household_id: uuid.UUID, 
                       "uncovered_accounts": uncovered, "alpha_withheld": withheld,
                       "weighting": "each covered account's value today, fixed over the window, not rebalanced"},
     })
-    return result
+    # The labelled XIRR and TWRR, and the firm's return policy, which takes every return off a window it suppresses (B-507).
+    from app.aurea_core import return_measures
+
+    return await return_measures.apply(session, result, account_ids, firm_id=firm_id)
 
 
 def window_notes(disclosures: dict) -> list[str]:

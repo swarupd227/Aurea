@@ -30,6 +30,7 @@ import { ValuationCard } from "./ValuationCard";
 import { PriceFreshnessCard } from "./PriceFreshnessCard";
 import { PriceHistoryCard } from "./PriceHistoryCard";
 import { BenchmarkCard } from "./BenchmarkCard";
+import { ReturnPolicyCard } from "./ReturnPolicyCard";
 import { ReconciliationCard } from "./ReconciliationCard";
 import { StatementFileCard } from "./StatementFileCard";
 import { ReconQueueCard } from "./ReconQueueCard";
@@ -299,6 +300,11 @@ export function artifactCard(artifact: Artifact) {
         // Whether each benchmark series is price only or total return (B-503).
         if (!Array.isArray(artifact.result?.benchmarks)) return null;
         return <BenchmarkCard result={artifact.result as any} />;
+      case "read_return_policy":
+      case "record_return_policy":
+        // When a return is too young or too small to show (B-507).
+        if (!Array.isArray(artifact.result?.history)) return null;
+        return <ReturnPolicyCard result={artifact.result as any} />;
       case "read_private_valuations":
         if (!Array.isArray(artifact.result?.instruments)) return null;
         return <ValuationCard result={artifact.result as any} />;

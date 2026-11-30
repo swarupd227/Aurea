@@ -31,6 +31,7 @@ from app.llm.construction_executors import ConstructionExecutors
 from app.llm.operations_executors import OperationsExecutors
 from app.llm.price_history_executors import PriceHistoryExecutors
 from app.llm.benchmark_executors import BenchmarkExecutors
+from app.llm.return_executors import ReturnPolicyExecutors
 from app.llm.gain_budget_executors import GainBudgetExecutors
 from app.llm.frictions_executors import FrictionExecutors
 from app.llm.stp_executors import StpExecutors
@@ -138,7 +139,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -435,6 +436,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._price_history_map(),
             # What a benchmark series is, price only or total return (B-503): app/llm/benchmark_executors.py.
             **self._benchmark_map(),
+            # The firm's return policy (B-507): app/llm/return_executors.py.
+            **self._return_policy_map(),
             # The annual gain budget per taxpayer (B-433): app/llm/gain_budget_executors.py.
             **self._gain_budget_map(),
             # Exit loads, STT and the 12-month boundary (B-434): app/llm/frictions_executors.py.
@@ -751,18 +754,22 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         return result
 
     async def read_performance(self, inputs: dict[str, Any]) -> dict[str, Any]:
-        from app.aurea_core import performance
+        from app.aurea_core import performance, return_measures
+        from app.models.tenant import Firm
 
         household_id = _parse_uuid(inputs.get("household_id") or "", "household_id")
-        result = await performance.household_performance(self.session, household_id, firm_id=self.firm_id)
+        # The household's XIRR and TWRR, labelled, with each goal's and each held scheme's (B-507).
+        result = await return_measures.household_view(self.session, household_id, firm_id=self.firm_id)
         if result is None:
             raise ExecutorError(f"Household {household_id} not found or access denied")
 
         d = result["disclosures"]
-        if result["twr"] is None:
+        measured = return_measures.message(result, await self.session.get(Firm, self.firm_id))
+        if result["twr"] is None and not result["suppressed"]:
             result["message"] = " ".join([
                 "Performance could not be measured - there is not enough price history on file "
-                "for this household's holdings.", *(f"{n[0].upper()}{n[1:]}." for n in performance.window_notes(d))])
+                "for this household's holdings.", *(f"{n[0].upper()}{n[1:]}." for n in performance.window_notes(d)),
+                *measured[1:]])
             return result
 
         notes = ["securities only", "gross of fees", "no deposits or withdrawals recorded"]
@@ -776,11 +783,15 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         if d["stale_days"] and d["stale_days"] > 45:
             notes.append(f"latest price is {d['stale_days']} days old")
         notes += performance.window_notes(d)
-        mwr = f", money-weighted {result['mwr']['period']:+.1%}" if result["mwr"] else ""
-        result["message"] = (
-            f"Time-weighted return {result['twr']:+.1%}{mwr} over {result['months']} month(s) "
-            f"from {result['start']} to {result['end']} (" + "; ".join(notes) + "). " + performance.benchmark_note(result)
-        )
+        beside = []
+        if result["suppressed"]:
+            beside.append("No alpha or period figure is shown for a suppressed return.")
+        else:
+            if result["returns"]["annualised"] and result["benchmark_return"] is not None:
+                beside.append(f"The benchmark and alpha are for the whole window, not a year's rate; the whole-window "
+                              f"time-weighted return is {result['twr']:+.1%}.")
+            beside.append(performance.benchmark_note(result))
+        result["message"] = " ".join([*measured, "(" + "; ".join(notes) + ").", *beside])
         return result
 
     async def read_private_valuations(self, inputs: dict[str, Any]) -> dict[str, Any]:
@@ -6024,6 +6035,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._price_history_preview(tool_key, inputs))
         if tool_key == "record_benchmark_basis":
             return rows(*await self._benchmark_preview(inputs))
+        if tool_key == "record_return_policy":
+            return rows(*await self._return_policy_preview(inputs))
         if tool_key == "record_program_selection":
             return rows(*await self._program_selection_preview(inputs))
         if tool_key == "record_program_quote":

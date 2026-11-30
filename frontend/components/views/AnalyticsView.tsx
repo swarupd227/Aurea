@@ -41,6 +41,7 @@ const NOT_COMPARED: Record<string, string> = {
   benchmark_not_measured: "benchmark not measured",
   other_currency: "other currency",
   accounts_without_benchmark: "no benchmark",
+  return_suppressed: "return suppressed",
   not_like_with_like: "not like for like",
 };
 
@@ -141,9 +142,9 @@ export function AnalyticsView() {
         <div className={grid3}>
           <Card>
             <CardTitle>Performance & attribution{pf.performance.period ? ` · ${pf.performance.period}` : ""}</CardTitle>
-            <Metric k="Time-weighted return" v={orNA(pf.performance.total_return, (v) => pct(v))} accent={pf.performance.total_return == null ? undefined : pf.performance.total_return >= 0 ? "positive" : "critical"} />
+            <Metric k="Time-weighted return, whole window" v={orNA(pf.performance.total_return, (v) => pct(v))} accent={pf.performance.total_return == null ? undefined : pf.performance.total_return >= 0 ? "positive" : "critical"} />
             {pf.performance.mwr && (
-              <Metric k="Money-weighted return" v={pct(pf.performance.mwr.period)} accent={pf.performance.mwr.period >= 0 ? "positive" : "critical"} />
+              <Metric k="Money-weighted return, whole window" v={pct(pf.performance.mwr.period)} accent={pf.performance.mwr.period >= 0 ? "positive" : "critical"} />
             )}
             <Metric k="Unrealised gains" v={orNA(pf.performance.unrealised_gains, (v) => money(v))} />
             <Metric k="Unrealised losses" v={orNA(pf.performance.unrealised_losses, (v) => money(v))} />

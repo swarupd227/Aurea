@@ -100,7 +100,9 @@ async def _against_benchmarks(session: AsyncSession, firm_id: uuid.UUID, brains:
                  if s in instruments}
         label = perf.get("benchmark_label") or perf.get("benchmark_unmeasured")
         benchmark, alpha = perf.get("benchmark_return"), perf.get("alpha")
-        if perf.get("twr") is None:
+        if perf.get("suppressed"):
+            why, benchmark = "return_suppressed", None     # the firm's return policy shows no return here (B-507)
+        elif perf.get("twr") is None:
             why, benchmark = "return_not_measured", None
         elif not any(spec_of.values()):
             why = "no_benchmark"

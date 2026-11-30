@@ -1,5 +1,9 @@
 import { windowChips, type WindowDisclosures } from "@/lib/performanceWindow";
 import { BenchmarkChips, type BenchmarkComparison } from "./BenchmarkCard";
+import {
+  GoalReturns, HouseholdReturns, SchemeReturns,
+  type GoalReturn, type ReturnBlock, type ReturnPolicyStands, type SchemeReturn,
+} from "./ReturnFigures";
 
 interface Period {
   start: string;
@@ -43,6 +47,11 @@ interface PerformancePayload {
   /** What the benchmark is and why there may be no alpha; older results carry none. */
   benchmark?: BenchmarkComparison | null;
   disclosures: Disclosures;
+  /** XIRR and TWRR labelled, for the household, each goal and each held scheme (B-507); older results carry none. */
+  returns?: ReturnBlock | null;
+  return_policy?: ReturnPolicyStands | null;
+  goals?: GoalReturn[];
+  schemes?: SchemeReturn[];
 }
 
 function pct(n: number | null | undefined, signed = false) {
@@ -71,6 +80,10 @@ function Stat({ k, v, cls }: { k: string; v: string; cls?: string }) {
 
 export function PerformanceCard({ result }: { result: PerformancePayload }) {
   const d = result.disclosures;
+  const r = result.returns;
+  const suppressed = !!r?.suppressed.length;
+  // The benchmark and alpha cover the whole window, so beside a year's rate they say so.
+  const whole = r?.annualised ? " · whole window" : "";
   const max = Math.max(0.0001, ...result.periods.map((p) => Math.abs(p.return)));
   const chips: { text: string; warn?: boolean }[] = [
     { text: "Securities only" },
@@ -97,17 +110,24 @@ export function PerformanceCard({ result }: { result: PerformancePayload }) {
         </div>
       </div>
 
+      {r && (
+        <div className="px-3 py-3">
+          <HouseholdReturns returns={r} policy={result.return_policy} />
+        </div>
+      )}
+
       {result.twr === null ? (
-        <div className="px-3 py-3 font-mono text-xs text-warn">No return — not enough price history</div>
+        !r && <div className="px-3 py-3 font-mono text-xs text-warn">No return — not enough price history</div>
       ) : (
         <>
           <div className="flex flex-wrap gap-x-6 gap-y-2 px-3 py-3">
-            <Stat k="Time-weighted" v={pct(result.twr, true)} cls={tone(result.twr)} />
-            <Stat k="Money-weighted" v={pct(result.mwr?.period, true)} cls={tone(result.mwr?.period)} />
+            {!r && <Stat k="Time-weighted" v={pct(result.twr, true)} cls={tone(result.twr)} />}
+            {!r && <Stat k="Money-weighted" v={pct(result.mwr?.period, true)} cls={tone(result.mwr?.period)} />}
+            {r?.annualised && result.benchmark_symbol && <Stat k={`Time-weighted${whole}`} v={pct(result.twr, true)} cls={tone(result.twr)} />}
             {result.benchmark_symbol && (
-              <Stat k={`Benchmark · ${result.benchmark_label ?? result.benchmark_symbol}`} v={pct(result.benchmark_return, true)} cls={tone(result.benchmark_return)} />
+              <Stat k={`Benchmark · ${result.benchmark_label ?? result.benchmark_symbol}${whole}`} v={pct(result.benchmark_return, true)} cls={tone(result.benchmark_return)} />
             )}
-            {result.alpha !== null && <Stat k="Alpha" v={pct(result.alpha, true)} cls={tone(result.alpha)} />}
+            {result.alpha !== null && <Stat k={`Alpha${whole}`} v={pct(result.alpha, true)} cls={tone(result.alpha)} />}
           </div>
 
           <div className="border-t border-border-soft px-3 py-2">
@@ -131,7 +151,7 @@ export function PerformanceCard({ result }: { result: PerformancePayload }) {
                 <tr className="text-left text-[10px] uppercase tracking-wide text-ink-muted">
                   <th className="px-3 py-1.5 font-medium">Asset class</th>
                   <th className="px-3 py-1.5 text-right font-medium">Weight</th>
-                  <th className="px-3 py-1.5 text-right font-medium">Return</th>
+                  <th className="px-3 py-1.5 text-right font-medium">Return{whole}</th>
                   <th className="px-3 py-1.5 text-right font-medium">Contribution</th>
                 </tr>
               </thead>
@@ -150,7 +170,18 @@ export function PerformanceCard({ result }: { result: PerformancePayload }) {
         </>
       )}
 
-      {result.benchmark && (result.benchmark.label || result.benchmark.accounts_in_return) ? (
+      {!!result.goals?.length && (
+        <div className="border-t border-border-soft">
+          <GoalReturns goals={result.goals} />
+        </div>
+      )}
+      {!!result.schemes?.length && (
+        <div className="border-t border-border-soft">
+          <SchemeReturns schemes={result.schemes} />
+        </div>
+      )}
+
+      {!suppressed && result.benchmark && (result.benchmark.label || result.benchmark.accounts_in_return) ? (
         <div className="border-t border-border-soft px-3 py-2">
           <BenchmarkChips benchmark={result.benchmark} />
         </div>

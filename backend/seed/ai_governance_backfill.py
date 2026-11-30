@@ -515,6 +515,11 @@ _TOOLS = [
      "Reads the instruments the models are compared with: currency, closes held and whether each is recorded as price only or total return. Staff only."),
     ("record_benchmark_basis", "Record Benchmark Basis (tool)", "tool", "Head of Advice", "medium",
      "Records from a document whether a benchmark series is price only or total return, which decides whether alpha is shown. Confirm-gated, portfolio team or research."),
+    # The return policy (B-507).
+    ("read_return_policy", "Read Return Policy (tool)", "tool", "Head of Advice", "low",
+     "Reads when the firm shows a return, who recorded that and why. Staff only."),
+    ("record_return_policy", "Record Return Policy (tool)", "tool", "Head of Compliance", "medium",
+     "Records the minimum months and value below which a return is not shown, with a reason. Confirm-gated, compliance or research."),
 ]
 
 # The planning engines (B-189): owned by the head of advice, who sets the assumptions they run on. Retirement and

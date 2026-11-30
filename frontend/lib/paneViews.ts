@@ -667,6 +667,8 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "read_firm_definition_check":
     case "read_benchmarks":
     case "record_benchmark_basis":
+    case "read_return_policy":
+    case "record_return_policy":
       return "/studio/composites";
     case "read_price_freshness":
     case "refresh_prices":

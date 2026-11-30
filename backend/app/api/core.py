@@ -175,14 +175,22 @@ async def household_wash_sale_calendar(
 async def household_performance(
     household_id: uuid.UUID, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)
 ):
-    """Time-weighted and money-weighted return for a household's securities, with
-    attribution and what the figure does and does not cover (`aurea_core/performance.py`)."""
-    from app.aurea_core import performance
+    """XIRR and TWRR for a household's securities, each goal's and each held scheme's, with attribution and what the
+    figures do and do not cover (`aurea_core/performance.py`, `return_measures.py`). The conversation reads the same."""
+    from app.aurea_core import return_measures
 
-    result = await performance.household_performance(db, household_id, firm_id=firm.id)
+    result = await return_measures.household_view(db, household_id, firm_id=firm.id)
     if result is None:
         raise HTTPException(status_code=404, detail="Household not found")
     return result
+
+
+@router.get("/return-policy")
+async def return_policy(firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+    """When the firm does not show a return, and its history (B-507). Recorded in the conversation, behind its card."""
+    from app.aurea_core import return_measures
+
+    return await return_measures.policy_view(db, firm_id=firm.id)
 
 
 @router.get("/households/{household_id}/regulatory-countdown")
