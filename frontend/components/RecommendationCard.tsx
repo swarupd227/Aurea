@@ -20,6 +20,7 @@ import { SchemeDrift } from "./SchemeDrift";
 import { LoadHeld, SaleFrictions } from "./SaleFrictions";
 import { NewMoney } from "./NewMoney";
 import { TransferHold } from "./TransferHold";
+import { ReportBasisChips } from "./ReportBasis";
 
 const pctf = (v: number) => `${(v * 100).toFixed(1)}%`;
 
@@ -370,6 +371,9 @@ export default function RecommendationCard({
               className="mt-2 inline-flex items-center gap-1 text-xs text-ink underline">
               <FileText size={12} aria-hidden /> Read the report
             </ViewLink>
+          )}
+          {payload.report_id && (payload.price_basis || payload.disclosure_recorded === false) && (
+            <div className="mt-2"><ReportBasisChips basis={payload.price_basis} disclosureRecorded={payload.disclosure_recorded} /></div>
           )}
           {payload.commentary_omitted && (
             <div className="mt-2">

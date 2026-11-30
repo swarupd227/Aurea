@@ -12,7 +12,7 @@ from __future__ import annotations
 import uuid
 
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
-from app.aurea_core import plan_record, plan_summary, reports
+from app.aurea_core import plan_record, plan_summary, report_basis, reports
 from app.core.db import utcnow
 from app.models.engagement import ClientReport
 from app.models.enums import AgentKey, AutonomyTier, ReportStatus
@@ -46,7 +46,9 @@ class PlanSummaryAgent(BaseAgent):
         record = sensed["record"]
         hid = uuid.UUID(sensed["household_id"])
         sections = plan_summary.sections(record, ctx.firm.base_currency)
-        data = plan_summary.data_of(record)
+        said = report_basis.disclosure(ctx.firm)       # the firm's words, or that none are recorded (B-499)
+        sections.append(report_basis.disclosure_section(ctx.firm, said))
+        data = {**plan_summary.data_of(record), "disclosure": said}
         title = f"Plan summary — {record['household']}"
         period = f"Plan v{record['version']} · figures as at {data['as_of']}"
         report = await reports.waiting_draft(ctx.session, ctx.firm.id, hid, agent=plan_summary.AGENT)
@@ -70,7 +72,8 @@ class PlanSummaryAgent(BaseAgent):
             subject=Subject("household", hid, record["household"]),
             payload={"report_id": str(report.id), "sections": sections, "period": period, "kind": plan_summary.KIND,
                      "plan_version": record["version"], "baseline_id": record["baseline"]["id"],
-                     "adviser_id": str(adviser.id) if adviser else None, "adviser": adviser.full_name if adviser else None},
+                     "adviser_id": str(adviser.id) if adviser else None, "adviser": adviser.full_name if adviser else None,
+                     "disclosure_recorded": said["recorded"]},
             evidence={"source": "Plan of record", "baseline_on": record["baseline"]["happened_on"],
                       "assumption_version": fig.get("assumption_version"), "as_of": data["as_of"],
                       "retirement_success": r.get("success_probability"), "goals": len(fig.get("goals") or [])},
@@ -92,7 +95,8 @@ class PlanSummaryAgent(BaseAgent):
         why = await plan_summary.still_current(ctx.session, ctx.firm.id, report)
         if why:
             return {"executed": False, "note": f"Not published: {why}"}
-        why = await reports.release_refusal(ctx.session, ctx.firm, report)         # B-332, B-498
+        why = (await reports.approver_refusal(ctx.session, ctx.firm, report, agent_key=rec.agent_key, user_id=rec.decided_by)   # B-499
+               or await reports.release_refusal(ctx.session, ctx.firm, report))         # B-332, B-498
         if why:
             return {"executed": False, "note": f"Not published: {why}"}
         report.status = ReportStatus.CLIENT_READY

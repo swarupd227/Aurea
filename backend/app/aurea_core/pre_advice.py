@@ -265,10 +265,10 @@ async def held_view(session: AsyncSession, firm, household_id: uuid.UUID) -> dic
 
 async def refusal(session: AsyncSession, firm, rec) -> str | None:
     """Why this proposal may not be approved yet, or None. On the adviser's track a book-moving proposal is held, and so
-    is a client's plan summary, because publishing it puts advice in front of them (B-399)."""
+    is a client's plan summary or portfolio review, because publishing it puts advice in front of them (B-399, B-499)."""
     if not licences.held(firm):
         return None
-    if str(rec.agent_key) in decision_rights.PLAN_SUMMARY_AGENTS:
+    if str(rec.agent_key) in decision_rights.CLIENT_REPORT_AGENTS:
         if rec.subject_type != "household" or not rec.subject_id:
             return None
         return await household_refusal(session, firm, rec.subject_id)

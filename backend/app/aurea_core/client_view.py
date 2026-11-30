@@ -10,7 +10,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, goal_tradeoff, planning
+from app.aurea_core import firm_time, goal_tradeoff, planning, report_basis
 from app.aurea_core.graph import household_brain
 from app.models.client_experience import Message
 from app.models.engagement import ClientReport
@@ -62,7 +62,8 @@ async def reports(session: AsyncSession, household_id: uuid.UUID, *, firm_id: uu
                                    ClientReport.status == ReportStatus.CLIENT_READY)
         .order_by(ClientReport.created_at.desc()).limit(limit))).scalars().all()
     return [{"id": str(r.id), "title": r.title, "period": r.period,
-             "published_at": r.published_at.isoformat() if r.published_at else None} for r in rows]
+             "published_at": r.published_at.isoformat() if r.published_at else None,
+             "synthetic_prices": ((r.data or {}).get("price_basis") or {}).get("synthetic") or []} for r in rows]
 
 
 async def report(session: AsyncSession, report_id: uuid.UUID, household_id: uuid.UUID | None, *, firm_id: uuid.UUID) -> dict | None:
@@ -112,6 +113,10 @@ async def home(session: AsyncSession, household_id: uuid.UUID, *, firm: Firm) ->
         "next_gen": [{"id": p["id"], "name": p.get("preferred_name") or p["full_name"]}
                      for p in brain["persons"] if p.get("is_next_gen")],
         "as_of": firm_time.today(firm).isoformat(),
+        # What the total and the likelihoods rest on, as a report says it (report_basis.py, B-499).
+        "price_basis": await report_basis.prices(session, firm.id, [a["id"] for a in brain["accounts"]], firm_time.today(firm)),
+        "projections": {"version": planning.version_of(brain), "source": planning.source_of(brain)},
+        "disclosure": report_basis.disclosure(firm),
     }
 
 

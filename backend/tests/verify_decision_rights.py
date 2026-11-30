@@ -78,6 +78,16 @@ def rights() -> None:
         check(f"{role.value} may dismiss client care", may(role, care, "dismiss"), role in (R.ADVISER, R.PARAPLANNER, R.COMPLIANCE))
     check("compliance may withdraw a sent one", may(R.COMPLIANCE, care, "rollback"), True)
 
+    print("\n=== a portfolio review is published by an adviser; compliance may stop it (B-499) ===")
+    review = AgentKey.RESEARCH_REPORTING.value
+    stoppers = (R.ADVISER, R.PARAPLANNER, R.RESEARCH_CIO, R.COMPLIANCE)
+    for role in R:
+        check(f"{role.value} may approve a portfolio review", may(role, review, "approve"), role == R.ADVISER)
+        check(f"{role.value} may dismiss a portfolio review", may(role, review, "dismiss"), role in stoppers)
+    check("compliance may withdraw a published one", may(R.COMPLIANCE, review, "rollback"), True)
+    check("an unknown decision on one is refused", may(R.ADVISER, review, "escalate"), False)
+    check("only an adviser is asked about it", [r.value for r in R if dr.queue_action(r, review)], [R.ADVISER.value])
+
     print("\n=== an unknown decision on a trade is refused, not waved through ===")
     check("adviser 'escalate' on a trade", may(R.ADVISER, drift, "escalate"), False)
 

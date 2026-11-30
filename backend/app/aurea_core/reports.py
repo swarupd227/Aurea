@@ -4,8 +4,9 @@ Research & Reporting drafts a report and proposes it. A report reaches a client 
 approving that proposal, and leaves one way, that proposal being rolled back. So nothing here
 publishes anything: a report is read together with its newest proposal, which says what can happen
 to it next. Everything is firm-scoped: a report from another firm reads as not found. `release_refusal` is why a
-draft may not reach its client: a house view nobody recorded, a promise of return, or a promotional text with no
-approval. It is asked before an approval is spent and again as the report is published.
+draft may not reach its client: a house view nobody recorded, nothing saying what it rests on (report_basis.py), a
+promise of return, or a promotional text with no approval. `approver_refusal` is who may publish it: the household's
+recorded adviser (B-499). Both are asked before an approval is spent and again as the report is published.
 """
 from __future__ import annotations
 
@@ -16,10 +17,13 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.aurea_core import advisers, report_basis
+from app.core import decision_rights
 from app.models.engagement import ClientReport
 from app.models.enums import AgentKey, RecommendationStatus, ReportStatus
 from app.models.governance import Recommendation
 from app.models.graph import Household
+from app.models.identity import User
 
 STATUSES = ("all", "draft", "client_ready")
 LIST_LIMIT = 200
@@ -64,12 +68,14 @@ class ReportError(Exception):
     """A report that cannot be reached or changed, in words a person can act on."""
 
 
-def client_text(report: ClientReport) -> str:
+def client_text(report: ClientReport, *, disclosure: bool = True) -> str:
     """The words of a report as a client reads them: its title, then each section's heading and body. This is the text an advertisement approval is
-    submitted for and cited against (B-332), so it is built one way only."""
+    submitted for and cited against (B-332), so it is built one way only. With `disclosure` off, the firm's own recorded disclosure words are left out:
+    what compliance wrote does not make a report promotional."""
     parts = [report.title or ""]
+    words = None if disclosure else ((report.data or {}).get("disclosure") or {}).get("words")
     for sec in report.sections or []:
-        if isinstance(sec, dict):
+        if isinstance(sec, dict) and not (words and sec.get("body") == words):
             parts.append(f"{sec.get('heading') or ''}\n{sec.get('body') or ''}".strip())
     return "\n\n".join(p for p in parts if p).strip()
 
@@ -92,6 +98,8 @@ async def promotion_refusal(session: AsyncSession, firm, report: ClientReport) -
     if promise:
         return promise
     data = report.data or {}
+    if not ad_approval.classify(firm, client_text(report, disclosure=False), promotional=data.get("promotional"))["promotional"]:
+        return None
     result = await ad_approval.gate(session, firm, client_text(report), promotional=data.get("promotional"), approval_id=data.get("ad_approval_id"), strict=False)
     return result["refusal"]
 
@@ -100,16 +108,53 @@ async def release_refusal(session: AsyncSession, firm, report: ClientReport) -> 
     """Why this draft may not be published to its client, or None."""
     if invented_view(report):
         return ("This draft carries a house view nobody recorded (text written when no model was available). Redraft the report.")
-    return await promotion_refusal(session, firm, report)
+    return report_basis.release_refusal(firm, report.data) or await promotion_refusal(session, firm, report)
 
 
-async def proposal_refusal(session: AsyncSession, firm, rec) -> str | None:
-    """`release_refusal` for a proposal that would publish a report, asked before the approval is spent. None for any
-    other proposal, and for one whose report is gone (approving it publishes nothing)."""
+async def approver_refusal(session: AsyncSession, firm, report: ClientReport, *, agent_key, user_id) -> str | None:
+    """Why this person may not publish this report to its client, or None (B-499): only the household's recorded adviser
+    approves one. A plan summary for a household with no adviser on record keeps its own rule, any adviser (B-196)."""
+    key = str(getattr(agent_key, "value", agent_key))
+    user = await session.get(User, user_id) if user_id else None
+    if user is None or user.firm_id != firm.id:
+        return "A report is published only when the client's adviser approves it."
+    try:
+        decision_rights.check(user.role, key, "approve")
+    except decision_rights.DecisionForbidden as exc:
+        return str(exc)
+    household = await session.get(Household, report.household_id)
+    name = household.name if household else "This household"
+    adviser = await advisers.adviser_of(session, firm.id, report.household_id)
+    if adviser is None and key in decision_rights.PLAN_SUMMARY_AGENTS:
+        return None
+    if adviser is None or adviser.firm_id != firm.id or not adviser.is_active:
+        return (f"Not published: {name} has no active adviser on record (unassigned). Assign one with assign_adviser, "
+                "then they approve it.")
+    if adviser.id != user.id:
+        return f"{name} is {adviser.full_name}'s client, so only they may approve a report to them."
+    return None
+
+
+async def proposal_refusal(session: AsyncSession, firm, rec, *, user_id, changed: dict | None = None) -> str | None:
+    """`approver_refusal` and `release_refusal` for a proposal that would publish a report, asked before the approval is
+    spent. `changed` is a modified payload. None for any other proposal, and for one whose report is gone (approving it
+    publishes nothing)."""
     if str(rec.agent_key) not in REPORT_AGENTS:
         return None
-    report = await of_proposal(session, firm.id, rec.modified_payload or rec.payload)
-    return await release_refusal(session, firm, report) if report else None
+    report = await of_proposal(session, firm.id, changed or rec.modified_payload or rec.payload)
+    if report is None:
+        return None
+    if rec.subject_type == "household" and rec.subject_id and report.household_id != rec.subject_id:
+        return "That report is another household's, so this proposal does not publish it."
+    return (await approver_refusal(session, firm, report, agent_key=rec.agent_key, user_id=user_id)
+            or await release_refusal(session, firm, report))
+
+
+def asked_of(rec: Recommendation, held: dict, user_id) -> bool:
+    """Whether a report's proposal waits for this adviser: the household is theirs (`held` is advisers.of_households),
+    or it is a plan summary for a household nobody holds."""
+    home = held.get(rec.subject_id)
+    return home == user_id or (home is None and str(rec.agent_key) in decision_rights.PLAN_SUMMARY_AGENTS)
 
 
 async def for_firm(session: AsyncSession, firm_id: uuid.UUID, *, status: str = "all",
@@ -188,6 +233,7 @@ def _view(r: ClientReport, household: str | None, rec: Recommendation | None, *,
         "proposal_status": str(rec.status) if rec else None,
         "awaiting_decision": rec is not None and str(rec.status) == RecommendationStatus.PROPOSED.value,
         "can_withdraw": withdrawable(r, rec),
+        **report_basis.summary(r.data),
     }
     return {**out, "sections": r.sections or [], "data": r.data or {}} if full else out
 

@@ -278,11 +278,17 @@ async def _my_open_proposals(session: AsyncSession, user: User) -> list[tuple[Re
         .order_by(Recommendation.priority.asc(), Recommendation.created_at.desc())
         .limit(200)
     )).scalars().all()
-    from app.aurea_core.advisers import named_for
-    from app.core.decision_rights import DISTRIBUTION_AGENTS
+    from app.aurea_core import reports
+    from app.aurea_core.advisers import named_for, of_households
+    from app.core.decision_rights import CLIENT_REPORT_AGENTS, DISTRIBUTION_AGENTS
 
     # A product list is one adviser's to decide (decision_rights.named_decider): another adviser is not asked about it.
+    # Nor about a report to a household that is not theirs (B-499).
+    held = await of_households(session, user.firm_id) if any(str(r.agent_key) in CLIENT_REPORT_AGENTS for r in recs) else {}
+
     def theirs(r: Recommendation) -> bool:
+        if str(r.agent_key) in CLIENT_REPORT_AGENTS:
+            return reports.asked_of(r, held, user.id)
         return str(r.agent_key) not in DISTRIBUTION_AGENTS or role == UserRole.BRANCH_LEADER or named_for(r, user.id)
     return [(r, a) for r in recs if (a := queue_action(role, r.agent_key)) and theirs(r)]
 

@@ -137,7 +137,7 @@ CATALOGUE: dict[str, dict] = {
         "default_tier": AutonomyTier.TIER_1, "subject": "household",
         "senses": "Reporting cycle; ad-hoc request; market event.",
         "acts": "Drafts client-ready performance summaries and commentary grounded in firm research.",
-        "checkpoint": "Adviser/research reviews before anything is client-facing.",
+        "checkpoint": "The household's recorded adviser approves it before the client reads it; compliance may stop it.",
     },
     AgentKey.SCHEME_WATCH: {
         "name": "Scheme Watch", "stage": "Manage & optimise",

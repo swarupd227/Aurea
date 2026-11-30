@@ -1,5 +1,6 @@
 import { titleCase } from "@/lib/format";
 import { CardHead, CardShell, Chip, obj } from "./CanvasCardParts";
+import { ReportBasisChips } from "@/components/ReportBasis";
 
 // One report published to the client (`read_my_report`): its title, period and what it covers. The
 // section bodies are the report's own prose and are not drawn on the card.
@@ -34,6 +35,11 @@ export function MyReportCard({ result }: { result: MyReportPayload }) {
         <Chip tone={r.status === "client_ready" ? "text-ok" : "text-ink-muted"}>{r.status === "client_ready" ? "published" : titleCase(r.status)}</Chip>
         <Chip>{r.sections.length} sections</Chip>
       </CardHead>
+      {(r.data?.price_basis || r.data?.disclosure) && (
+        <div className="border-b border-border-soft px-3 py-1.5">
+          <ReportBasisChips basis={r.data.price_basis} disclosureRecorded={r.data.disclosure?.recorded} />
+        </div>
+      )}
       {headings.length > 0 && (
         <ol className="divide-y divide-border-soft" data-testid="my-report-sections">
           {headings.map((h, i) => (

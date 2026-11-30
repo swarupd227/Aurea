@@ -13,6 +13,7 @@ import { money, pct, titleCase, firmLocale } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { ViewLink } from "./ViewNav";
 import { AllClients, ViewHeader } from "./ViewHeader";
+import { SyntheticChip } from "@/components/ReportBasis";
 import { ChannelRequests } from "@/app/workspace/components/artifacts/IndiaRemECard";
 import { MyKycPeople } from "@/app/workspace/components/artifacts/IndiaKycRegistryCard";
 import { MyOnboardingAccounts } from "@/app/workspace/components/artifacts/MyOnboardingCard";
@@ -176,6 +177,7 @@ function Page({ householdId }: { householdId: string | null }) {
           <div className="min-w-0">
             <div className="tile-label">Managed wealth</div>
             <div className="truncate font-mono text-2xl tabular-nums text-ink" data-testid="canvas-total">{money(view.total_wealth, ccy)}</div>
+            <SyntheticChip symbols={view.price_basis?.synthetic} />
           </div>
           <div className="min-w-0">
             <div className="tile-label">Goals on track</div>
@@ -371,6 +373,7 @@ function Page({ householdId }: { householdId: string | null }) {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm text-ink">{r.title}</span>
                       <span className="block text-xs text-ink-muted">{r.period}</span>
+                      <SyntheticChip symbols={r.synthetic_prices} />
                     </span>
                     <ArrowRight size={15} className="shrink-0 text-ink-muted" aria-hidden />
                   </>

@@ -13,6 +13,7 @@ Against a throwaway SQLite database, with the model scripted. Checks that:
   - a report with no proposal behind it cannot be withdrawn, and nothing here publishes one;
   - a report, a household or a proposal from another firm reads as not found;
   - a client reads only their own household's report;
+  - the household's recorded adviser is who approves, and the card says what the figures rest on (B-499);
   - the page's routes say the same as the tool.
 """
 from __future__ import annotations
@@ -39,7 +40,7 @@ from app.llm.gateway import Gateway
 from app.models.engagement import ClientReport
 from app.models.enums import AgentKey, AgentRunStatus, RecommendationStatus, ReportStatus, UserRole
 from app.models.governance import AgentRun, LedgerEntry, Recommendation
-from app.models.graph import Household, Person
+from app.models.graph import Household, Person, RelationshipEdge
 from app.models.identity import User
 from app.models.tenant import Firm
 from app.models.thread import PendingAction, Thread, ThreadKind
@@ -118,6 +119,9 @@ async def behaviour() -> None:
             ming = Person(id=uuid.uuid4(), firm_id=mine.id, household_id=lee.id, full_name="Ming Lee")
             s.add_all([wei, ming])
             await s.flush()
+            # Only the household's recorded adviser approves its report (B-499).
+            s.add(RelationshipEdge(firm_id=mine.id, kind="adviser", from_type="user", from_id=sophie.id, to_type="household",
+                                   to_id=chen.id, attributes={}))
             client_wei = person(mine, "Wei Chen", R.CLIENT, person_id=wei.id)
             client_ming = person(mine, "Ming Lee", R.CLIENT, person_id=ming.id)
             client_nobody = person(mine, "No Person", R.CLIENT)
@@ -269,7 +273,9 @@ async def behaviour() -> None:
             t1, ev = await ask("decide_recommendation", approve)
             check("the card names the report, its figures' age and what approving does", rows(ev), {
                 "Report": f"Portfolio review — {chen.name}", "Client": chen.name, "Period": f"As at {today.isoformat()}",
-                "Figures as of": f"{today.isoformat()} · 0 day(s) old", "Decision": "Approve, and the client can read it"})
+                "Figures as of": f"{today.isoformat()} · 0 day(s) old", "Prices": "No priced holding on file",
+                "Projections": "Estimates", "Disclosure words": "None recorded by the firm",
+                "Decision": "Approve, and the client can read it"})
             check("the draft records the day its figures were taken (B-55)", drafted.data.get("as_of"), today.isoformat())
 
             print("\n=== a draft's age at the moment of approval (B-55) ===")

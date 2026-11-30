@@ -18,6 +18,8 @@ The firm's rule:
   - Approving a Client Care proposal sends words to a client, so only the people who may write to one approve it:
     the household's recorded adviser or a paraplanner (`aurea_core/client_outreach.py` asks whose client it is).
     Compliance may stop it, not approve it. No other role decides it.
+  - Approving a portfolio review publishes a report to a client, so only an adviser approves it, and only the
+    household's recorded one (`aurea_core/reports.approver_refusal`, B-499). Compliance may stop it, not approve it.
   - Every other proposal keeps its existing rule: any staff member.
 
 Billing is the second thing that moves a client's money, so it gets the same shape of rule
@@ -93,6 +95,15 @@ DISTRIBUTION_DECIDERS: frozenset[UserRole] = frozenset({UserRole.ADVISER, UserRo
 # or withdraw it, not approve it.
 PLAN_SUMMARY_AGENTS: frozenset[str] = frozenset({AgentKey.PLAN_SUMMARY.value})
 PLAN_SUMMARY_DECIDERS: frozenset[UserRole] = frozenset({UserRole.ADVISER})
+
+# Agents whose approved proposals publish a portfolio review to a client (B-499). Publishing is the adviser's, the
+# household's recorded one; the people who work on reports, and compliance, may dismiss a draft or withdraw one.
+PORTFOLIO_REVIEW_AGENTS: frozenset[str] = frozenset({AgentKey.RESEARCH_REPORTING.value})
+PORTFOLIO_REVIEW_APPROVERS: frozenset[UserRole] = frozenset({UserRole.ADVISER})
+PORTFOLIO_REVIEW_STOPPERS: frozenset[UserRole] = frozenset({
+    UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.RESEARCH_CIO, UserRole.COMPLIANCE})
+# Every agent whose approved proposal puts a report in front of a client.
+CLIENT_REPORT_AGENTS: frozenset[str] = PORTFOLIO_REVIEW_AGENTS | PLAN_SUMMARY_AGENTS
 
 # Agents whose approved proposals send words to a client (B-498). The people who write to clients approve them, an
 # adviser only for their own households (aurea_core/client_outreach.py); compliance may dismiss or withdraw one.
@@ -179,6 +190,12 @@ def roles_for(agent_key: str | AgentKey, decision: str) -> frozenset[UserRole]:
         if decision in (HumanAction.DISMISS.value, "rollback"):
             return OUTREACH_DECIDERS | TRADE_VETO
         return frozenset()
+    if str(agent_key.value if isinstance(agent_key, AgentKey) else agent_key) in PORTFOLIO_REVIEW_AGENTS:
+        if decision in (HumanAction.APPROVE.value, HumanAction.MODIFY.value, "revise"):
+            return PORTFOLIO_REVIEW_APPROVERS
+        if decision in (HumanAction.DISMISS.value, "rollback"):
+            return PORTFOLIO_REVIEW_STOPPERS
+        return frozenset()
     if str(agent_key.value if isinstance(agent_key, AgentKey) else agent_key) in DISTRIBUTION_AGENTS:
         if decision in (HumanAction.APPROVE.value, HumanAction.MODIFY.value, "revise"):
             return DISTRIBUTION_DECIDERS
@@ -214,7 +231,7 @@ def queue_action(role: UserRole | str, agent_key: str | AgentKey) -> str | None:
     Recommendations page and in read_recommendations."""
     role = UserRole(role) if not isinstance(role, UserRole) else role
     approve = role in roles_for(agent_key, "approve")
-    if str(agent_key.value if isinstance(agent_key, AgentKey) else agent_key) in SUPERVISION_AGENTS | DISTRIBUTION_AGENTS | PLAN_SUMMARY_AGENTS | OUTREACH_AGENTS:
+    if str(agent_key.value if isinstance(agent_key, AgentKey) else agent_key) in SUPERVISION_AGENTS | DISTRIBUTION_AGENTS | CLIENT_REPORT_AGENTS | OUTREACH_AGENTS:
         return "decide" if approve else None
     if role in TRADE_VETO | BILLING_VETO:
         return "veto" if role in roles_for(agent_key, "dismiss") and not approve else None
@@ -249,6 +266,10 @@ def check(role: UserRole | str, agent_key: str | AgentKey, decision: str) -> Non
         who = ("the household's adviser, a paraplanner or compliance" if decision in ("dismiss", "rollback")
                else "the household's adviser or a paraplanner")
         raise DecisionForbidden(f"This proposal sends a message to a client, so only {who} may {decision} it.")
+    if str(agent_key.value if isinstance(agent_key, AgentKey) else agent_key) in PORTFOLIO_REVIEW_AGENTS:
+        who = ("an adviser, a paraplanner, research or compliance" if decision in ("dismiss", "rollback")
+               else "the client's adviser")
+        raise DecisionForbidden(f"This puts a report in front of a client, so only {who} may {decision} it.")
     if str(agent_key.value if isinstance(agent_key, AgentKey) else agent_key) in DISTRIBUTION_AGENTS:
         who = ("an adviser, a branch leader or compliance" if decision in ("dismiss", "rollback")
                else "the adviser it names or a branch leader")

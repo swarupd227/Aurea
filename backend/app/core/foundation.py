@@ -26,6 +26,9 @@ DEFAULTS: dict = {
     # A persona from public sources (B-202): off until compliance records the lawful basis and switches it on
     "persona_profiling": False,
     "persona_basis": "",
+    # The disclosure words on every client report and wealth summary (B-499, aurea_core/report_basis.py): compliance's, as
+    # written. None until compliance records them, and a report then says none are recorded.
+    "report_disclosure": "",
     # Outside agents calling Astra's tools through MCP (B-166, aurea_core/outside_agents.py): off until the administrator
     # switches them on. Off, no key is made and every key already made is refused.
     "outside_agents": False,

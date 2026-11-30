@@ -13,6 +13,7 @@ import { withRef } from "@/lib/refs";
 import { ReconStanding } from "@/app/workspace/components/artifacts/ReconStanding";
 import { ViewLink, useViewNav } from "./ViewNav";
 import { ViewHeader, chip } from "./ViewHeader";
+import { ReportBasisChips } from "@/components/ReportBasis";
 import { ReportState } from "./ReportsView";
 import { firmLocale } from "@/lib/format";
 
@@ -77,6 +78,9 @@ export function ReportView({ id }: { id: string }) {
                 No house view · {r.data.commentary_omitted === "no_research" ? "no published research" : "model unavailable"}
               </span>
             )}
+            <ReportBasisChips basis={r.data?.price_basis} disclosureRecorded={r.data?.disclosure?.recorded} />
+            {r.data?.allocation && !r.data.price_basis && <span className={`${chip} text-warn`} data-testid="report-basis-missing">Price basis not recorded</span>}
+            {r.data?.values_omitted && <span className={chip} data-testid="report-values-omitted">Values not on file</span>}
             <ReconStanding standing={r.reconciliation} />
             {r.published_at && <span className={`${chip} tabular-nums`}>Published {new Date(r.published_at).toLocaleDateString(firmLocale())}</span>}
           </>

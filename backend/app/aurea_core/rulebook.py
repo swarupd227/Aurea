@@ -27,6 +27,7 @@ SEVERITY_EFFECT = {"high": "a breach blocks the proposal and pauses the agent th
                    "medium": "a breach is flagged for review", "low": "a breach is noted"}
 IMPACT_DAYS = 90
 TEXT_MAX = 400
+TEXT_LIMITS = {"report_disclosure": 2000}     # a disclosure block runs longer than a one-line control
 
 # setting -> (label, kind, owner)
 SETTINGS: dict[str, tuple[str, str, UserRole]] = {
@@ -41,6 +42,8 @@ SETTINGS: dict[str, tuple[str, str, UserRole]] = {
     # compliance switches it on with the basis in the privacy notice's words.
     "persona_profiling": ("Persona from public sources runs (needs a lawful basis)", "bool", UserRole.COMPLIANCE),
     "persona_basis": ("Lawful basis for profiling, in the privacy notice's words", "text", UserRole.COMPLIANCE),
+    # The firm's own disclosure words, printed on every client report and wealth summary (B-499, report_basis.py).
+    "report_disclosure": ("Disclosure words on every client report and wealth summary", "text", UserRole.COMPLIANCE),
     # Outside agents calling Astra's tools as a named person, through MCP (B-166, aurea_core/outside_agents.py).
     "outside_agents": ("Outside agents may call Astra's tools through MCP, with a person's key", "bool", UserRole.ADMIN),
     "fallback_enabled": ("Fall back to the second model provider", "bool", UserRole.ADMIN),
@@ -156,8 +159,9 @@ def _value(key: str, raw):
         return raw if isinstance(raw, bool) else str(raw).strip().lower() in ("true", "1", "yes", "on")
     if kind == "text":
         text = " ".join(str(raw or "").split())
-        if len(text) > TEXT_MAX:
-            raise RulebookError(f"{SETTINGS[key][0]} is at most {TEXT_MAX} characters.")
+        limit = TEXT_LIMITS.get(key, TEXT_MAX)
+        if len(text) > limit:
+            raise RulebookError(f"{SETTINGS[key][0]} is at most {limit} characters.")
         return text
     try:
         v = float(str(raw).replace(",", "").replace("%", "").strip())

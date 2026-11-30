@@ -6,6 +6,7 @@ import { Card, ErrorState, SkeletonList } from "@/components/ui";
 import { AllocationDonut } from "@/components/Charts";
 import { getUser } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
+import { ReportBasisChips } from "@/components/ReportBasis";
 
 /** One report published to the client. Its sections are the report's own published text. */
 export default function CanvasReport() {
@@ -24,7 +25,11 @@ export default function CanvasReport() {
         : (
           <Card className="p-6">
             <h1 className="text-2xl font-semibold tracking-tight text-ink">{r.title}</h1>
-            {r.period && <div className="mt-2 flex flex-wrap gap-1.5"><span className="chip text-ink-muted">{r.period}</span></div>}
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {r.period && <span className="chip text-ink-muted">{r.period}</span>}
+              <ReportBasisChips basis={r.data?.price_basis} disclosureRecorded={r.data?.disclosure?.recorded} />
+              {r.data?.allocation && !r.data.price_basis && <span className="chip text-warn" data-testid="report-basis-missing">Price basis not recorded</span>}
+            </div>
             {r.data?.allocation && (
               <div className="mt-6 border-b border-border-soft pb-6"><AllocationDonut data={r.data.allocation} size={160} /></div>
             )}

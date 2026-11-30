@@ -5867,7 +5867,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     return card(await self._outreach_preview(rec, inputs, str(inputs["action"])))
                 from app.aurea_core import reports as report_gates
 
-                why = await report_gates.proposal_refusal(self.session, await self._firm(), rec)     # B-498
+                why = await report_gates.proposal_refusal(self.session, await self._firm(), rec, user_id=self.user_id)     # B-498, B-499
                 if why:
                     raise ExecutorError(why)
         if str(rec.agent_key) == AgentKey.BILLING.value:      # B-501: what is issued, what is taken, and why anything is not
@@ -5898,18 +5898,17 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return card(await self._proposal_preview(rec, action, note))
         if str(rec.status) != "proposed":
             raise ExecutorError(f"Already {rec.status}")
-        from app.aurea_core import plan_summary
+        from app.aurea_core import plan_summary, report_basis
+        from app.core import decision_rights
 
+        # Who may take this decision on a report is said before its card, whichever report it is (B-499).
+        try:
+            decision_rights.check(self.role, rec.agent_key, action)
+            decision_rights.named_decider(self.role, self.user_id, rec.agent_key, rec.payload, action)
+        except decision_rights.DecisionForbidden as exc:
+            raise ExecutorError(str(exc))
         if plan_summary.is_summary(report):
-            # Only the client's adviser approves it, and it goes out only while its baseline is the plan's current one
-            # and still deliverable (B-196).
-            from app.core import decision_rights
-
-            try:
-                decision_rights.check(self.role, rec.agent_key, action)
-                decision_rights.named_decider(self.role, self.user_id, rec.agent_key, rec.payload, action)
-            except decision_rights.DecisionForbidden as exc:
-                raise ExecutorError(str(exc))
+            # It goes out only while its baseline is the plan's current one and still deliverable (B-196).
             if action in ("approve", "modify"):
                 why = await plan_summary.still_current(self.session, self.firm_id, report)
                 if why:
@@ -5919,7 +5918,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return {"rows": [{"label": k, "value": str(v)} for k, v in (
                 ("Plan summary", household.name if household else report.title), ("Plan", f"v{d.get('plan_version')}"),
                 ("Figures frozen on", d.get("as_of")), ("Assumptions", (d.get("figures") or {}).get("assumption_version")),
-                ("Sections", len(report.sections or [])),
+                ("Sections", len(report.sections or [])), *report_basis.card_rows(d),
                 ("Decision", "Approve, and the client can read it; no delivery is recorded" if action == "approve" else action.title()),
             ) if v]}
         household = await self.session.get(Household, report.household_id)
@@ -5933,6 +5932,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             ("Report", report.title), ("Client", household.name if household else None), ("Period", report.period),
             ("Figures as of", f"{old['as_of']} · {old['days']} day(s) old" if old["as_of"] else "Not recorded"),
             ("Stale", f"{old['days']} days old · over {old['stale_after_days']} · redraft first" if old["stale"] else None),
+            *report_basis.card_rows(report.data),
             ("Decision", "Approve, and the client can read it" if action == "approve" else action.title()),
         ) if v]}
 

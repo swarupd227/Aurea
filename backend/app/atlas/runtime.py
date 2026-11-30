@@ -346,12 +346,13 @@ async def decide(
         if why:
             raise pre_advice.PreAdviceError(why)
         # Words an approval would put in front of a client are checked before it is spent (B-498): a message to send,
-        # by this person and as they saw it, and a report to publish.
+        # by this person and as they saw it, and a report to publish, by the household's adviser (B-499).
         from app.aurea_core import client_outreach, reports
 
         why = (await client_outreach.refusal(session, firm, rec, user_id=actor_id, seen=seen_words,
                                              changed=modified_payload if action == HumanAction.MODIFY else None)
-               or await reports.proposal_refusal(session, firm, rec))
+               or await reports.proposal_refusal(session, firm, rec, user_id=actor_id,
+                                                 changed=modified_payload if action == HumanAction.MODIFY else None))
         if why:
             raise pre_advice.PreAdviceError(why)
     rec.decided_by = actor_id

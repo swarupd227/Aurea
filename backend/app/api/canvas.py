@@ -434,17 +434,28 @@ async def download_summary_pdf(
     db: AsyncSession = Depends(get_db),
 ):
     """A branded PDF of the client's home page, from the same read (client_view.home). It read keys the
-    household brain does not have, so every summary printed a total of 0 and no goals or allocation."""
+    household brain does not have, so every summary printed a total of 0 and no goals or allocation. It says what its
+    figures rest on and carries the firm's recorded disclosure words, or that none are recorded (B-499); it writes no
+    legal line of its own."""
     from fastapi.responses import Response
     from fpdf import FPDF
 
-    from app.aurea_core import firm_time
+    from app.aurea_core import firm_time, report_basis
 
     hid = await _resolve_household(db, user, household_id)
     view = await client_view.home(db, hid, firm=firm)
     if view is None:
         raise HTTPException(status_code=404, detail="Household not found")
     ccy = view["currency"]
+    today = firm_time.today(firm)
+
+    def plain(text) -> str:
+        # The PDF's core font is Latin-1: common marks are written plainly, and anything else it cannot draw as "?".
+        out = str(text)
+        for mark, said in (("\u20b9", "INR "), ("\u20ac", "EUR "), ("\u2014", "-"), ("\u2013", "-"), ("\u2018", "'"),
+                           ("\u2019", "'"), ("\u201c", '"'), ("\u201d", '"'), ("\u2026", "..."), ("\u2022", "-")):
+            out = out.replace(mark, said)
+        return out.encode("latin-1", "replace").decode("latin-1")
 
     def say(amount: float) -> str:
         # The PDF's core font is Latin-1, so a symbol it cannot draw is written as its code.
@@ -459,13 +470,28 @@ async def download_summary_pdf(
     pdf.add_page()
     pdf.set_auto_page_break(auto=True, margin=15)
 
+    def line(text: str, height: float = 6) -> None:
+        pdf.cell(0, height, plain(text), ln=True)
+
+    def paragraph(text: str) -> None:
+        pdf.set_font("Helvetica", "", 9)
+        pdf.set_text_color(80, 80, 80)
+        pdf.multi_cell(0, 4.5, plain(text), align="L", new_x="LMARGIN", new_y="NEXT")
+        pdf.set_text_color(30, 30, 30)
+
+    def head(text: str) -> None:
+        pdf.set_text_color(30, 30, 30)
+        pdf.set_font("Helvetica", "B", 11)
+        line(text, 8)
+        pdf.set_font("Helvetica", "", 10)
+
     # Header bar
     pdf.set_fill_color(*fill)
     pdf.rect(0, 0, 210, 18, "F")
     pdf.set_text_color(*header_text_rgb(fill))
     pdf.set_font("Helvetica", "B", 14)
     pdf.set_xy(10, 4)
-    pdf.cell(0, 10, f"{firm.name}  -  Wealth Summary", ln=True)
+    line(f"{firm.name}  -  Wealth Summary", 10)
 
     pdf.set_text_color(30, 30, 30)
     pdf.set_y(24)
@@ -473,49 +499,54 @@ async def download_summary_pdf(
     # Household name
     hh_name = view["household"].get("name") or "Your household"
     pdf.set_font("Helvetica", "B", 16)
-    pdf.cell(0, 9, hh_name, ln=True)
+    line(hh_name, 9)
     pdf.set_font("Helvetica", "", 10)
     pdf.set_text_color(100, 100, 100)
-    pdf.cell(0, 6, f"Generated {firm_time.today(firm).strftime('%d %B %Y')}", ln=True)
+    line(f"Generated {today.strftime('%d %B %Y')}")
     pdf.ln(4)
 
     total = view["total_wealth"]
     pdf.set_text_color(30, 30, 30)
     pdf.set_font("Helvetica", "B", 13)
-    pdf.cell(0, 8, f"Managed wealth:  {say(total)}", ln=True)
-    pdf.ln(2)
+    line(f"Managed wealth:  {say(total)}", 8)
+    paragraph(f"Valued on {today.strftime('%d %B %Y')}. {report_basis.words(view['price_basis'], dated=False)}")
+    pdf.ln(3)
 
     if view["goals"]:
-        pdf.set_font("Helvetica", "B", 11)
-        pdf.cell(0, 8, "Goals (likelihoods are estimates)", ln=True)
-        pdf.set_font("Helvetica", "", 10)
+        head("Goals (likelihoods are estimates)")
         for g in view["goals"]:
             status = "On track" if g["on_track"] else "To discuss"
-            pdf.cell(0, 6, f"  {g['name']}  -  {status}  ({g['probability']:.0%} likelihood, target {say(g['target_amount'])})", ln=True)
+            line(f"  {g['name']}  -  {status}  ({g['probability']:.0%} likelihood, target {say(g['target_amount'])})")
+        paragraph(report_basis.estimate_words(view["projections"]["version"], view["projections"]["source"], what="Goal likelihoods"))
         pdf.ln(3)
 
     if view["allocation"]:
-        pdf.set_font("Helvetica", "B", 11)
-        pdf.cell(0, 8, "Asset allocation", ln=True)
-        pdf.set_font("Helvetica", "", 10)
+        head("Asset allocation")
         for cls, value in sorted(view["allocation"].items(), key=lambda kv: -kv[1])[:8]:
-            pdf.cell(0, 6, f"  {cls.replace('_', ' ').title():<20} {say(value)}  ({value / (total or 1):.0%})", ln=True)
+            line(f"  {cls.replace('_', ' ').title():<20} {say(value)}  ({value / (total or 1):.0%})")
         pdf.ln(3)
 
     adv = view["adviser"]
     if adv:
         pdf.set_font("Helvetica", "I", 9)
         pdf.set_text_color(100, 100, 100)
-        pdf.cell(0, 6, f"Your adviser: {adv['name']}" + (f" - {adv['title']}" if adv.get("title") else ""), ln=True)
+        line(f"Your adviser: {adv['name']}" + (f" - {adv['title']}" if adv.get("title") else ""))
+        pdf.ln(3)
 
-    # Footer
-    pdf.set_y(-20)
+    head(report_basis.DISCLOSURE_HEADING)
+    paragraph(report_basis.disclosure_section(firm, view["disclosure"])["body"])
+
+    # Footer, on the last page: drawn inside the bottom margin, so it must not start a page of its own.
+    if pdf.get_y() > pdf.h - 22:
+        pdf.add_page()
+    pdf.set_auto_page_break(auto=False)
+    pdf.set_y(-18)
     pdf.set_font("Helvetica", "I", 8)
     pdf.set_text_color(160, 160, 160)
-    pdf.cell(0, 6, f"{firm.name}  |  Confidential  |  Not financial advice", align="C")  # noqa: ascii-only
+    pdf.cell(0, 6, plain(f"{firm.name}  |  Confidential"), align="C")
 
     pdf_bytes = pdf.output()
-    filename = f"{hh_name.replace(' ', '_')}_Wealth_Summary.pdf"
+    filename = plain(f"{hh_name.replace(' ', '_')}_Wealth_Summary.pdf")
     return Response(
         content=bytes(pdf_bytes),
         media_type="application/pdf",

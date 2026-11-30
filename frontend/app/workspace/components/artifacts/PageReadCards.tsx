@@ -1,6 +1,7 @@
 import { money, pct, timeAgo, titleCase } from "@/lib/format";
 import { RegistryChip, TimelineChips } from "./IndiaKycRegistryCard";
 import { ReconStanding, type HouseholdStanding } from "./ReconStanding";
+import { ReportBasisChips, type PriceBasis } from "@/components/ReportBasis";
 
 // Cards for the reads that stand in for pages: Agent history, Capacity, Analytics, Onboarding and
 // Provenance. Figures, tables and chips only - the agent's message carries the sentences. Each is
@@ -110,7 +111,7 @@ export interface ReportsPayload {
   drafts: number;
   client_ready: number;
   awaiting_decision: number;
-  reports: { id: string; title: string; household_name: string | null; period: string | null; status: string; awaiting_decision: boolean; reconciliation?: HouseholdStanding | null }[];
+  reports: { id: string; title: string; household_name: string | null; period: string | null; status: string; awaiting_decision: boolean; reconciliation?: HouseholdStanding | null; price_basis?: PriceBasis | null; disclosure_recorded?: boolean | null }[];
 }
 
 export function ReportsCard({ result }: { result: ReportsPayload }) {
@@ -125,7 +126,12 @@ export function ReportsCard({ result }: { result: ReportsPayload }) {
         <tbody className="divide-y divide-border-soft">
           {result.reports.map((r) => (
             <tr key={r.id}>
-              <td className="px-3 py-1.5 text-ink">{r.title}</td>
+              <td className="px-3 py-1.5 text-ink">
+                {r.title}
+                {(r.price_basis || r.disclosure_recorded === false) && (
+                  <div className="mt-0.5"><ReportBasisChips basis={r.price_basis} disclosureRecorded={r.disclosure_recorded} /></div>
+                )}
+              </td>
               <td className="px-3 py-1.5 text-xs text-ink-muted">{r.household_name ?? "—"}<ReconStanding standing={r.reconciliation} /></td>
               <td className="px-3 py-1.5 font-mono text-xs tabular-nums text-ink-muted whitespace-nowrap">{r.period ?? "—"}</td>
               <td className={`px-3 py-1.5 text-right text-xs ${r.awaiting_decision ? "text-warn" : r.status === "client_ready" ? "text-ok" : "text-ink-muted"}`}>
