@@ -16,9 +16,18 @@ The billing preview shows what the agreement's performance terms would give for 
 estimate on securities-only, gross, monthly-linked returns. It is not added to the bill by itself: a person confirms it
 (`record_fee_line`, behind a Confirm card), and the draft invoice then carries it as a separate line, outside the invoice's
 amount and so outside the fee cap, and nothing debits it here (B-261). It is not the manager's own computation on unit
-values, which decides. The client's report carries the same returns with their basis and says it
-is not publishable: a return may be stated to a client only when APMI's TWRR or a verified figure backs it (research
-report R9), which this build does not supply. No benchmark value is fetched here.
+values, which decides.
+
+**A period is counted whole or not at all (B-500).** Its first month opens on the close of the month end before it and its
+last closes on its own end, each at most `END_WITHIN_DAYS` early, and it must have ended: with either end missing, a holding
+priced from another month at either end, or a break in the returns between them, the figure is not assessed and says why. An
+estimate resting on a synthetic price cannot be confirmed; one with a holding held at a flat price needs the person's reason.
+A line confirmed before this rule (`old_basis`) is never edited and never debited: it is listed with what the whole period
+gives today, for a person to confirm again or, where it was already taken, to credit.
+
+The client's report carries the book's figures with their basis and price flags, and the return from the unit-value ledger.
+Only the unit-value figure can be publishable, and only with a verifier's letter covering the quarter (research report R9).
+No benchmark value is fetched here.
 """
 from __future__ import annotations
 
@@ -35,6 +44,7 @@ from app.core.security import UserRole
 from app.models.billing import Invoice
 from app.models.graph import Account, Household, LegalEntity, Mandate, Person
 from app.models.india_polish import PmsFeeLine
+from app.models.india_rem_d import PmsFeeDebit
 from app.models.pms import PmsAgreement
 from app.models.tenant import Firm
 from app.provenance import ledger
@@ -49,6 +59,16 @@ PASS, FAIL, NA = "pass", "fail", "not_assessed"
 LAW_KEYS = ["in_pms_min_ticket", "in_pms_opex_cap", "in_pms_benchmarks", "in_pms_exit_load_y1", "in_pms_exit_load_y2", "in_pms_exit_load_y3"]
 NOT_PUBLISHABLE = ("Securities only, gross of fees, monthly-linked: not APMI's TWRR. A return is stated to a client only when "
                    "a verified figure backs it (research report R9).")
+
+
+END_WITHIN_DAYS = 5               # a close this many days before a month's end still closes it (a weekend, a holiday)
+WHOLE_PERIOD = "whole_period"     # a fee line's working carries it: worked from the month end before the period to its end
+BOOK_ESTIMATE = "An estimate on securities only, gross, monthly-linked; the manager's own computation on unit values decides"
+FLAT_REASON_LENGTH = 10
+
+
+def closes_month(day: date, month_end: date) -> bool:
+    return 0 <= (month_end - day).days <= END_WITHIN_DAYS
 
 
 class PmsError(ValueError):
@@ -310,35 +330,112 @@ async def refusal(session: AsyncSession, firm: Firm, rec) -> str | None:
 
 # ── Fees: what the agreement's terms would give, beside the bill ─────────────────────────────────────────────
 
+def book_window(periods: list[dict], start: date, end: date) -> tuple[list[dict], str | None]:
+    """The monthly periods that make up [start, end] exactly, or none with the reason: the first opens on the close of the
+    month end before `start`, each follows the one before, and the last closes on `end`. Never a part of the window."""
+    if not periods:
+        return [], "No monthly returns on file for this mandate."
+    before = start - timedelta(days=1)
+    first = next((i for i, p in enumerate(periods) if closes_month(date.fromisoformat(p["start"]), before)), None)
+    if first is None:
+        return [], f"No monthly return from the period's start: no month-end value for {before.isoformat()} is on file."
+    chain: list[dict] = []
+    at = periods[first]["start"]
+    for p in periods[first:]:
+        if p["start"] != at or date.fromisoformat(p["end"]) > end:
+            break
+        chain.append(p)
+        at = p["end"]
+        if closes_month(date.fromisoformat(at), end):
+            return chain, None
+    return [], (f"No monthly return to the period's end: month-end values do not run unbroken from {before.isoformat()} "
+                f"to {end.isoformat()}.")
+
+
+def book_prices(perf: dict, chain: list[dict], start: date, end: date, *, history: bool = False) -> dict:
+    """What the prices under a book window are. `stale` names a holding whose price at either end is not that month's close;
+    the rest name synthetic, stated and flat-held prices. `history` reads the earlier months too, which a high-water mark does."""
+    marks, flat = perf.get("marks") or {}, perf.get("flat") or []
+    opening, closing = chain[0]["start"], chain[-1]["end"]
+    stale = {m["symbol"] for day, due in ((opening, start - timedelta(days=1)), (closing, end)) for m in marks.get(day, [])
+             if m["on"] is None or not closes_month(date.fromisoformat(m["on"]), due)}
+    days = [d for d in marks if d <= closing and (history or d >= opening)]
+
+    def of(basis: str) -> list[str]:
+        return sorted({m["symbol"] for d in days for m in marks[d] if m["basis"] == basis}
+                      | {f["symbol"] for f in flat if f["basis"] == basis})
+
+    return {"stale": sorted(stale), "synthetic": of("synthetic"), "declared": of("declared"),
+            "held_flat": sorted(f["symbol"] for f in flat)}
+
+
+def _stale_reason(symbols: list[str], start: date, end: date) -> str:
+    return (f"No month-end price for {', '.join(symbols)} at {(start - timedelta(days=1)).isoformat()} or {end.isoformat()}, "
+            "so the period is not measured.")
+
+
 def performance_fee(agreement: PmsAgreement, periods: list[dict], start: date, end: date) -> dict:
     """The performance fee the agreement's terms give for [start, end] on the monthly-linked returns, charged only above
-    the client's own high-water mark and the hurdle for the period. An estimate; None where there is no return series."""
-    series = [(date.fromisoformat(p["start"]), date.fromisoformat(p["end"]), float(p["return"]), float(p["start_value"])) for p in periods]
-    if not series:
-        return {"estimate": None, "reason": "No monthly returns on file for this mandate."}
-    index = 1.0
-    marks: list[tuple[date, float]] = [(series[0][0], 1.0)]
-    for a, b, r, _ in series:
-        index *= 1.0 + r
-        marks.append((b, index))
-    before = [i for d, i in marks if d <= start]
-    idx_start = before[-1] if before else 1.0
-    covered = [(a, b, r, v) for a, b, r, v in series if a >= start and b <= end]
+    the client's own high-water mark and the hurdle for the period. An estimate; None, with the reason, unless the returns
+    cover the whole period (`book_window`)."""
+    covered, reason = book_window(periods, start, end)
     if not covered:
-        return {"estimate": None, "reason": "The period has no monthly return yet."}
-    idx_end = idx_start
-    for _, _, r, _ in covered:
-        idx_end *= 1.0 + r
-    base_value = covered[0][3]
-    days = max((end - start).days, 1)
+        return {"estimate": None, "reason": reason}
+    # The index as it stood on the day the period opens, and every mark up to it.
+    index, marks = 1.0, [1.0]
+    for p in periods:
+        if p is covered[0]:
+            break
+        index *= 1.0 + float(p["return"])
+        marks.append(index)
+    idx_start = idx_end = index
+    for p in covered:
+        idx_end *= 1.0 + float(p["return"])
+    base_value = float(covered[0]["start_value"])
+    days = (end - start).days + 1
     hurdle = float(agreement.hurdle_rate or 0) * days / 365.0
-    peak = max([idx_start] + [i for d, i in marks if d <= start]) if agreement.high_water_mark else idx_start
+    peak = max(marks) if agreement.high_water_mark else idx_start
     threshold = max(peak, idx_start * (1.0 + hurdle))
     excess = max(0.0, (idx_end - threshold) / idx_start)
     fee = round(float(agreement.performance_rate or 0) * excess * base_value, 2)
     return {"estimate": fee, "period_return": round(idx_end / idx_start - 1.0, 4), "hurdle_for_period": round(hurdle, 4),
             "high_water_mark_index": round(peak, 4), "end_index": round(idx_end, 4), "excess_return": round(excess, 4),
-            "months": len(covered)}
+            "months": (end.year - start.year) * 12 + end.month - start.month + 1, "opening_value": base_value,
+            "opening_on": covered[0]["start"], "closing_on": covered[-1]["end"]}
+
+
+async def work_fee(session: AsyncSession, firm: Firm, agreement: PmsAgreement, mandate_id: uuid.UUID, start: date, end: date) -> dict:
+    """What the agreement's performance terms give for one period as the records stand: on the unit-value ledger where both
+    its ends are on file, else an estimate on the book with its price flags. Writes nothing."""
+    from app.aurea_core import pms_ledger
+
+    terms = {"rate": float(agreement.performance_rate or 0), "hurdle_rate": float(agreement.hurdle_rate or 0),
+             "high_water_mark": bool(agreement.high_water_mark), "added_to_bill": False, "period_basis": WHOLE_PERIOD}
+    flags = {"synthetic_price_symbols": [], "declared_price_symbols": [], "flat_price_symbols": []}
+    if end >= firm_time.today(firm):
+        return {**terms, **flags, "estimate": None, "exact": False, "basis_label": "estimate", "confirmable": False, "basis": BOOK_ESTIMATE,
+                "reason": f"The period has not ended ({end.isoformat()}): a performance fee is worked on a whole period."}
+    accounts = await _accounts(session, mandate_id)
+    perf = await performance.performance_for_accounts(session, [a.id for a in accounts], firm_id=firm.id, whole_months=True)
+    estimate = performance_fee(agreement, perf["periods"], start, end)
+    chain, _ = book_window(perf["periods"], start, end)
+    if estimate.get("estimate") is not None and chain:
+        prices = book_prices(perf, chain, start, end, history=bool(agreement.high_water_mark))
+        if prices["stale"]:
+            estimate = {"estimate": None, "reason": _stale_reason(prices["stale"], start, end)}
+        flags = {"synthetic_price_symbols": prices["synthetic"], "declared_price_symbols": prices["declared"],
+                 "flat_price_symbols": prices["held_flat"]}
+    # The unit-value ledger a person recorded from the manager's statements makes the high-water mark exact (B-283); without a value
+    # at both ends of the period the fee stays the monthly-linked estimate on the book, and says so.
+    exact = pms_ledger.fee(agreement, await pms_ledger.series(session, firm.id, mandate_id), start, end)
+    synthetic = flags["synthetic_price_symbols"]
+    if exact.get("estimate") is not None:
+        return {**exact, **terms, "synthetic_price_symbols": [], "declared_price_symbols": [], "flat_price_symbols": [],
+                "previous_estimate": None if synthetic else estimate.get("estimate"), "basis": pms_ledger.BASIS, "confirmable": True}
+    return {**estimate, **terms, **flags, "exact": False, "basis_label": "estimate", "ledger_reason": exact.get("reason"),
+            "basis": BOOK_ESTIMATE, "confirmable": estimate.get("estimate") is not None and not synthetic,
+            "held": (f"It rests on a synthetic price ({', '.join(synthetic)}), so it cannot be confirmed."
+                     if synthetic and estimate.get("estimate") is not None else None)}
 
 
 async def apply(session: AsyncSession, firm: Firm, entries: list[dict], as_of: date) -> None:
@@ -369,23 +466,11 @@ async def apply(session: AsyncSession, firm: Firm, entries: list[dict], as_of: d
                 e["checks"].append({"code": "pms_fixed_rate_differs", "severity": "warn",
                                     "detail": f"The bill's rate is {billed_rate / 100:.2f}% and the agreement states {_pct(agreement.fixed_rate)}."})
             if agreement.fee_type in ("performance", "hybrid"):
-                perf = await performance.performance_for_accounts(session, [a.id for a in accounts], firm_id=firm.id)
-                p_start, p_end = date.fromisoformat(e["period_start"]), date.fromisoformat(e["period_end"])
-                estimate = performance_fee(agreement, perf["periods"], p_start, p_end)
-                from app.aurea_core import pms_ledger
-
-                # The unit-value ledger a person recorded from the manager's statements makes the high-water mark exact (B-283); without a value
-                # either side of the period the fee stays the monthly-linked estimate on the book, and says so.
-                exact = pms_ledger.fee(agreement, await pms_ledger.series(session, firm.id, mandate.id), p_start, p_end)
-                if exact.get("estimate") is not None:
-                    view["performance"] = {**exact, "rate": float(agreement.performance_rate), "hurdle_rate": float(agreement.hurdle_rate or 0),
-                                           "high_water_mark": bool(agreement.high_water_mark), "added_to_bill": False,
-                                           "previous_estimate": estimate.get("estimate"), "basis": pms_ledger.BASIS}
-                else:
-                    view["performance"] = {**estimate, "exact": False, "basis_label": "estimate", "ledger_reason": exact.get("reason"),
-                                           "rate": float(agreement.performance_rate), "hurdle_rate": float(agreement.hurdle_rate or 0),
-                                           "high_water_mark": bool(agreement.high_water_mark), "added_to_bill": False,
-                                           "basis": "An estimate on securities only, gross, monthly-linked; the manager's own computation on unit values decides"}
+                view["performance"] = await work_fee(session, firm, agreement, mandate.id, date.fromisoformat(e["period_start"]),
+                                                     date.fromisoformat(e["period_end"]))
+                if view["performance"].get("held"):
+                    e["checks"].append({"code": "pms_performance_synthetic", "severity": "warn",
+                                        "detail": f"Performance fee estimate: {view['performance']['held']}"})
                 line = await fee_line(session, firm.id, mandate.id, date.fromisoformat(e["period_start"]), date.fromisoformat(e["period_end"]))
                 # A confirmed estimate is its own line on the bill. It is never added to the invoice's amount, so the fee cap does not read it.
                 view["line"] = _line_view(line)
@@ -399,17 +484,47 @@ async def fee_line(session: AsyncSession, firm_id: uuid.UUID, mandate_id: uuid.U
         PmsFeeLine.period_end == end).order_by(PmsFeeLine.created_at.desc()))).scalars().first()
 
 
+def old_basis(line: PmsFeeLine) -> bool:
+    """Whether a line was confirmed before the period was counted whole (B-500). Such a line is never edited or debited."""
+    return (line.working or {}).get("period_basis") != WHOLE_PERIOD
+
+
+async def period_lines(session: AsyncSession, firm_id: uuid.UUID, mandate_id: uuid.UUID, start: date, end: date) -> list[PmsFeeLine]:
+    """Every line confirmed for one mandate and period, the standing one first."""
+    return list((await session.execute(select(PmsFeeLine).where(
+        PmsFeeLine.firm_id == firm_id, PmsFeeLine.mandate_id == mandate_id, PmsFeeLine.period_start == start,
+        PmsFeeLine.period_end == end).order_by(PmsFeeLine.created_at.desc()))).scalars().all())
+
+
+async def period_debited(session: AsyncSession, lines: list[PmsFeeLine]) -> bool:
+    if not lines:
+        return False
+    return (await session.execute(select(PmsFeeDebit.id).where(
+        PmsFeeDebit.fee_line_id.in_([l.id for l in lines]), PmsFeeDebit.status == "posted").limit(1))).first() is not None
+
+
+async def recheck(session: AsyncSession, firm: Firm, line: PmsFeeLine) -> dict:
+    """What the whole period gives for an old line, as the records stand today: for a person to compare. Writes nothing."""
+    agreement = await standing(session, firm.id, line.mandate_id)
+    if agreement is None or agreement.fee_type not in ("performance", "hybrid"):
+        return {"amount": None, "basis": None, "reason": "No performance fee is on the agreement on file.", "held_flat": []}
+    w = await work_fee(session, firm, agreement, line.mandate_id, line.period_start, line.period_end)
+    held = w.get("held")                       # a figure on a synthetic price is not one to credit against
+    return {"amount": None if held else w.get("estimate"), "basis": "unit ledger" if w.get("exact") else "estimate",
+            "reason": held or (w.get("reason") if w.get("estimate") is None else None), "held_flat": w.get("flat_price_symbols") or []}
+
+
 def _line_view(line: PmsFeeLine | None) -> dict | None:
     if line is None:
         return None
     return {"amount": float(line.amount), "currency": line.currency, "confirmed_by": line.confirmed_by,
             "confirmed_on": line.created_at.date().isoformat() if line.created_at else None, "working": line.working,
-            "in_fee_cap": False, "debited": False,
+            "in_fee_cap": False, "debited": False, "old_basis": old_basis(line),
             "note": "A separate line: the invoice's amount, and so the fee cap, is the fixed fee alone. Nothing debits this line by itself: "
                     "taking it from the client's cash is a second person's step behind a Confirm card (debit_pms_fee_line)."}
 
 
-async def prepare_fee_line(session: AsyncSession, firm: Firm, *, mandate_id, period_start=None) -> dict:
+async def prepare_fee_line(session: AsyncSession, firm: Firm, *, mandate_id, period_start=None, note: str | None = None) -> dict:
     """The performance fee the billing preview estimates for one PMS client's next bill, as it would stand on a line of its own.
     Writes nothing. A person confirms it; nothing carries an estimate onto a bill by itself."""
     from app.aurea_core import billing
@@ -430,16 +545,27 @@ async def prepare_fee_line(session: AsyncSession, firm: Firm, *, mandate_id, per
     if not entries:
         raise PmsError(f"{mandate.name} has no bill to draft for the period: there is no fee arrangement running for it.")
     e = entries[-1]
+    start, end = date.fromisoformat(e["period_start"]), date.fromisoformat(e["period_end"])
+    lines = await period_lines(session, firm.id, mid, start, end)
+    if await period_debited(session, lines):
+        raise PmsError(f"A performance fee for {mandate.name}, {e['period_start']} to {e['period_end']}, has already been debited from the "
+                       "client's cash. No new line is confirmed for it: a person credits any difference.")
     perf = ((e.get("pms_fee") or {}).get("performance")) or None
     if perf is None:
         raise PmsError(f"{mandate.name}'s agreement has no performance fee (or no agreement is recorded), so there is nothing to carry.")
     if perf.get("estimate") is None:
         raise PmsError(f"The performance fee is not assessed: {(perf.get('reason') or 'no return series').rstrip('.')}.")
+    if perf.get("synthetic_price_symbols"):
+        raise PmsError(f"The performance fee estimate rests on a synthetic price ({', '.join(perf['synthetic_price_symbols'])}), so it cannot "
+                       "be confirmed. It needs real prices, or the manager's values per unit for both ends of the period.")
     if perf["estimate"] <= 0:
         raise PmsError(f"The agreement's terms give no performance fee for {e['period_start']} to {e['period_end']}: the return does not clear the "
                        "hurdle and the high-water mark, so there is no line to confirm.")
-    start, end = date.fromisoformat(e["period_start"]), date.fromisoformat(e["period_end"])
-    if await fee_line(session, firm.id, mid, start, end) is not None:
+    flat = perf.get("flat_price_symbols") or []
+    if flat and len((note or "").strip()) < FLAT_REASON_LENGTH:
+        raise PmsError(f"{', '.join(flat)}: held at a flat price (no price history), so the change over the period is not counted. "
+                       "To carry the fee anyway, give your reason as the note.")
+    if lines and not old_basis(lines[0]):          # an old-basis line never debited is replaced by a new one; both stay on file
         raise PmsError(f"A performance fee line for {mandate.name}, {e['period_start']} to {e['period_end']}, is already confirmed.")
     billed = (await session.execute(select(Invoice.id).where(
         Invoice.firm_id == firm.id, Invoice.mandate_id == mid, Invoice.period_start == start, Invoice.kind == "invoice",
@@ -451,14 +577,15 @@ async def prepare_fee_line(session: AsyncSession, firm: Firm, *, mandate_id, per
 
 
 async def record_fee_line(session: AsyncSession, firm: Firm, *, by: str, note: str | None = None, **terms) -> dict:
-    p = await prepare_fee_line(session, firm, **terms)
+    p = await prepare_fee_line(session, firm, note=note, **terms)
     row = PmsFeeLine(firm_id=firm.id, mandate_id=p["mandate"].id, period_start=p["period_start"], period_end=p["period_end"], amount=p["amount"],
                      currency=p["currency"], working=p["working"], confirmed_by=by, note=(note or "").strip() or None, created_at=utcnow())
     session.add(row)
     await session.flush()
     await ledger.append_entry(session, firm_id=firm.id, event_type="pms_performance_fee_line_confirmed", actor=by, content={
         "mandate_id": str(p["mandate"].id), "period_start": p["period_start"].isoformat(), "period_end": p["period_end"].isoformat(),
-        "amount": p["amount"], "currency": p["currency"]})
+        "amount": p["amount"], "currency": p["currency"],
+        **({"held_flat": p["working"]["flat_price_symbols"], "reason": row.note} if p["working"].get("flat_price_symbols") else {})})
     return {"applies": True, "line": {"mandate": p["mandate"].name, "period_start": p["period_start"].isoformat(), "period_end": p["period_end"].isoformat(),
                                        **_line_view(row)}}
 
@@ -489,14 +616,22 @@ async def client_report(session: AsyncSession, firm: Firm, mandate_id) -> dict:
     start, end, label = last_quarter(today)
     s = await status(session, firm, mandate)
     accounts = await _accounts(session, mandate.id)
-    perf = await performance.performance_for_accounts(session, [a.id for a in accounts], firm_id=firm.id)
-    months = [p for p in perf["periods"] if date.fromisoformat(p["start"]) >= start and date.fromisoformat(p["end"]) <= end]
+    perf = await performance.performance_for_accounts(session, [a.id for a in accounts], firm_id=firm.id, whole_months=True)
+    # The book's figures are the whole quarter's or none (B-500).
+    months, why = book_window(perf["periods"], start, end)
+    prices = {"synthetic": [], "declared": [], "held_flat": []}
+    if months:
+        found = book_prices(perf, months, start, end)
+        if found["stale"]:
+            months, why = [], _stale_reason(found["stale"], start, end)
+        else:
+            prices = {k: found[k] for k in prices}
     twr = None
     if months:
         twr = 1.0
         for p in months:
             twr *= 1.0 + float(p["return"])
-        twr -= 1.0
+        twr = round(twr - 1.0, 4)
     fees = float(sum(float(i.amount) for i in (await session.execute(select(Invoice).where(
         Invoice.firm_id == firm.id, Invoice.mandate_id == mandate.id, Invoice.status.in_(("issued", "debited", "credited")),
         Invoice.period_end >= start, Invoice.period_end <= end))).scalars().all()))
@@ -505,17 +640,21 @@ async def client_report(session: AsyncSession, firm: Firm, mandate_id) -> dict:
 
     # The quarter's return from the unit-value ledger, and a verifier's letter for it (B-283): both on file, and it may be stated.
     values = await pms_ledger.series(session, firm.id, mandate.id)
-    opening = [v for v in values if v.as_of < start]
-    window = ([opening[-1]] if opening and (start - opening[-1].as_of).days <= pms_ledger.BASE_WITHIN_DAYS else []) + [v for v in values if start <= v.as_of <= end]
-    unit_twrr = pms_ledger.twrr(window, window[0].as_of, end) if len(window) >= 2 else {"return": None, "reason": "Fewer than two values per unit are on file for the quarter."}
+    window, unit_why = pms_ledger.covering(values, start, end)
+    unit_twrr = pms_ledger.twrr(window, window[0].as_of, window[-1].as_of) if window else {"return": None, "reason": unit_why}
     verification = pms_ledger.verification_for(await pms_ledger.verifications(session, firm.id), agreement["strategy"] if agreement else None, start, end)
+    # Only the unit-value figure is ever publishable, and it is then the return the report shows. Without it the book's is shown, named.
     stateable = unit_twrr.get("return") is not None and verification["state"] == "verified"
+    headline, headline_basis = ((unit_twrr["return"], "unit_values") if unit_twrr.get("return") is not None
+                                else (twr, "book") if twr is not None else (None, None))
     return {"mandate_id": str(mandate.id), "client": s["client"], "strategy": agreement["strategy"] if agreement else None,
             "kind": agreement["kind_label"] if agreement else None, "quarter": label, "start": start.isoformat(), "end": end.isoformat(),
             "opening_value": months[0]["start_value"] if months else None, "closing_value": months[-1]["end_value"] if months else None,
             "net_flow": round(sum(p["net_flow"] for p in months), 2) if months else None,
             "income": round(sum(p["income"] for p in months), 2) if months else None,
-            "return": round(twr, 4) if twr is not None else None, "months": len(months),
+            "return": headline, "return_basis": headline_basis, "book_return": twr, "months": 3 if months else 0,
+            "prices": prices,
+            "price_source": None if not months else "synthetic" if prices["synthetic"] else "declared" if prices["declared"] else "market",
             "benchmarks": [{"name": b, "return": None, "note": "Not on file: APMI's benchmark values are not fetched here"}
                            for b in (agreement["benchmarks"] if agreement else [])],
             "fees_billed": round(fees, 2), "basis": "monthly-linked, securities only, gross of fees",
@@ -524,4 +663,4 @@ async def client_report(session: AsyncSession, firm: Firm, mandate_id) -> dict:
             "publishable": stateable,
             "not_publishable_because": None if stateable else (NOT_PUBLISHABLE if unit_twrr.get("return") is None else pms_ledger.NOT_VERIFIED),
             "disclosures": perf["disclosures"],
-            "not_assessed": ["No monthly return in the quarter on file"] if twr is None else []}
+            "not_assessed": [] if twr is not None else [why]}

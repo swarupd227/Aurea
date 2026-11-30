@@ -1134,9 +1134,16 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             result = await pms.client_report(self.session, await self._firm(), _parse_uuid(inputs.get("mandate_id"), "mandate_id"))
         except pms.PmsError as exc:
             raise ExecutorError(str(exc))
-        result["message"] = (f"{result['client']}, {result['quarter']}: " + (f"{result['return'] * 100:.2f}% over {result['months']} month(s), "
-                                                                              "a draft for the manager, not publishable." if result["return"] is not None
-                                                                              else "no monthly return on file, not assessed."))
+        if result["return"] is None:
+            said = f"return not assessed. {result['not_assessed'][0]}"
+        else:
+            unit = result["return_basis"] == "unit_values"
+            said = (f"{result['return'] * 100:.2f}% for the quarter, "
+                    + ("time-weighted from value per unit" if unit else "on the book, securities only, gross")
+                    + ("; a verifier's letter covers it, so it may be stated." if result["publishable"] else "; a draft for the manager, not publishable."))
+            if not unit and result["prices"]["synthetic"]:
+                said += f" It rests on a synthetic price ({', '.join(result['prices']['synthetic'])})."
+        result["message"] = f"{result['client']}, {result['quarter']}: {said}"
         return result
 
     def _pms_args(self, inputs: dict[str, Any]) -> dict[str, Any]:

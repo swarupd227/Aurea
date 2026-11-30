@@ -166,25 +166,34 @@ export function PmsCard({ result }: { result: any }) {
   );
 }
 
-/** The last quarter for one PMS client: figures and their basis. A draft for the manager, never for the client. */
+const BASIS_TEXT: Record<string, string> = { unit_values: "Return, per unit", book: "Return, book gross" };
+const PRICE_CHIPS: [string, string, string][] = [["synthetic", "Synthetic price", "text-warn"], ["held_flat", "Held flat", "text-warn"], ["declared", "Stated valuation", "text-ink-muted"]];
+
+/** The last quarter for one PMS client: figures, their basis and price flags. Publishable is the unit-value return alone. */
 export function PmsReportCard({ result }: { result: any }) {
-  const tile = (label: string, value: string) => (
-    <div key={label}><div className="tile-label">{label}</div><div className="text-sm tabular-nums text-ink">{value}</div></div>
+  const tile = (label: string, value: string, testId?: string) => (
+    <div key={label} data-testid={testId}><div className="tile-label">{label}</div><div className="text-sm tabular-nums text-ink">{value}</div></div>
   );
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-surface" data-testid="pms-report-card">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-soft px-3 py-2">
         <div className="text-sm font-medium text-ink">{result.client}, {result.quarter}</div>
-        <span className="chip text-warn" title={result.not_publishable_because}>Not for the client</span>
+        {result.publishable
+          ? <span className="chip text-ok" title={result.verification?.said} data-testid="pms-report-publishable">Verified, per unit</span>
+          : <span className="chip text-warn" title={result.not_publishable_because} data-testid="pms-report-publishable">Not for the client</span>}
       </div>
       <div className="grid grid-cols-2 gap-3 px-3 py-2 cq-md:grid-cols-4">
         {tile("Opening", result.opening_value == null ? "-" : money(result.opening_value, "INR"))}
         {tile("Closing", result.closing_value == null ? "-" : money(result.closing_value, "INR"))}
-        {tile("Return", result.return == null ? "Not assessed" : pct(result.return))}
+        {tile(BASIS_TEXT[result.return_basis] ?? "Return", result.return == null ? "Not assessed" : pct(result.return), "pms-report-return")}
         {tile("Fees billed", money(result.fees_billed, "INR"))}
       </div>
-      <div className="flex flex-wrap gap-1.5 border-t border-border-soft px-3 py-2">
-        <span className="chip text-ink-muted">{result.basis}</span>
+      <div className="flex flex-wrap gap-1.5 border-t border-border-soft px-3 py-2" data-testid="pms-report-prices">
+        <span className="chip text-ink-muted" title="The basis of the opening, closing and book figures">{result.basis}</span>
+        {result.return_basis === "unit_values" && result.book_return != null && <span className="chip tabular-nums text-ink-muted">Book gross {pct(result.book_return)}</span>}
+        {result.unit_twrr?.return == null && <span className="chip text-warn" title={result.unit_twrr?.reason}>Per unit: not assessed</span>}
+        {(result.not_assessed ?? []).map((why: string) => <span key={why} className="chip text-warn" title={why}>Book: not assessed</span>)}
+        {PRICE_CHIPS.flatMap(([key, label, tone]) => (result.prices?.[key] ?? []).map((s: string) => <span key={`${key}-${s}`} className={`chip ${tone}`}>{label}: {s}</span>))}
         {result.benchmarks.map((b: any) => <span key={b.name} className="chip text-ink-muted" title={b.note}>{b.name}: not on file</span>)}
       </div>
     </div>

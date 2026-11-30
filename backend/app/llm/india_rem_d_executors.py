@@ -52,8 +52,12 @@ class IndiaRemDExecutors:
             return result
         result["lines"] = await pms_ledger.open_lines(self.session, firm)
         c = result["counts"]
+        result["old_basis"] = old = pms_ledger.old_basis_summary(result["lines"])
+        flagged = (f"{old['lines']} fee line(s) were worked before the whole period was counted: {old['debited']} already debited, "
+                   f"{old['to_credit']} of them for more than the whole period gives today. Nothing is edited; a person reviews each and credits. "
+                   if old["lines"] else "")
         result["message"] = (f"{c['with_values']} client(s) with values per unit on file; {c['verified']} quarter(s) verified and {c['not_verified']} not verified. "
-                             + result["note"])
+                             + flagged + result["note"])
         return result
 
     async def read_guardian_papers(self, inputs: dict[str, Any]) -> dict[str, Any]:

@@ -24,6 +24,11 @@ What it cannot do, and says so in `disclosures` rather than papering over:
     resulting company at its price that day, allotted and reinvested units as purchases,
     accepted shares as sales. Prices around a bonus or demerger are read as stored (a history
     fetched after the event may already be adjusted), and those instruments are named.
+
+A reader that states a figure for whole calendar months (a PMS quarter and its fee, B-500) asks with `whole_months`: a monthly
+history bar, stored dated the first and carrying its month's close, is then dated at the month's end if it was fetched after
+that month ended, and the result also says which price stood under each holding on each period's boundary (`marks`) and which
+holdings are held flat (`flat`).
 """
 from __future__ import annotations
 
@@ -49,6 +54,27 @@ _SNAP_DAYS = 5   # month-end closes of different exchanges can sit several days 
 _INCOME_TYPES = {"dividend", "distribution", "rights_renounced"}
 _BOUGHT = ("buy", "transfer_in", "rights_allotment", "idcw_units")
 _SOLD = ("sell", "transfer_out", "buyback", "open_offer")
+_MONTHLY_BARS = "yahoo_history"     # every writer of this source asks the feed for monthly bars
+
+
+def _month_end(d: date) -> date:
+    return (d.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+
+
+def _bars_at_month_end(prices, raw: dict, basis_on: dict) -> None:
+    """Dates each monthly bar at its month's end, where it was fetched after the month ended and is the month's only price.
+    One fetched inside its month carries a part month and keeps its date."""
+    for p in prices:
+        if p.source != _MONTHLY_BARS or p.as_of.day != 1:
+            continue
+        end = _month_end(p.as_of)
+        points = raw[p.instrument_id]
+        if p.created_at is None or p.created_at.date() <= end:
+            continue
+        if any(d != p.as_of and (d.year, d.month) == (end.year, end.month) for d in points):
+            continue
+        points[end] = points.pop(p.as_of)
+        basis_on[(p.instrument_id, end)] = basis_on[(p.instrument_id, p.as_of)]
 
 
 def _f(x) -> float:
@@ -98,7 +124,7 @@ def _irr(cashflows: list[tuple[date, float]]) -> float | None:
 
 
 async def performance_for_accounts(
-    session: AsyncSession, account_ids: list[uuid.UUID], *, firm_id: uuid.UUID
+    session: AsyncSession, account_ids: list[uuid.UUID], *, firm_id: uuid.UUID, whole_months: bool = False
 ) -> dict:
     """TWR, MWR and attribution for the combined securities held in these accounts."""
     if not account_ids:
@@ -186,6 +212,8 @@ async def performance_for_accounts(
     for p in prices:
         raw[p.instrument_id][p.as_of] = _f(p.close)
         basis_on[(p.instrument_id, p.as_of)] = price_basis(p.source, p.is_real)
+    if whole_months:
+        _bars_at_month_end(prices, raw, basis_on)
     # Demerged shares carry their value out of the parent and into the resulting company, at its first price from the day.
     unvalued: set[uuid.UUID] = set()
     for t in demergers:
@@ -256,12 +284,14 @@ async def performance_for_accounts(
     reference = max(sorted_dates.values(), key=lambda ds: (len(ds), ds[-1]))
     grid: list[date] = []
     px: dict[uuid.UUID, dict[date, float]] = {iid: {} for iid in priced}
+    used: dict[uuid.UUID, dict[date, date]] = {iid: {} for iid in priced}      # the day of the close that stood for each grid date
     for g in reference:
         snapped = {iid: snap(iid, g) for iid in priced}
         if all(v is not None for v in snapped.values()):
             grid.append(g)
             for iid, v in snapped.items():
                 px[iid][g] = closes[iid][v]
+                used[iid][g] = v
     if len(grid) < 2:
         return _empty(account_value, **base_disclosure)
     # Only a purchase inside the measured window matters; seed lots predate the ledger by design.
@@ -360,7 +390,21 @@ async def performance_for_accounts(
         for cls in sorted(contribution, key=lambda c: -contribution[c])
     ]
 
+    boundaries: dict = {}
+    if whole_months:
+        marks: dict[str, list[dict]] = {}
+        for iso in sorted({d for p in periods for d in (p["start"], p["end"])}):
+            g = date.fromisoformat(iso)
+            marks[iso] = [{"symbol": symbol(iid), "on": used[iid][g].isoformat(), "basis": basis_on[(iid, used[iid][g])]}
+                          for iid in priced if qty_at(iid, g) > _EPS]
+            # Held that day, with too little history to price and nothing held now: no value was counted for it.
+            marks[iso] += [{"symbol": symbol(iid), "on": None, "basis": None}
+                           for iid in instrument_ids if iid not in priced and iid not in unpriced and qty_at(iid, g) > _EPS]
+        boundaries = {"marks": marks, "flat": [
+            {"symbol": symbol(iid), "basis": basis_on[(iid, max(closes[iid]))] if closes.get(iid) else None} for iid in unpriced]}
+
     return {
+        **boundaries,
         "twr": round(factor - 1.0, 4), "mwr": mwr,
         "start": periods[0]["start"], "end": periods[-1]["end"], "months": len(periods),
         "periods": periods, "start_value": periods[0]["start_value"],

@@ -36,7 +36,16 @@ export function PmsLedgerRows({ data }: { data: any }) {
           <span className="mr-auto min-w-0 flex-1 text-xs text-ink-soft">{l.mandate} · {l.period_start} to {l.period_end}</span>
           <span className="chip tabular-nums text-ink-muted">{money(l.amount, l.currency)}</span>
           <span className={`chip ${l.basis === "unit ledger" ? "text-ok" : "text-warn"}`} title="Whether the fee was worked on the unit ledger or estimated on the book">{l.basis === "unit ledger" ? "Ledger" : "Estimate"}</span>
-          <span className={`chip ${l.debited ? "text-ok" : "text-ink-muted"}`} title={l.debited ? `Debited by ${l.debited_by}` : "Taken only by a second person behind a Confirm card"}>{l.debited ? "Debited" : "Not debited"}</span>
+          <span className={`chip ${l.debited ? "text-ok" : "text-ink-muted"}`} title={l.debited ? `Debited by ${l.debited_by}` : "Taken only by a second person behind a Confirm card"}>{l.debited ? "Debited" : l.replaced ? "Replaced" : "Not debited"}</span>
+          {l.old_basis && (
+            <>
+              <span className={`chip ${l.replaced && !l.debited ? "text-ink-muted" : "text-warn"}`} title="Worked before the whole period was counted. Never edited and never debited." data-testid="pms-fee-old-basis">Old basis</span>
+              <span className="chip tabular-nums text-ink-muted" title={l.recheck?.reason ?? `What the whole period gives today, ${l.recheck?.basis}${l.recheck?.held_flat?.length ? `; held flat: ${l.recheck.held_flat.join(", ")}` : ""}`}>
+                {l.recheck?.amount == null ? "Now: not assessed" : `Now ${money(l.recheck.amount, l.currency)}`}
+              </span>
+              {l.needs_credit && <span className="chip tabular-nums text-crit" title="Debited for more than the whole period gives today: a person credits it" data-testid="pms-fee-to-credit">To credit {money(l.difference, l.currency)}</span>}
+            </>
+          )}
         </div>
       ))}
     </div>

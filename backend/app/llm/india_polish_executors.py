@@ -126,14 +126,20 @@ class IndiaPolishExecutors:
             if tool_key == "confirm_pms_fee_line":
                 if self.role not in pms.RECORDERS:
                     raise _error(Exception("A performance fee line is confirmed by the portfolio team, operations or an adviser."))
-                p = await pms.prepare_fee_line(self.session, firm, mandate_id=inputs.get("mandate_id"), period_start=inputs.get("period_start") or None)
+                p = await pms.prepare_fee_line(self.session, firm, mandate_id=inputs.get("mandate_id"), period_start=inputs.get("period_start") or None,
+                                               note=inputs.get("note"))
                 w = p["working"]
+                flat, stated = w.get("flat_price_symbols") or [], w.get("declared_price_symbols") or []
                 return [("Client", p["mandate"].name), ("Period", f"{spoken(p['period_start'])} to {spoken(p['period_end'])}"),
                         ("Fixed fee on the bill", markets.money(p["fixed_fee"], p["currency"])),
                         ("Performance fee line", markets.money(p["amount"], p["currency"])),
                         ("Return over the period", f"{w['period_return'] * 100:.2f}%" if w.get("period_return") is not None else None),
                         ("Hurdle for the period", f"{w['hurdle_for_period'] * 100:.2f}%" if w.get("hurdle_for_period") is not None else None),
-                        ("Basis", "Securities only, gross, monthly-linked: an estimate; the manager's own computation on unit values decides"),
+                        ("Basis", "Value per unit from the manager's statements, both ends of the period on file" if w.get("exact") else
+                         "Securities only, gross, monthly-linked: an estimate; the manager's own computation on unit values decides"),
+                        *([("Held at a flat price", ", ".join(flat))] if flat else []),
+                        *([("On a stated valuation", ", ".join(stated))] if stated else []),
+                        *([("Your reason", inputs.get("note"))] if flat else []),
                         ("Fee cap", "Not counted: the invoice's amount stays the fixed fee alone"),
                         ("Debited", "Not here: the line is on the bill and nothing takes it from cash")]
             if tool_key == "record_case_facts":

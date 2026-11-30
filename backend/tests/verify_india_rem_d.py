@@ -197,7 +197,7 @@ async def main() -> int:
             check("a value under the high-water mark earns no fee", (under["estimate"], under["exact"], under["high_water_mark_nav"]), (0.0, True, 120.0))
             terms_no = SimpleNamespace(hurdle_rate=0.10, performance_rate=0.20, high_water_mark=False)
             no_mark = pms_ledger.fee(terms_no, series, date(2026, 4, 1), date(2026, 4, 30))
-            hurdle = 0.10 * 29 / 365
+            hurdle = 0.10 * 30 / 365                                      # every day of April
             check("without a mark the fee is the rate on what clears the hurdle, times the units", no_mark["estimate"],
                   round(0.20 * (115 - 110 * (1 + hurdle)) * 1000.0, 2))
             stale = pms_ledger.fee(terms, [series[0], series[3]], date(2026, 4, 1), date(2026, 4, 30))
@@ -275,7 +275,7 @@ async def main() -> int:
             line = (await s.execute(select(PmsFeeLine).where(PmsFeeLine.mandate_id == mandate.id))).scalars().first()
             if line is None:
                 line = PmsFeeLine(firm_id=firm.id, mandate_id=mandate.id, period_start=q_start, period_end=q_end, amount=25_000, currency="INR",
-                                  working={"basis": "estimate"}, confirmed_by="confirmer@test")
+                                  working={"basis": "estimate", "period_basis": pms.WHOLE_PERIOD}, confirmed_by="confirmer@test")
                 s.add(line)
                 await s.flush()
             line.confirmed_by = ops.email                     # the same person confirmed it, so a second person is needed

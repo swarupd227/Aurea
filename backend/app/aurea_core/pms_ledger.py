@@ -5,6 +5,9 @@ asset value per unit at each month end. A person records one from the statement 
 for a day stands). Nothing is interpolated: a month with no value on file is a gap, named, and the chain across it is still the ratio of the two
 values either side, which unit values make exact whatever flowed in or out.
 
+**A period needs both its ends** (`covering`, B-500): a value at the month end before it opens and one at its own end, each at
+most `pms.END_WITHIN_DAYS` early. Values inside the period alone are a part of it, and neither a return nor a fee is read from them.
+
 **The high-water mark is exact from it.** The highest value per unit on file up to the day a period opens is the client's own mark. A
 performance fee for a period is the rate on what the value per unit at the end is above the higher of that mark and the hurdle, times the units
 the statement states. With no value either side of the period, or no units, there is no ledger fee: `pms.apply` falls back to the monthly-linked
@@ -24,7 +27,7 @@ part payment and no sale to raise it. A shortfall is shown, not solved.
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,8 +48,6 @@ RECORDERS = frozenset({UserRole.PORTFOLIO_TEAM, UserRole.OPERATIONS})
 VERIFICATION_RECORDERS = frozenset({UserRole.COMPLIANCE, UserRole.PORTFOLIO_TEAM, UserRole.OPERATIONS})
 DEBITORS = frozenset({UserRole.OPERATIONS, UserRole.PORTFOLIO_TEAM})
 GAP_DAYS = 35            # a month end to the next is at most 31 days; a longer step means a month is missing
-BASE_WITHIN_DAYS = 35    # the value that opens a period is at most this long before it
-END_WITHIN_DAYS = 5      # the value that closes it is at most this many days before the end (a weekend or a holiday)
 BASIS = "Value per unit from the manager's statement, each recorded by a person; nothing is interpolated"
 NOT_VERIFIED = "Not verified: no verifier's letter on file covers this period. A return is stated to a client only when one does."
 
@@ -121,6 +122,18 @@ def twrr(values: list[PmsUnitValue], start: date, end: date) -> dict:
             "from": window[0].as_of.isoformat(), "to": window[-1].as_of.isoformat(), "basis": BASIS}
 
 
+def covering(values: list[PmsUnitValue], start: date, end: date) -> tuple[list[PmsUnitValue], str | None]:
+    """The values from the one that opens [start, end] to the one that closes it, or none with the reason. Never a part of it."""
+    before = start - timedelta(days=1)
+    opening = [v for v in values if pms.closes_month(v.as_of, before)]
+    closing = [v for v in values if v.as_of >= start and pms.closes_month(v.as_of, end)]
+    if not opening:
+        return [], f"No value per unit is recorded for the day the period opens (the month end {before.isoformat()})."
+    if not closing:
+        return [], f"No value per unit is recorded for the day the period closes ({end.isoformat()})."
+    return [opening[-1]] + [v for v in values if start <= v.as_of <= closing[-1].as_of], None
+
+
 def high_water_mark(values: list[PmsUnitValue], through: date) -> dict | None:
     """The highest value per unit on file up to and including `through`, with its day. None with nothing on file by then."""
     upto = [v for v in values if v.as_of <= through]
@@ -133,17 +146,14 @@ def high_water_mark(values: list[PmsUnitValue], through: date) -> dict | None:
 def fee(agreement, values: list[PmsUnitValue], start: date, end: date) -> dict:
     """The performance fee the agreement's terms give for [start, end] on the unit values: exact where there is a value that opens the period, one
     that closes it and the units the statement states. `estimate` is None, with the reason, where one is missing."""
-    base = [v for v in values if v.as_of < start]
-    closing = [v for v in values if v.as_of <= end and (end - v.as_of).days <= END_WITHIN_DAYS and v.as_of >= start]
-    if not base or (start - base[-1].as_of).days > BASE_WITHIN_DAYS:
-        return {"estimate": None, "exact": False, "reason": "No value per unit is recorded for the day the period opens."}
-    if not closing:
-        return {"estimate": None, "exact": False, "reason": "No value per unit is recorded for the day the period closes."}
-    opening, closed = base[-1], closing[-1]
+    window, why = covering(values, start, end)
+    if not window:
+        return {"estimate": None, "exact": False, "reason": why}
+    opening, closed = window[0], window[-1]
     if closed.units is None:
         return {"estimate": None, "exact": False, "reason": "The closing statement states no units, so the fee cannot be worked on the ledger."}
     nav0, nav1 = float(opening.nav_per_unit), float(closed.nav_per_unit)
-    days = max((end - start).days, 1)
+    days = (end - start).days + 1
     hurdle = float(agreement.hurdle_rate or 0) * days / 365.0
     mark = high_water_mark(values, opening.as_of)
     peak = mark["nav_per_unit"] if agreement.high_water_mark and mark else nav0
@@ -285,12 +295,9 @@ async def _view_of(session: AsyncSession, firm: Firm, mandate: Mandate, rows: li
     start, end, label = pms.last_quarter(today)
     owner = await pms._owner(session, mandate)
     strategy = agreement.strategy if agreement else None
-    quarter = twrr(values, start, end)
-    # The quarter's return needs the value that closed the quarter before it: the first value inside it opens the chain only if on the first day.
-    opening = [v for v in values if v.as_of < start]
-    if opening and (start - opening[-1].as_of).days <= BASE_WITHIN_DAYS:
-        window = [opening[-1]] + [v for v in values if start <= v.as_of <= end]
-        quarter = twrr(window, window[0].as_of, end) if len(window) >= 2 else quarter
+    window, why = covering(values, start, end)
+    quarter = (twrr(window, window[0].as_of, window[-1].as_of) if window
+               else {"return": None, "months": 0, "periods": [], "gaps": [], "reason": why})
     verified = verification_for(rows, strategy, start, end)
     mark = high_water_mark(values, today)
     return {"mandate_id": str(mandate.id), "client": getattr(owner, "full_name", None) or getattr(owner, "name", None) or mandate.name, "strategy": strategy,
@@ -340,16 +347,30 @@ async def debit_of(session: AsyncSession, line_id: uuid.UUID) -> PmsFeeDebit | N
 
 
 async def open_lines(session: AsyncSession, firm: Firm) -> list[dict]:
-    """Every confirmed fee line and whether it was debited."""
-    out = []
-    for line in (await session.execute(select(PmsFeeLine).where(PmsFeeLine.firm_id == firm.id).order_by(PmsFeeLine.period_end.desc()))).scalars().all():
+    """Every confirmed fee line and whether it was debited. A line worked before the period was counted whole (B-500) carries what
+    the whole period gives today, for a person: nothing on it is edited. `needs_credit` is one already taken for more than that."""
+    out, seen = [], set()
+    for line in (await session.execute(select(PmsFeeLine).where(PmsFeeLine.firm_id == firm.id)
+                                       .order_by(PmsFeeLine.period_end.desc(), PmsFeeLine.created_at.desc()))).scalars().all():
+        key = (line.mandate_id, line.period_start, line.period_end)
+        replaced = key in seen
+        seen.add(key)
+        old = pms.old_basis(line)
+        again = await pms.recheck(session, firm, line) if old else None
+        difference = round(float(line.amount) - again["amount"], 2) if again and again["amount"] is not None else None
         mandate = await session.get(Mandate, line.mandate_id)
         d = await debit_of(session, line.id)
         out.append({"id": str(line.id), "mandate_id": str(line.mandate_id), "mandate": mandate.name if mandate else None, "period_start": line.period_start.isoformat(),
                     "period_end": line.period_end.isoformat(), "amount": float(line.amount), "currency": line.currency, "confirmed_by": line.confirmed_by,
-                    "basis": (line.working or {}).get("basis") or "estimate", "debited": d is not None,
-                    "debited_by": d.debited_by if d is not None else None})
+                    "basis": "unit ledger" if (line.working or {}).get("exact") else "estimate", "debited": d is not None,
+                    "debited_by": d.debited_by if d is not None else None, "old_basis": old, "replaced": replaced, "recheck": again,
+                    "difference": difference, "needs_credit": d is not None and difference is not None and difference > 0})
     return out
+
+
+def old_basis_summary(lines: list[dict]) -> dict:
+    old = [l for l in lines if l["old_basis"]]
+    return {"lines": len(old), "debited": sum(1 for l in old if l["debited"]), "to_credit": sum(1 for l in old if l["needs_credit"])}
 
 
 async def prepare_debit(session: AsyncSession, firm: Firm, role, *, by: str, fee_line_id) -> dict:
@@ -362,6 +383,14 @@ async def prepare_debit(session: AsyncSession, firm: Firm, role, *, by: str, fee
     mandate = await session.get(Mandate, line.mandate_id)
     if await debit_of(session, line.id) is not None:
         raise LedgerError("This fee line has already been debited.")
+    if pms.old_basis(line):
+        raise LedgerError("This fee line was worked before the whole period was counted, so nothing is taken on it. Confirm the period "
+                          "again (confirm_pms_fee_line) and a second person debits the new line.")
+    siblings = await pms.period_lines(session, firm.id, line.mandate_id, line.period_start, line.period_end)
+    if await pms.period_debited(session, siblings):
+        raise LedgerError("A fee line for this period has already been debited.")
+    if siblings and siblings[0].id != line.id:
+        raise LedgerError("A newer line stands for this period; that one is debited.")
     if (by or "").strip().lower() == (line.confirmed_by or "").strip().lower():
         raise LedgerError("A second person takes the debit: the one who confirmed the line may not also take its money.")
     invoice = (await session.execute(select(Invoice).where(

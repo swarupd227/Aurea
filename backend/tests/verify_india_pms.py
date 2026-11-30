@@ -86,7 +86,7 @@ async def main() -> int:
     print("\n=== The performance fee, on a high-water mark and a hurdle ===")
     agreement = PmsAgreement(performance_rate=0.2, hurdle_rate=0.10, high_water_mark=True)
     history = months(date(2025, 12, 31), [0.10, -0.05, 0.02, 0.02, 0.02])      # Jan..May: up 10, down 5, then three at 2
-    start, end = date(2026, 2, 28), date(2026, 5, 31)
+    start, end = date(2026, 3, 1), date(2026, 5, 31)                          # March to May, opening on February's close
     with_hwm = pms.performance_fee(agreement, history, start, end)
     agreement.high_water_mark = False
     without = pms.performance_fee(agreement, history, start, end)
@@ -218,7 +218,7 @@ async def main() -> int:
                   [("Nifty 50 TRI", None), ("Nifty 500 TRI", None)])
             check("it is not publishable, and says on what basis", (report["publishable"], "not APMI's TWRR" in report["not_publishable_because"], report["basis"]),
                   (False, True, "monthly-linked, securities only, gross of fees"))
-            check("with no monthly return on file, the return is not assessed", (report["return"], report["not_assessed"]), (None, ["No monthly return in the quarter on file"]))
+            check("with no monthly return on file, the return is not assessed", (report["return"], report["not_assessed"]), (None, ["No monthly returns on file for this mandate."]))
             await refused("an adviser's mandate has no PMS report", pms.client_report(s, firm, ia.id), "not a PMS client")
 
             print("\n=== The conversation: tools, roles and Confirm cards ===")
