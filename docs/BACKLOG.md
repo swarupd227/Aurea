@@ -155,6 +155,33 @@ A new product and who to offer it to: raised 22 Nov by a prospective client. The
 | B-239 | Distribution sign-off and report | Built and deployed 22 Nov (e18a414). `approve_distribution`: compliance signs off a complex or conflicted product's target market version, never the person who recorded it, before any list. `read_distribution`: per product the lists, who was offered it and what came of it, by adviser, who bought it and who bought it outside its target market as assessed today, and no complaints register, said; or one client's pitches. Left: a fairness view across products | S |
 | B-240 | Product distribution by market | Partly built 22 Nov. A firm with no market's rules offers nothing; a firm licensed only as an Indian investment adviser offers no product that pays a third party, and the plan rule stands. Left: an EMT import as the UK/EU target-market source | S |
 
+### L200-5, performance, billing and reporting
+
+From an analysis on 30 Nov of the L200-5 India document against the code (21 defects, found by reading and not
+reproduced). Build order: B-498, B-500 and B-501 first.
+
+| ID | Item | Where it stands | Size |
+|---|---|---|---|
+| B-498 | **Fix first, live now.** Nothing reaches a client unread or ungated: approving Client Care outreach sends the internal rationale as the adviser's message, and any staff role may (E2); a report drafted with no model states a house view (E3); a page reply skips the advertisement approval (E8) | Not started. E2 confirmed in code 30 Nov. Approver: adviser (default) | M |
+| B-499 | **Demo.** A client report says what it rests on: dates, price basis, estimates and disclosure words (E9) | Not started. Disclaimer wording: counsel | M |
+| B-500 | **Fix first.** The PMS quarter is the whole quarter: its first month is dropped from the return and the performance-fee estimate (E1, E10) | Not started | S |
+| B-501 | **Fix first, live now.** A fee is taken only when every gate still holds: a billing run debits cash without reading fee-debit consent, and checks are not re-run at approval (E4, E11 to E13) | Not started. E4 confirmed in code 30 Nov. Whether an Indian adviser may debit at all: counsel | M |
+| B-502 | A composite states its period (E5) | Not started. Merge candidate into B-503 | S |
+| B-503 | **Demo.** Compare like with like: price-only and other-currency benchmarks are named and give no alpha (E6) | Not started. Total return data: B-509 | S |
+| B-504 | **Demo.** Analytics shows only what is on file: net new money, fees, margin and tax alpha are made up today (E7) | Not started | S |
+| B-505 | **Demo.** Performance engine holes: splits, short histories, unpriced transfers and invented demonstration fund NAVs (E18 to E21) | Not started | M |
+| B-506 | **Demo.** What was charged, on a proper invoice, with GST and every fee taken (E14, E15) | Not started. GST rate assumed; whether inside the cap: counsel | M |
+| B-507 | **Demo.** XIRR and TWRR, both labelled, with a recorded return policy | Not started. Held-away XIRR: vendor or file | L |
+| B-508 | Net of fees, and realised tax beside the return | Not started. Estimates | M |
+| B-509 | Indian benchmarks from licensed data: tiers, mapping, a blend and total return series | Not started. Values: index provider and APMI licence | M |
+| B-510 | **Demo.** Change, end and refund fee terms (E17) | Not started | M |
+| B-511 | **Demo.** Fee file and the yearly recalculation (E16) | Not started. Definition of assets under advice and interest convention: counsel | M |
+| B-512 | **Demo.** The quarterly client pack | Not started. Benchmark values: licence | L |
+| B-513 | Release checks, outliers, restatements and delivery evidence | Not started. Delivery statuses: vendor | M |
+| B-514 | **Demo.** Quarter-end close and its measures | Not started. After B-511 and B-513 | M |
+| B-515 | Distributor trail reconciliation | Parked pending the owner: is any client a distributor. Registrar files: vendor | L |
+| B-516 | **Demo.** The quarter close on the demonstration firm | Not started. Last | M |
+
 ## Smaller items
 
 | ID | Item | L100 | Where it stands |
