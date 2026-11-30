@@ -99,7 +99,7 @@ def rules() -> None:
     check("an adviser is asked to decide", decision_rights.queue_action(UserRole.ADVISER, KEY), "decide")
     check("it runs firm-wide", CATALOGUE[KEY]["subject"], "firm")
     check("on business-day mornings, after the price run", schedules.default_for(KEY)[0], "45 6 * * 1-5")
-    check("every other agent's rights are unchanged", decision_rights.roles_for(AgentKey.CLIENT_CARE, "approve"), decision_rights.STAFF)
+    check("every other agent's rights are unchanged", decision_rights.roles_for(AgentKey.NEXT_BEST_ACTION, "approve"), decision_rights.STAFF)
 
     print("\n=== The tools ===")
     record = TOOLS["record_ips"]

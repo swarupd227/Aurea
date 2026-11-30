@@ -135,7 +135,8 @@ async def main() -> int:
             async def outreach(h):
                 rec = Recommendation(id=uuid.uuid4(), firm_id=firm.id, run_id=run.id, agent_key="client_care", tier="tier_2",
                                      status=RecommendationStatus.APPROVED, title=f"Call {h.name}", summary="x",
-                                     subject_type="household", subject_id=h.id, subject_label=h.name, payload={"message": "Hello"})
+                                     subject_type="household", subject_id=h.id, subject_label=h.name, payload={"message": "Hello"},
+                                     decided_by=ben.id)     # Cole's adviser approves it: nothing goes without a person (B-498)
                 ctx = AgentContext(session=s, firm=firm, run=run, tier="tier_2", guardrails={}, config={},
                                    subject=Subject("household", h.id, h.name))
                 return await care.act(ctx, rec)
@@ -189,8 +190,8 @@ async def main() -> int:
             check("an adviser with no households has an empty day, and is told so", (c["households"], c["waiting"]["count"], "No households are assigned to you" in c["message"]),
                   (0, 0, True))
             f = await ex(lead).execute("read_my_day", {})
-            check("a branch leader sees the firm: the surveillance review is theirs, the rebalance is not",
-                  (f["scope"], f["households"], sorted(i["title"] for i in f["waiting"]["items"])), ("firm", 4, ["Call Brook", "Call Cole", "Conduct surveillance review"]))
+            check("a branch leader sees the firm: the surveillance review is theirs, the rebalance is not, nor a message to a client (B-498)",
+                  (f["scope"], f["households"], sorted(i["title"] for i in f["waiting"]["items"])), ("firm", 4, ["Conduct surveillance review"]))
 
             comp = user(UserRole.COMPLIANCE, "Cy Compliance")
             await s.flush()

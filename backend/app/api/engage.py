@@ -192,7 +192,7 @@ async def message_thread(household_id: uuid.UUID, user: User = Depends(get_curre
         hh = await message_core.household(db, firm.id, household_id)
     except message_core.MessageError:
         raise HTTPException(status_code=404, detail="Household not found")
-    rows = await message_core.thread(db, firm.id, hh.id)
+    rows = await message_core.thread(db, firm.id, hh.id, withdrawn=True)
     message_core.mark_read_by_adviser(rows, user.role)
     return {"household_id": str(hh.id), "household_name": hh.name, "messages": [message_core.view(m) for m in rows]}
 

@@ -178,7 +178,7 @@ CATALOGUE: dict[str, dict] = {
         "default_tier": AutonomyTier.TIER_1, "subject": "household",
         "senses": "Volatility; milestones; heir engagement gaps; at-risk signals.",
         "acts": "Proposes proactive, personalised outreach — stress-grounded during market stress.",
-        "checkpoint": "Adviser approves outreach; Tier 3 only for pre-approved, low-risk comms.",
+        "checkpoint": "The household's adviser or a paraplanner approves the exact words; at no tier does anything go unread.",
     },
     AgentKey.CONDUCT_SURVEILLANCE: {
         "name": "Conduct Surveillance", "stage": "Protect & govern",

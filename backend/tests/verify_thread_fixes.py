@@ -205,8 +205,8 @@ async def routes(Session) -> None:
               await titles(compliance), (["Q3 billing run", "Rebalance Chen"], {"veto"}, 2))
         check("adviser: all but billing, as decisions",
               await titles(adviser), (["Cash drag", "Reach out to Wu", "Rebalance Chen"], {"decide"}, 3))
-        check("operations: the billing run, as a decision",
-              await titles(ops), (["Cash drag", "Q3 billing run", "Reach out to Wu"], {"decide"}, 3))
+        check("operations: the billing run, as a decision, and no message to a client (B-498)",
+              await titles(ops), (["Cash drag", "Q3 billing run"], {"decide"}, 2))
         check("an administrator: nothing", await titles(admin), ([], set(), 0))
 
         # A real pause still reaches compliance whatever its proposals.

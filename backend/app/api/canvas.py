@@ -122,6 +122,9 @@ async def canvas_onboarding(
 class MessageIn(BaseModel):
     body: str
     household_id: uuid.UUID | None = None
+    # A staff reply that is promotional cites the advertisement approval of exactly its words (B-332, B-498).
+    promotional: bool | None = None
+    ad_approval_id: str | None = None
 
 
 @router.get("/retirement")
@@ -195,26 +198,26 @@ async def post_message(
     is_client = user.role == UserRole.CLIENT
     if not is_client and user.role not in message_core.WRITERS:
         raise HTTPException(status_code=403, detail="Only an adviser or paraplanner may write to a client.")
+    promotion = None
     try:
         if is_client:
             m = Message(firm_id=firm.id, household_id=hid, author_role=MessageAuthor.CLIENT,
                         author_name=user.full_name, body=message_core.clean(body.body),
                         read_by_client=True, read_by_adviser=False)
         else:
-            from app.aurea_core import txn_monitoring
-            try:
-                await txn_monitoring.tipping_off(db, firm.id, hid, body.body)
-            except txn_monitoring.MonitoringError as exc:
-                raise HTTPException(status_code=400, detail=str(exc))
-            from app.aurea_core import advertising
-            why = advertising.refusal(firm, body.body)
-            if why:
-                raise HTTPException(status_code=400, detail=why)
-            m = message_core.from_firm(firm.id, hid, body.body, author=user.full_name)
+            # The same gate the conversation's tool passes (B-498).
+            words = await message_core.compose(db, firm, hid, body.body)
+            promotion = await message_core.promotion(db, firm, words, promotional=body.promotional, approval_id=body.ad_approval_id)
+            m = message_core.from_firm(firm.id, hid, words, author=user.full_name)
     except message_core.MessageError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     db.add(m)
     await db.flush()
+    if promotion and promotion["required"]:
+        from app.aurea_core import ad_approval
+
+        await ad_approval.cite(db, firm, kind="message", item_id=m.id, household_id=hid,
+                               approval_id=promotion["approval"]["approval_id"], text=m.body, by=user.email)
     return message_core.view(m)
 
 

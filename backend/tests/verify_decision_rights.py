@@ -5,7 +5,8 @@
 The firm's rule: proposals that move money on a client's book are approved, modified or
 revised only by an adviser or the portfolio team; compliance may veto them (dismiss, or
 roll back) but not approve; platform administrators hold neither power; every other
-proposal keeps its existing rule of any staff member.
+proposal keeps its existing rule of any staff member. A client-care proposal sends a message to a client, so only
+an adviser or paraplanner approves one, and compliance may stop it (B-498).
 
 A note on what this can and cannot prove. The exactly-once guarantee rests on a row lock
 (SELECT ... FOR UPDATE) that Postgres enforces between concurrent transactions. SQLite
@@ -42,6 +43,7 @@ def may(role: UserRole, agent: str, decision: str) -> bool:
 def rights() -> None:
     drift = AgentKey.DRIFT_REBALANCING.value
     care = AgentKey.CLIENT_CARE.value
+    other = AgentKey.NEXT_BEST_ACTION.value
     R = UserRole
 
     print("\n=== approving a trade: adviser and portfolio team only ===")
@@ -66,9 +68,15 @@ def rights() -> None:
 
     print("\n=== proposals that do not move the book keep the staff rule ===")
     for role in (R.ADVISER, R.COMPLIANCE, R.OPERATIONS, R.RESEARCH_CIO, R.ADMIN):
-        check(f"{role.value} may approve client care", may(role, care, "approve"), True)
-    check("a client may not approve client care", may(R.CLIENT, care, "approve"), False)
+        check(f"{role.value} may approve a next best action", may(role, other, "approve"), True)
+    check("a client may not approve one", may(R.CLIENT, other, "approve"), False)
     check("an adviser-authored skill is not a trade", may(R.OPERATIONS, "skill", "approve"), True)
+
+    print("\n=== a message to a client is approved by someone who may write to one (B-498) ===")
+    for role in R:
+        check(f"{role.value} may approve client care", may(role, care, "approve"), role in (R.ADVISER, R.PARAPLANNER))
+        check(f"{role.value} may dismiss client care", may(role, care, "dismiss"), role in (R.ADVISER, R.PARAPLANNER, R.COMPLIANCE))
+    check("compliance may withdraw a sent one", may(R.COMPLIANCE, care, "rollback"), True)
 
     print("\n=== an unknown decision on a trade is refused, not waved through ===")
     check("adviser 'escalate' on a trade", may(R.ADVISER, drift, "escalate"), False)
@@ -203,7 +211,7 @@ def the_page_shows_what_the_server_allows() -> None:
     check("an adviser on a trade: every decision", _rights(UserRole.ADVISER, drift), {d: True for d in DECISIONS})
     check("an administrator on a trade: none", _rights(UserRole.ADMIN, drift), {d: False for d in DECISIONS})
     check("compliance on a proposal that moves no money: every decision",
-          _rights("compliance", AgentKey.CLIENT_CARE.value), {d: True for d in DECISIONS})
+          _rights("compliance", AgentKey.NEXT_BEST_ACTION.value), {d: True for d in DECISIONS})
     for role in UserRole:
         if role == UserRole.CLIENT:
             continue
@@ -211,6 +219,8 @@ def the_page_shows_what_the_server_allows() -> None:
             if _rights(role, drift)[d] != may(role, drift, d):
                 check(f"{role.value} / {d}: the page and the server agree", _rights(role, drift)[d], may(role, drift, d))
     check("for every staff role and decision, the page and the server agree", True, True)
+    check("compliance on client care: dismiss and roll back, no approve", _rights("compliance", AgentKey.CLIENT_CARE.value),
+          {"approve": False, "modify": False, "dismiss": True, "revise": False, "rollback": True})
 
 
 def main() -> int:

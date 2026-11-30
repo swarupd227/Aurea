@@ -638,6 +638,8 @@ class Gateway:
         if tool_call.tool_key == "run_agent":
             return await self._confirm_run(pending, tool_call, thread, seen_tier)
 
+        shown = pending.shown               # read before the commit: the card the person confirmed (B-498)
+
         pending.status = PendingActionStatus.CONFIRMED
         pending.confirmed_at = datetime.utcnow()
         tool_call.status = ToolCallStatus.RUNNING
@@ -646,7 +648,7 @@ class Gateway:
 
         pending_id, tool_call_id, tool_key = pending.id, tool_call.id, tool_call.tool_key
         try:
-            result = await self._execute_tool(tool_key, tool_call.inputs)
+            result = await self._execute_tool(tool_key, tool_call.inputs, shown=shown)
         except Exception as e:
             await self.session.rollback()    # whatever the tool half-did is discarded
             tool_call = await self._fresh(ToolCall, tool_call_id)
@@ -765,6 +767,7 @@ class Gateway:
 
     async def _execute_tool(
         self, tool_key: str, inputs: dict[str, Any], turn: list[dict[str, Any]] | None = None,
+        shown: dict | None = None,
     ) -> dict[str, Any]:
         """Execute a tool and return its result. `turn` is what this turn's earlier tools returned:
         open_view takes an id only if one of them returned it (rule 2 - nothing from memory)."""
@@ -774,6 +777,7 @@ class Gateway:
             raise GatewayError(f"Tool '{tool_key}' not found")
 
         executors = ToolExecutors(self.session, self.user_id, self.role, self.firm_id)
+        executors.shown = shown
         if tool_key == "open_view":
             return await executors.open_view(inputs, turn=turn or [])
         return await executors.execute(tool_key, inputs)

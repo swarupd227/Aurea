@@ -2,12 +2,14 @@
 
 Drafts a client-ready report: performance & positioning grounded in the firm's house views,
 goals-based projections, scenario/stress outcomes, and values-aligned framing. Produces a
-ClientReport (draft); on approval it is marked client-ready and surfaces in Canvas."""
+ClientReport (draft); on approval it is marked client-ready and surfaces in Canvas. Nobody but a person publishes it,
+whatever the tier. The house view section is written by a model from the firm's published research and nothing else:
+with no research or no model the section is left out and the draft says so (B-498)."""
 from __future__ import annotations
 
 import uuid
 
-from app.agents._common import firm_voice, narrate
+from app.agents._common import firm_voice, written
 from app.agents._signals import goal_projections, positions_of
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
 from app.aurea_core import firm_time, knowledge, markets, planning, reports
@@ -17,11 +19,15 @@ from app.models.engagement import ClientReport
 from app.models.enums import AgentKey, AutonomyTier, ReportStatus
 
 
+OMITTED = {"no_research": "the firm has no published research to ground it", "no_model": "no model was available to write it"}
+
+
 class ResearchReportingAgent(BaseAgent):
     key = AgentKey.RESEARCH_REPORTING
     name = "Research & Reporting"
     lifecycle_stage = "advise_engage"
     default_tier = AutonomyTier.TIER_1
+    always_proposes = True
 
     async def sense(self, ctx: AgentContext) -> dict:
         hid = ctx.subject.id
@@ -51,6 +57,7 @@ class ResearchReportingAgent(BaseAgent):
                             or any(x in str(p.get("name", "")).lower() for x in (values.get("exclusions", []) or []))]
 
         commentary = await self._commentary(ctx, hh, totals, cites, values)
+        omitted = None if commentary else "no_model" if cites else "no_research"
 
         tv = totals["total_value"] or 1.0
         mix_parts = [f"{k.replace('_', ' ')} {v / tv:.0%}" for k, v in allocation.items() if v > 0]
@@ -62,7 +69,7 @@ class ResearchReportingAgent(BaseAgent):
             {"heading": "Portfolio overview",
              "body": f"Your total portfolio is valued at {markets.money_for(ctx.firm)(totals['total_value'])}, diversified across "
                      f"{n_classes} asset classes ({mix_str})."},
-            {"heading": "Positioning & house view", "body": commentary},
+            *([{"heading": "Positioning & house view", "body": commentary}] if commentary else []),
             {"heading": "Goals — are you on track?",
              "body": "; ".join(f"{g['name']}: {'on track' if g['on_track'] else 'needs attention'} "
                                f"({g['probability']:.0%} likelihood)" for g in goals) or "No goals modelled."},
@@ -84,7 +91,8 @@ class ResearchReportingAgent(BaseAgent):
         title = f"Portfolio review — {hh['name']}"
         # The day these figures were taken, so whoever approves it sees their age (aurea_core/reports.age, B-55).
         data = {"allocation": allocation, "risk": risk, "stress": stress, "goals": goals,
-                "as_of": firm_time.today(ctx.firm).isoformat()}
+                "as_of": firm_time.today(ctx.firm).isoformat(),
+                **({"commentary_omitted": omitted} if omitted else {})}
         report = await reports.waiting_draft(ctx.session, ctx.firm.id, hid)
         if report:
             report.title, report.period, report.sections, report.data = title, period, sections, data
@@ -96,35 +104,37 @@ class ResearchReportingAgent(BaseAgent):
 
         return [RecommendationDraft(
             title=f"Client report — {hh['name']}",
-            summary=f"Client-ready report drafted: {len(sections)} sections, values-aligned, grounded in firm research.",
-            rationale=commentary, confidence=0.82, priority=3,
+            summary=(f"Client report drafted: {len(sections)} sections, values-aligned, grounded in firm research." if commentary
+                     else f"Client report drafted: {len(sections)} sections. No positioning and house view: {OMITTED[omitted]}."),
+            rationale=commentary or (f"No positioning and house view is in this draft: {OMITTED[omitted]}. The other sections are "
+                                     "worked from the book."),
+            confidence=0.82, priority=3,
             subject=Subject("household", hid, hh["name"]),
-            payload={"report_id": str(report.id), "sections": sections, "period": period},
+            payload={"report_id": str(report.id), "sections": sections, "period": period,
+                     **({"commentary_omitted": omitted} if omitted else {})},
             evidence={"data_confidence": totals["data_confidence"], "var_95_1y": risk["var_95_1y"]},
             citations=cites,
         )]
 
-    async def _commentary(self, ctx, hh, totals, cites, values) -> str:
-        fallback = (
-            f"Your portfolio remains positioned in line with {ctx.firm.name}'s house view — a neutral "
-            "stance with a quality tilt. We continue to monitor concentration and tax efficiency, and "
-            "rebalance back to target when an asset class drifts beyond its tolerance band. Commentary "
-            "is grounded in the firm's own research."
-        )
+    async def _commentary(self, ctx, hh, totals, cites, values) -> str | None:
+        """A model's paragraph from the firm's published research, or None. Nothing stands in for either."""
+        if not cites:
+            return None
         prompt = (
             f"Write a warm, client-ready 'positioning & house view' paragraph for household '{hh['name']}' "
             f"(total {markets.money_for(ctx.firm)(totals['total_value'])}; values {values}). Ground it in this firm research and "
             f"cite by title: " + "; ".join(f"[{c['title']}] {c['excerpt'][:160]}" for c in cites)
             + ". Be precise, no guarantees."
         )
-        return await narrate(ctx, task="narrative", system=firm_voice(ctx), prompt=prompt,
-                             fallback=fallback, max_tokens=600)
+        return await written(ctx, task="narrative", system=firm_voice(ctx), prompt=prompt, max_tokens=600)
 
     async def act(self, ctx: AgentContext, recommendation) -> dict:
+        if not recommendation.decided_by:
+            return {"executed": False, "note": "A report is published only when a person approves it."}
         payload = recommendation.modified_payload or recommendation.payload or {}
         report = await reports.of_proposal(ctx.session, ctx.firm.id, payload)
         if report:
-            why = await reports.promotion_refusal(ctx.session, ctx.firm, report)     # an Indian firm's promotional report cites its approval (B-332)
+            why = await reports.release_refusal(ctx.session, ctx.firm, report)     # B-332, B-498
             if why:
                 return {"executed": False, "note": why, "report_id": str(report.id)}
             report.status = ReportStatus.CLIENT_READY

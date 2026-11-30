@@ -356,11 +356,11 @@ async def behaviour() -> None:
             print("\n=== other proposals name themselves ===")
             await refused("an id that is no id gets no card", ex().preview_change("decide_recommendation", {"recommendation_id": "nonsense"}))
             await refused("nor one that names no proposal", ex().preview_change("decide_recommendation", {"recommendation_id": str(uuid.uuid4()), "action": "approve"}), "Look it up")
-            other_run = AgentRun(id=uuid.uuid4(), firm_id=mine.id, agent_key="client_care", status=AgentRunStatus.COMPLETED,
+            other_run = AgentRun(id=uuid.uuid4(), firm_id=mine.id, agent_key="next_best_action", status=AgentRunStatus.COMPLETED,
                                  tier="tier_1", trigger="test", context={})
             s.add(other_run)
             await s.flush()
-            other = Recommendation(id=uuid.uuid4(), firm_id=mine.id, run_id=other_run.id, agent_key="client_care", tier="tier_1",
+            other = Recommendation(id=uuid.uuid4(), firm_id=mine.id, run_id=other_run.id, agent_key="next_best_action", tier="tier_1",
                                    status=RecommendationStatus.PROPOSED, title="x", summary="s", rationale="r", confidence=0.8,
                                    priority=3, payload={}, evidence={}, citations=[])
             s.add(other)

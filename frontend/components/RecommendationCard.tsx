@@ -236,8 +236,14 @@ export default function RecommendationCard({
   const [draft, setDraft] = useState<{ subject?: string; body: string } | null>(null);
   const [draftBusy, setDraftBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  // The words an edit would send, where the proposal sends a message to a client.
+  const [words, setWords] = useState("");
 
   const payload = rec.payload || {};
+  // Approving a client-care proposal sends `message`, never the rationale (B-498). The words are shown, and
+  // the approval sends back what was shown.
+  const sends = rec.agent_key === "client_care";
+  const message: string | null = sends && typeof payload.message === "string" && payload.message.trim() ? payload.message : null;
   const orders: any[] = payload.order_set || [];
   const ev = rec.evidence || {};
   // A rebalance that waits for new money, or holds back a transfer's fund, may carry no order (B-435, B-458).
@@ -317,8 +323,9 @@ export default function RecommendationCard({
           order_set: orders.filter((_, i) => !excluded.has(i)),
         };
       }
+      if (action === "modify" && sends) modified_payload = { ...payload, message: words };
       const updated = await api(`/api/studio/recommendations/${rec.id}/decide`, {
-        body: { action, note: note || null, modified_payload },
+        body: { action, note: note || null, modified_payload, seen_words: action === "approve" ? message : undefined },
       });
       if (action === "approve" || action === "modify") {
         setJustApproved(true);
@@ -363,6 +370,16 @@ export default function RecommendationCard({
               className="mt-2 inline-flex items-center gap-1 text-xs text-ink underline">
               <FileText size={12} aria-hidden /> Read the report
             </ViewLink>
+          )}
+          {payload.commentary_omitted && (
+            <div className="mt-2">
+              <span className="chip text-warn" data-testid="rec-commentary-omitted">
+                No house view · {payload.commentary_omitted === "no_research" ? "no published research" : "model unavailable"}
+              </span>
+            </div>
+          )}
+          {sends && !message && rec.status === "proposed" && (
+            <div className="mt-2"><span className="chip text-warn" data-testid="rec-no-message">No message drafted</span></div>
           )}
           {payload.revision_note && (
             <div className="mt-2">
@@ -450,10 +467,20 @@ export default function RecommendationCard({
 
       {open && (
         <div className="border-t border-border p-4 space-y-4">
+          {/* Exactly what the client would read, or did. */}
+          {message && (
+            <div className={panel}>
+              <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                <div className="tile-label flex items-center gap-1.5"><Mail size={13} /> Message to client</div>
+                {rec.subject_label && <span className={chipMuted}>{rec.subject_label}</span>}
+              </div>
+              <div className="text-sm text-ink whitespace-pre-line break-words" data-testid="rec-client-message">{message}</div>
+            </div>
+          )}
           {/* The agent's own words, attributed. */}
           {(rec.summary || rec.rationale) && (
             <figure className="border-l-2 border-border pl-3">
-              <figcaption className="font-mono text-[10px] uppercase tracking-wider text-ink-muted mb-1">{agentName} · rationale</figcaption>
+              <figcaption className="font-mono text-[10px] uppercase tracking-wider text-ink-muted mb-1">{agentName} · rationale{sends && " · not sent"}</figcaption>
               {/* Agents write Markdown; show it formatted, not as asterisks. */}
               {rec.summary && <Markdown text={rec.summary} className="text-sm text-ink" />}
               {rec.rationale && <Markdown text={rec.rationale} className="mt-1 text-sm text-ink-soft" />}
@@ -536,7 +563,7 @@ export default function RecommendationCard({
           {orders.length === 0 && payload.brief && <MeetingBriefView brief={payload.brief} />}
 
           {orders.length === 0 && !payload.brief && !payload.new_money && !payload.transfer_hold && !["ips_breach", "protection_gap", "product_match", "scheme_watch"].includes(payload.signal) && Object.keys(payload).length > 0 && (
-            <PayloadView payload={payload} shown={`${rec.summary ?? ""}\n${rec.rationale ?? ""}`} />
+            <PayloadView payload={payload} shown={`${rec.summary ?? ""}\n${rec.rationale ?? ""}`} hide={sends ? ["message", "channel", "ad_approval_id", "promotional"] : []} />
           )}
 
           <CompliancePanel recId={rec.id} />
@@ -598,12 +625,12 @@ export default function RecommendationCard({
                   <Wand2 size={15} /> Revise
                 </button>
               )}
-              {orders.length > 0 && may("modify") && (
-                <button className="btn-outline" data-testid="rec-modify" onClick={() => { setMode("modify"); setOpen(true); }}>
-                  <Pencil size={15} /> Modify
+              {(orders.length > 0 || sends) && may("modify") && (
+                <button className="btn-outline" data-testid="rec-modify" onClick={() => { setWords(message ?? ""); setMode("modify"); setOpen(true); }}>
+                  <Pencil size={15} /> {!sends ? "Modify" : message ? "Edit message" : "Write message"}
                 </button>
               )}
-              {may("approve") && (
+              {may("approve") && (!sends || message) && (
                 <button className="btn-primary" data-testid="rec-approve" onClick={() => { setMode("approve"); setOpen(true); }}>
                   <Check size={15} /> Approve
                 </button>
@@ -639,6 +666,10 @@ export default function RecommendationCard({
             </div>
           ) : (
             <div className="space-y-2">
+              {sends && mode === "modify" && (
+                <textarea className="input text-sm" rows={6} data-testid="rec-message-edit" aria-label="Message to client"
+                  placeholder="Message to client" value={words} onChange={(e) => setWords(e.target.value)} />
+              )}
               <textarea
                 className="input text-sm"
                 rows={2}
@@ -646,7 +677,7 @@ export default function RecommendationCard({
                 aria-label="Decision note"
                 placeholder={
                   mode === "dismiss" ? "Reason (optional)"
-                  : mode === "modify" ? "Note (optional) · untick orders above to drop them"
+                  : mode === "modify" ? (sends ? "Note (optional)" : "Note (optional) · untick orders above to drop them")
                   : needsReason ? "Reason (required)"
                   : "Note (optional)"
                 }
@@ -667,10 +698,10 @@ export default function RecommendationCard({
                 <button
                   className={mode === "dismiss" ? "btn-outline" : "btn-primary"}
                   data-testid={`rec-confirm-${mode}`}
-                  disabled={busy || (needsReason && note.trim().length < 3)}
+                  disabled={busy || (needsReason && note.trim().length < 3) || (sends && mode === "modify" && !words.trim())}
                   onClick={() => submit(mode)}
                 >
-                  {busy ? "Recording…" : `Confirm ${titleCase(mode)}`}
+                  {busy ? "Recording…" : sends && mode !== "dismiss" ? "Confirm send" : `Confirm ${titleCase(mode)}`}
                 </button>
               </div>
             </div>
@@ -809,7 +840,8 @@ function MeetingBriefView({ brief }: { brief: any }) {
 
 // "refreshed" is bookkeeping (how often a scheduled run re-found this, and the run's id), shown as a
 // chip in the header rather than as a row with a raw id in it. A report's text is read on the report.
-const NOISY_KEYS = ["execution_result", "rollback_result", "meeting_id", "signal", "brief", "refreshed", "report_id", "sections"];
+const NOISY_KEYS = ["execution_result", "rollback_result", "meeting_id", "signal", "brief", "refreshed", "report_id", "sections",
+  "message_note", "commentary_omitted"];
 
 function renderVal(v: any): string {
   if (v === null || v === undefined) return "—";
@@ -834,10 +866,10 @@ const squash = (s: string) => s.replace(/[*_#>`\s]+/g, " ").trim().toLowerCase()
 const isShare = (k: string, v: unknown): v is number => typeof v === "number" && /(_pct|_weight|_share|_ratio)$/.test(k) && Math.abs(v) <= 1.5;
 const fieldLabel = (k: string) => titleCase(k).replace(/\bPct\b/, "%");
 
-function PayloadView({ payload, shown = "" }: { payload: any; shown?: string }) {
+function PayloadView({ payload, shown = "", hide = [] }: { payload: any; shown?: string; hide?: string[] }) {
   const already = squash(shown);
   const entries = Object.entries(payload).filter(
-    ([k, v]) => !NOISY_KEYS.includes(k) && !(isProse(v) && already.includes(squash(v)))
+    ([k, v]) => !NOISY_KEYS.includes(k) && !hide.includes(k) && !(isProse(v) && already.includes(squash(v)))
   );
   if (entries.length === 0) return null;
   return (

@@ -147,7 +147,7 @@ export interface MessagesPayload {
   needs_reply: number | boolean;
   household_name?: string;
   threads?: { household_id: string; household_name: string | null; last_body: string; last_at: string | null; unread: number; needs_reply: boolean }[];
-  messages?: { id: string; author_name: string; author_role: string; body: string; created_at: string | null }[];
+  messages?: { id: string; author_name: string; author_role: string; body: string; created_at: string | null; withdrawn_at?: string }[];
 }
 
 export function MessagesCard({ result }: { result: MessagesPayload }) {
@@ -172,7 +172,10 @@ export function MessagesCard({ result }: { result: MessagesPayload }) {
           {result.messages?.map((m) => (
             <tr key={m.id}>
               <td className={`w-2/5 truncate px-3 py-1.5 text-xs ${m.author_role === "client" ? "text-ink" : "text-ink-muted"}`}>{m.author_name}</td>
-              <td className="truncate px-3 py-1.5 text-xs text-ink-muted">{m.body}</td>
+              <td className="truncate px-3 py-1.5 text-xs text-ink-muted">
+                {m.withdrawn_at && <span className="mr-1.5"><Chip tone="text-warn">Withdrawn</Chip></span>}
+                {m.body}
+              </td>
               <td className="w-28 px-3 py-1.5 text-right font-mono text-xs tabular-nums whitespace-nowrap text-ink-muted">{timeAgo(m.created_at)}</td>
             </tr>
           ))}

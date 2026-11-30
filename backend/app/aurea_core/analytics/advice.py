@@ -22,7 +22,7 @@ async def compute(session: AsyncSession, firm_id: uuid.UUID, brains: list[dict] 
 
     # Context for attrition + engagement: meetings, client messages, heir-journey progress.
     meetings = (await session.execute(select(Meeting).where(Meeting.firm_id == firm_id))).scalars().all()
-    msgs = (await session.execute(select(Message).where(Message.firm_id == firm_id))).scalars().all()
+    msgs = (await session.execute(select(Message).where(Message.firm_id == firm_id, Message.withdrawn_at.is_(None)))).scalars().all()
     journeys = (await session.execute(select(HeirJourney).where(HeirJourney.firm_id == firm_id))).scalars().all()
     has_meeting = {str(m.household_id) for m in meetings}
     client_msgs: dict[str, int] = {}

@@ -3,8 +3,9 @@ next-gen / heir onboarding journey."""
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, ForeignKey, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -30,6 +31,9 @@ class Message(Base):
     source_recommendation_id: Mapped[uuid.UUID | None] = mapped_column()
     read_by_client: Mapped[bool] = mapped_column(Boolean, default=False)
     read_by_adviser: Mapped[bool] = mapped_column(Boolean, default=False)
+    # A withdrawn message is kept and leaves the client's thread (B-498): who withdrew it and when.
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    withdrawn_by: Mapped[str | None] = mapped_column(String(160))
 
 
 class HeirJourney(Base):

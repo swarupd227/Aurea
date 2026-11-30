@@ -17,6 +17,16 @@ async def narrate(
     max_tokens: int = 900,
 ) -> str:
     """Generate grounded text — with per-firm model + key config, PII redaction, and usage telemetry."""
+    return (await _generate(ctx, task=task, system=system, prompt=prompt, fallback=fallback, max_tokens=max_tokens)).text
+
+
+async def written(ctx: AgentContext, *, task: str, system: str, prompt: str, max_tokens: int = 900) -> str | None:
+    """What a model wrote, or None. For words that may reach a client, where no stand-in is ever supplied (B-498)."""
+    result = await _generate(ctx, task=task, system=system, prompt=prompt, fallback="", max_tokens=max_tokens)
+    return None if result.is_fallback else (result.text or "").strip() or None
+
+
+async def _generate(ctx: AgentContext, *, task: str, system: str, prompt: str, fallback: str, max_tokens: int):
     firm = ctx.firm
     agent_key = getattr(getattr(ctx, "run", None), "agent_key", None)
     gp = await usage_mod.gateway_params(ctx.session, firm, base_max_tokens=max_tokens, agent_key=agent_key)
@@ -35,7 +45,7 @@ async def narrate(
         await usage_mod.record(ctx.session, firm.id, agent=str(agent_key or "agent"), task=task, result=result)
     except Exception:  # telemetry must never break a run
         pass
-    return result.text
+    return result
 
 
 def firm_voice(ctx: AgentContext) -> str:

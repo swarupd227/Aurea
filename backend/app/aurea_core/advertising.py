@@ -153,9 +153,9 @@ def for_firm(firm, text: str | None, kind: str = "message") -> dict:
     return {"applies": True, **check(text, kind, today=firm_time.today(firm))}
 
 
-def refusal(firm, text: str | None) -> str | None:
-    """Why a message to a client of an Indian firm may not go: it promises a return or safety. Only that refuses; every other
-    finding is shown on its Confirm card for the person to weigh."""
+def refusal(firm, text: str | None, what: str = "message") -> str | None:
+    """Why a message (or, with `what`, a report) to a client of an Indian firm may not go: it promises a return or safety.
+    Only that refuses; every other finding is shown on its Confirm card for the person to weigh."""
     if not applies(firm):
         return None
     out = check(text, "message", today=firm_time.today(firm))
@@ -163,7 +163,7 @@ def refusal(firm, text: str | None) -> str | None:
     if not blocks:
         return None
     words = ", ".join(sorted({f["matched"] for f in blocks}))
-    return (f"This message promises a return or safety ({words}). An adviser may not guarantee an outcome; reword it, and a "
+    return (f"This {what} promises a return or safety ({words}). An adviser may not guarantee an outcome; reword it, and a "
             f"person in compliance decides what is permitted. {NOT_EXHAUSTIVE}")
 
 

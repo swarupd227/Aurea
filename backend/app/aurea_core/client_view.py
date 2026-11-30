@@ -87,7 +87,7 @@ async def home(session: AsyncSession, household_id: uuid.UUID, *, firm: Firm) ->
     projected = planned["goals"]
     unread = (await session.execute(
         select(func.count(Message.id)).where(Message.firm_id == firm.id, Message.household_id == household_id,
-                                             Message.read_by_client.is_(False),
+                                             Message.read_by_client.is_(False), Message.withdrawn_at.is_(None),
                                              Message.author_role != MessageAuthor.CLIENT))).scalar_one()
     stress = planning.stress_test(allocation, [STRESS_SCENARIO]).get(STRESS_SCENARIO) if allocation else None
     return {

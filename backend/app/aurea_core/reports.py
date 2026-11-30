@@ -3,7 +3,9 @@
 Research & Reporting drafts a report and proposes it. A report reaches a client one way, a person
 approving that proposal, and leaves one way, that proposal being rolled back. So nothing here
 publishes anything: a report is read together with its newest proposal, which says what can happen
-to it next. Everything is firm-scoped: a report from another firm reads as not found.
+to it next. Everything is firm-scoped: a report from another firm reads as not found. `release_refusal` is why a
+draft may not reach its client: a house view nobody recorded, a promise of return, or a promotional text with no
+approval. It is asked before an approval is spent and again as the report is published.
 """
 from __future__ import annotations
 
@@ -72,14 +74,42 @@ def client_text(report: ClientReport) -> str:
     return "\n\n".join(p for p in parts if p).strip()
 
 
-async def promotion_refusal(session: AsyncSession, firm, report: ClientReport) -> str | None:
-    """Why a report may not reach a client yet: in an Indian firm a promotional report (marked so on it, or read so by the advertising check) cites an
-    advertisement approval whose approved wording is its text. None for a plain report, for a firm outside India, and when the approval stands."""
-    from app.aurea_core import ad_approval
+# The words Research & Reporting once wrote for every report with no model: a house view nobody recorded (B-498).
+_INVENTED_VIEW = re.compile(r"remains positioned in line with .{0,200}?house view\s+\W\s+a neutral\s+stance with a quality tilt\.", re.S)
 
+
+def invented_view(report: ClientReport) -> bool:
+    return bool(_INVENTED_VIEW.search(client_text(report)))
+
+
+async def promotion_refusal(session: AsyncSession, firm, report: ClientReport) -> str | None:
+    """Why a report may not reach a client yet: in an Indian firm a report that promises a return or safety never does, and a promotional one (marked
+    so on it, or read so by the advertising check) cites an advertisement approval whose approved wording is its text. None for a plain report, for a
+    firm outside India, and when the approval stands."""
+    from app.aurea_core import ad_approval, advertising
+
+    promise = advertising.refusal(firm, client_text(report), what="report")
+    if promise:
+        return promise
     data = report.data or {}
     result = await ad_approval.gate(session, firm, client_text(report), promotional=data.get("promotional"), approval_id=data.get("ad_approval_id"), strict=False)
     return result["refusal"]
+
+
+async def release_refusal(session: AsyncSession, firm, report: ClientReport) -> str | None:
+    """Why this draft may not be published to its client, or None."""
+    if invented_view(report):
+        return ("This draft carries a house view nobody recorded (text written when no model was available). Redraft the report.")
+    return await promotion_refusal(session, firm, report)
+
+
+async def proposal_refusal(session: AsyncSession, firm, rec) -> str | None:
+    """`release_refusal` for a proposal that would publish a report, asked before the approval is spent. None for any
+    other proposal, and for one whose report is gone (approving it publishes nothing)."""
+    if str(rec.agent_key) not in REPORT_AGENTS:
+        return None
+    report = await of_proposal(session, firm.id, rec.modified_payload or rec.payload)
+    return await release_refusal(session, firm, report) if report else None
 
 
 async def for_firm(session: AsyncSession, firm_id: uuid.UUID, *, status: str = "all",

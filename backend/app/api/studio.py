@@ -28,6 +28,8 @@ class DecisionIn(BaseModel):
     action: HumanAction
     note: str | None = None
     modified_payload: dict | None = None
+    # For a proposal that sends a message to a client: the words the person was shown (B-498).
+    seen_words: str | None = None
 
 
 DECISIONS = ("approve", "modify", "dismiss", "revise", "rollback")
@@ -144,11 +146,29 @@ async def decide_recommendation(
     if rec.status != RecommendationStatus.PROPOSED:
         raise HTTPException(status_code=409, detail=f"Already {rec.status}")
 
+    # A message goes only as it was seen (B-498): an approval sends back the words it showed, a change the new words.
+    from app.aurea_core import client_outreach
+
+    changed, seen = body.modified_payload, body.seen_words
+    if client_outreach.sends_words(rec.agent_key) and body.action != HumanAction.DISMISS:
+        if body.action == HumanAction.MODIFY:
+            m = changed or {}
+            try:
+                if client_outreach.words(m) is None:
+                    raise client_outreach.OutreachError("A change gives the words to send.")
+                changed = {**(rec.payload or {}), **{k: m[k] for k in ("message", "promotional", "ad_approval_id") if k in m}}
+                changed.pop("message_note", None)
+                seen = client_outreach.words(changed)
+            except client_outreach.OutreachError as exc:
+                raise HTTPException(status_code=409, detail=str(exc))
+        elif client_outreach.words(rec.payload) and seen is None:
+            raise HTTPException(status_code=409, detail="Approving sends a message: give the words you were shown (seen_words).")
+
     try:
         rec = await decide(
             db, firm=firm, recommendation=rec, action=body.action,
             actor_id=user.id, actor_label=f"{user.full_name} ({user.role})",
-            note=body.note, modified_payload=body.modified_payload,
+            note=body.note, modified_payload=changed, seen_words=seen,
         )
     except AlreadyDecidedError as exc:
         # Lost a race with a concurrent decision — it took the proposal first.

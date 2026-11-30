@@ -148,6 +148,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         self.firm_id = firm_id
         # Called with the run's card each time its beats move, so the gateway can publish them.
         self.on_card = on_card
+        # The card the person confirmed, set by the gateway: a decision that sends words sends those (B-498).
+        self.shown: dict | None = None
 
     async def execute(self, tool_key: str, inputs: dict[str, Any]) -> dict[str, Any]:
         """Execute a tool by key and return the result."""
@@ -4572,6 +4574,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         re-checks, so the card never offers a decision the server would refuse."""
         from sqlalchemy import case
 
+        from app.aurea_core import client_outreach
         from app.core import decision_rights
         from app.models.enums import RecommendationStatus
         from app.models.governance import Recommendation
@@ -4645,6 +4648,9 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                    if r.decided_at else {}),
                 "summary": r.summary,
                 **({"rationale": r.rationale} if len(recs) <= 3 else {}),
+                # The words approving it would send, which are not the rationale; none drafted reads as null (B-498).
+                **({"message_to_client": client_outreach.words(r.modified_payload or r.payload)}
+                   if client_outreach.sends_words(r.agent_key) else {}),
                 **self._proposed_trades(r),
             }
             for r in recs
@@ -5562,7 +5568,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         limit = self._limit(inputs.get("limit"), 20, 50)
         if inputs.get("household_id"):
             household = await self._own_household(inputs["household_id"])
-            rows = await messages.thread(self.session, self.firm_id, household.id)
+            rows = await messages.thread(self.session, self.firm_id, household.id, withdrawn=True)    # marked, for staff
             shown = rows[-limit:]
             waiting = messages.unread(rows)
             return {
@@ -5588,27 +5594,14 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         """The household and the words, checked. Shared by the Confirm card and the send."""
         from app.aurea_core import messages
 
-        from app.aurea_core import product_distribution
-
         household = await self._own_household(inputs.get("household_id") or "")
         if not (inputs.get("body") or "").strip() and (inputs.get("template") or "").strip():
             return household, ""        # a template's own approved wording goes: whatsapp.plan reads and checks it
+        # The gate every message passes (messages.compose): refused before its card and again at Confirm.
         try:
-            body = messages.clean(inputs.get("body"))
-            # A product named in the message carries its document, and a conflicted one its disclosure.
-            body = messages.clean(await product_distribution.with_disclosures(self.session, self.firm_id, body))
+            body = await messages.compose(self.session, await self._firm(), household.id, inputs.get("body"))
         except messages.MessageError as exc:
             raise ExecutorError(str(exc))
-        from app.aurea_core import advertising, txn_monitoring
-
-        try:
-            await txn_monitoring.tipping_off(self.session, self.firm_id, household.id, body)
-        except txn_monitoring.MonitoringError as exc:
-            raise ExecutorError(str(exc))
-        # An Indian firm's adviser may not promise a return; the message is refused before its card and again at Confirm.
-        why = advertising.refusal(await self._firm(), body)
-        if why:
-            raise ExecutorError(why)
         return household, body
 
     async def _message_plan(self, household, inputs: dict[str, Any], body: str) -> dict[str, Any]:
@@ -5627,12 +5620,12 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
     async def _promotion_gate(self, inputs: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
         """B-332: a promotional message of an Indian firm cites an advertisement approval whose approved wording is the wording that goes. A plain message
         passes unchanged. Shared by the Confirm card and the send, so the card shows what the send will check."""
-        from app.aurea_core import ad_approval
+        from app.aurea_core import messages
 
         try:
-            return await ad_approval.gate(self.session, await self._firm(), plan["local"], promotional=inputs.get("promotional"),
-                                          approval_id=inputs.get("ad_approval_id"))
-        except ad_approval.AdApprovalError as exc:
+            return await messages.promotion(self.session, await self._firm(), plan["local"], promotional=inputs.get("promotional"),
+                                            approval_id=inputs.get("ad_approval_id"))
+        except messages.MessageError as exc:
             raise ExecutorError(str(exc))
 
     async def send_client_message(self, inputs: dict[str, Any]) -> dict[str, Any]:
@@ -5829,6 +5822,10 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         rec = await self.session.get(Recommendation, _parse_uuid(inputs.get("recommendation_id") or "", "recommendation_id"))
         if rec is None or rec.firm_id != self.firm_id:
             raise ExecutorError("That is not a proposal on file here. Look it up with read_recommendations this turn and use its id.")
+        from app.aurea_core import client_outreach
+
+        if str(inputs.get("message") or "").strip() and not client_outreach.sends_words(rec.agent_key):
+            raise ExecutorError("A message is given only with a client-care proposal, whose approval sends it. Nothing is sent by this one.")
         if str(inputs.get("action") or "") in ("approve", "modify"):
             from app.aurea_core import pre_advice
             from app.models.tenant import Firm
@@ -5846,6 +5843,14 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             why = await model_governance.refusal(self.session, await self.session.get(Firm, self.firm_id), rec)
             if why:
                 raise ExecutorError(why)
+            if str(rec.status) == "proposed":
+                if client_outreach.sends_words(rec.agent_key):
+                    return card(await self._outreach_preview(rec, inputs, str(inputs["action"])))
+                from app.aurea_core import reports as report_gates
+
+                why = await report_gates.proposal_refusal(self.session, await self._firm(), rec)     # B-498
+                if why:
+                    raise ExecutorError(why)
         if str(rec.agent_key) == AgentKey.BILLING.value:      # B-501: what is issued, what is taken, and why anything is not
             return card(await self._billing_decision_rows(rec, inputs))
         if str(inputs.get("accept_price_checks") or "").lower() == "true":
@@ -6926,22 +6931,53 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             except decision_rights.DecisionForbidden as exc:
                 raise ExecutorError(str(exc))
 
+        # A client-care decision sends words: the draft's, or the person's, and only as their card showed them (B-498).
+        from app.aurea_core import client_outreach
+
+        sends = client_outreach.sends_words(rec.agent_key) and action_str != "dismiss"
+        seen = None      # `changed` stays as the price-check acceptance above left it, on a billing run
+        if sends:
+            seen = next((r["value"] for r in (self.shown or {}).get("rows", []) if r["label"] == client_outreach.CARD_LABEL), None)
+            try:
+                changed = await client_outreach.changed_payload(self.session, firm, rec, action=action_str, **self._outreach_args(inputs))
+            except client_outreach.OutreachError as exc:
+                raise ExecutorError(str(exc))
+
         try:
             rec = await decide(
                 self.session, firm=firm, recommendation=rec, action=HumanAction(action_str),
                 actor_id=self.user_id, actor_label=f"{user.full_name} ({user.role})",
-                note=note, modified_payload=changed,
+                note=note, modified_payload=changed, seen_words=seen,
             )
         except (AlreadyDecidedError, pre_advice.PreAdviceError) as exc:
             raise ExecutorError(str(exc))
 
         past_tense ={"approve": "Approved", "modify": "Modified", "dismiss": "Dismissed"}[action_str]
+        done = (rec.payload or {}).get("execution_result") or {} if sends else {}
         return {
             "recommendation_id": str(rec.id),
             "action": action_str,
             "status": str(rec.status),
-            "message": f"{past_tense} '{rec.title}'. Status: {rec.status}.",
+            "message": f"{past_tense} '{rec.title}'. Status: {rec.status}." + (f" {done['note']}" if done.get("note") else ""),
         }
+
+    @staticmethod
+    def _outreach_args(inputs: dict[str, Any]) -> dict[str, Any]:
+        return {k: inputs.get(k) for k in ("message", "promotional", "ad_approval_id")}
+
+    async def _outreach_preview(self, rec, inputs: dict[str, Any], action: str) -> list[tuple[str, Any]]:
+        from app.aurea_core import client_outreach
+        from app.core import decision_rights
+
+        try:
+            decision_rights.check(self.role, rec.agent_key, action)
+            if str(rec.status) != "proposed":
+                raise ExecutorError(f"Already {rec.status}")
+            rows, body = await client_outreach.decision_card(self.session, await self._firm(), rec, user_id=self.user_id,
+                                                             action=action, **self._outreach_args(inputs))
+        except (decision_rights.DecisionForbidden, client_outreach.OutreachError) as exc:
+            raise ExecutorError(str(exc))
+        return [*rows, *await self._advertising_rows(body), ("Note", str(inputs.get("note") or "").strip() or None)]
 
     async def _certification_warning(self, rec) -> str | None:
         """A warning, never a refusal (B-298): the household's recorded adviser, who would approve a book-moving proposal, holds an expired NISM

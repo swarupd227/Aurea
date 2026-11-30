@@ -58,6 +58,9 @@ async def bootstrap() -> None:
         await conn.execute(text("ALTER TABLE skill ADD COLUMN IF NOT EXISTS visibility VARCHAR(16) DEFAULT 'private'"))
         await conn.execute(text("ALTER TABLE skill ADD COLUMN IF NOT EXISTS shared_with JSON DEFAULT '[]'"))
         await conn.execute(text("ALTER TABLE pending_actions ADD COLUMN IF NOT EXISTS shown JSON"))
+        # B-498: a withdrawn message is kept, not deleted.
+        await conn.execute(text("ALTER TABLE message ADD COLUMN IF NOT EXISTS withdrawn_at TIMESTAMP WITH TIME ZONE"))
+        await conn.execute(text("ALTER TABLE message ADD COLUMN IF NOT EXISTS withdrawn_by VARCHAR(160)"))
         await conn.execute(text("ALTER TABLE household ADD COLUMN IF NOT EXISTS review_cadence_months INTEGER"))
         # India row 4: PAN, per person and per entity (aurea_core/pan.py).
         await conn.execute(text("ALTER TABLE person ADD COLUMN IF NOT EXISTS pan VARCHAR(10)"))

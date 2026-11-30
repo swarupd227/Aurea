@@ -23,6 +23,7 @@ class PlanSummaryAgent(BaseAgent):
     name = "Plan Summary"
     lifecycle_stage = "advise_engage"
     default_tier = AutonomyTier.TIER_1
+    always_proposes = True      # only a person publishes it, on a schedule as much as when a person starts it (B-498)
 
     def on_approval(self, rec) -> str:
         return "The summary is published, and the client can read it; it does not record the plan as delivered"
@@ -80,7 +81,9 @@ class PlanSummaryAgent(BaseAgent):
         from app.models.identity import User
 
         rec = recommendation
-        decider = await ctx.session.get(User, rec.decided_by) if rec.decided_by else None
+        if not rec.decided_by:
+            return {"executed": False, "note": "A plan summary is published only when the client's adviser approves it."}
+        decider = await ctx.session.get(User, rec.decided_by)
         if decider is not None:
             decision_rights.named_decider(decider.role, decider.id, rec.agent_key, rec.payload, "approve")
         report = await reports.of_proposal(ctx.session, ctx.firm.id, rec.modified_payload or rec.payload)
@@ -89,7 +92,7 @@ class PlanSummaryAgent(BaseAgent):
         why = await plan_summary.still_current(ctx.session, ctx.firm.id, report)
         if why:
             return {"executed": False, "note": f"Not published: {why}"}
-        why = await reports.promotion_refusal(ctx.session, ctx.firm, report)       # an Indian firm's promotional report cites its approval (B-332)
+        why = await reports.release_refusal(ctx.session, ctx.firm, report)         # B-332, B-498
         if why:
             return {"executed": False, "note": f"Not published: {why}"}
         report.status = ReportStatus.CLIENT_READY

@@ -72,6 +72,11 @@ export function ReportView({ id }: { id: string }) {
             {r.period && <span className={`${chip} tabular-nums`}>{r.period}</span>}
             <StatusBadge status={r.status} />
             <ReportState report={r} />
+            {r.data?.commentary_omitted && (
+              <span className={`${chip} text-warn`} data-testid="report-commentary-omitted">
+                No house view · {r.data.commentary_omitted === "no_research" ? "no published research" : "model unavailable"}
+              </span>
+            )}
             <ReconStanding standing={r.reconciliation} />
             {r.published_at && <span className={`${chip} tabular-nums`}>Published {new Date(r.published_at).toLocaleDateString(firmLocale())}</span>}
           </>

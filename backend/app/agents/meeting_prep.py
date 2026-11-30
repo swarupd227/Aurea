@@ -222,7 +222,7 @@ class MeetingPrepAgent(BaseAgent):
                     touches.append({"at": aware(a.occurred_at).date().isoformat(), "type": a.activity_type,
                                     "detail": (a.detail or "")[:140], "by": users.get(a.logged_by_user_id), "source": "CRM"})
         messages = (await ctx.session.execute(select(Message).where(
-            Message.firm_id == ctx.firm.id, Message.household_id == hid).order_by(Message.created_at.desc()).limit(5))).scalars().all()
+            Message.firm_id == ctx.firm.id, Message.household_id == hid, Message.withdrawn_at.is_(None)).order_by(Message.created_at.desc()).limit(5))).scalars().all()
         meetings = (await ctx.session.execute(select(Meeting).where(
             Meeting.firm_id == ctx.firm.id, Meeting.household_id == hid, Meeting.status == MeetingStatus.COMPLETED)
             .order_by(Meeting.scheduled_at.desc()).limit(3))).scalars().all()

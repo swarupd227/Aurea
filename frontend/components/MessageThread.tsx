@@ -46,7 +46,11 @@ export function MessageTimeline({ messages, onSend }: { messages: any[]; onSend:
                     {m.from_agent && <Sparkles size={10} aria-hidden />}{m.author_name}
                   </div>
                 )}
-                {m.body}
+                {/* Staff alone are sent a withdrawn message: the client's thread leaves it out. */}
+                {m.withdrawn_at && (
+                  <div className="mb-1"><span className="chip text-warn" data-testid="message-withdrawn">Withdrawn · {m.withdrawn_by}</span></div>
+                )}
+                <span className={m.withdrawn_at ? "line-through text-ink-muted" : undefined}>{m.body}</span>
               </div>
             </div>
           );

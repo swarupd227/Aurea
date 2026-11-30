@@ -279,7 +279,9 @@ async def decide(
     actor_label: str,
     note: str | None = None,
     modified_payload: dict | None = None,
+    seen_words: str | None = None,
 ) -> Recommendation:
+    # `seen_words`: the message to a client the person was shown, where the proposal sends one (B-498).
     """Record a human decision at the HITL gate, act if approved, write to the ledger.
 
     Exactly once. Approving a rebalancing proposal creates and settles orders, so two
@@ -341,6 +343,15 @@ async def decide(
 
         why = await research_file.refusal(session, firm, rec, note=note,
                                           changed=modified_payload if action == HumanAction.MODIFY else None)
+        if why:
+            raise pre_advice.PreAdviceError(why)
+        # Words an approval would put in front of a client are checked before it is spent (B-498): a message to send,
+        # by this person and as they saw it, and a report to publish.
+        from app.aurea_core import client_outreach, reports
+
+        why = (await client_outreach.refusal(session, firm, rec, user_id=actor_id, seen=seen_words,
+                                             changed=modified_payload if action == HumanAction.MODIFY else None)
+               or await reports.proposal_refusal(session, firm, rec))
         if why:
             raise pre_advice.PreAdviceError(why)
     rec.decided_by = actor_id
@@ -499,7 +510,7 @@ async def rollback(
         agent = None
     run = await session.get(AgentRun, rec.run_id)
     ctx = AgentContext(
-        session=session, firm=firm, run=run, tier=rec.tier, guardrails={}, config={},
+        session=session, firm=firm, run=run, tier=rec.tier, guardrails={}, config={"actor": actor_label},
         subject=Subject(rec.subject_type, rec.subject_id, rec.subject_label),
     )
     result = {"reversed": False, "note": "No agent."}

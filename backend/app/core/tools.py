@@ -6636,7 +6636,9 @@ TOOLS: dict[str, Tool] = {
         key="decide_recommendation",
         name="Approve Recommendation",
         speaking_agent="astra",
-        description="Approve, modify, revise, or dismiss an agent recommendation.",
+        description=("Approve, modify, revise, or dismiss an agent recommendation. Approving a client-care proposal sends its "
+                     "message_to_client (never its rationale) to the household in the approver's name: the card shows the exact "
+                     "words. To send other words, or when none is drafted, use modify with message."),
         change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
         confirmation="This decision will be recorded permanently. Continue?",
         inputs=[
@@ -6644,6 +6646,9 @@ TOOLS: dict[str, Tool] = {
             ToolInput("action", "string", "approve|modify|dismiss|revise", required=True),
             ToolInput("note", "string", "Optional note or revision instruction", required=False),
             ToolInput("accept_price_checks", "boolean", "A billing run only, and only when the person asks for it: also issue and take the bills held on a stale, synthetic or missing price. note must then be the person's own reason, which is recorded on each bill", required=False),
+            ToolInput("message", "string", "Client care with action modify: the message exactly as it should reach the client", required=False),
+            ToolInput("promotional", "boolean", "Client care, India: true when that message is promotional", required=False),
+            ToolInput("ad_approval_id", "uuid", "Client care, India, with action modify: the advertisement approval of exactly those words (read_ad_approvals)", required=False),
         ],
         output=ToolOutput("object", "Decision record with ledger entry"),
         # Only adviser and portfolio team may approve trades; compliance may veto; see CLAUDE.md
