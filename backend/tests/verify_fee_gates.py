@@ -600,8 +600,9 @@ async def pms_debit(s, firm) -> None:
     check("the bill is issued", bill.status in ("issued", "debited"), True)
     for a in (await s.execute(select(Account).where(Account.mandate_id == karthik.id))).scalars().all():
         a.cash_balance = Decimal("500000")
+    # A line worked on the whole period (B-500): one without that mark is on the old basis and is never debited.
     line = PmsFeeLine(firm_id=firm.id, mandate_id=karthik.id, period_start=bill.period_start, period_end=bill.period_end, amount=1000,
-                      currency="INR", working={}, confirmed_by="confirmer@test", created_at=utcnow())
+                      currency="INR", working={"period_basis": pms.WHOLE_PERIOD}, confirmed_by="confirmer@test", created_at=utcnow())
     s.add(line)
     await s.flush()
     pm = i.users[UserRole.PORTFOLIO_TEAM]

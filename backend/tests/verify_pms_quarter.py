@@ -339,6 +339,13 @@ async def main() -> int:
             s.add(Invoice(firm_id=firm.id, run_id=inv_run.id, kind="invoice", invoice_number="INV-Q-9", mandate_id=up.id, mandate_name=up.name,
                           period_start=q_start, period_end=q_end, amount=10_000, currency="INR", status="issued"))
             await s.flush()
+            # B-501: the debit reads the agreement as it stands, and one with no high-water mark breaks a stated rule.
+            await refused("an agreement with no high-water mark takes no performance fee",
+                          pms_ledger.debit_fee_line(s, firm, UserRole.OPERATIONS, by="ops@in", fee_line_id=new_line["id"]),
+                          "high-water mark", (pms_ledger.LedgerError,))
+            await pms.record(s, firm, by="pm@in", mandate_id=up.id, **{**TERMS, "high_water_mark": True,
+                                                                      "document": "Amended agreement, high-water mark"})
+            await s.flush()
             await pms_ledger.debit_fee_line(s, firm, UserRole.OPERATIONS, by="ops@in", fee_line_id=new_line["id"])
             await s.refresh(up_acc)
             check("the new line is debited once, for the corrected amount", round(cash - float(up_acc.cash_balance), 2), 50_000.0)
