@@ -70,7 +70,9 @@ async def run() -> None:
               # the overview counts fee terms waiting and refunds due beside the bills (B-510)
               "fee_terms_change", "fee_refund", "fee_repayment",
               # read_billing lists the performance fees taken beside the bills, and the GST rate it cites with counsel's mark (B-506)
-              "pms_fee_line", "pms_fee_debit", "counsel_review", "figure_watch"]
+              "pms_fee_line", "pms_fee_debit", "counsel_review", "figure_watch",
+              # each draft keeps its snapshot, and a credit asks what was reimbursed (B-511)
+              "fee_aua_snapshot", "fee_convention", "fee_reimbursement"]
     async with db.begin() as conn:
         await conn.run_sync(lambda c: Base.metadata.create_all(
             c, tables=[Base.metadata.tables[n] for n in wanted]))

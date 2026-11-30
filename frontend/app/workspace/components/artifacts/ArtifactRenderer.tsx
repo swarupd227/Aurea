@@ -26,6 +26,8 @@ import { WashSaleCalendarCard } from "./WashSaleCalendarCard";
 import { PerformanceCard } from "./PerformanceCard";
 import { BillingCard } from "./BillingCard";
 import { FeeTermsCard } from "./FeeTermsCard";
+import { FeeReviewCard } from "./FeeReviewCard";
+import { FeeFileCard } from "./FeeFileCard";
 import { ValuationCard } from "./ValuationCard";
 import { PriceFreshnessCard } from "./PriceFreshnessCard";
 import { PriceHistoryCard } from "./PriceHistoryCard";
@@ -975,6 +977,17 @@ export function artifactCard(artifact: Artifact) {
       case "record_fee_repayment":
         if (!Array.isArray(artifact.result?.mandates) || !Array.isArray(artifact.result?.refunds)) return null;
         return <FeeTermsCard result={artifact.result as any} />;
+      case "read_fee_review":
+      case "recalculate_fees":
+      case "decide_fee_variance":
+      case "record_fee_reimbursement":
+      case "record_fee_convention":
+      case "link_second_opinion_fee":
+        if (!Array.isArray(artifact.result?.families) || !Array.isArray(artifact.result?.lines)) return null;
+        return <FeeReviewCard result={artifact.result as any} />;
+      case "read_fee_file":
+        if (typeof artifact.result?.scope !== "string") return null;
+        return <FeeFileCard result={artifact.result as any} />;
       case "explain_invoice":
         if (!artifact.result?.calculation) return null;
         return <InvoiceCard result={artifact.result as any} />;

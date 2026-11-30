@@ -31,7 +31,8 @@ from app.models.tenant import Firm
 PRICE_BLOCKS = billing.PRICE_BLOCKS
 # Worked from facts on file, so replaced by today's reading at approval: the adviser's fee gates and a PM's agreement.
 FACT_CODES = frozenset({"no_signed_agreement", "advance_fee_period", "fee_mode_differs", "sebi_fee_cap", "no_pms_agreement",
-                        "pms_opex", "pms_performance_fee", "pms_exit_load", "pms_benchmarks", "pms_fixed_rate_differs"})
+                        "pms_opex", "pms_performance_fee", "pms_exit_load", "pms_benchmarks", "pms_fixed_rate_differs",
+                        "aua_basis_differs"})
 MIN_REASON = 5
 NO_REASON = ("Say why the price on these bills is accepted, in your own words: a stale, synthetic or missing price holds a fee, "
              "and the reason is recorded on each bill.")

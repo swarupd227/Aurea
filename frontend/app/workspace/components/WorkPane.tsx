@@ -116,7 +116,7 @@ function ViewBody({ pane }: { pane: PaneMatch }) {
     case "client":
       return pane.id ? <ClientView key={pane.id} id={pane.id} /> : null;
     case "billing":
-      return <BillingView focusInvoice={pane.query.invoice ?? null} />;
+      return <BillingView focusInvoice={pane.query.invoice ?? null} tab={pane.query.tab ?? null} file={pane.query.file ?? null} />;
     case "valuations":
       return <ValuationsView />;
     case "onboarding":

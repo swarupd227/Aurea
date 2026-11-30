@@ -35,12 +35,13 @@ from decimal import Decimal
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import fee_gates, firm_time, gst
+from app.aurea_core import fee_file, fee_gates, firm_time, gst, markets
 from app.aurea_core.billing import entry_billed, preview, standing_days
 from app.aurea_core.billing_reconcile import merge_checks, reconcile_invoice
 from app.core.db import utcnow
 from app.models.billing import BillingRun, Invoice
 from app.models.enums import RecommendationStatus
+from app.models.fee_review import FeeReimbursement
 from app.models.governance import Recommendation
 from app.models.graph import Account
 from app.models.portfolio import Transaction
@@ -139,7 +140,8 @@ async def propose_run(
     if waiting is not None:
         raise BillingError(f"A billing run for {waiting.as_of.isoformat()} is already awaiting approval.")
 
-    pv = await preview(session, firm_id, as_of=as_of)
+    taken: dict = {}
+    pv = await preview(session, firm_id, as_of=as_of, taken=taken)
     entries, already, held = await _unbilled(session, firm_id, pv)
     if not entries:
         return None
@@ -165,6 +167,9 @@ async def propose_run(
         session.add(inv)
         drafts.append(inv)
     await session.flush()
+    # The holdings, prices and dates each draft was worked on, kept beside it (B-511).
+    for inv in drafts:
+        fee_file.take_snapshot(session, inv, taken[(str(inv.arrangement_id), inv.period_start.isoformat())])
 
     # Reconcile each against the agreement it claims to follow, now that it has an id.
     for inv in drafts:
@@ -301,6 +306,16 @@ def check_creditable(inv: Invoice) -> dict:
     return {"returned": sum(float(_d(row["amount"])) for row in paid), "accounts": len(paid)}
 
 
+async def check_not_reimbursed(session: AsyncSession, inv: Invoice) -> None:
+    """Money already reimbursed on a bill would go back twice if it were then credited in full (B-511)."""
+    paid = (await session.execute(select(FeeReimbursement.amount).where(
+        FeeReimbursement.firm_id == inv.firm_id, FeeReimbursement.invoice_id == inv.id))).scalars().all()
+    if paid:
+        total = markets.money(float(sum(_d(a) for a in paid)), inv.currency, dp=2)
+        raise BillingError(f"{total} is already recorded as reimbursed on {inv.invoice_number}: crediting it in full would return "
+                           "that money twice.")
+
+
 async def credit_invoice(session: AsyncSession, invoice: Invoice, *, reason: str, by: str, return_cash: bool = True) -> Invoice:
     """Offset an issued invoice in full. The invoice is kept; a credit note is added, and any
     cash taken for it is put back as its own entry - nothing is edited or deleted.
@@ -312,6 +327,7 @@ async def credit_invoice(session: AsyncSession, invoice: Invoice, *, reason: str
         .execution_options(populate_existing=True)
     )).scalar_one()
     check_creditable(inv)
+    await check_not_reimbursed(session, inv)
 
     now = utcnow()
     today = await firm_time.today_of(session, inv.firm_id)   # the note is numbered and dated on the firm's day

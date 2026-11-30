@@ -54,6 +54,7 @@ from app.llm.india_data_executors import IndiaDataExecutors
 from app.llm.india_family_executors import IndiaFamilyExecutors
 from app.llm.india_polish_executors import IndiaPolishExecutors
 from app.llm.fee_terms_executors import FeeTermsExecutors
+from app.llm.fee_review_executors import FeeReviewExecutors
 from app.llm.india_gates_executors import IndiaGatesExecutors
 from app.llm.india_batch_b_executors import IndiaBatchBExecutors
 from app.llm.india_batch_a_executors import IndiaBatchAExecutors
@@ -140,7 +141,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -295,6 +296,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             # Fee terms changed, ended and refunded (B-510): app/llm/fee_terms_executors.py.
             **self._fee_terms_map(),
             "record_gst_registration": self.record_gst_registration,
+            # The fee file and the yearly recalculation (B-511): app/llm/fee_review_executors.py.
+            **self._fee_review_map(),
             "read_composites": self.read_composites,
             "read_composite_report": self.read_composite_report,
             "read_firm_definition_check": self.read_firm_definition_check,
@@ -4220,9 +4223,13 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             raise ExecutorError(str(exc))
 
     async def _credit_preview(self, inputs: dict[str, Any]) -> list[tuple[str, Any]]:
-        from app.aurea_core import markets
+        from app.aurea_core import billing_run, markets
 
         inv, reason, r = await self._invoice_to_credit(inputs)
+        try:
+            await billing_run.check_not_reimbursed(self.session, inv)
+        except billing_run.BillingError as exc:
+            raise ExecutorError(str(exc))
         said = lambda v: markets.money(float(v), inv.currency, dp=2)  # noqa: E731
         return [("Invoice", inv.invoice_number), ("Client", inv.household_name or inv.mandate_name),
                 ("Period", f"{inv.period_start.isoformat()} to {inv.period_end.isoformat()}"), ("Credited", said(inv.amount)),
@@ -6242,6 +6249,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._aml_preview(tool_key, inputs))
         if tool_key in ("change_fee_terms", "end_fee_terms", "decide_fee_terms", "rebill_ended_fee", "record_fee_repayment"):
             return rows(*await self._fee_terms_preview(tool_key, inputs))
+        if tool_key in ("recalculate_fees", "decide_fee_variance", "record_fee_reimbursement", "record_fee_convention", "link_second_opinion_fee"):
+            return rows(*await self._fee_review_preview(tool_key, inputs))
         named = {"record_tax_document": self._tax_document_preview, "execute_orders": self._orders_preview, "credit_invoice": self._credit_preview,
                  "record_valuation": self._valuation_preview, "record_client_consent": self._consent_preview,
                  "record_compliance_filing": self._filing_preview, "record_sebi_registration": self._sebi_registration_preview,

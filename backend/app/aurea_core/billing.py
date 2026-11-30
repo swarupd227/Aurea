@@ -15,6 +15,8 @@ THESE accounts, for THIS client - and what could make that number wrong.
               withdrawals are recorded), so this is a snapshot and says so: every bill carries
               the date it was valued on and how old its oldest price is. A stale, synthetic or
               missing price holds the bill (`PRICE_BLOCKS`) until a person accepts it with a reason.
+              What it was worked on is kept beside each draft. An Indian adviser's AUA-mode fee counts cash as well, and says
+              so, until the firm records that assets under advice leave it out (`fee_file.py`, B-511).
   householding mandates in one household on the same schedule are aggregated so the
               breakpoint is reached on the combined balance, and the fee is shared back
               by value (marginal bands, per `compute_annual_fee`).
@@ -178,7 +180,7 @@ async def _valuations(session: AsyncSession, firm_id: uuid.UUID, account_ids: li
 
     out: dict[uuid.UUID, dict] = {}
     for aid, acc in accounts.items():
-        out[aid] = {"account": acc, "cash": float(acc.cash_balance or 0), "securities": 0.0,
+        out[aid] = {"account": acc, "cash": float(acc.cash_balance or 0), "securities": 0.0, "positions": [],
                     "price_dates": [], "priced": [], "synthetic": set(), "declared": set(), "unpriced": set()}
     for h in holdings:
         v = out[h.account_id]
@@ -187,6 +189,8 @@ async def _valuations(session: AsyncSession, firm_id: uuid.UUID, account_ids: li
         inst = instruments.get(h.instrument_id)
         sym = inst.symbol if inst else str(h.instrument_id)[:8]
         price = prices.get(h.instrument_id)
+        if mv or float(h.quantity or 0):
+            v["positions"].append(_position(h.instrument_id, inst, sym, float(h.quantity or 0), mv, price))
         if price is None:
             if mv > 0:
                 v["unpriced"].add(sym)
@@ -206,6 +210,16 @@ async def _valuations(session: AsyncSession, firm_id: uuid.UUID, account_ids: li
     return out
 
 
+def _position(instrument_id, inst, symbol: str, quantity: float, value: float, price) -> dict:
+    """One holding as a bill counted it, with the price it rests on, for the bill's snapshot."""
+    private = bool(inst and inst.market_type == MarketType.PRIVATE)
+    return {"instrument_id": str(instrument_id), "symbol": symbol, "quantity": quantity, "value": round(value, 2),
+            "price": float(price.close) if price is not None else None,
+            "price_date": price.as_of.isoformat() if price is not None else None,
+            "price_basis": price_basis(price.source, price.is_real) if price is not None else None,
+            "limit_days": PRIVATE_MAX_STALE_DAYS if private else MAX_STALE_DAYS}
+
+
 async def _valuations_as_at(session: AsyncSession, firm_id: uuid.UUID, account_ids: list[uuid.UUID], day: date) -> dict:
     """Each account as the book stood at the end of `day`, at the latest price on file on or before it: what the last part of
     ended terms is billed on. A position that cannot be rolled back or has no price by that day is named and not assessed."""
@@ -218,7 +232,7 @@ async def _valuations_as_at(session: AsyncSession, firm_id: uuid.UUID, account_i
     for acc in accounts:
         book = await reconciliation.book_as_of(session, acc, day)
         cash_known = book["cash_comparable"]
-        v = out[acc.id] = {"account": acc, "cash": float(book["cash"]) if cash_known else 0.0, "securities": 0.0, "price_dates": [],
+        v = out[acc.id] = {"account": acc, "cash": float(book["cash"]) if cash_known else 0.0, "securities": 0.0, "price_dates": [], "positions": [],
                            "priced": [], "synthetic": set(), "declared": set(), "unpriced": set(),
                            "not_assessed": set() if cash_known else {f"cash in {acc.name}"}}
         for instrument_id, quantity in book["positions"].items():
@@ -233,6 +247,7 @@ async def _valuations_as_at(session: AsyncSession, firm_id: uuid.UUID, account_i
                 v["not_assessed"].add(sym)
                 continue
             v["securities"] += float(quantity) * float(price.close)
+            v["positions"].append(_position(instrument_id, inst, sym, float(quantity), float(quantity) * float(price.close), price))
             v["price_dates"].append(price.as_of)
             private = bool(inst and inst.market_type == MarketType.PRIVATE)
             v["priced"].append((sym, price.as_of, PRIVATE_MAX_STALE_DAYS if private else MAX_STALE_DAYS))
@@ -321,9 +336,13 @@ def _jobs(arr: FeeArrangement, as_of: date) -> list[dict]:
     return [j for j in jobs if period_fraction(arr.effective_from, arr.ended_on, j["start"], j["end"]) > 0]
 
 
-async def _calculate(session: AsyncSession, firm_id: uuid.UUID, as_of: date) -> tuple[list[dict], list[dict], list[dict]]:
+async def _calculate(session: AsyncSession, firm_id: uuid.UUID, as_of: date,
+                     taken: dict | None = None) -> tuple[list[dict], list[dict], list[dict]]:
     """The bills a run on `as_of` works out, before the licence gates, the mandates with no agreement, and those not billed
-    in advance because their client is leaving."""
+    in advance because their client is leaving. `taken` receives each bill's snapshot, by arrangement and period."""
+    from app.aurea_core import fee_file
+    from app.models.tenant import Firm
+
     arrangements = (await session.execute(
         select(FeeArrangement).where(FeeArrangement.firm_id == firm_id, FeeArrangement.status.in_(("active", "ended")))
     )).scalars().all()
@@ -373,6 +392,11 @@ async def _calculate(session: AsyncSession, firm_id: uuid.UUID, as_of: date) -> 
                 continue
         kept.append(j)
 
+    # Whose AUA-mode fee SEBI's cap reaches, and what the firm recorded that the assets are (B-511).
+    firm = await session.get(Firm, firm_id)
+    aua_scope = await fee_file.aua_scope(session, firm, [every[j["arr"].mandate_id] for j in kept], as_of)
+    recorded = await fee_file.standing_convention(session, firm_id, "aua_basis") if aua_scope else None
+
     # One group per householded set (same household, schedule, cadence and period); everyone
     # else is a group of one.
     groups: dict[tuple, list[dict]] = defaultdict(list)
@@ -408,6 +432,8 @@ async def _calculate(session: AsyncSession, firm_id: uuid.UUID, as_of: date) -> 
             })
 
         for r in rows:
+            if r["arr"].mandate_id in aua_scope and schedule.fee_type != "flat_fee":
+                fee_file.apply_basis(r, schedule.currency, recorded)
             currencies = {(a["account"].currency or schedule.currency) for a in r["accts"]}
             if schedule and any(c != schedule.currency for c in currencies):
                 r["checks"].append(_check(
@@ -415,8 +441,9 @@ async def _calculate(session: AsyncSession, firm_id: uuid.UUID, as_of: date) -> 
                     f"Accounts are in {', '.join(sorted(currencies))} but the schedule bills in {schedule.currency}; "
                     "no conversion is applied."))
             if r["value"] <= 0:
-                r["checks"].append(_check("no_billable_value", "block", "The accounts hold no value to bill on." if not r["final"] else
-                                          f"The accounts held no value on {r['valued_on'].isoformat()}, the last day billed."))
+                what = "securities" if r.get("aua_basis") == "securities_only" else "value"
+                r["checks"].append(_check("no_billable_value", "block", f"The accounts hold no {what} to bill on." if not r["final"] else
+                                          f"The accounts held no {what} on {r['valued_on'].isoformat()}, the last day billed."))
             if r["fraction"] <= 0:
                 r["checks"].append(_check("not_in_force", "block", "The arrangement was not in force in this period."))
 
@@ -483,6 +510,8 @@ async def _calculate(session: AsyncSession, firm_id: uuid.UUID, as_of: date) -> 
                                      "The schedule's minimum annual fee applies on the billed balance."))
 
             amount = amounts.get(arr.id, 0.0)
+            if taken is not None:
+                taken[(str(arr.id), r["start"].isoformat())] = fee_file.snapshot_of(valuation_view["basis"], r["valued_on"], r["accts"])
             entries.append({
                 "arrangement_id": str(arr.id), "mandate_id": str(arr.mandate_id), "mandate_name": mandate.name,
                 "household_id": str(hh) if hh else None, "household_name": household_names.get(hh),
@@ -497,6 +526,8 @@ async def _calculate(session: AsyncSession, firm_id: uuid.UUID, as_of: date) -> 
                 "terms_ended_on": arr.ended_on.isoformat() if r["final"] else None,
                 "period_fraction": round(r["fraction"], 6), "periods_per_year": ppy,
                 "billable_value": round(r["value"], 2),
+                # Which assets an AUA-mode fee counts; None where the question does not arise (B-511).
+                "aua_basis": r.get("aua_basis"),
                 "group_value": round(group_value, 2) if len(members) > 1 else None,
                 "annual_fee": calc["annual_fee"] if calc and arr.id in unrounded else None,
                 "effective_bps": calc["effective_bps"] if calc and arr.id in unrounded else None,
@@ -544,14 +575,18 @@ async def apply_gates(session: AsyncSession, firm, bills: list[dict], today: dat
     from app.aurea_core import pms
 
     await pms.apply(session, firm, bills, today)
+    # A draft counting cash after the firm recorded that assets under advice leave it out (B-511).
+    from app.aurea_core import fee_file
+
+    await fee_file.gate(session, firm, bills, today)
 
 
-async def preview(session: AsyncSession, firm_id: uuid.UUID, *, as_of: date | None = None) -> dict:
+async def preview(session: AsyncSession, firm_id: uuid.UUID, *, as_of: date | None = None, taken: dict | None = None) -> dict:
     """What a billing run on `as_of` would charge, and what is wrong with it. Writes nothing."""
     from app.models.tenant import Firm
 
     as_of = as_of or await firm_time.today_of(session, firm_id)   # the period ends on the firm's day
-    entries, no_agreement, not_billed = await _calculate(session, firm_id, as_of)
+    entries, no_agreement, not_billed = await _calculate(session, firm_id, as_of, taken)
     await apply_gates(session, await session.get(Firm, firm_id), entries, as_of)
 
     by_currency: dict[str, float] = defaultdict(float)

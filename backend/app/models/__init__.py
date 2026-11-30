@@ -168,3 +168,5 @@ from app.models import benchmarks  # noqa: F401,E402
 from app.models import fee_terms  # noqa: F401,E402
 # The firm's return policy: when a return is too young or too small to show (B-507).
 from app.models import return_policy  # noqa: F401,E402
+# The fee file and the yearly recalculation: snapshots, conventions, reviews and reimbursements (B-511).
+from app.models import fee_review  # noqa: F401,E402

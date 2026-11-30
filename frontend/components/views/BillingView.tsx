@@ -5,6 +5,7 @@ import { Receipt } from "lucide-react";
 import { Card, Empty, ErrorState, SkeletonList } from "@/components/ui";
 import { FeeCapTable, TakenWithoutGateTable } from "@/app/workspace/components/artifacts/FeeGates";
 import { FeeTermsTables, type FeeTermsPayload } from "@/app/workspace/components/artifacts/FeeTermsCard";
+import { FeeReviewTab } from "./FeeReviewTab";
 import { InvoiceCard } from "@/app/workspace/components/artifacts/InvoiceCard";
 import { GstChips } from "@/app/workspace/components/artifacts/FeeYears";
 import { ReconStanding, type ReconBeside } from "@/app/workspace/components/artifacts/ReconStanding";
@@ -94,7 +95,7 @@ function InvoiceTable({ rows, onOpen, openId, testId, recon }: { rows: any[]; on
 /** Fees due, the run waiting on a decision, and what is wrong with any bill. In the work pane,
  * preparing a run and crediting an invoice are the conversation's run_billing and credit_invoice,
  * behind its Confirm card; deciding the run is a decision, as on any proposal card. */
-export function BillingView({ focusInvoice = null }: { focusInvoice?: string | null }) {
+export function BillingView({ focusInvoice = null, tab = null, file = null }: { focusInvoice?: string | null; tab?: string | null; file?: string | null }) {
   const nav = useViewNav();
   const { data, loading, error, refetch } = useApi<any>("/api/billing/overview");
   const { data: terms } = useApi<FeeTermsPayload>("/api/billing/fee-terms");
@@ -108,6 +109,8 @@ export function BillingView({ focusInvoice = null }: { focusInvoice?: string | n
   const { data: detail, refetch: refetchDetail } = useApi<any>(openId ? `/api/billing/invoices/${openId}` : null, [openId]);
 
   useEffect(() => setOpenId(focusInvoice), [focusInvoice]);
+  const [shown, setShown] = useState(tab === "review" ? "review" : "bills");
+  useEffect(() => setShown(tab === "review" ? "review" : "bills"), [tab, file]);
 
   async function act(fn: () => Promise<any>, done: (r: any) => string) {
     setBusy(true);
@@ -184,6 +187,16 @@ export function BillingView({ focusInvoice = null }: { focusInvoice?: string | n
         }
       />
       {msg && <div className="mb-4 font-mono text-xs text-ink-muted" role="status">{msg}</div>}
+
+      <div className="mb-4 flex gap-2" role="tablist">
+        {[["bills", "Bills"], ["review", "Yearly review"]].map(([key, name]) => (
+          <button key={key} role="tab" aria-selected={shown === key} data-testid={`billing-tab-${key}`}
+            className={shown === key ? "btn-outline bg-border-soft text-ink" : "btn-outline text-ink-muted"} onClick={() => setShown(key)}>
+            {name}
+          </button>
+        ))}
+      </div>
+      {shown === "review" ? <FeeReviewTab file={file} say={nav.say} /> : (<>
 
       <div className="mb-6 grid grid-cols-2 gap-3 cq-md:grid-cols-5">
         {[
@@ -349,6 +362,7 @@ export function BillingView({ focusInvoice = null }: { focusInvoice?: string | n
           )}
         </Card>
       </div>
+      </>)}
     </div>
   );
 }

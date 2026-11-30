@@ -19,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_firm
-from app.aurea_core import billing, billing_run, billing_views, fee_terms
+from app.aurea_core import billing, billing_run, billing_views, fee_review, fee_terms
 from app.aurea_core.invoice_pdf import render_invoice_pdf
 from app.core import decision_rights
 from app.core.db import get_db
@@ -48,6 +48,26 @@ async def get_fee_terms(household_id: uuid.UUID | None = None, user: User = Staf
     try:
         return await fee_terms.view(db, firm.id, household_id=household_id)
     except fee_terms.FeeTermsError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.get("/fee-review")
+async def get_fee_review(financial_year: str | None = None, household_id: uuid.UUID | None = None, user: User = StaffDep,
+                         firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+    """The latest yearly fee recalculation and where each line stands (B-511). Running and deciding are the conversation's,
+    behind its Confirm card."""
+    try:
+        return await fee_review.view(db, firm.id, financial_year=financial_year, household_id=household_id)
+    except fee_review.FeeReviewError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@router.get("/invoices/{invoice_id}/fee-file")
+async def get_fee_file(invoice_id: uuid.UUID, user: User = StaffDep, firm: Firm = Depends(current_firm),
+                       db: AsyncSession = Depends(get_db)):
+    try:
+        return await fee_review.bill_file(db, firm.id, invoice_id)
+    except fee_review.FeeReviewError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
 
 

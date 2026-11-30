@@ -97,7 +97,7 @@ def cash_effect(txn: Transaction) -> Decimal | None:
         return amount - fees
     if kind in ("fee", "withdrawal"):
         return -amount
-    if kind in ("fee_credit", "dividend", "distribution"):
+    if kind in ("fee_credit", "fee_interest", "dividend", "distribution"):
         return amount
     # A transfer of a position moves no cash, so only the cash line counts.
     if kind == "transfer_out":

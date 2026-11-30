@@ -27,7 +27,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import billing, billing_run, fees as fees_core, firm_time, gst, markets
+from app.aurea_core import billing, billing_run, fee_file, fees as fees_core, firm_time, gst, markets
 from app.core import decision_rights
 from app.core.db import utcnow
 from app.models.billing import BillingRun, FeeArrangement, Invoice
@@ -116,9 +116,15 @@ async def _household(session: AsyncSession, mandate: Mandate) -> Household | Non
 
 
 async def _value(session: AsyncSession, mandate: Mandate) -> float:
+    """What an AUA-mode fee of this mandate would be worked on today."""
     ids = [a for (a,) in (await session.execute(select(Account.id).where(
         Account.firm_id == mandate.firm_id, Account.mandate_id == mandate.id))).all()]
-    return sum(v["value"] for v in (await billing._valuations(session, mandate.firm_id, ids)).values())
+    firm = await session.get(Firm, mandate.firm_id)
+    recorded = await fee_file.standing_convention(session, firm.id, "aua_basis")
+    left_out = recorded is not None and recorded.basis == "securities_only" and mandate.id in await fee_file.aua_scope(
+        session, firm, [mandate], firm_time.today(firm))
+    key = "securities" if left_out else "value"
+    return sum(v[key] for v in (await billing._valuations(session, mandate.firm_id, ids)).values())
 
 
 # ── Unexpired fees ────────────────────────────────────────────────────────────
@@ -415,6 +421,7 @@ async def rebill(session: AsyncSession, firm_id: uuid.UUID, role, *, by: str, in
             invoice_number=await billing_run._next_number(session, firm_id, "INV", today))
         session.add(again)
         await session.flush()
+        await fee_file.copy_snapshot(session, inv, again)
         if p["taken"]:
             again.status, again.debit_status, again.debited_at = "debited", "posted", taken_at
             again.debit_detail = {"accounts": _split_accounts(paid, gst.total(again)), "set_off_from": inv.invoice_number}

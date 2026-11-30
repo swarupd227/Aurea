@@ -811,6 +811,15 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "explain_invoice":
     case "credit_invoice":
       return typeof r.id === "string" ? `/studio/billing?invoice=${r.id}` : "/studio/billing";
+    case "read_fee_review":
+    case "recalculate_fees":
+    case "decide_fee_variance":
+    case "record_fee_reimbursement":
+    case "record_fee_convention":
+    case "link_second_opinion_fee":
+      return "/studio/billing?tab=review";
+    case "read_fee_file":
+      return typeof r.invoice_id === "string" ? `/studio/billing?tab=review&file=${r.invoice_id}` : "/studio/billing?tab=review";
     case "screen_book": {
       const hs = Array.isArray(r.households) ? r.households : [];
       return hs.length === 1 && hs[0]?.household_id ? `/studio/clients/${hs[0].household_id}` : "/studio/clients";
