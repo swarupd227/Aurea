@@ -167,7 +167,6 @@ reproduced). Build order: B-498, B-500 and B-501 first.
 | B-507 | **Demo.** XIRR and TWRR, both labelled, with a recorded return policy | Not started. Held-away XIRR: vendor or file | L |
 | B-508 | Net of fees, and realised tax beside the return | Not started. Estimates | M |
 | B-509 | Indian benchmarks from licensed data: tiers, mapping, a blend and total return series | Not started. Values: index provider and APMI licence | M |
-| B-510 | **Demo.** Change, end and refund fee terms (E17) | Not started | M |
 | B-511 | **Demo.** Fee file and the yearly recalculation (E16) | Not started. Definition of assets under advice and interest convention: counsel | M |
 | B-512 | **Demo.** The quarterly client pack | Not started. Benchmark values: licence | L |
 | B-513 | Release checks, outliers, restatements and delivery evidence | Not started. Delivery statuses: vendor | M |
@@ -300,6 +299,7 @@ B-26 waits for a real custodian statement.
 
 | ID | Item | Proven so far |
 |---|---|---|
+| B-510 | Fee terms change or end from the signed document, confirmed by a second person; each part is billed once, a leaving client nothing in advance, and a bill past the last day is credited in full and rebilled pro rata, with the repayment recorded from evidence (E17 was real: one advance quarter could be billed twice) | Built 30 Nov, merged locally, **not deployed**. Suite `verify_fee_terms` 119 after the merge. No future dates; a rebill returns no cash; closed mandates are listed unbilled; page buttons only beside the conversation. No demonstration terms (B-516), Postgres, browser or real-model check yet |
 | B-499 | A client report says what it rests on: day, prices with synthetic holdings named, estimates, and the disclosure words compliance records or that none are recorded; only the recorded adviser publishes, never before India's paperwork (E9 was real) | Built 30 Nov, merged locally, **not deployed**. Suite `verify_report_basis` 124. Disclosure wording: counsel; synthetic prices are named, not refused; old drafts need redrafting. After the deploy `python -m seed.report_basis_backfill` lists past publications. No browser or real-model check |
 | B-502, B-503 | A composite states one window for return, benchmark and dispersion; a benchmark shows its basis, currency and dates, and gives no outperformance figure unless it is a recorded total return covering every account (E5, E6 were real) | Built 30 Nov, merged locally, **not deployed**. Suites `verify_like_for_like`, `verify_composites`. Total return data: B-509. No browser or real-model check |
 | B-504 | Analytics shows only what is on file: invoiced fees and recorded new money, and cost, margin, lifetime value, wallet share and tax figures read not assessed or are removed (E7 was real) | Built 30 Nov, merged locally, **not deployed**. Suite `verify_analytics_on_file` 67. After the deploy `python -m seed.analytics_estimates_backfill`; `--expire` closes proposals resting on removed figures. Left: B-520. No browser or real-model check |
