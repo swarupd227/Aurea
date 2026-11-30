@@ -114,7 +114,7 @@ TOOLS: dict[str, Tool] = {
         key="read_performance",
         name="Read Performance",
         speaking_agent="astra",
-        description="A household's investment performance: time-weighted and money-weighted return over the months of price history on file, benchmark and alpha, and what drove it by asset class. Securities only, gross of fees, with synthetic or unpriced holdings and stale prices named.",
+        description="A household's investment performance: time-weighted and money-weighted return over the months of price history on file, its benchmark, and what drove it by asset class. The benchmark says whether it is price only or total return, its currency and the days of its closes, and names accounts it does not cover. Alpha is given only against a recorded total return that is like for like; otherwise say why there is none and work none out. Securities only, gross of fees, with synthetic or unpriced holdings and stale prices named.",
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[
@@ -4196,7 +4196,7 @@ TOOLS: dict[str, Tool] = {
         key="read_composite_report",
         name="Read Composite Report",
         speaking_agent="astra",
-        description="Fetch a GIPS composite's presentation: gross return, internal dispersion, ex-post standard deviation (honestly labelled by how many months of history it actually used), benchmark, and account count.",
+        description="Fetch a GIPS composite's presentation over its stated window: the monthly returns linked (annualised only from a year), the latest month labelled, dispersion over the same window, ex-post standard deviation (labelled by the months it used), the benchmark over the same dates with whether it is price only or total return, and account count. State the window with any figure.",
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[
@@ -4205,6 +4205,34 @@ TOOLS: dict[str, Tool] = {
         output=ToolOutput("object", "The composite's GIPS presentation"),
         roles_required={UserRole.ADVISER, UserRole.PORTFOLIO_TEAM, UserRole.RESEARCH_CIO,
                        UserRole.COMPLIANCE, UserRole.ADMIN},
+    ),
+
+    "read_benchmarks": Tool(
+        key="read_benchmarks",
+        name="Read Benchmarks",
+        speaking_agent="astra",
+        description="The instruments the firm's models and composites are compared with: each one's currency, the closes held and their dates, whether it is recorded as price only or total return (and from which document), and which models use it.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[],
+        output=ToolOutput("object", "Each benchmark instrument and its basis"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM,
+                       UserRole.COMPLIANCE, UserRole.RESEARCH_CIO, UserRole.OPERATIONS, UserRole.ADMIN},
+    ),
+
+    "record_benchmark_basis": Tool(
+        key="record_benchmark_basis",
+        name="Record Benchmark Basis",
+        speaking_agent="astra",
+        description="Record, from the document that says so, whether a benchmark instrument's closes are price_only or total_return. Only a total return lets alpha be shown against it. Never infer it: take the basis and the document from the user. It changes no price and no figure already published.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this benchmark basis?",
+        inputs=[ToolInput("symbol", "string", "The instrument's symbol, from read_benchmarks", required=True),
+                ToolInput("basis", "string", "price_only or total_return, as the document states", required=True),
+                ToolInput("document", "string", "The index methodology or fund factsheet that says so", required=True),
+                ToolInput("note", "string", "A short note", required=False)],
+        output=ToolOutput("object", "The benchmarks with the record made"),
+        roles_required={UserRole.PORTFOLIO_TEAM, UserRole.RESEARCH_CIO},
     ),
 
     "read_firm_definition_check": Tool(

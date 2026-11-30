@@ -504,6 +504,11 @@ _TOOLS = [
     # The operations scoreboard (B-481).
     ("read_operations_scoreboard", "Read Operations Scoreboard (tool)", "tool", "Head of Operations", "low",
      "Reads the ten India operating measures with the records behind them, each role only what it may. Writes nothing. Staff only."),
+    # What a benchmark series is (B-503).
+    ("read_benchmarks", "Read Benchmarks (tool)", "tool", "Head of Advice", "low",
+     "Reads the instruments the models are compared with: currency, closes held and whether each is recorded as price only or total return. Staff only."),
+    ("record_benchmark_basis", "Record Benchmark Basis (tool)", "tool", "Head of Advice", "medium",
+     "Records from a document whether a benchmark series is price only or total return, which decides whether alpha is shown. Confirm-gated, portfolio team or research."),
 ]
 
 # The planning engines (B-189): owned by the head of advice, who sets the assumptions they run on. Retirement and

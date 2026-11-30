@@ -371,6 +371,12 @@ async def performance_for_accounts(
 
     end_date = date.fromisoformat(periods[-1]["end"])
     start_date = date.fromisoformat(periods[0]["start"])
+    # The currencies of what the window measured. Nothing is converted, and a benchmark answers to them (B-503).
+    counted = set(unpriced) | {
+        iid for iid in priced
+        if any(qty_at(iid, g) > _EPS for g in grid if start_date <= g <= end_date)
+        or any(start_date < e[0] <= end_date for e in [*events.get(iid, []), *income.get(iid, [])])}
+    base_disclosure["currencies"] = sorted({instruments[i].currency for i in counted if i in instruments and instruments[i].currency})
     mwr_flows.append((end_date, periods[-1]["end_value"]))
     mwr_flows.sort(key=lambda x: x[0])
     irr = _irr(mwr_flows)
@@ -454,6 +460,11 @@ async def household_account_ids(session: AsyncSession, household_id: uuid.UUID, 
 # A benchmark is one symbol ("SPY") or a fixed-weight blend ("SPY:0.7,AGG:0.3"). A blend's return
 # is the weighted sum of its parts' returns over the window: weights set at the start and not
 # rebalanced - the same arithmetic as holding the parts from the start date.
+#
+# Like with like (B-503): a benchmark is measured only in the holdings' one currency and on a close within a few days
+# of each end of the window, and it says what it is (price only or total return, `aurea_core/benchmarks.py`) and the
+# days its closes stand for. The portfolio's return counts income, so alpha stands only beside a recorded total return
+# that covers every account in the figure, with no synthetic or flat-held price on either side.
 
 GROWTH_PROXY, DEFENSIVE_PROXY = "SPY", "AGG"
 _DEFENSIVE = {AssetClass.FIXED_INCOME.value, AssetClass.CASH.value}
@@ -507,72 +518,150 @@ def blend_for_targets(targets) -> str | None:
 async def benchmark_return(
     session: AsyncSession, firm_id: uuid.UUID, symbol: str | None, start: str | None, end: str | None
 ) -> float | None:
-    """The benchmark's return over exactly the window the portfolio was measured on. A blend
-    with any part unpriced has no return - it is not quietly measured on the parts that are."""
-    parts = parse_benchmark(symbol)
-    if len(parts) > 1:
-        returns = [await _symbol_return(session, firm_id, s, start, end) for s, _ in parts]
-        if any(r is None for r in returns):
-            return None
-        return round(sum(w * r for (_, w), r in zip(parts, returns)), 4)
-    return await _symbol_return(session, firm_id, parts[0][0] if parts else None, start, end)
+    """The benchmark's return over exactly the window given, or None where it cannot be measured. It says nothing about
+    whether it compares: anything that shows it, or an alpha, reads `benchmark_comparison`."""
+    return (await benchmark_comparison(session, symbol, start, end, firm_id=firm_id))["return"]
 
 
-async def _symbol_return(
-    session: AsyncSession, firm_id: uuid.UUID, symbol: str | None, start: str | None, end: str | None
-) -> float | None:
-    if not symbol or not start or not end:
-        return None
-    inst = (await session.execute(
-        select(Instrument).where(Instrument.firm_id == firm_id, Instrument.symbol == symbol)
-    )).scalar_one_or_none()
-    if inst is None:
-        return None
-    rows = (await session.execute(
-        select(Price).where(Price.instrument_id == inst.id).order_by(Price.as_of.asc())
-    )).scalars().all()
-    start_d, end_d = date.fromisoformat(start), date.fromisoformat(end)
-
-    def on_or_before(d: date) -> float | None:
-        px = None
-        for r in rows:
-            if r.as_of <= d:
-                px = _f(r.close)
-            else:
-                break
-        return px
-
-    def at_start(d: date) -> float | None:
-        # A window can open on a month-end another exchange stamps a day or two apart from the
-        # benchmark's (31 Jul vs 1 Aug) - the same tolerance the portfolio's own month-ends get.
-        px = on_or_before(d)
-        if px is None:
-            px = next((_f(r.close) for r in rows if d < r.as_of <= d + timedelta(days=_SNAP_DAYS)), None)
-        return px
-
-    p0, p1 = at_start(start_d), on_or_before(end_d)
-    if not p0 or p1 is None or p0 <= 0:
-        return None
-    return round(p1 / p0 - 1.0, 4)
+def _close_at(rows: list[Price], d: date, *, forward: bool) -> tuple[Price, date] | None:
+    """The close standing for a day, and the day it stands for: that day's, else the nearest earlier one within a few days,
+    else (at a window's start, where another exchange may stamp the month-end a day or two on) the first one just after.
+    A monthly bar fetched after its month ended also stands for that month's end (as `_bars_at_month_end` reads it):
+    it carries the month's last close, so it answers for a day a few either side of that end."""
+    exact = next((r for r in rows if r.as_of == d), None)
+    if exact is not None:
+        return exact, d
+    months: dict[tuple[int, int], int] = defaultdict(int)
+    for r in rows:
+        months[(r.as_of.year, r.as_of.month)] += 1
+    near: list[tuple[date, Price]] = [(r.as_of, r) for r in rows if 0 <= (d - r.as_of).days <= _SNAP_DAYS]
+    for r in rows:
+        if (r.source == _MONTHLY_BARS and r.as_of.day == 1 and months[(r.as_of.year, r.as_of.month)] == 1
+                and r.created_at is not None and r.created_at.date() > _month_end(r.as_of)
+                and abs((d - _month_end(r.as_of)).days) <= _SNAP_DAYS):
+            near.append((_month_end(r.as_of), r))
+    if near:
+        on, r = min(near, key=lambda x: (abs((d - x[0]).days), x[0] > d))
+        return r, on
+    after = [r for r in rows if 0 < (r.as_of - d).days <= _SNAP_DAYS] if forward else []
+    return (after[0], after[0].as_of) if after else None
 
 
-async def _household_benchmark(session: AsyncSession, accounts: list[Account]) -> str | None:
+async def benchmark_comparison(
+    session: AsyncSession, spec: str | None, start: str | None, end: str | None, *, firm_id: uuid.UUID,
+    currencies: list[str] | None = None,
+) -> dict:
+    """A benchmark over one window, as it may be shown: its return (None, with the reasons, where it is not measured),
+    what each part is, its currency, the days its closes stand for, and why it is not like for like with a return that
+    counts income (`not_like_for_like`, empty only for a total return on real prices). `currencies` are those of what it
+    is set beside: give them, and a benchmark in any other money is not measured. A blend with any part unmeasured has no
+    return - it is not quietly measured on the parts that are."""
+    from app.aurea_core import benchmarks
+    from app.models.tenant import Firm
+
+    parts = parse_benchmark(spec)
+    held_in = sorted({c for c in currencies or [] if c})
+    firm = await session.get(Firm, firm_id) if parts else None
+    out: list[dict] = []
+    reasons: list[str] = []
+    synthetic: list[str] = []
+    if not parts:
+        reasons.append("no benchmark recorded")
+    elif not start or not end:
+        reasons.append("no measured window")
+    for symbol, weight in parts:
+        inst = (await session.execute(
+            select(Instrument).where(Instrument.firm_id == firm_id, Instrument.symbol == symbol)
+        )).scalar_one_or_none()
+        rows = list((await session.execute(
+            select(Price).where(Price.instrument_id == inst.id).order_by(Price.as_of.asc())
+        )).scalars().all()) if inst else []
+        part = {"symbol": symbol, "weight": round(weight, 4), "currency": inst.currency if inst else None,
+                "start_on": None, "end_on": None, "return": None}
+        first = last = None
+        if inst is None:
+            reasons.append(f"{symbol} not on file")
+        elif held_in and held_in != [inst.currency]:
+            reasons.append(f"{symbol} in {inst.currency}, holdings in {' and '.join(held_in)}")
+        elif start and end:
+            first = _close_at(rows, date.fromisoformat(start), forward=True)
+            last = _close_at(rows, date.fromisoformat(end), forward=False)
+            for found, day in ((first, start), (last, end)):
+                if found is None:
+                    earlier = [r.as_of for r in rows if r.as_of <= date.fromisoformat(day)]
+                    reasons.append(f"{symbol}: no close within {_SNAP_DAYS} days of {day}"
+                                   + (f", last before it {earlier[-1].isoformat()}" if earlier else ""))
+            if first and last:
+                if first[1] < last[1] and _f(first[0].close) > 0:
+                    part.update({"start_on": first[1].isoformat(), "end_on": last[1].isoformat(),
+                                 "return": _f(last[0].close) / _f(first[0].close) - 1.0})
+                    if any(price_basis(r.source, r.is_real) == "synthetic" for r in (first[0], last[0])):
+                        synthetic.append(symbol)
+                else:
+                    reasons.append(f"{symbol}: no two closes span the window")
+        record = (await benchmarks.standing(session, [inst.id], firm_id=firm_id)).get(inst.id) if inst else None
+        used = [first[0].source, last[0].source] if first and last else [r.source for r in rows]
+        part.update(benchmarks.reading(record, symbol, used, firm))
+        out.append(part)
+
+    measured = bool(out) and all(p["return"] is not None for p in out)
+    total = round(sum(w * p["return"] for (_, w), p in zip(parts, out)), 4) if measured else None
+    for p in out:
+        p["return"] = round(p["return"], 4) if p["return"] is not None else None
+    of = {p["basis"] for p in out}
+    basis = (benchmarks.TOTAL_RETURN if of == {benchmarks.TOTAL_RETURN}
+             else benchmarks.PRICE_ONLY if benchmarks.PRICE_ONLY in of else benchmarks.NOT_RECORDED)
+
+    def named(wanted: str) -> str:
+        return ", ".join(p["symbol"] for p in out if p["basis"] == wanted)
+
+    unlike: list[str] = []
+    if named(benchmarks.PRICE_ONLY):
+        unlike.append(f"{named(benchmarks.PRICE_ONLY)} price only, the return counts income")
+    if named(benchmarks.NOT_RECORDED):
+        unlike.append(f"{named(benchmarks.NOT_RECORDED)} basis not recorded")
+    if synthetic:
+        unlike.append(f"synthetic benchmark price: {', '.join(synthetic)}")
+    return {
+        "symbol": spec or None, "label": benchmark_label(spec), "return": total, "measured": measured,
+        "basis": basis if out else None, "basis_label": benchmarks.LABELS[basis] if out else None,
+        "currency": " / ".join(sorted({p["currency"] for p in out if p["currency"]})) or None,
+        "start": start, "end": end,
+        "start_on": min(p["start_on"] for p in out) if measured else None,
+        "end_on": max(p["end_on"] for p in out) if measured else None,
+        "parts": out, "synthetic_symbols": synthetic, "reasons": reasons, "not_like_for_like": unlike,
+    }
+
+
+async def _household_benchmark(
+    session: AsyncSession, accounts: list[Account], start: str | None, end: str | None
+) -> tuple[str | None, list[str], list[dict]]:
     """Each account is held to its own model's benchmark, weighted by what the account is worth
     today. A household with a balanced trust and a growth joint account is compared with the mix
-    of the two, not with whichever mandate happened to be read first."""
+    of the two, not with whichever mandate happened to be read first. Returns the blend, the accounts
+    it covers, and those that are in the return and not in the blend, each with why (B-503)."""
     parts: list[tuple[str, float]] = []
-    for acc in accounts:
-        if not acc.mandate_id:
-            continue
-        mandate = await session.get(Mandate, acc.mandate_id)
-        model = await session.get(ModelPortfolio, mandate.model_portfolio_id) if mandate and mandate.model_portfolio_id else None
-        if not model or not model.benchmark_symbol:
-            continue
+    covered: list[str] = []
+    uncovered: list[dict] = []
+    for acc in sorted(accounts, key=lambda a: a.name):
         value = sum(_f(h.market_value) or 0.0 for h in (await session.execute(
             select(Holding).where(Holding.account_id == acc.id))).scalars().all())
-        if value > 0:
+        traded = bool(start and end) and (await session.execute(select(Transaction.id).where(
+            Transaction.account_id == acc.id, Transaction.instrument_id.isnot(None),
+            Transaction.trade_date > date.fromisoformat(start), Transaction.trade_date <= date.fromisoformat(end),
+        ).limit(1))).first() is not None
+        if value <= 0 and not traded:
+            continue        # no securities in the figure
+        mandate = await session.get(Mandate, acc.mandate_id) if acc.mandate_id else None
+        model = await session.get(ModelPortfolio, mandate.model_portfolio_id) if mandate and mandate.model_portfolio_id else None
+        if not model or not model.benchmark_symbol:
+            uncovered.append({"account": acc.name, "why": "no model benchmark"})
+        elif value <= 0:
+            uncovered.append({"account": acc.name, "why": "nothing held today, so not weighted"})
+        else:
+            covered.append(acc.name)
             parts += [(s, w * value) for s, w in parse_benchmark(model.benchmark_symbol)]
-    return format_benchmark(parts) if parts else None
+    return (format_benchmark(parts) if parts else None), covered, uncovered
 
 
 async def household_performance(session: AsyncSession, household_id: uuid.UUID, *, firm_id: uuid.UUID) -> dict | None:
@@ -583,18 +672,55 @@ async def household_performance(session: AsyncSession, household_id: uuid.UUID, 
     result = await performance_for_accounts(session, account_ids, firm_id=firm_id)
     accounts = (await session.execute(
         select(Account).where(Account.id.in_(account_ids)))).scalars().all() if account_ids else []
-    symbol = await _household_benchmark(session, accounts)
-    bm = await benchmark_return(session, firm_id, symbol, result["start"], result["end"])
+    symbol, covered, uncovered = await _household_benchmark(session, accounts, result["start"], result["end"])
+    d = result["disclosures"]
+    compared = await benchmark_comparison(session, symbol, result["start"], result["end"], firm_id=firm_id,
+                                          currencies=d.get("currencies"))
+    bm = compared["return"]
+    withheld: list[str] = []
+    if bm is not None:
+        withheld = list(compared["not_like_for_like"])
+        if uncovered:
+            withheld.append(f"benchmark covers {len(covered)} of {len(covered) + len(uncovered)} accounts")
+        if any(a["end"] != b["start"] for a, b in zip(result["periods"], result["periods"][1:])):
+            withheld.append("months with no capital inside the window")
+        if d["synthetic_price_symbols"]:
+            withheld.append(f"synthetic portfolio price: {', '.join(d['synthetic_price_symbols'])}")
+        if d["unpriced_flat_symbols"]:
+            withheld.append(f"held flat, not measured: {', '.join(d['unpriced_flat_symbols'])}")
     result.update({
         "household_id": str(household_id), "household_name": household.name,
         "accounts": len(account_ids), "benchmark_symbol": symbol if bm is not None else None,
         "benchmark_label": benchmark_label(symbol) if bm is not None else None,
-        # Held to a benchmark that has no price over this window: said, not silently dropped.
+        # Held to a benchmark that is not measured over this window: said, not silently dropped.
         "benchmark_unmeasured": benchmark_label(symbol) if (symbol and bm is None and result["start"]) else None,
         "benchmark_return": bm,
-        "alpha": round(result["twr"] - bm, 4) if (bm is not None and result["twr"] is not None) else None,
+        "alpha": round(result["twr"] - bm, 4) if (bm is not None and result["twr"] is not None and not withheld) else None,
+        "benchmark": {**compared, "accounts_covered": len(covered), "accounts_in_return": len(covered) + len(uncovered),
+                      "uncovered_accounts": uncovered, "alpha_withheld": withheld,
+                      "weighting": "each covered account's value today, fixed over the window, not rebalanced"},
     })
     return result
+
+
+def benchmark_note(result: dict) -> str:
+    """What the conversation says beside a household's return: the benchmark, what it is and over which days, the alpha
+    or why there is none, and the accounts it leaves out."""
+    b = result["benchmark"]
+    out = []
+    if b["return"] is not None:
+        out.append(f"Benchmark {b['label']} ({b['basis_label']}, {b['currency']}, closes of {b['start_on']} and "
+                   f"{b['end_on']}) {b['return']:+.1%}.")
+        out.append(f"Alpha {result['alpha']:+.1%}." if result["alpha"] is not None
+                   else f"No alpha: {'; '.join(b['alpha_withheld'])}.")
+    elif b["label"]:
+        out.append(f"Benchmark {b['label']} not measured, so no alpha: {'; '.join(b['reasons'])}.")
+    else:
+        out.append("No benchmark is recorded for these accounts, so no alpha.")
+    if b["uncovered_accounts"]:
+        out.append("In the return and not in the benchmark: "
+                   + ", ".join(f"{u['account']} ({u['why']})" for u in b["uncovered_accounts"]) + ".")
+    return " ".join(out)
 
 
 async def book_performance(session: AsyncSession, firm_id: uuid.UUID) -> dict:

@@ -28,6 +28,7 @@ import { BillingCard } from "./BillingCard";
 import { ValuationCard } from "./ValuationCard";
 import { PriceFreshnessCard } from "./PriceFreshnessCard";
 import { PriceHistoryCard } from "./PriceHistoryCard";
+import { BenchmarkCard } from "./BenchmarkCard";
 import { ReconciliationCard } from "./ReconciliationCard";
 import { StatementFileCard } from "./StatementFileCard";
 import { ReconQueueCard } from "./ReconQueueCard";
@@ -292,6 +293,11 @@ export function artifactCard(artifact: Artifact) {
       case "check_household_wash_sale":
         if (!Array.isArray(artifact.result?.violations)) return null;
         return <WashSaleCalendarCard result={artifact.result as any} />;
+      case "read_benchmarks":
+      case "record_benchmark_basis":
+        // Whether each benchmark series is price only or total return (B-503).
+        if (!Array.isArray(artifact.result?.benchmarks)) return null;
+        return <BenchmarkCard result={artifact.result as any} />;
       case "read_private_valuations":
         if (!Array.isArray(artifact.result?.instruments)) return null;
         return <ValuationCard result={artifact.result as any} />;

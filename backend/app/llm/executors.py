@@ -30,6 +30,7 @@ from app.llm.program_cost_executors import ProgramCostExecutors
 from app.llm.construction_executors import ConstructionExecutors
 from app.llm.operations_executors import OperationsExecutors
 from app.llm.price_history_executors import PriceHistoryExecutors
+from app.llm.benchmark_executors import BenchmarkExecutors
 from app.llm.gain_budget_executors import GainBudgetExecutors
 from app.llm.frictions_executors import FrictionExecutors
 from app.llm.stp_executors import StpExecutors
@@ -136,7 +137,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -429,6 +430,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._operations_map(),
             # Price history from a file a person supplies (B-444): app/llm/price_history_executors.py.
             **self._price_history_map(),
+            # What a benchmark series is, price only or total return (B-503): app/llm/benchmark_executors.py.
+            **self._benchmark_map(),
             # The annual gain budget per taxpayer (B-433): app/llm/gain_budget_executors.py.
             **self._gain_budget_map(),
             # Exit loads, STT and the 12-month boundary (B-434): app/llm/frictions_executors.py.
@@ -773,7 +776,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         mwr = f", money-weighted {result['mwr']['period']:+.1%}" if result["mwr"] else ""
         result["message"] = (
             f"Time-weighted return {result['twr']:+.1%}{mwr} over {result['months']} month(s) "
-            f"to {result['end']} (" + "; ".join(notes) + ")."
+            f"from {result['start']} to {result['end']} (" + "; ".join(notes) + "). " + performance.benchmark_note(result)
         )
         return result
 
@@ -4243,15 +4246,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             raise ExecutorError(f"Composite {composite_id} not found")
 
         report = await engine.composite_report(self.session, composite)
-        std = report["ex_post_std_dev"]
-        report["message"] = (
-            f"{report['name']}: {report['accounts_included']} account(s), "
-            f"gross return {report['gross_return']*100:.1f}%" if report["gross_return"] is not None else
-            f"{report['name']}: {report['accounts_included']} account(s), no return computed yet"
-        ) + (
-            f"; ex-post std dev {std['value']*100:.1f}% ({std['months_used']}/{std['months_required_for_gips']} months — "
-            f"{'meets' if std['meets_gips_minimum'] else 'short of'} the GIPS minimum)." if std["value"] is not None else "."
-        )
+        report["message"] = engine.summary(report)
         return report
 
     async def read_firm_definition_check(self, inputs: dict[str, Any]) -> dict[str, Any]:
@@ -6020,6 +6015,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._advice_preview(tool_key, inputs))
         if tool_key in ("load_price_history", "withdraw_price_history"):
             return rows(*await self._price_history_preview(tool_key, inputs))
+        if tool_key == "record_benchmark_basis":
+            return rows(*await self._benchmark_preview(inputs))
         if tool_key == "record_program_selection":
             return rows(*await self._program_selection_preview(inputs))
         if tool_key == "record_program_quote":

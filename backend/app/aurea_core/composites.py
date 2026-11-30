@@ -6,6 +6,12 @@ number in `analytics/portfolio.py` only ever compares the earliest and latest pr
 file — one number, firm-wide), and asset-weighted dispersion across accounts running the
 same strategy.
 
+A composite states its period (B-502). Its return is the monthly composite returns linked over one window, each month
+weighted by what each account's securities were worth at that month's start; the window is the latest unbroken run of
+months, its first and last days are given, the latest month is shown beside it and marked when it is part of a month, and
+under a year nothing is annualised. Dispersion is taken over the same window, on the accounts that were in every month of
+it, and the benchmark is measured over the same days. Membership is as it stands today.
+
 Honesty constraint, stated once here because it shapes every number below: a seeded demo
 firm carries roughly a year of monthly price history, not the three years GIPS composites
 conventionally present a standard deviation over. Rather than compute a "3-year" figure
@@ -18,15 +24,17 @@ from __future__ import annotations
 
 import statistics
 import uuid
-from datetime import timedelta, timezone
+from datetime import date, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.aurea_core import firm_time
+from app.aurea_core.pricing import PRICE_FRESH_DAYS
 from app.core.db import utcnow
 from app.models.composites import Composite
 from app.models.graph import Account, Mandate
-from app.models.portfolio import Holding, ModelPortfolio, Price
+from app.models.portfolio import Holding, ModelPortfolio
 
 GIPS_MIN_MONTHS = 36
 
@@ -41,38 +49,115 @@ async def account_return_series(session: AsyncSession, account_id: uuid.UUID) ->
     trades treated as flows, months linked. This used to be a second, cruder method -
     today's holdings weighted by today's value, held constant across the window - which
     meant a composite and a household could report different returns for the same money.
+    A composite states calendar months, so a monthly bar is dated at its month's end (`whole_months`, B-500).
     """
     from app.aurea_core import performance
 
     account = await session.get(Account, account_id)
     if account is None:
-        return {"periods": [], "returns": [], "account_value": 0.0, "start": None, "end": None}
-    perf = await performance.account_performance(session, account_id, firm_id=account.firm_id)
+        return {"periods": [], "starts": [], "start_values": [], "returns": [], "account_value": 0.0, "start": None,
+                "end": None, "currencies": [], "synthetic_price_symbols": [], "flat_price_symbols": []}
+    perf = await performance.performance_for_accounts(session, [account_id], firm_id=account.firm_id, whole_months=True)
+    d = perf["disclosures"]
     return {
         "periods": [p["end"] for p in perf["periods"]],
+        "starts": [p["start"] for p in perf["periods"]],
+        "start_values": [p["start_value"] for p in perf["periods"]],
         "returns": [p["return"] for p in perf["periods"]],
         "account_value": perf["account_value"],
         "start": perf["start"], "end": perf["end"],
+        "currencies": d.get("currencies", []),
+        "synthetic_price_symbols": d["synthetic_price_symbols"], "flat_price_symbols": d["unpriced_flat_symbols"],
     }
 
 
-def _composite_series(per_account: list[dict]) -> list[float]:
-    """Asset-weighted composite return per period, aligned by period label across
-    accounts whose own return series may differ in length or dates (different accounts
-    can hold different instruments with different price histories) — weighted each
-    period only by the accounts that actually have a return for it."""
-    by_period: dict[str, list[tuple[float, float]]] = {}
-    for acc in per_account:
-        for period, ret in zip(acc["periods"], acc["returns"]):
-            by_period.setdefault(period, []).append((acc["account_value"], ret))
+def _month_no(iso: str) -> int:
+    d = date.fromisoformat(iso)
+    return d.year * 12 + d.month - 1
 
-    series = []
-    for period in sorted(by_period):
-        contributions = by_period[period]
-        total = sum(v for v, _ in contributions)
-        if total > 0:
-            series.append(sum(v * r for v, r in contributions) / total)
-    return series
+
+def _linked(returns) -> float:
+    factor = 1.0
+    for r in returns:
+        factor *= 1.0 + r
+    return factor - 1.0
+
+
+def composite_months(per_account: list[dict]) -> list[dict]:
+    """The composite's return month by month, oldest first: each account's return for the month, weighted by what its
+    securities were worth at the month's start. A return that runs over more than one month (no price in between) belongs
+    to no month and is left out, and so is an account that held nothing when the month began."""
+    by_month: dict[int, list[dict]] = {}
+    for acc in per_account:
+        for start, end, value, ret in zip(acc["starts"], acc["periods"], acc["start_values"], acc["returns"]):
+            month = _month_no(end)
+            if month - _month_no(start) == 1 and value > 0:
+                by_month.setdefault(month, []).append(
+                    {"account": acc.get("account_id"), "start": start, "end": end, "value": value, "return": ret})
+    out = []
+    for month in sorted(by_month):
+        rows = by_month[month]
+        total = sum(r["value"] for r in rows)
+        out.append({
+            "month_no": month, "month": date(month // 12, month % 12 + 1, 1).strftime("%b %Y"),
+            "start": min(r["start"] for r in rows), "end": max(r["end"] for r in rows),
+            "earliest_end": min(r["end"] for r in rows),
+            "return": sum(r["value"] * r["return"] for r in rows) / total,
+            "assets_at_start": round(total, 2), "accounts": len(rows), "rows": rows,
+        })
+    return out
+
+
+def composite_window(months: list[dict], today: date) -> dict:
+    """The one period every composite figure is stated over: the latest unbroken run of months, its linked return, and
+    the dispersion of the accounts that were in every month of it. Annualised only at a year or more."""
+    run: list[dict] = []
+    for m in reversed(months):
+        if run and run[0]["month_no"] - m["month_no"] != 1:
+            break
+        run.insert(0, m)
+    empty = {"window": None, "months": [], "latest_month": None, "gross_return": None, "gross_return_annualised": None,
+             "internal_dispersion": None, "dispersion_accounts": 0, "full_window": {}, "months_before_a_gap": 0}
+    if not run:
+        return empty
+
+    start, end = run[0]["start"], run[-1]["end"]
+    days = (date.fromisoformat(end) - date.fromisoformat(start)).days
+    gross = _linked(m["return"] for m in run)
+    # Only the latest month can be part of one: it is not over on the firm's calendar, or its closes stop short of its end.
+    last_day = date.fromisoformat(end)
+    month_end = (last_day.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+    part = today <= month_end or (month_end - last_day).days > PRICE_FRESH_DAYS
+    complete = len(run) - (1 if part else 0)
+    a_year = days >= 365 or complete >= 12
+
+    seen: dict = {}
+    for m in run:
+        for r in m["rows"]:
+            seen.setdefault(r["account"], []).append(r)
+    # Each account present in every month: its own linked return, weighted by its value when the window opened.
+    full = {a: (rows[0]["value"], _linked(r["return"] for r in rows)) for a, rows in seen.items() if len(rows) == len(run)}
+    dispersion = None
+    if len(full) >= 2:
+        weight = sum(v for v, _ in full.values())
+        mean = sum(v * r for v, r in full.values()) / weight
+        dispersion = round((sum(v * (r - mean) ** 2 for v, r in full.values()) / weight) ** 0.5, 4)
+
+    shown = [{"month": m["month"], "start": m["start"], "end": m["end"], "return": round(m["return"], 6),
+              "assets_at_start": m["assets_at_start"], "accounts": m["accounts"], "part_month": part and m is run[-1]} for m in run]
+    latest = run[-1]
+    short = (date.fromisoformat(latest["end"]) - date.fromisoformat(latest["earliest_end"])).days > PRICE_FRESH_DAYS
+    return {
+        "window": {"start": start, "end": end, "months": len(run), "complete_months": complete,
+                   "under_a_year": not a_year,
+                   "latest_month_ends_differ_from": latest["earliest_end"] if short else None},
+        "months": shown, "latest_month": shown[-1],
+        "gross_return": round(gross, 4),
+        "gross_return_annualised": round((1.0 + gross) ** (365.0 / days) - 1.0, 4) if a_year and days > 0 else None,
+        "internal_dispersion": dispersion, "dispersion_accounts": len(full),
+        "full_window": {a: round(r, 6) for a, (_, r) in full.items()},
+        "months_before_a_gap": len(months) - len(run),
+    }
 
 
 BENCHMARK_CHANGED = "benchmark_changed"
@@ -172,42 +257,39 @@ async def composite_report(session: AsyncSession, composite: Composite) -> dict:
 
     # Composite assets are valued as the firm definition check values them (holdings and cash),
     # so the composites can be read against the firm's discretionary total. Returns are weighted
-    # by the invested value each one was measured on.
+    # by the securities value each month began with.
     composite_assets = sum(value_of[a.id] for a in qualifying)
-    latest = [(p["account_value"], p["returns"][-1]) for p in per_account if p["returns"]]
-    weight = sum(v for v, _ in latest)
-    gross_return = round(sum(v * r for v, r in latest) / weight, 4) if weight else None
+    measured = composite_window(composite_months(per_account), await firm_time.today_of(session, composite.firm_id))
+    window = measured["window"]
+    full = measured.pop("full_window")
+    for acc in per_account:
+        acc["window_return"] = full.get(acc["account_id"])
+    currencies = sorted({c for p in per_account for c in p["currencies"]})
 
-    dispersion = None
-    if len(latest) >= 2 and weight and gross_return is not None:
-        variance = sum(v * (r - gross_return) ** 2 for v, r in latest) / weight
-        dispersion = round(variance ** 0.5, 4)
-
-    series = _composite_series(per_account)
-    months_used = len(series)
+    # The standard deviation of the window's complete months: a part month is not a month. Annualised from a year.
+    monthly = [m["return"] for m in measured["months"] if not m["part_month"]]
+    months_used = len(monthly)
+    annualised = months_used >= 12
     ex_post_std_dev = None
     if months_used >= 2:
-        monthly_std = statistics.pstdev(series)
-        ex_post_std_dev = round(monthly_std * (12 ** 0.5), 4)
+        ex_post_std_dev = round(statistics.pstdev(monthly) * (12 ** 0.5 if annualised else 1.0), 4)
 
-    # The benchmark is measured over exactly the window the composite was, not over whatever
-    # price history happens to be stored (which now grows daily).
-    benchmark = None
-    if model and model.benchmark_symbol:
-        starts = [p["start"] for p in per_account if p.get("start")]
-        ends = [p["end"] for p in per_account if p.get("end")]
-        if starts and ends:
-            bm = await performance.benchmark_return(
-                session, composite.firm_id, model.benchmark_symbol, min(starts), max(ends))
-            if bm is not None:
-                benchmark = {"symbol": model.benchmark_symbol, "return": bm}
+    # The benchmark is measured over exactly the window the composite was, in the composite's money.
+    compared = await performance.benchmark_comparison(
+        session, model.benchmark_symbol if model else None, window["start"] if window else None,
+        window["end"] if window else None, firm_id=composite.firm_id, currencies=currencies)
+    benchmark = {**compared, "symbol": model.benchmark_symbol} if compared["measured"] else None
     # What the benchmark is and how it changed are disclosed whether or not it could be measured.
     benchmark_disclosure = {
         "symbol": model.benchmark_symbol if model else None,
-        "label": performance.benchmark_label(model.benchmark_symbol) if model else None,
+        "label": compared["label"],
         "basis": ("fixed-weight blend, weights set at the start of the period, not rebalanced"
                   if model and len(performance.parse_benchmark(model.benchmark_symbol)) > 1 else None),
         "measured": benchmark is not None,
+        "series_basis": compared["basis"], "series_basis_label": compared["basis_label"], "currency": compared["currency"],
+        "start_on": compared["start_on"], "end_on": compared["end_on"], "parts": compared["parts"],
+        "synthetic_symbols": compared["synthetic_symbols"],
+        "reasons": compared["reasons"] if model and model.benchmark_symbol else [],
         "changes": await benchmark_changes(session, model) if model else [],
     }
 
@@ -222,11 +304,15 @@ async def composite_report(session: AsyncSession, composite: Composite) -> dict:
         "accounts_excluded_unseasoned": excluded_unseasoned,
         "accounts_excluded_below_minimum": excluded_small,
         "composite_assets": round(composite_assets, 2),
-        "gross_return": gross_return,
+        **measured,
         "net_return": None,  # fee data is not reliably linked per account — reported honestly absent, not estimated
-        "internal_dispersion": dispersion,
+        "weighting": "each month by securities value at its start",
+        "accounts_not_in_every_month": [p["account_name"] for p in per_account if p["account_id"] not in full],
+        "currencies": currencies,
+        "synthetic_price_symbols": sorted({x for p in per_account for x in p["synthetic_price_symbols"]}),
+        "flat_price_symbols": sorted({x for p in per_account for x in p["flat_price_symbols"]}),
         "ex_post_std_dev": {
-            "value": ex_post_std_dev, "months_used": months_used,
+            "value": ex_post_std_dev, "months_used": months_used, "annualised": annualised,
             "months_required_for_gips": GIPS_MIN_MONTHS,
             "meets_gips_minimum": months_used >= GIPS_MIN_MONTHS,
         },
@@ -234,6 +320,34 @@ async def composite_report(session: AsyncSession, composite: Composite) -> dict:
         "benchmark_disclosure": benchmark_disclosure,
         "accounts": per_account,
     }
+
+
+def summary(report: dict) -> str:
+    """The composite's figures in one line for the conversation, each with the period it is over."""
+    name, window = report["name"], report["window"]
+    if window is None:
+        return f"{name}: {report['accounts_included']} account(s), no return computed yet."
+    latest = report["latest_month"]
+    said = [f"{name}: {report['accounts_included']} account(s), gross return {report['gross_return']:+.1%} from "
+            f"{window['start']} to {window['end']} ({window['months']} month(s) linked"
+            + (", under a year so not annualised)" if window["under_a_year"]
+               else f", {report['gross_return_annualised']:+.1%} a year)")]
+    said.append(f"latest month {latest['month']}{' (part month)' if latest['part_month'] else ''} {latest['return']:+.1%}")
+    if report["internal_dispersion"] is not None:
+        said.append(f"dispersion {report['internal_dispersion']:.1%} over the same window across "
+                    f"{report['dispersion_accounts']} account(s) in every month")
+    b, d = report["benchmark"], report["benchmark_disclosure"]
+    if b:
+        said.append(f"benchmark {b['label']} ({b['basis_label']}, {b['currency']}, closes of {b['start_on']} and "
+                    f"{b['end_on']}) {b['return']:+.1%}")
+    elif d["label"]:
+        said.append(f"benchmark {d['label']} not measured: {', '.join(d['reasons']) or 'no window'}")
+    std = report["ex_post_std_dev"]
+    if std["value"] is not None:
+        said.append(f"ex-post std dev {std['value']:.1%} {'annualised' if std['annualised'] else 'monthly, not annualised'} "
+                    f"({std['months_used']}/{std['months_required_for_gips']} months, "
+                    f"{'meets' if std['meets_gips_minimum'] else 'short of'} the GIPS minimum)")
+    return "; ".join(said) + ". Gross of fees, securities only."
 
 
 async def firm_definition_check(session: AsyncSession, firm_id: uuid.UUID) -> dict:

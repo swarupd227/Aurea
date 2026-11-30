@@ -40,7 +40,8 @@ async def main() -> int:
     db = create_async_engine("sqlite+aiosqlite:///:memory:")
     wanted = ["firm", "account", "instrument", "price", "holding", "mandate",
               "model_portfolio", "composite", "txn", "tax_lot",   # the return engine reads the ledger
-              "ledger_entry"]                                     # benchmark changes are read from it
+              "ledger_entry",                                     # benchmark changes are read from it
+              "benchmark_basis"]
     tables = [Base.metadata.tables[n] for n in wanted]
     async with db.begin() as conn:
         await conn.run_sync(lambda c: Base.metadata.create_all(c, tables=tables))
@@ -52,7 +53,7 @@ async def main() -> int:
         s.add_all([firm, model])
         await s.flush()
 
-        jan, feb, mar = date(2026, 1, 1), date(2026, 2, 1), date(2026, 3, 1)
+        jan, feb, mar = date(2026, 1, 31), date(2026, 2, 28), date(2026, 3, 31)
         aaa = Instrument(id=uuid.uuid4(), firm_id=firm.id, symbol="AAA", name="Alpha", asset_class="equity")
         bbb = Instrument(id=uuid.uuid4(), firm_id=firm.id, symbol="BBB", name="Beta", asset_class="equity")
         bench = Instrument(id=uuid.uuid4(), firm_id=firm.id, symbol="BENCH", name="Benchmark Index", asset_class="equity")
@@ -127,15 +128,13 @@ async def main() -> int:
         check("A2 Feb return = -10%", series_a2["returns"][0], -0.10)
         check("A2 Mar return = -20%", series_a2["returns"][1], -0.20)
 
-        print("\n=== composite_series: asset-weighted aggregation across accounts ===")
-        combined = engine._composite_series([
-            {"periods": series_a1["periods"], "returns": series_a1["returns"], "account_value": 12100},
-            {"periods": series_a2["periods"], "returns": series_a2["returns"], "account_value": 7200},
-        ])
-        # Feb: (12100*0.10 + 7200*-0.10) / 19300 = 490/19300
-        check("Feb weighted composite return", combined[0], 490 / 19300)
-        # Mar: (12100*0.10 + 7200*-0.20) / 19300 = -230/19300
-        check("Mar weighted composite return", combined[1], -230 / 19300)
+        print("\n=== composite_months: each month weighted by what each account was worth at its start (B-502) ===")
+        combined = engine.composite_months([series_a1, series_a2])
+        # Feb: both start at 10000: (+10% and -10%) = 0
+        check("Feb weighted composite return", combined[0]["return"], 0.0)
+        # Mar: A1 starts at 11000, A2 at 9000: (11000*0.10 + 9000*-0.20) / 20000 = -3.5%
+        check("Mar weighted composite return", combined[1]["return"], -0.035)
+        check("  weighted by the month's opening values, not today's", combined[1]["assets_at_start"], 20000.0)
 
         print("\n=== composite_report: seasoning/minimum exclusions, gross return, dispersion, std dev ===")
         composite = Composite(id=uuid.uuid4(), firm_id=firm.id, model_portfolio_id=model.id,
@@ -164,15 +163,25 @@ async def main() -> int:
               "A6 Advisory" in [p["account_name"] for p in report["accounts"]], False)
         check("composite assets = A1 + A2 holdings and cash, as the firm check values them",
               report["composite_assets"], 19600.0)
-        # gross = (12100*0.10 + 7200*-0.20) / 19300 = -230/19300 - weighted by the invested value
-        check("gross return (latest period, asset-weighted)", report["gross_return"], round(-230 / 19300, 4))
+        # The linked months: (1 + 0) * (1 - 0.035) - 1
+        check("gross return is the months linked over the window", report["gross_return"], round(-0.035, 4))
+        check("the window is stated", (report["window"]["start"], report["window"]["end"], report["window"]["months"]),
+              (jan.isoformat(), mar.isoformat(), 2))
+        check("under a year it is not annualised", (report["window"]["under_a_year"], report["gross_return_annualised"]),
+              (True, None))
+        check("the latest month is labelled", (report["latest_month"]["month"], report["latest_month"]["part_month"]),
+              ("Mar 2026", False))
         check("net return is honestly absent, not estimated", report["net_return"], None)
-        check("internal dispersion is a real positive number", report["internal_dispersion"] > 0, True)
+        # Over the window: A1 +21%, A2 -28%, equal opening weights: each 24.5 points from the mean
+        check("dispersion is over the same window", (report["internal_dispersion"], report["dispersion_accounts"]), (0.245, 2))
         check("ex-post std dev used exactly 2 months", report["ex_post_std_dev"]["months_used"], 2)
         check("2 months does not meet the 36-month GIPS minimum", report["ex_post_std_dev"]["meets_gips_minimum"], False)
-        check("std dev value is a real positive number", report["ex_post_std_dev"]["value"] > 0, True)
+        check("std dev of two months is given monthly, not annualised",
+              (round(report["ex_post_std_dev"]["value"], 4), report["ex_post_std_dev"]["annualised"]), (0.0175, False))
         check("benchmark resolved from the model's benchmark_symbol", report["benchmark"]["symbol"], "BENCH")
         check("benchmark return computed from real price history", report["benchmark"]["return"], 0.10)
+        check("  over the composite's own dates", (report["benchmark"]["start_on"], report["benchmark"]["end_on"]),
+              (report["window"]["start"], report["window"]["end"]))
         check("a benchmark never changed discloses no changes", report["benchmark_disclosure"]["changes"], [])
         check("a single index has no blend basis", report["benchmark_disclosure"]["basis"], None)
 

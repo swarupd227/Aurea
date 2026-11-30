@@ -15,6 +15,7 @@ import { withRef } from "@/lib/refs";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 import { ViewLink, useViewNav } from "./ViewNav";
 import { ViewHeader, chip } from "./ViewHeader";
+import { BenchmarkChips } from "@/app/workspace/components/artifacts/BenchmarkCard";
 
 const HOUSEHOLD_AGENTS = [
   { key: "meeting_prep", label: "Meeting prep" },
@@ -160,12 +161,13 @@ function HouseholdPerformance({ householdId }: { householdId: string }) {
         <div><div className="tile-label">Time-weighted</div><div className={`font-mono text-lg tabular-nums ${tone(data.twr)}`}>{fmt(data.twr)}</div></div>
         <div><div className="tile-label">Money-weighted</div><div className={`font-mono text-lg tabular-nums ${tone(data.mwr?.period)}`}>{fmt(data.mwr?.period)}</div></div>
         {data.benchmark_symbol && (
-          <div><div className="tile-label">Benchmark · {data.benchmark_symbol}</div><div className={`font-mono text-lg tabular-nums ${tone(data.benchmark_return)}`}>{fmt(data.benchmark_return)}</div></div>
+          <div><div className="tile-label">Benchmark · {data.benchmark_label ?? data.benchmark_symbol}</div><div className={`font-mono text-lg tabular-nums ${tone(data.benchmark_return)}`}>{fmt(data.benchmark_return)}</div></div>
         )}
         {data.alpha != null && (
           <div><div className="tile-label">Alpha</div><div className={`font-mono text-lg tabular-nums ${tone(data.alpha)}`}>{fmt(data.alpha)}</div></div>
         )}
       </div>
+      {data.benchmark && <div className="mt-3"><BenchmarkChips benchmark={data.benchmark} /></div>}
       <div className="mt-3 flex flex-wrap gap-1.5">
         <span className="chip bg-border-soft text-ink-muted">Securities only</span>
         <span className="chip bg-border-soft text-ink-muted">Gross of fees</span>

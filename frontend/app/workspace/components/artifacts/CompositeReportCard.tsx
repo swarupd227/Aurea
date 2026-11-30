@@ -1,6 +1,7 @@
 import { money as firmMoney } from "@/lib/format";
 interface StdDev {
   value: number | null;
+  annualised?: boolean;
   months_used: number;
   months_required_for_gips: number;
   meets_gips_minimum: boolean;
@@ -24,6 +25,14 @@ export interface BenchmarkDisclosure {
   basis: string | null;
   measured: boolean;
   changes: BenchmarkChange[];
+  /** Price only or total return, the money and the days of the closes (B-503); older results carry none. */
+  series_basis?: string | null;
+  series_basis_label?: string | null;
+  currency?: string | null;
+  start_on?: string | null;
+  end_on?: string | null;
+  reasons?: string[];
+  synthetic_symbols?: string[];
 }
 
 /** The benchmark disclosure block: how a blend is computed, and every change with its date and reason. */
@@ -59,7 +68,52 @@ export function BenchmarkDisclosureView({ disclosure: d }: { disclosure: Benchma
   );
 }
 
-interface CompositeReportPayload {
+/** The one period every composite figure is over (B-502); older results carry none. */
+export interface CompositePeriod {
+  window?: { start: string; end: string; months: number; under_a_year: boolean; latest_month_ends_differ_from: string | null } | null;
+  latest_month?: { month: string; return: number; part_month: boolean } | null;
+  gross_return_annualised?: number | null;
+  dispersion_accounts?: number;
+  months_before_a_gap?: number;
+  accounts_not_in_every_month?: string[];
+  currencies?: string[];
+  synthetic_price_symbols?: string[];
+  flat_price_symbols?: string[];
+  benchmark_disclosure?: BenchmarkDisclosure;
+}
+
+/** The composite's period, its benchmark's basis, and whatever limits either. */
+export function CompositeChips({ report: r }: { report: CompositePeriod }) {
+  const w = r.window;
+  const b = r.benchmark_disclosure;
+  const chips: { text: string; warn?: boolean }[] = [];
+  if (w) {
+    chips.push({ text: `${w.start} → ${w.end} · ${w.months} mo` });
+    if (w.under_a_year) chips.push({ text: "Under a year, not annualised" });
+    if (w.latest_month_ends_differ_from) chips.push({ text: `Some accounts end ${w.latest_month_ends_differ_from}`, warn: true });
+    chips.push({ text: "Gross of fees" }, { text: "Securities only" }, { text: "Weighted by value at each month's start" });
+  }
+  if (b?.label && b.series_basis_label) chips.push({ text: `Benchmark ${b.series_basis_label}`, warn: b.series_basis !== "total_return" });
+  if (b?.label && b.currency) chips.push({ text: `Benchmark ${b.currency}` });
+  if (b?.start_on && b.end_on) chips.push({ text: `Benchmark closes ${b.start_on} → ${b.end_on}` });
+  if (b && !b.measured) (b.reasons ?? []).forEach((x) => chips.push({ text: `Not measured: ${x}`, warn: true }));
+  if (b?.synthetic_symbols?.length) chips.push({ text: `Synthetic benchmark price: ${b.synthetic_symbols.join(", ")}`, warn: true });
+  if (r.months_before_a_gap) chips.push({ text: `${r.months_before_a_gap} earlier month(s) before a gap left out`, warn: true });
+  if (r.accounts_not_in_every_month?.length) chips.push({ text: `Not in every month: ${r.accounts_not_in_every_month.join(", ")}` });
+  if ((r.currencies?.length ?? 0) > 1) chips.push({ text: `${r.currencies!.join(" + ")} not converted`, warn: true });
+  if (r.synthetic_price_symbols?.length) chips.push({ text: `Synthetic price: ${r.synthetic_price_symbols.join(", ")}`, warn: true });
+  if (r.flat_price_symbols?.length) chips.push({ text: `Held flat: ${r.flat_price_symbols.join(", ")}`, warn: true });
+  if (!chips.length) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5" data-testid="composite-period">
+      {chips.map((c) => (
+        <span key={c.text} className={`chip ${c.warn ? "text-warn" : "text-ink-muted"}`}>{c.text}</span>
+      ))}
+    </div>
+  );
+}
+
+interface CompositeReportPayload extends CompositePeriod {
   name: string;
   strategy: string | null;
   accounts_included: number;
@@ -68,7 +122,6 @@ interface CompositeReportPayload {
   internal_dispersion: number | null;
   ex_post_std_dev: StdDev;
   benchmark: Benchmark | null;
-  benchmark_disclosure?: BenchmarkDisclosure;
 }
 
 function pct(n: number | null) {
@@ -98,12 +151,24 @@ export function CompositeReportCard({ result }: { result: CompositeReportPayload
             <td className="px-3 py-1.5 text-ink-muted">Gross return</td>
             <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink">{pct(result.gross_return)}</td>
           </tr>
+          {result.gross_return_annualised != null && (
+            <tr>
+              <td className="px-3 py-1.5 text-ink-muted">Gross return, a year</td>
+              <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink">{pct(result.gross_return_annualised)}</td>
+            </tr>
+          )}
+          {result.latest_month && (
+            <tr>
+              <td className="px-3 py-1.5 text-ink-muted">Latest month · {result.latest_month.month}{result.latest_month.part_month ? " (part)" : ""}</td>
+              <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink">{pct(result.latest_month.return)}</td>
+            </tr>
+          )}
           <tr>
-            <td className="px-3 py-1.5 text-ink-muted">Internal dispersion</td>
+            <td className="px-3 py-1.5 text-ink-muted">Internal dispersion{result.dispersion_accounts != null ? ` · ${result.dispersion_accounts} account(s)` : ""}</td>
             <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink">{pct(result.internal_dispersion)}</td>
           </tr>
           <tr>
-            <td className="px-3 py-1.5 text-ink-muted">Ex-post std dev</td>
+            <td className="px-3 py-1.5 text-ink-muted">Ex-post std dev{std.annualised === false ? " · monthly" : ""}</td>
             <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink">
               {pct(std.value)}
               <span className={`ml-1.5 text-[11px] ${std.meets_gips_minimum ? "text-ok" : "text-warn"}`}>
@@ -121,6 +186,7 @@ export function CompositeReportCard({ result }: { result: CompositeReportPayload
           )}
         </tbody>
       </table>
+      <div className="border-t border-border-soft px-3 py-2 empty:hidden"><CompositeChips report={result} /></div>
       {bd && <BenchmarkDisclosureView disclosure={bd} />}
     </div>
   );

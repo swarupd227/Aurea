@@ -162,3 +162,5 @@ from app.models import incidents  # noqa: F401,E402
 from app.models import recon_queue  # noqa: F401,E402
 # A year's exchange, settlement and fund holiday lists, recorded from the circular (B-468).
 from app.models import market_holiday  # noqa: F401,E402
+# Whether a benchmark instrument's closes are price only or total return, as a person recorded it (B-503).
+from app.models import benchmarks  # noqa: F401,E402

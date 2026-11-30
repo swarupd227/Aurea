@@ -4,7 +4,7 @@ import { AlertTriangle, Check, BarChart3, FileCheck } from "lucide-react";
 import { Card, Empty, Spinner } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { money } from "@/lib/format";
-import { BenchmarkDisclosureView } from "@/app/workspace/components/artifacts/CompositeReportCard";
+import { BenchmarkDisclosureView, CompositeChips } from "@/app/workspace/components/artifacts/CompositeReportCard";
 import { ViewHeader } from "./ViewHeader";
 
 function pct(n: number | null) {
@@ -32,7 +32,7 @@ function CompositePresentation({ compositeId }: { compositeId: string }) {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border-soft">
-              {["Accounts", "Composite assets", "Gross return", "Dispersion", "Ex-post std dev", "Benchmark"].map((h) => (
+              {["Accounts", "Composite assets", "Gross return", "Latest month", "Dispersion", "Ex-post std dev", "Benchmark"].map((h) => (
                 <th key={h} className={th}>{h}</th>
               ))}
             </tr>
@@ -41,12 +41,20 @@ function CompositePresentation({ compositeId }: { compositeId: string }) {
             <tr>
               <td className={td}>{data.accounts_included}</td>
               <td className={td}>{money(data.composite_assets)}</td>
-              <td className={`${td} font-medium`}>{pct(data.gross_return)}</td>
+              <td className={`${td} font-medium`}>
+                {pct(data.gross_return)}
+                {data.gross_return_annualised != null && <span className="ml-1.5 text-[11px] text-ink-muted">({pct(data.gross_return_annualised)} a year)</span>}
+              </td>
+              <td className={td}>
+                {data.latest_month
+                  ? `${data.latest_month.month}${data.latest_month.part_month ? " (part)" : ""} ${pct(data.latest_month.return)}`
+                  : "—"}
+              </td>
               <td className={td}>{pct(data.internal_dispersion)}</td>
               <td className={td}>
                 {pct(std.value)}
                 <span className={`ml-1.5 text-[11px] ${std.meets_gips_minimum ? "text-ok" : "text-warn"}`}>
-                  ({std.months_used}/{std.months_required_for_gips} mo{std.meets_gips_minimum ? "" : " · below GIPS minimum"})
+                  ({std.annualised === false ? "monthly · " : ""}{std.months_used}/{std.months_required_for_gips} mo{std.meets_gips_minimum ? "" : " · below GIPS minimum"})
                 </span>
               </td>
               <td className={td}>
@@ -58,6 +66,8 @@ function CompositePresentation({ compositeId }: { compositeId: string }) {
           </tbody>
         </table>
       </div>
+
+      <div className="mt-3 empty:hidden"><CompositeChips report={data} /></div>
 
       {data.benchmark_disclosure && <div className="mt-3 -mx-3"><BenchmarkDisclosureView disclosure={data.benchmark_disclosure} /></div>}
 

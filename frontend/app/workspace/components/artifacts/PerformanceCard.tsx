@@ -1,3 +1,5 @@
+import { BenchmarkChips, type BenchmarkComparison } from "./BenchmarkCard";
+
 interface Period {
   start: string;
   end: string;
@@ -37,6 +39,8 @@ interface PerformancePayload {
   benchmark_unmeasured?: string | null;
   benchmark_return: number | null;
   alpha: number | null;
+  /** What the benchmark is and why there may be no alpha; older results carry none. */
+  benchmark?: BenchmarkComparison | null;
   disclosures: Disclosures;
 }
 
@@ -78,7 +82,7 @@ export function PerformanceCard({ result }: { result: PerformancePayload }) {
   if (d.ledger_gap_lots > 0) chips.push({ text: `${d.ledger_gap_lots} purchase(s) not in the ledger`, warn: true });
   if (d.periods_skipped > 0) chips.push({ text: `${d.periods_skipped} month(s) skipped, no capital` });
   if (d.stale_days !== null && d.stale_days > 45) chips.push({ text: `Prices as of ${d.as_of}`, warn: true });
-  if (result.benchmark_unmeasured) chips.push({ text: `Benchmark ${result.benchmark_unmeasured}: no price at ${result.start}`, warn: true });
+  if (!result.benchmark && result.benchmark_unmeasured) chips.push({ text: `Benchmark ${result.benchmark_unmeasured}: no price at ${result.start}`, warn: true });
 
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-surface" data-testid="performance-card">
@@ -143,6 +147,12 @@ export function PerformanceCard({ result }: { result: PerformancePayload }) {
           )}
         </>
       )}
+
+      {result.benchmark && (result.benchmark.label || result.benchmark.accounts_in_return) ? (
+        <div className="border-t border-border-soft px-3 py-2">
+          <BenchmarkChips benchmark={result.benchmark} />
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap gap-1.5 border-t border-border-soft px-3 py-2">
         {chips.map((c) => (

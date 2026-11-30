@@ -20,7 +20,7 @@ from decimal import Decimal
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import app.models  # noqa: F401  — registers every table on Base.metadata
-from app.aurea_core import performance
+from app.aurea_core import benchmarks, performance
 from app.core.db import Base
 from app.models.graph import Account, Household, Mandate, Person
 from app.models.portfolio import (
@@ -42,7 +42,8 @@ def check(label: str, got, want, tol: float = 0.0001) -> None:
 async def run() -> None:
     db = create_async_engine("sqlite+aiosqlite:///:memory:")
     wanted = ["firm", "household", "person", "legal_entity", "mandate", "account", "instrument",
-              "price", "holding", "txn", "tax_lot", "model_portfolio"]
+              "price", "holding", "txn", "tax_lot", "model_portfolio",
+              "benchmark_basis", "ledger_entry"]    # what a benchmark series is, and the record of saying so (B-503)
     tables = [Base.metadata.tables[n] for n in wanted]
     async with db.begin() as conn:
         await conn.run_sync(lambda c: Base.metadata.create_all(c, tables=tables))
@@ -237,7 +238,11 @@ async def run() -> None:
             r = await performance.household_performance(s, hh.id, firm_id=firm.id)
             check("household TWR is +10% then +10% = 21%", r["twr"], 0.21)
             check("benchmark is measured over the same window", r["benchmark_return"], 0.10)
-            check("alpha is portfolio minus benchmark", r["alpha"], 0.11)
+            check("no alpha until the benchmark is recorded as a total return", r["alpha"], None)
+            await benchmarks.record(s, firm_id=firm.id, role="research_cio", by="Rhea", symbol="BENCH", basis="total_return",
+                                    document="Index methodology")
+            r = await performance.household_performance(s, hh.id, firm_id=firm.id)
+            check("alpha is portfolio minus a total return benchmark", r["alpha"], 0.11)
             check("another firm cannot read this household",
                   await performance.household_performance(s, hh.id, firm_id=uuid.uuid4()), None)
             check("a household with no accounts has no return, not zero",
