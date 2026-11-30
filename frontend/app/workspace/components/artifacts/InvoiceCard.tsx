@@ -19,8 +19,9 @@ interface InvoicePayload {
   amount: number;
   currency: string;
   checks: Check[];
-  overrides: { code: string; accepted_by: string }[];
+  overrides: { code: string; accepted_by: string; reason?: string }[];
   debit_status: string | null;
+  debit_reason?: string | null;
   shortfall?: number | null;
   credit_of?: string | null;
   calculation?: {
@@ -74,6 +75,7 @@ export function InvoiceCard({ result }: { result: InvoicePayload }) {
   const payment =
     result.debit_status === "posted" ? { text: "paid from cash", tone: "text-ok" }
     : result.debit_status === "insufficient_cash" ? { text: `unpaid, short ${(result.shortfall ?? 0).toLocaleString(firmLocale())}`, tone: "text-warn" }
+    : result.debit_status === "no_authority" ? { text: "unpaid, no debit authority", tone: "text-warn" }
     : null;
 
   return (
@@ -93,7 +95,7 @@ export function InvoiceCard({ result }: { result: InvoicePayload }) {
         <div className="font-mono text-xs text-ink-muted">{result.period_start} → {result.period_end}</div>
         <div className="flex flex-wrap gap-1.5">
           <span className="chip text-ink-muted">{result.status}</span>
-          {payment && <span className={`chip ${payment.tone}`}>{payment.text}</span>}
+          {payment && <span className={`chip ${payment.tone}`} title={result.debit_reason ?? undefined}>{payment.text}</span>}
           {c.schedule && <span className="chip text-ink-muted">{c.schedule.name}</span>}
           {c.billing_frequency && <span className="chip text-ink-muted">{c.billing_frequency} · {c.billing_method}</span>}
           {c.householded && <span className="chip text-ink-muted">householded</span>}
@@ -157,7 +159,7 @@ export function InvoiceCard({ result }: { result: InvoicePayload }) {
         {result.checks.map((k) => (
           <span key={k.code} className={`chip ${k.severity === "block" ? "text-crit" : k.severity === "warn" ? "text-warn" : "text-ink-muted"}`} title={k.detail}>{label(k.code)}</span>
         ))}
-        {result.overrides.map((o) => <span key={o.code} className="chip text-warn">accepted by {o.accepted_by}: {label(o.code)}</span>)}
+        {result.overrides.map((o) => <span key={o.code} className="chip text-warn" title={o.reason}>accepted by {o.accepted_by}: {label(o.code)}</span>)}
       </div>
     </div>
   );

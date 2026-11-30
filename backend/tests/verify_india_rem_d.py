@@ -292,6 +292,11 @@ async def main() -> int:
                           household_id=karthik.household_id, period_start=line.period_start, period_end=line.period_end, amount=10_000, currency="INR", status="issued")
             s.add(inv)
             await s.flush()
+            # The seed gives this household a demonstration authority (B-501): taken off file here, to show the refusal without one.
+            for row in (await s.execute(select(ConsentRecord).where(ConsentRecord.household_id == karthik.household_id,
+                                                                    ConsentRecord.kind == "fee_debit"))).scalars().all():
+                await s.delete(row)
+            await s.flush()
             await refused("not without the fee-debit authority on the consent registry", pms_ledger.debit_fee_line(
                 s, firm, UserRole.PORTFOLIO_TEAM, by=pm.email, fee_line_id=line.id), "authority to debit")
             consent = lambda kind: ConsentRecord(firm_id=firm.id, household_id=karthik.household_id, kind=kind, status="granted", given_by="Karthik Iyer",  # noqa: E731

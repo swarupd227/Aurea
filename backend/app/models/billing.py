@@ -129,7 +129,7 @@ class Invoice(Base):
 
     issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     issued_by: Mapped[str | None] = mapped_column(String(200))
-    debit_status: Mapped[str | None] = mapped_column(String(24))            # posted | insufficient_cash | nothing_due
+    debit_status: Mapped[str | None] = mapped_column(String(24))            # posted | insufficient_cash | no_authority | nothing_due
     debit_detail: Mapped[dict] = mapped_column(JSON, default=dict)
     debited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     credit_reason: Mapped[str | None] = mapped_column(Text)

@@ -4,6 +4,7 @@ It never bills on its own: the run is a proposal at Tier 2, approved by operatio
 branch leader (`decision_rights`), and only then are invoices issued and fees taken from
 cash. Everything it needs to explain a bill - the bands, the balance, the valuation date and
 how old the oldest price was - is stored on the invoice it drafts (`aurea_core/billing.py`).
+Approval works every gate again (`aurea_core/fee_gates.py`).
 """
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from collections import Counter
 from sqlalchemy import select
 
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
-from app.aurea_core import billing_run
+from app.aurea_core import billing_run, fee_gates
 from app.models.billing import BillingRun, Invoice
 from app.models.client_experience import Message
 from app.models.enums import AgentKey, AutonomyTier, MessageAuthor
@@ -70,9 +71,11 @@ class BillingAgent(BaseAgent):
             rationale=(
                 "Each bill is the confirmed fee schedule applied to the mandate's cash and holdings "
                 "valued on the billing date, prorated for any part period, with household accounts "
-                "billed on their combined balance. Approving issues the bills and takes each fee from "
-                "the mandate's own cash; a bill with no cash behind it stays issued and unpaid. "
-                "Held bills are not issued."
+                "billed on their combined balance. Approving works every check again, issues the bills "
+                "that pass, and takes each fee from the mandate's own cash where the client's authority to "
+                "debit fees is on file; a bill with no authority or no cash behind it stays issued and "
+                "unpaid. Held bills are not issued; one held on a stale, synthetic or missing price can be "
+                "accepted with a reason."
             ),
             confidence=0.95, priority=2,
             subject=Subject("firm", ctx.firm.id, ctx.firm.name),
@@ -101,14 +104,17 @@ class BillingAgent(BaseAgent):
         try:
             result = await billing_run.approve_run(
                 s, run, approved_by=approver.email if approver else "unknown",
-                acknowledge=payload.get("acknowledge") or [])
+                acknowledge=payload.get("acknowledge") or [],
+                reason=fee_gates.reason_given(payload, recommendation.decision_note))
         except billing_run.BillingError as exc:
             return {"executed": False, "note": str(exc)}
         run.recommendation_id = recommendation.id
         await self._tell_clients(s, run, recommendation)
         return {"executed": result["issued"] > 0, **result,
                 "note": (f"Issued {result['issued']} bill(s); {result['debited']} paid from cash, "
-                         f"{result['insufficient_cash']} issued with not enough cash, {result['held']} held.")}
+                         f"{result['insufficient_cash']} issued with not enough cash, "
+                         f"{result['no_authority']} not taken with no authority to debit on file, "
+                         f"{result['held']} held.")}
 
     async def _tell_clients(self, session, run: BillingRun, recommendation) -> None:
         """One message per household in its secure thread, so the client hears about a fee from
@@ -123,8 +129,10 @@ class BillingAgent(BaseAgent):
         for household_id, invs in by_household.items():
             lines = []
             for inv in invs:
-                paid = ("taken from your account's cash" if inv.debit_status == "posted"
-                        else "not yet paid - there was not enough cash in the account to take it")
+                paid = {"posted": "taken from your account's cash",
+                        "no_authority": "not taken from your account: no authority to debit fees is on file",
+                        "insufficient_cash": "not yet paid - there was not enough cash in the account to take it",
+                        }.get(inv.debit_status, "not taken from your account")
                 lines.append(f"{inv.invoice_number}: {inv.currency} {float(inv.amount):,.2f} for "
                              f"{inv.period_start.isoformat()} to {inv.period_end.isoformat()}, {paid}.")
             session.add(Message(

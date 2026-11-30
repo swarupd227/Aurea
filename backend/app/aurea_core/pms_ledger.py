@@ -20,8 +20,9 @@ another verifier, recorded from the letter with its date, the period and scope i
 "not verified" and the client's report stays not publishable. A letter withdrawn later is a new row. Nothing here verifies anything.
 
 **Debiting a confirmed fee line** (`debit_fee_line`) goes through the gates a fee already has, never automatically and behind a Confirm card:
-the client's fee-debit authority and e-delivery consent on the consent registry, a bill for the period that has been issued, a second person
-(not the one who confirmed the line), and the cash the mandate holds after what is held back (`cash_movement.held_back`): no overdraft, no
+the client's fee-debit authority and e-delivery consent on the consent registry (`fee_gates.consent_rows`, as a bill's debit reads it), a
+recorded agreement that breaks no stated rule, a bill for the period that has been issued, a second person (not the one who confirmed the
+line), and the cash the mandate holds after what is held back (`cash_movement.held_back`): no overdraft, no
 part payment and no sale to raise it. A shortfall is shown, not solved.
 """
 from __future__ import annotations
@@ -36,7 +37,6 @@ from app.aurea_core import cash_movement, firm_time, pms
 from app.core.db import utcnow
 from app.core.security import UserRole
 from app.models.billing import Invoice
-from app.models.consent_registry import ConsentRecord
 from app.models.graph import Account, Mandate
 from app.models.india_polish import PmsFeeLine
 from app.models.india_rem_d import PmsFeeDebit, PmsUnitValue, PmsVerification
@@ -401,14 +401,18 @@ async def prepare_debit(session: AsyncSession, firm: Firm, role, *, by: str, fee
     from app.aurea_core import pre_advice
 
     household_id = await pre_advice.household_of_mandate(session, mandate)
-    rows = list((await session.execute(select(ConsentRecord).where(ConsentRecord.firm_id == firm.id, ConsentRecord.household_id == household_id))).scalars().all()) if household_id else []
-    from app.aurea_core import consents
+    from app.aurea_core import consents, fee_gates
 
-    have = consents.granted(rows)
+    # The same consents a bill's debit reads (B-501): the household's, and those on the case that opened this mandate.
+    have = consents.granted(await fee_gates.consent_rows(session, firm.id, household_id=household_id, mandate_id=mandate.id))
     if "fee_debit" not in have:
         raise LedgerError("No authority to debit fees is on file for this client's household (the consent registry's fee debit), so nothing is taken.")
     if "e_delivery" not in have:
         raise LedgerError("No e-delivery consent is on file for this client's household, so the fee statement is not delivered electronically and nothing is taken.")
+    broken = (await pms.status(session, firm, mandate))["held"]      # the agreement as it stands at the moment of the debit
+    if broken:
+        raise LedgerError(f"The client's PMS agreement breaks what the Regulations state: {'; '.join(broken).lower()}. Correct the record "
+                          "from the signed document, or the agreement, before the fee is taken.")
     accounts = list((await session.execute(select(Account).where(Account.firm_id == firm.id, Account.mandate_id == mandate.id))).scalars().all())
     cash = sum(float(a.cash_balance or 0) for a in accounts)
     held = (await cash_movement.held_back(session, firm, mandate))["total"]

@@ -10,7 +10,8 @@ THESE accounts, for THIS client - and what could make that number wrong.
   valuation   cash plus holdings at the latest prices, taken on the billing date. There is no
               balance history to take a period-end or average balance from (no deposits or
               withdrawals are recorded), so this is a snapshot and says so: every bill carries
-              the date it was valued on and how old its oldest price is.
+              the date it was valued on and how old its oldest price is. A stale, synthetic or
+              missing price holds the bill (`PRICE_BLOCKS`) until a person accepts it with a reason.
   householding mandates in one household on the same schedule are aggregated so the
               breakpoint is reached on the combined balance, and the fee is shared back
               by value (marginal bands, per `compute_annual_fee`).
@@ -44,6 +45,8 @@ PERIODS_PER_YEAR = {"monthly": 12, "quarterly": 4, "annually": 1}
 MAX_STALE_DAYS = 35
 # A snapshot taken this far from the period boundary is no longer a fair stand-in for it.
 MAX_BASIS_GAP_DAYS = 7
+# The findings on a bill's prices. Each holds it, and an approver may accept each with a reason (B-501).
+PRICE_BLOCKS = ("stale_valuation", "synthetic_price", "unpriced_holdings")
 
 
 def _period_containing(frequency: str, d: date) -> tuple[date, date]:
@@ -181,10 +184,29 @@ def _check(code: str, severity: str, detail: str) -> dict:
     return {"code": code, "severity": severity, "detail": detail}
 
 
-async def preview(session: AsyncSession, firm_id: uuid.UUID, *, as_of: date | None = None) -> dict:
-    """What a billing run on `as_of` would charge, and what is wrong with it. Writes nothing."""
-    as_of = as_of or await firm_time.today_of(session, firm_id)   # the period ends on the firm's day
+def price_checks(valuation: dict, today: date) -> list[dict]:
+    """What is wrong with the prices a bill's amount rests on, judged on `today`: at the draft, and again at approval."""
+    checks = []
+    # Each price is judged against ITS limit. The worst offender is named, so the block
+    # says which holding is out of date rather than only that something is.
+    ages = [((today - date.fromisoformat(p["as_of"])).days, p) for p in valuation.get("prices") or []]
+    overdue = sorted((age - p["limit_days"], p["symbol"], p["as_of"], p["limit_days"], age)
+                     for age, p in ages if age > p["limit_days"])
+    if overdue:
+        _excess, sym, day, limit, age = overdue[-1]
+        checks.append(_check("stale_valuation", "block",
+                             f"{sym}'s price is {age} days old (as of {day}); the limit for it is {limit} days."))
+    if valuation.get("synthetic_price_symbols"):
+        checks.append(_check("synthetic_price", "block",
+                             "Valued on a synthetic price: " + ", ".join(valuation["synthetic_price_symbols"])))
+    if valuation.get("unpriced_symbols"):
+        checks.append(_check("unpriced_holdings", "block",
+                             "No price on file, valued at the recorded amount: " + ", ".join(valuation["unpriced_symbols"])))
+    return checks
 
+
+async def _calculate(session: AsyncSession, firm_id: uuid.UUID, as_of: date) -> tuple[list[dict], list[dict]]:
+    """The bills a run on `as_of` works out, before the licence gates, and the mandates with no agreement."""
     arrangements = (await session.execute(
         select(FeeArrangement).where(FeeArrangement.firm_id == firm_id, FeeArrangement.status == "active")
     )).scalars().all()
@@ -277,24 +299,18 @@ async def preview(session: AsyncSession, firm_id: uuid.UUID, *, as_of: date | No
             declared = sorted(set().union(*[a["declared"] for a in r["accts"]])) if r["accts"] else []
             unpriced = sorted(set().union(*[a["unpriced"] for a in r["accts"]])) if r["accts"] else []
 
-            checks = list(r["checks"])
-            # Each price is judged against ITS limit. The worst offender is named, so the block
-            # says which holding is out of date rather than only that something is.
-            overdue = sorted(((as_of - d).days - limit, sym, d, limit)
-                             for a in r["accts"] for sym, d, limit in a["priced"] if (as_of - d).days > limit)
-            if overdue:
-                _excess, sym, d, limit = overdue[-1]
-                checks.append(_check("stale_valuation", "block",
-                                     f"{sym}'s price is {(as_of - d).days} days old (as of {d.isoformat()}); "
-                                     f"the limit for it is {limit} days."))
+            valuation_view = {
+                "basis": "snapshot", "basis_date": as_of.isoformat(),
+                "oldest_price_date": oldest.isoformat() if oldest else None, "stale_days": stale,
+                "synthetic_price_symbols": synthetic, "declared_price_symbols": declared,
+                "unpriced_symbols": unpriced,
+                # Each price the amount rests on, with its own limit, so its age can be judged again at approval.
+                "prices": [{"symbol": sym, "as_of": d.isoformat(), "limit_days": limit}
+                           for sym, d, limit in sorted({p for a in r["accts"] for p in a["priced"]})]}
+            checks = list(r["checks"]) + price_checks(valuation_view, as_of)
             if declared:
                 checks.append(_check("declared_valuation", "warn",
                                      "Valued on a stated valuation, not a market price: " + ", ".join(declared)))
-            if synthetic:
-                checks.append(_check("synthetic_price", "warn", "Valued on a synthetic price: " + ", ".join(synthetic)))
-            if unpriced:
-                checks.append(_check("unpriced_holdings", "warn",
-                                     "No price on file, valued at the recorded amount: " + ", ".join(unpriced)))
             boundary = r["end"] if arr.billing_method == "arrears" else r["start"]
             if abs((as_of - boundary).days) > MAX_BASIS_GAP_DAYS:
                 checks.append(_check(
@@ -325,10 +341,7 @@ async def preview(session: AsyncSession, firm_id: uuid.UUID, *, as_of: date | No
                 "accounts": [{"account_id": str(a["account"].id), "account_name": a["account"].name,
                               "value": round(a["value"], 2), "cash": round(a["cash"], 2),
                               "securities": round(a["securities"], 2)} for a in r["accts"]],
-                "valuation": {"basis": "snapshot", "basis_date": as_of.isoformat(),
-                              "oldest_price_date": oldest.isoformat() if oldest else None, "stale_days": stale,
-                              "synthetic_price_symbols": synthetic, "declared_price_symbols": declared,
-                              "unpriced_symbols": unpriced},
+                "valuation": valuation_view,
                 "checks": checks,
                 "blocked": any(c["severity"] == "block" for c in checks),
             })
@@ -346,15 +359,33 @@ async def preview(session: AsyncSession, firm_id: uuid.UUID, *, as_of: date | No
                                  "household_name": household_names.get(hh), "value": round(value, 2),
                                  "pending_confirmation": any(p.mandate_id == mid for p in pending)})
 
+    return entries, no_agreement
+
+
+async def bills_as_of(session: AsyncSession, firm_id: uuid.UUID, *, as_of: date) -> list[dict]:
+    """The bills a run on `as_of` works out, before the licence gates."""
+    return (await _calculate(session, firm_id, as_of))[0]
+
+
+async def apply_gates(session: AsyncSession, firm, bills: list[dict], today: date) -> None:
+    """The licence gates on a set of bills, in place: at the draft, and again at approval (`fee_gates.recheck`)."""
     # An Indian adviser's family: no fee before the agreement, and none over SEBI's cap for the year.
     from app.aurea_core import fee_cap
-    from app.models.tenant import Firm
 
-    await fee_cap.apply(session, await session.get(Firm, firm_id), entries, as_of)
+    await fee_cap.apply(session, firm, bills, today)
     # A Portfolio Manager's client: what its recorded agreement states, beside the bill (India row 8).
     from app.aurea_core import pms
 
-    await pms.apply(session, await session.get(Firm, firm_id), entries, as_of)
+    await pms.apply(session, firm, bills, today)
+
+
+async def preview(session: AsyncSession, firm_id: uuid.UUID, *, as_of: date | None = None) -> dict:
+    """What a billing run on `as_of` would charge, and what is wrong with it. Writes nothing."""
+    from app.models.tenant import Firm
+
+    as_of = as_of or await firm_time.today_of(session, firm_id)   # the period ends on the firm's day
+    entries, no_agreement = await _calculate(session, firm_id, as_of)
+    await apply_gates(session, await session.get(Firm, firm_id), entries, as_of)
 
     by_currency: dict[str, float] = defaultdict(float)
     for e in entries:

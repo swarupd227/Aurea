@@ -1,6 +1,7 @@
 """Prove the billing run lifecycle (L200-5): a run is proposed, issued once on approval,
 takes the fee from the mandate's own cash and no further, holds what is blocked, lets an
-approver knowingly accept only a stale valuation, and is undone by offset - never by edit.
+approver knowingly accept only a finding on a price, with a reason, and is undone by offset - never by edit.
+The authority to debit and the gates worked again at approval are `verify_fee_gates`.
 
 Also the controls around it: who may approve a run, and that the agent proposes rather than
 bills. Every expected figure is worked by hand beside it. Runs against a throwaway SQLite
@@ -27,6 +28,7 @@ from app.aurea_core import billing, billing_run
 from app.core import decision_rights as dr
 from app.core.db import Base
 from app.models.billing import BillingRun, Invoice
+from app.models.consent_registry import ConsentRecord
 from app.models.enums import AgentKey, AutonomyTier, RecommendationStatus, UserRole
 from app.models.governance import AgentRun, Recommendation
 from app.models.graph import Account, Household, Mandate, Person
@@ -62,7 +64,9 @@ async def run() -> None:
               "holding", "fee_schedule", "fee_arrangement", "billing_run", "invoice", "txn", "agent_run",
               "recommendation", "app_user", "message",
               # read_billing shows each household's reconciliation standing beside the bills (B-472)
-              "custody_statement", "recon_certificate"]
+              "custody_statement", "recon_certificate",
+              # a fee is debited only on the client's authority, from the consent registry (B-501)
+              "consent_record", "onboarding_case"]
     async with db.begin() as conn:
         await conn.run_sync(lambda c: Base.metadata.create_all(
             c, tables=[Base.metadata.tables[n] for n in wanted]))
@@ -116,6 +120,9 @@ async def run() -> None:
                     billing_frequency="quarterly", householding=False, effective_from=date(2020, 1, 1),
                     set_by="maker@x", set_at=NOW, confirmed_by="checker@x" if confirmed else None,
                     confirmed_at=NOW if confirmed else None, source="seed")
+                s.add(ConsentRecord(firm_id=firm.id, household_id=hh.id, kind="fee_debit", status="granted", given_by=name,
+                                    given_on=TODAY - timedelta(days=30), method="signed_form", evidence="Signed authority on file",
+                                    recorded_by="ops@test"))
                 await s.flush()
                 return m, a
 
@@ -241,9 +248,15 @@ async def run() -> None:
             check("the superseded held bills are voided",
                   (await s.get(Invoice, m3_inv.id)).status, "void")
 
-            print("\n=== An approver may accept a stale valuation, and nothing else ===")
+            print("\n=== An approver may accept a stale valuation, with a reason, and not a currency ===")
+            try:
+                await billing_run.approve_run(s, run2, approved_by="ops@test", acknowledge=["stale_valuation"])
+                check("accepting it with no reason is refused", "accepted", "refused")
+            except billing_run.BillingError:
+                check("accepting it with no reason is refused", "refused", "refused")
             result2 = await billing_run.approve_run(
-                s, run2, approved_by="ops@test", acknowledge=["stale_valuation", "currency_mismatch"])
+                s, run2, approved_by="ops@test", acknowledge=["stale_valuation", "currency_mismatch"],
+                reason="Price confirmed against the custodian statement")
             check("the stale bill is issued", result2["issued"], 1)
             check("the currency bill is still held - it cannot be accepted", result2["held"], 1)
             m3_new = await invoice_of(run2, "M3 Stale")

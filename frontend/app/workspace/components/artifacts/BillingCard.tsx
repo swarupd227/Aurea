@@ -1,4 +1,5 @@
 import { firmCurrency, firmLocale } from "@/lib/format";
+import { FeeCapTable, TakenWithoutGateTable, type FeeCap, type TakenWithoutGate } from "./FeeGates";
 import { ReconStanding, type ReconBeside } from "./ReconStanding";
 interface Check {
   code: string;
@@ -21,6 +22,8 @@ interface InvoiceRow {
   checks: Check[];
   debit_status: string | null;
   shortfall?: number | null;
+  debit_reason?: string | null;
+  at_approval?: { outcome: string; why: string | null } | null;
   credit_of?: string | null;
 }
 
@@ -36,9 +39,11 @@ interface BillingPayload {
   household_name?: string;
   invoices: InvoiceRow[];
   open_run?: { as_of: string; awaiting_decision?: boolean; summary?: { amount_by_currency?: Record<string, number> } } | null;
-  exceptions?: { no_agreement: Unagreed[]; held: InvoiceRow[]; unpaid: InvoiceRow[] } | null;
+  exceptions?: { no_agreement: Unagreed[]; held: InvoiceRow[]; unpaid: InvoiceRow[]; taken_without_gate?: TakenWithoutGate[] } | null;
   billed_this_year?: Record<string, number>;
   reconciliation?: ReconBeside;
+  fee_caps?: FeeCap[];
+  taken_without_gate?: TakenWithoutGate[];
 }
 
 function money(n: number, cur = firmCurrency()) {
@@ -123,6 +128,10 @@ export function BillingCard({ result }: { result: BillingPayload }) {
                   <td className="px-3 py-1.5 whitespace-nowrap">
                     <span className={`font-mono text-xs ${STATUS_TONE[i.status] ?? "text-ink-muted"}`}>{i.status}</span>
                     {i.debit_status === "insufficient_cash" && <div className="font-mono text-[10px] text-warn">unpaid, no cash{i.shortfall ? ` · short ${i.shortfall.toLocaleString(firmLocale())}` : ""}</div>}
+                    {i.debit_status === "no_authority" && <div className="font-mono text-[10px] text-warn" title={i.debit_reason ?? undefined}>unpaid, no debit authority</div>}
+                    {i.at_approval?.outcome === "held" && <div className="font-mono text-[10px] text-crit" title={i.at_approval.why ?? undefined}>would be held</div>}
+                    {i.at_approval?.outcome === "no_authority" && <div className="font-mono text-[10px] text-warn" title={i.at_approval.why ?? undefined}>no debit authority</div>}
+                    {i.at_approval?.outcome === "short" && <div className="font-mono text-[10px] text-warn" title={i.at_approval.why ?? undefined}>short of cash</div>}
                   </td>
                   <td className="px-3 py-1.5">
                     <div className="flex flex-wrap gap-1">
@@ -155,6 +164,11 @@ export function BillingCard({ result }: { result: BillingPayload }) {
           </tbody>
         </table>
       )}
+
+      <div className="divide-y divide-border-soft border-t border-border-soft empty:hidden">
+        <FeeCapTable caps={result.fee_caps ?? []} />
+        <TakenWithoutGateTable rows={ex?.taken_without_gate ?? result.taken_without_gate ?? []} />
+      </div>
 
       {result.invoices.length === 0 && !(ex && ex.no_agreement.length > 0) && (
         <div className="px-3 py-3 font-mono text-xs text-ink-muted">No invoices</div>

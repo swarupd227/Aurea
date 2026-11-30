@@ -92,6 +92,9 @@ consent (one request sent with a last day and left unanswered, two simulated ans
 statement file's breaks, and one wrong-plan error. It writes no holding, cash, lot or order, is added once, and leaves out any part
 a person's own record stands in the way of.
 
+A demonstration authority to debit fees (B-501, `seed/fee_authority_backfill.py`) is added for a household whose fee terms the
+seed wrote and that has no fee-debit record of any kind; each record says no client gave it.
+
 Run: python -m seed.india_demo_backfill
 """
 from __future__ import annotations
@@ -345,6 +348,10 @@ async def main() -> None:
 
         old_budgets = await india_b425.clear(s, firm)    # B-459: clears only what is proven invented, and names the rest
         stale_rebalances = await india_models.unversioned_proposals(s, firm)    # B-431: reports, writes nothing
+        # B-501, after the seeded fee terms: their households' demonstration authority to debit, only where none is on file.
+        from seed import fee_authority_backfill
+
+        fee_authorities = await fee_authority_backfill.add(s, firm)
         await s.commit()
         from app.conduit.service import sync_market_data
         priced = await sync_market_data(s, firm.id)
@@ -392,6 +399,7 @@ async def main() -> None:
     print(f"Operations story: {story_rows} demonstration record(s) added.")
     for line in story_skipped:
         print(f"SKIPPED. {line}")
+    print(f"Fee-debit authority: {fee_authorities} demonstration record(s) added.")
     for line in old_budgets:
         print(f"GAIN BUDGET. {line}")
     print(f"Construction scoreboard: {bands['opened']} band sighting(s) opened, {bands['closed']} closed.")

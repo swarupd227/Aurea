@@ -4080,11 +4080,13 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         result = await billing_views.overview(self.session, self.firm_id)
         ex = result["exceptions"]
         result.update({"scope": "firm", "invoices": result["open_run"]["invoices"] if result["open_run"] else []})
+        unauthorised = sum(1 for i in ex["unpaid"] if i["debit_status"] == "no_authority")
         result["message"] = (
             ("A billing run is awaiting approval. " if result["open_run"] else "No billing run is waiting. ")
             + f"{len(ex['no_agreement'])} mandate(s) have no fee agreement on file, "
-              f"{len(ex['held'])} bill(s) are held by a block, {len(ex['unpaid'])} issued bill(s) are unpaid "
-              "for lack of cash."
+              f"{len(ex['held'])} bill(s) are held by a block, {len(ex['unpaid']) - unauthorised} issued bill(s) are unpaid "
+              f"for lack of cash, {unauthorised} with no authority to debit fees on file, and "
+              f"{len(ex['taken_without_gate'])} fee(s) already taken fail a check that now applies."
         )
         return result
 
@@ -4152,11 +4154,12 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             reason = ("A billing run is already awaiting approval." if waiting else "Nothing is due to be billed.")
             view = await billing_views.run_view(self.session, waiting, with_invoices=True) if waiting else None
             return {"proposed": False, "reason": reason, "run": view, "message": reason,
-                    "invoices": view["invoices"] if view else []}
+                    "invoices": view["invoices"] if view else [], "fee_caps": (view or {}).get("fee_caps", [])}
         view = await billing_views.run_view(self.session, proposed, with_invoices=True)
         s = view["summary"]
         view_out = {"proposed": True, "run": view, "invoices": view["invoices"], "scope": "firm",
                     "open_run": view, "exceptions": {"no_agreement": s.get("no_agreement", []), "held": [], "unpaid": []},
+                    "fee_caps": view.get("fee_caps", []),
                     "message": (f"Prepared a billing run: {s['invoices']} bill(s), {s['blocked']} held by a block, "
                                 f"{s['amount_by_currency']}. Nothing is issued until operations or a branch leader "
                                 "approves it.")}
@@ -5790,6 +5793,28 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                 ("Venue", getattr(venue, "label", None) or (venue.key if venue.reaches_market else "Paper: real prices and book entries, no market reached")),
                 ("Note", (note or "").strip() or None)]
 
+    async def _billing_decision_rows(self, rec, inputs: dict[str, Any]) -> list[tuple[str, Any]]:
+        """A billing run's Confirm card (B-501): every gate worked as approving would work it now."""
+        from app.aurea_core import fee_gates
+
+        action, note = str(inputs.get("action") or ""), inputs.get("note")
+        accept = str(inputs.get("accept_price_checks") or "").lower() == "true"
+        head = await self._proposal_preview(rec, action, None if accept else note)   # rights and status refused first
+        changed = None
+        if accept:
+            try:
+                changed = fee_gates.acceptance(rec, action, note)
+            except ValueError as exc:
+                raise ExecutorError(str(exc))
+        if action not in ("approve", "modify"):
+            return head
+        why = fee_gates.approval_refusal(rec, note=note, changed=changed)
+        if why:
+            raise ExecutorError(why)
+        payload = changed or rec.payload or {}
+        return [*head, *await fee_gates.card_rows(self.session, self.firm_id, rec, acknowledge=payload.get("acknowledge") or [],
+                                                  reason=fee_gates.reason_given(payload, note))]
+
     async def _report_decision_preview(self, inputs: dict[str, Any]) -> dict[str, Any] | None:
         """A decision on a report's proposal names the report, because approving it puts it in front
         of the client. Every other proposal names itself. An id that resolves to none of this firm's
@@ -5821,6 +5846,10 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             why = await model_governance.refusal(self.session, await self.session.get(Firm, self.firm_id), rec)
             if why:
                 raise ExecutorError(why)
+        if str(rec.agent_key) == AgentKey.BILLING.value:      # B-501: what is issued, what is taken, and why anything is not
+            return card(await self._billing_decision_rows(rec, inputs))
+        if str(inputs.get("accept_price_checks") or "").lower() == "true":
+            raise ExecutorError("Price checks are accepted only on a billing run.")
         if rec is not None and rec.firm_id == self.firm_id and str(rec.agent_key) == AgentKey.IPS_MONITORING.value:
             return self._ips_decision_preview(rec, inputs)
         if str(rec.agent_key) == AgentKey.SCHEME_WATCH.value:
@@ -6883,12 +6912,25 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         firm = await self.session.get(Firm, self.firm_id)
         user = await self.session.get(User, self.user_id)
         note = inputs.get("note")
+        changed = None
+        if str(inputs.get("accept_price_checks") or "").lower() == "true":      # B-501: a billing run's held prices
+            from app.aurea_core import fee_gates
+
+            try:
+                changed = fee_gates.acceptance(rec, action_str, note)
+            except ValueError as exc:
+                raise ExecutorError(str(exc))
+            action_str = "modify"
+            try:
+                decision_rights.check(self.role, rec.agent_key, action_str)
+            except decision_rights.DecisionForbidden as exc:
+                raise ExecutorError(str(exc))
 
         try:
             rec = await decide(
                 self.session, firm=firm, recommendation=rec, action=HumanAction(action_str),
                 actor_id=self.user_id, actor_label=f"{user.full_name} ({user.role})",
-                note=note,
+                note=note, modified_payload=changed,
             )
         except (AlreadyDecidedError, pre_advice.PreAdviceError) as exc:
             raise ExecutorError(str(exc))

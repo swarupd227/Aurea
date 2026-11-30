@@ -221,10 +221,10 @@ async def run() -> None:
             check("a 65-day-old price blocks the bill", ("stale_valuation" in codes(e), e["blocked"]), (True, True))
             check("the staleness is stated: 65 days", e["valuation"]["stale_days"] == 65, True)
             e = by_name(r, "Synthetic")
-            check("a synthetic price is flagged but does not block", ("synthetic_price" in codes(e), e["blocked"]), (True, False))
+            check("a synthetic price blocks the bill (B-501)", ("synthetic_price" in codes(e), e["blocked"]), (True, True))
             check("and is named", e["valuation"]["synthetic_price_symbols"], ["FAKE"])
             e = by_name(r, "Unpriced")
-            check("a holding with no price is flagged", "unpriced_holdings" in codes(e), True)
+            check("a holding with no price blocks it too", ("unpriced_holdings" in codes(e), e["blocked"]), (True, True))
             e = by_name(r, "Usd")
             check("an account in another currency blocks, with no conversion", ("currency_mismatch" in codes(e), e["blocked"]), (True, True))
             check("a blocked bill has no amount", e["amount"], 0)
@@ -246,7 +246,7 @@ async def run() -> None:
             print("\n=== Totals leave out anything blocked ===")
             billed = sum(e["amount"] for e in r["arrangements"] if not e["blocked"])
             check("the total is the sum of unblocked bills", r["totals"]["amount_by_currency"]["NZD"], billed)
-            check("blocked bills are counted", r["totals"]["blocked"], 4)  # stale, usd, empty, future
+            check("blocked bills are counted", r["totals"]["blocked"], 6)  # stale, synthetic, unpriced, usd, empty, future
 
             print("\n=== Changing terms ends the old arrangement, and scope holds ===")
             m = await s.get(Mandate, uuid.UUID(by_name(r, "Solo")["mandate_id"]))

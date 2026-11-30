@@ -34,7 +34,7 @@ async def _billing_position(session: AsyncSession, firm_id: uuid.UUID) -> dict:
     billed = [i for i in rows if i.status in ("issued", "debited", "credited") and i.issued_at
               and firm_time.today(firm, i.issued_at).year == year]
     unpaid = sum(float(i.amount) for i in rows if i.kind == "invoice" and i.status == "issued"
-                 and i.debit_status == "insufficient_cash")
+                 and i.debit_status in ("insufficient_cash", "no_authority"))
     held = sum(float(i.amount) for i in rows if i.status == "held")
     return {"currency": currency,
             "billed_this_year": round(sum(float(i.amount) for i in billed), 2) if billed else None,

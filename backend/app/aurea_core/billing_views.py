@@ -13,7 +13,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import billing_run, firm_time
+from app.aurea_core import billing_run, fee_gates, firm_time
 from app.models.tenant import Firm
 from app.models.billing import BillingRun, Invoice
 from app.models.enums import RecommendationStatus
@@ -32,6 +32,7 @@ def invoice_view(inv: Invoice, *, detail: bool = False, credit_of_number: str | 
         "checks": inv.checks or [], "overrides": inv.overrides or [],
         "debit_status": inv.debit_status,
         "shortfall": (inv.debit_detail or {}).get("shortfall"),
+        "debit_reason": (inv.debit_detail or {}).get("reason"),
         "issued_at": inv.issued_at.isoformat() if inv.issued_at else None, "issued_by": inv.issued_by,
         "credit_of": credit_of_number, "credit_reason": inv.credit_reason,
     }
@@ -70,7 +71,21 @@ async def run_view(session: AsyncSession, run: BillingRun, *, with_invoices: boo
             select(Invoice).where(Invoice.run_id == run.id, Invoice.status != "void")
             .order_by(Invoice.household_name, Invoice.mandate_name))).scalars().all()
         out["invoices"] = [invoice_view(i, credit_of_number=await _number_of(session, i.credit_of_id)) for i in rows]
+        if run.status == "proposed":
+            await _at_approval(session, run, out)
     return out
+
+
+async def _at_approval(session: AsyncSession, run: BillingRun, out: dict) -> None:
+    """A run still waiting reads as it would be approved now: each draft's checks worked again, what approving would do
+    with it, and each adviser family's cap (B-501). Writes nothing."""
+    now = {r["invoice_id"]: r for r in await fee_gates.review(session, run)}
+    for row in out["invoices"]:
+        fresh = now.get(row["id"])
+        if fresh:
+            row["checks"] = fresh["checks"]
+            row["at_approval"] = {"outcome": fresh["outcome"], "why": fresh["why"]}
+    out["fee_caps"] = fee_gates.family_caps(list(now.values()))
 
 
 async def overview(session: AsyncSession, firm_id: uuid.UUID) -> dict:
@@ -81,7 +96,7 @@ async def overview(session: AsyncSession, firm_id: uuid.UUID) -> dict:
         .order_by(Invoice.household_name))).scalars().all()
     unpaid = (await session.execute(
         select(Invoice).where(Invoice.firm_id == firm_id, Invoice.kind == "invoice", Invoice.status == "issued",
-                              Invoice.debit_status == "insufficient_cash")
+                              Invoice.debit_status.in_(("insufficient_cash", "no_authority")))
         .order_by(Invoice.household_name))).scalars().all()
     recent = (await session.execute(
         select(BillingRun).where(BillingRun.firm_id == firm_id, BillingRun.status != "cancelled")
@@ -104,11 +119,19 @@ async def overview(session: AsyncSession, firm_id: uuid.UUID) -> dict:
             "no_agreement": pv["no_agreement"],
             "held": [invoice_view(i) for i in held],
             "unpaid": [invoice_view(i) for i in unpaid],
+            # Fees already taken that today's gates would not have let go. Listed, never rewritten.
+            "taken_without_gate": await fee_gates.taken_without_gate(session, firm_id),
         },
         "recent_runs": [await run_view(session, r) for r in recent],
         "billed_this_year": billed,
     }
-    bills = [*((out["open_run"] or {}).get("invoices") or []), *out["exceptions"]["held"], *out["exceptions"]["unpaid"]]
+    # Each adviser family's cap: as the waiting run reads it where one bills the family, else as it stands today.
+    waiting = (out["open_run"] or {}).get("fee_caps") or []
+    covered = {h for c in waiting for h in c["household_ids"]}
+    out["fee_caps"] = sorted(waiting + [c for c in fee_gates.family_caps(pv["arrangements"]) if not covered & set(c["household_ids"])],
+                             key=lambda c: c["households"])
+    bills = [*((out["open_run"] or {}).get("invoices") or []), *out["exceptions"]["held"], *out["exceptions"]["unpaid"],
+             *out["exceptions"]["taken_without_gate"]]
     return await _beside_reconciliation(session, firm_id, out, [b["household_id"] for b in bills])
 
 
@@ -127,8 +150,13 @@ async def household_invoices(session: AsyncSession, firm_id: uuid.UUID, househol
         select(Invoice).where(Invoice.firm_id == firm_id, Invoice.household_id == household_id,
                               Invoice.status.in_(("issued", "debited", "credited", "held")))
         .order_by(Invoice.period_end.desc(), Invoice.invoice_number.desc()))).scalars().all()
+    from app.aurea_core.billing import preview
+
+    caps = fee_gates.family_caps((await preview(session, firm_id))["arrangements"])
     out = {"household_id": str(household_id),
-           "invoices": [invoice_view(i, credit_of_number=await _number_of(session, i.credit_of_id)) for i in rows]}
+           "invoices": [invoice_view(i, credit_of_number=await _number_of(session, i.credit_of_id)) for i in rows],
+           "fee_caps": [c for c in caps if str(household_id) in c["household_ids"]],
+           "taken_without_gate": await fee_gates.taken_without_gate(session, firm_id, household_id=household_id)}
     return await _beside_reconciliation(session, firm_id, out, [household_id])
 
 

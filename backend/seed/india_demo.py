@@ -508,6 +508,10 @@ async def build(s, *, quotes: dict | None = None) -> Firm:
     from seed import india_diligence
 
     await india_diligence.add(s, firm)
+    # The authority to debit fees for the households the seed gave fee terms and recorded none (B-501), labelled demonstration.
+    from seed import fee_authority_backfill
+
+    await fee_authority_backfill.add(s, firm)
     return firm
 
 

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Receipt } from "lucide-react";
 import { Card, Empty, ErrorState, SkeletonList } from "@/components/ui";
+import { FeeCapTable, TakenWithoutGateTable } from "@/app/workspace/components/artifacts/FeeGates";
 import { InvoiceCard } from "@/app/workspace/components/artifacts/InvoiceCard";
 import { ReconStanding, type ReconBeside } from "@/app/workspace/components/artifacts/ReconStanding";
 import { api, getUser } from "@/lib/api";
@@ -15,6 +16,8 @@ import { ViewHeader, chip } from "./ViewHeader";
 const APPROVERS = ["operations", "branch_leader"];
 const PROPOSERS = ["operations", "branch_leader", "compliance", "admin"];
 const VETO = ["operations", "branch_leader", "compliance"];
+// The findings on a bill's prices: an approver may accept them with a reason, and nothing else.
+const PRICE = ["stale_valuation", "synthetic_price", "unpriced_holdings"];
 
 function money(n: number, cur = firmCurrency()) {
   return `${cur} ${n.toLocaleString(firmLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -66,6 +69,10 @@ function InvoiceTable({ rows, onOpen, openId, testId, recon }: { rows: any[]; on
               <td className="py-1.5 pr-3 whitespace-nowrap">
                 <span className={`font-mono text-xs ${i.status === "held" ? "text-crit" : i.status === "debited" ? "text-ok" : "text-ink-muted"}`}>{i.status}</span>
                 {i.debit_status === "insufficient_cash" && <div className="font-mono text-[10px] text-warn">unpaid · short {i.shortfall?.toLocaleString(firmLocale())}</div>}
+                {i.debit_status === "no_authority" && <div className="font-mono text-[10px] text-warn" title={i.debit_reason ?? undefined}>unpaid · no debit authority</div>}
+                {i.at_approval?.outcome === "held" && <div className="font-mono text-[10px] text-crit" title={i.at_approval.why ?? undefined}>would be held</div>}
+                {i.at_approval?.outcome === "no_authority" && <div className="font-mono text-[10px] text-warn" title={i.at_approval.why ?? undefined}>no debit authority</div>}
+                {i.at_approval?.outcome === "short" && <div className="font-mono text-[10px] text-warn" title={i.at_approval.why ?? undefined}>short of cash</div>}
               </td>
               <td className="py-1.5"><Checks checks={i.checks ?? []} /></td>
             </tr>
@@ -86,7 +93,8 @@ export function BillingView({ focusInvoice = null }: { focusInvoice?: string | n
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(focusInvoice);
-  const [acceptStale, setAcceptStale] = useState(false);
+  const [acceptPrices, setAcceptPrices] = useState(false);
+  const [acceptReason, setAcceptReason] = useState("");
   const [reason, setReason] = useState("");
   const { data: detail, refetch: refetchDetail } = useApi<any>(openId ? `/api/billing/invoices/${openId}` : null, [openId]);
 
@@ -118,8 +126,9 @@ export function BillingView({ focusInvoice = null }: { focusInvoice?: string | n
   }
   const run = data.open_run;
   const ex = data.exceptions;
-  const staleHeld = run ? run.invoices.filter((i: any) => i.checks.some((c: any) => c.severity === "block") &&
-    i.checks.filter((c: any) => c.severity === "block").every((c: any) => c.code === "stale_valuation")).length : 0;
+  const priceHeld = run ? run.invoices.filter((i: any) => i.checks.some((c: any) => c.severity === "block") &&
+    i.checks.filter((c: any) => c.severity === "block").every((c: any) => PRICE.includes(c.code))).length : 0;
+  const accepting = acceptPrices && priceHeld > 0;
   const canApprove = !!role && APPROVERS.includes(role);
   const canPropose = !!role && PROPOSERS.includes(role);
 
@@ -191,29 +200,35 @@ export function BillingView({ focusInvoice = null }: { focusInvoice?: string | n
                       Approval: operations or branch leader · you are {label(role ?? "unknown")}
                     </span>
                   )}
-                  {staleHeld > 0 && (
+                  {priceHeld > 0 && (
                     <label className="flex items-center gap-1.5 text-xs text-ink-muted">
-                      <input type="checkbox" checked={acceptStale} onChange={(e) => setAcceptStale(e.target.checked)} />
-                      Accept stale valuation on {staleHeld} held bill(s)
+                      <input type="checkbox" data-testid="billing-accept-prices" checked={acceptPrices}
+                        onChange={(e) => setAcceptPrices(e.target.checked)} />
+                      Accept price checks · {priceHeld} held
                     </label>
                   )}
-                  <button className="btn-primary" data-testid="billing-approve-run" disabled={busy || !canApprove}
+                  {accepting && (
+                    <input className="input w-72 max-w-full text-xs" data-testid="billing-accept-reason" placeholder="Reason for accepting"
+                      aria-label="Reason for accepting the price checks" value={acceptReason} onChange={(e) => setAcceptReason(e.target.value)} />
+                  )}
+                  <button className="btn-primary" data-testid="billing-approve-run"
+                    disabled={busy || !canApprove || (accepting && acceptReason.trim().length < 5)}
                     title={canApprove ? undefined : "Only operations or a branch leader may approve a billing run"}
                     onClick={() => act(
                       async () => {
                         await api(`/api/studio/recommendations/${run.recommendation_id}/decide`, {
                           method: "POST",
-                          body: acceptStale
-                            ? { action: "modify", modified_payload: { acknowledge: ["stale_valuation"] } }
+                          body: accepting
+                            ? { action: "modify", note: acceptReason.trim(), modified_payload: { acknowledge: PRICE, reason: acceptReason.trim() } }
                             : { action: "approve" },
                         });
                         return api(`/api/billing/runs/${run.id}`);
                       },
                       (r) => {
                         const x = r.summary?.result;
-                        return x ? `Issued ${x.issued} · paid from cash ${x.debited} · unpaid ${x.insufficient_cash} · held ${x.held}` : "Decision recorded";
+                        return x ? `Issued ${x.issued} · paid from cash ${x.debited} · short of cash ${x.insufficient_cash} · no debit authority ${x.no_authority ?? 0} · held ${x.held}` : "Decision recorded";
                       })}>
-                    {acceptStale ? "Approve and accept stale" : "Approve run"}
+                    {accepting ? "Approve and accept prices" : "Approve run"}
                   </button>
                   <button className="btn-outline" data-testid="billing-dismiss-run" disabled={busy || !role || !VETO.includes(role)}
                     onClick={() => act(
@@ -268,13 +283,22 @@ export function BillingView({ focusInvoice = null }: { focusInvoice?: string | n
               )}
             </div>
             <div>
-              <div className="tile-label mb-2">Issued, unpaid for lack of cash</div>
+              <div className="tile-label mb-2">Issued, not paid</div>
               {ex.unpaid.length === 0 ? <div className="font-mono text-xs text-ink-muted">None</div> : (
                 <InvoiceTable recon={data.reconciliation} rows={ex.unpaid} onOpen={setOpenId} openId={openId} />
               )}
             </div>
           </div>
         </Card>
+
+        {(data.fee_caps?.length > 0 || ex.taken_without_gate?.length > 0) && (
+          <Card>
+            <div className="space-y-4">
+              <FeeCapTable caps={data.fee_caps ?? []} />
+              <TakenWithoutGateTable rows={ex.taken_without_gate ?? []} />
+            </div>
+          </Card>
+        )}
 
         <Card>
           <div className="mb-3 font-semibold text-ink">Recent runs</div>

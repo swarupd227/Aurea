@@ -122,6 +122,7 @@ def render_invoice_pdf(view: dict, *, firm_name: str, branding: dict | None = No
         pdf.cell(0, 8, "Payment", ln=True)
         pdf.set_font("Helvetica", "", 10)
         status = {"posted": "Taken from the account's cash.", "insufficient_cash": "Not yet paid - the account's cash did not cover it.",
+                  "no_authority": "Not taken from the account: no authority to debit fees is on file.",
                   "nothing_due": "Nothing due."}.get(view.get("debit_status") or "", "Not yet taken.")
         pdf.cell(0, 6, _a("  " + status), ln=True)
 

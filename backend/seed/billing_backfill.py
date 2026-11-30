@@ -34,6 +34,7 @@ from app.models.onboarding import FeeSchedule
 from app.models.tenant import Firm
 
 log = get_logger("aurea.seed.billing_backfill")
+NOTES = "Demo terms seeded for the demonstration book."     # how the terms written here are known (fee_authority_backfill)
 
 _LEAVE_UNAGREED = {"The Nguyen Family", "Tanaka Holdings"}
 _MID_QUARTER = {"Whetu Trust": date(2026, 8, 15)}
@@ -77,7 +78,7 @@ async def backfill() -> None:
                     effective_from=_MID_QUARTER.get(hh.name, _DEFAULT_START),
                     set_by="sophie.adviser@aurea.demo", set_at=now - timedelta(days=30),
                     confirmed_by="compliance@aurea.demo", confirmed_at=now - timedelta(days=29),
-                    source="seed", notes="Demo terms seeded for the demonstration book.",
+                    source="seed", notes=NOTES,
                 )
                 created += 1
                 log.info("billing_arrangement_seeded", household=hh.name, schedule=schedule.code)

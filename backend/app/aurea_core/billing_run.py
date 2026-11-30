@@ -6,11 +6,15 @@ that make a bill defensible:
   proposed -> issued     A run is proposed by the billing agent and issued only when a person
                          approves it. Locked and re-read on approval, so two approvals arriving
                          together cannot both bill the client.
-  held                   A bill with a block on it is not issued. Only a stale valuation may be
-                         knowingly accepted by the approver (recorded on the invoice); a currency
-                         we cannot convert or an empty account never can.
-  debit                  Taken from the mandate's own cash and no further: no overdraft, no part
-                         payment, no sale of assets to raise the cash. A shortfall is recorded.
+  held                   Every gate is worked again at approval (`fee_gates`), and a bill with a block
+                         on it is not issued. Only a finding on its prices (stale, synthetic or
+                         missing) may be accepted by the approver, with a reason recorded on the
+                         invoice; a gate on the agreement or the cap, a currency we cannot convert
+                         or an empty account never can.
+  debit                  Taken only while the client's authority to debit fees stands on the consent
+                         registry, from the mandate's own cash and no further: no overdraft, no part
+                         payment, no sale of assets to raise the cash. Without the authority or the
+                         cash the bill is issued, unpaid, with the reason.
   credit                 An issued invoice is never edited or deleted. It is offset in full by a
                          credit note, and cash already taken is put back as its own entry - the
                          rule a settled trade already follows: offset, never reversed.
@@ -25,7 +29,7 @@ from decimal import Decimal
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time
+from app.aurea_core import fee_gates, firm_time
 from app.aurea_core.billing import preview
 from app.aurea_core.billing_reconcile import merge_checks, reconcile_invoice
 from app.core.db import utcnow
@@ -35,9 +39,9 @@ from app.models.governance import Recommendation
 from app.models.graph import Account
 from app.models.portfolio import Transaction
 
-# The only block an approver may knowingly accept. A currency we cannot convert, an account
-# with nothing in it, or an arrangement not in force are errors, not judgement calls.
-OVERRIDABLE_BLOCKS = frozenset({"stale_valuation"})
+# The only blocks an approver may accept, each with a reason: the findings on the bill's prices. A currency we
+# cannot convert, an account with nothing in it, an arrangement not in force or a licence's gate are not judgement calls.
+OVERRIDABLE_BLOCKS = frozenset(fee_gates.PRICE_BLOCKS)
 
 
 class BillingError(Exception):
@@ -170,16 +174,23 @@ async def propose_run(
 
 
 async def post_debit(session: AsyncSession, invoice: Invoice) -> dict:
-    """Take an issued invoice's amount from the mandate's cash - never more than is there.
+    """Take an issued invoice's amount from the mandate's cash - never more than is there, and only while the
+    client's authority to debit fees stands on the consent registry, read now.
 
-    No overdraft, no part-payment and no sale of assets to raise cash: if the cash is not
-    there the bill stays issued and unpaid and the shortfall is recorded for a person to
-    deal with. A fee that quietly liquidated a client's holdings would be a trade nobody
-    approved."""
+    No overdraft, no part-payment and no sale of assets to raise cash: without the authority or
+    the cash the bill stays issued and unpaid and why is recorded for a person to deal with. A
+    fee that quietly liquidated a client's holdings would be a trade nobody approved."""
+    if invoice.status != "issued" or invoice.debit_status == "posted":
+        raise BillingError("Only an issued bill whose fee has not been taken is debited.")
     amount = _d(invoice.amount)
     if amount <= 0:
         invoice.debit_status, invoice.debit_detail = "nothing_due", {}
         return {"status": "nothing_due"}
+    may = await fee_gates.authority(session, invoice.firm_id, household_id=await fee_gates.household_of(session, invoice),
+                                    mandate_id=invoice.mandate_id)
+    if not may["granted"]:
+        invoice.debit_status, invoice.debit_detail = "no_authority", {"reason": may["reason"]}
+        return {"status": "no_authority", **invoice.debit_detail}
     accounts = (await session.execute(
         select(Account).where(Account.firm_id == invoice.firm_id, Account.mandate_id == invoice.mandate_id)
     )).scalars().all()
@@ -213,10 +224,14 @@ async def post_debit(session: AsyncSession, invoice: Invoice) -> dict:
 
 async def approve_run(
     session: AsyncSession, run: BillingRun, *, approved_by: str,
-    acknowledge: list[str] | None = None, post_debits: bool = True,
+    acknowledge: list[str] | None = None, reason: str | None = None, post_debits: bool = True,
 ) -> dict:
     """Issue the run's invoices and take the fees. Once only: the run is locked and its
     status re-read, so two approvals arriving together cannot both bill the client."""
+    acknowledged = set(acknowledge or []) & OVERRIDABLE_BLOCKS
+    reason = (reason or "").strip()
+    if acknowledged and len(reason) < fee_gates.MIN_REASON:
+        raise BillingError(fee_gates.NO_REASON)
     run = (await session.execute(
         select(BillingRun).where(BillingRun.id == run.id).with_for_update()
         .execution_options(populate_existing=True)
@@ -224,25 +239,26 @@ async def approve_run(
     if run.status != "proposed":
         raise BillingError(f"This billing run is already {run.status}.")
 
-    acknowledged = set(acknowledge or []) & OVERRIDABLE_BLOCKS
-    drafts = (await session.execute(
-        select(Invoice).where(Invoice.run_id == run.id, Invoice.status == "draft").order_by(Invoice.mandate_name)
-    )).scalars().all()
+    drafts = await fee_gates.drafts_of(session, run)
+    # Between proposal and approval a schedule can be edited, an agreement withdrawn, a fee term recorded or a price
+    # grow old: every gate is worked again, on all the drafts together, before any is issued.
+    fresh = await fee_gates.recheck(session, run, drafts)
     now = utcnow()
-    counts = {"issued": 0, "held": 0, "debited": 0, "insufficient_cash": 0, "overridden": 0}
+    counts = {"issued": 0, "held": 0, "debited": 0, "insufficient_cash": 0, "no_authority": 0, "overridden": 0}
     issued_by_currency: dict[str, float] = defaultdict(float)
 
     for inv in drafts:
-        # Between proposal and approval a schedule can be edited or an arrangement ended;
-        # the bill is checked against the agreement as it stands at the moment it is issued.
-        inv.checks = merge_checks(inv.checks, await reconcile_invoice(session, inv))
+        inv.checks = merge_checks(fresh[inv.id]["checks"], await reconcile_invoice(session, inv))
+        if fresh[inv.id]["fee_cap"]:
+            inv.calculation = {**(inv.calculation or {}), "fee_cap": fresh[inv.id]["fee_cap"]}
         blocks = [c["code"] for c in (inv.checks or []) if c["severity"] == "block"]
         if blocks and not all(b in acknowledged for b in blocks):
             inv.status = "held"
             counts["held"] += 1
             continue
         if blocks:
-            inv.overrides = [{"code": b, "accepted_by": approved_by, "at": now.isoformat()} for b in blocks]
+            inv.overrides = [{"code": b, "accepted_by": approved_by, "at": now.isoformat(), "reason": reason}
+                             for b in blocks]
             counts["overridden"] += 1
         inv.invoice_number = await _next_number(session, run.firm_id, "INV", run.as_of)
         inv.status, inv.issued_at, inv.issued_by = "issued", now, approved_by
@@ -253,8 +269,8 @@ async def approve_run(
             outcome = await post_debit(session, inv)
             if outcome["status"] == "posted":
                 counts["debited"] += 1
-            elif outcome["status"] == "insufficient_cash":
-                counts["insufficient_cash"] += 1
+            elif outcome["status"] in ("insufficient_cash", "no_authority"):
+                counts[outcome["status"]] += 1
 
     run.status, run.approved_by, run.approved_at = "issued", approved_by, now
     run.summary = {**(run.summary or {}), "result": {**counts, "issued_by_currency": {

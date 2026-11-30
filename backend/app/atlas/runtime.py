@@ -13,7 +13,7 @@ from app.agents.catalogue import CATALOGUE
 from app.atlas import activity, proposals
 from app.atlas.base import AgentContext, Subject
 from app.atlas.registry import get_agent
-from app.aurea_core import consent, pre_advice
+from app.aurea_core import consent, fee_gates, pre_advice
 from app.core.db import utcnow
 from app.core.logging import get_logger
 from app.models.enums import (
@@ -297,6 +297,10 @@ async def decide(
     if rec.status != RecommendationStatus.PROPOSED:
         raise AlreadyDecidedError(rec.status)
     if action != HumanAction.DISMISS:
+        # A billing run that accepts a stale, synthetic or missing price says why, before anything is decided (B-501).
+        why = fee_gates.approval_refusal(rec, note=note, changed=modified_payload if action == HumanAction.MODIFY else None)
+        if why:
+            raise pre_advice.PreAdviceError(why)
         # In India an adviser advises nobody before the client's paperwork is on file; dismissing stays open.
         why = await pre_advice.refusal(session, firm, rec)
         if why:

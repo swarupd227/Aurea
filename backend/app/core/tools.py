@@ -129,7 +129,7 @@ TOOLS: dict[str, Tool] = {
         key="read_billing",
         name="Read Billing",
         speaking_agent="billing",
-        description="Billing position. With a household: its invoices and credit notes, whether each was paid from cash, and any checks raised on them. Without one: the billing run waiting for approval, the exceptions (mandates with no fee agreement on file, bills held by a block, bills issued but unpaid for lack of cash) and what has been billed this year.",
+        description="Billing position. With a household: its invoices and credit notes, whether each was paid from cash, and any checks raised on them. Without one: the billing run waiting for approval, the exceptions (mandates with no fee agreement on file, bills held by a block, bills issued but unpaid for lack of cash or of an authority to debit fees, fees already taken that fail a check now in force) and what has been billed this year. A waiting run reads as approving it now would find it, with why a bill would be held or not taken. Where an adviser's fee cap applies, each family's cap.",
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[
@@ -6643,6 +6643,7 @@ TOOLS: dict[str, Tool] = {
             ToolInput("recommendation_id", "uuid", "The recommendation to decide", required=True),
             ToolInput("action", "string", "approve|modify|dismiss|revise", required=True),
             ToolInput("note", "string", "Optional note or revision instruction", required=False),
+            ToolInput("accept_price_checks", "boolean", "A billing run only, and only when the person asks for it: also issue and take the bills held on a stale, synthetic or missing price. note must then be the person's own reason, which is recorded on each bill", required=False),
         ],
         output=ToolOutput("object", "Decision record with ledger entry"),
         # Only adviser and portfolio team may approve trades; compliance may veto; see CLAUDE.md

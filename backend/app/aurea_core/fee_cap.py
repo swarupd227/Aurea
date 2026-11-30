@@ -7,10 +7,11 @@ assets under advice in AUA mode, and after a change of mode the higher of the tw
 the managed book are left out of it.
 
 This reads a billing preview and adds a block to each bill that would take a family over the cap for its financial year
-(what is already billed in that year, net of credit notes, plus this bill, or the schedule's own yearly charge, whichever
-is more), and to any bill for a family with no signed agreement on file (no fee before it, para 1(ii)(g)). A block on a
-bill holds it at approval; nothing here lowers a fee, because what the client is charged is the agreement's, and a
-person changes the agreement. A mandate held by a trust, company or other non-individual is outside the cap. The
+(what is already billed in that year, net of credit notes, plus this bill where its period is not billed yet, or the
+schedule's own yearly charge, whichever is more), and to any bill for a family with no signed agreement on file (no fee
+before it, para 1(ii)(g)). It is read when a run is drafted and again when it is approved (`fee_gates`), and a block on a
+bill holds it; nothing here lowers a fee, because what the client is charged is the agreement's, and a person changes
+the agreement. A mandate held by a trust, company or other non-individual is outside the cap. The
 family of client is what a person recorded (sebi_family.py; the household stands in for it where none is, and says so).
 
 An accredited investor is outside the cap too, but only as a person recorded the certificate (accredited.py, B-291): that person's own
@@ -118,6 +119,10 @@ async def apply(session: AsyncSession, firm, entries: list[dict], as_of: date) -
                                 "fee_terms": adviser_fees.terms_view(terms), "figures": law_figures.cited(adviser_fees.LAW_KEYS, as_of)}
             elif e["mandate_id"] in capped:
                 by_family[fams.key_of(capped[e["mandate_id"]], hh)].append(e)
+    # A period already billed is in the year's billed total, so it is not "this bill" as well (B-501). A credited one is
+    # offset by its note and billable again.
+    done = {(str(a), s.isoformat()) for a, s in (await session.execute(select(Invoice.arrangement_id, Invoice.period_start).where(
+        Invoice.firm_id == firm.id, Invoice.kind == "invoice", Invoice.status.in_(("issued", "debited"))))).all()}
     for key, rows in by_family.items():
         family = fams.keyed(key)
         recorded = family is not None and family.basis == "recorded"
@@ -130,7 +135,9 @@ async def apply(session: AsyncSession, firm, entries: list[dict], as_of: date) -
         billed = float(sum(float(a) for (a,) in (await session.execute(select(Invoice.amount).where(
             Invoice.firm_id == firm.id, *scope, Invoice.status.in_(BILLED),
             Invoice.period_end >= start, Invoice.period_end <= end))).all()))
-        this_bill = sum(e["amount"] for e in rows)
+        # `not_this_bill` marks a mandate the family's reading needs but the run being approved does not bill.
+        this_bill = sum(e["amount"] for e in rows
+                        if not e.get("not_this_bill") and (e.get("arrangement_id"), e.get("period_start")) not in done)
         yearly = sum(e["amount"] * e["periods_per_year"] / e["period_fraction"] for e in rows if e["period_fraction"])
         aua = sum(a["securities"] for e in rows for a in e["accounts"])
         modes = {(e.get("schedule") or {}).get("fee_type") for e in rows}
