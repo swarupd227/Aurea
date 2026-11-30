@@ -1,4 +1,5 @@
 /** XIRR and TWRR, each labelled, for a household, its goals and each held scheme (B-507). Figures, tables and chips. */
+import { money } from "@/lib/format";
 
 export interface ReturnFigure {
   label: string;
@@ -67,7 +68,6 @@ export interface ReturnPolicyStands {
 const pct = (n: number) => `${n > 0 ? "+" : ""}${(n * 100).toFixed(2)}%`;
 const points = (n: number) => `${n > 0 ? "+" : ""}${(n * 100).toFixed(2)} pts`;
 const tone = (n: number | null) => (n === null ? "text-ink-muted" : n >= 0 ? "text-ok" : "text-crit");
-const amount = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 const said = (f: ReturnFigure) => (f.status === "suppressed" ? "Suppressed" : "Not assessed");
 
 function Figure({ f, testId }: { f: ReturnFigure; testId?: string }) {
@@ -122,19 +122,19 @@ export function HouseholdReturns({ returns, policy }: { returns: ReturnBlock; po
         {why.map((r) => <span key={r} className="chip text-warn">{r}</span>)}
         {m && (
           <>
-            <span className="chip text-ink-muted">Opening {amount(m.opening_value)}</span>
-            <span className="chip text-ink-muted">In {amount(m.money_in)} · {m.purchases} purchase(s)</span>
-            {!!m.sip_instalments && <span className="chip text-ink-muted">SIP {amount(m.sip_amount ?? 0)} · {m.sip_instalments}</span>}
-            {m.sales > 0 && <span className="chip text-ink-muted">Out {amount(m.money_out)} · {m.sales} sale(s)</span>}
-            {m.income !== 0 && <span className="chip text-ink-muted">Income {amount(m.income)}</span>}
-            <span className="chip text-ink-muted">Closing {amount(m.closing_value)}</span>
+            <span className="chip text-ink-muted">Opening {money(m.opening_value)}</span>
+            <span className="chip text-ink-muted">In {money(m.money_in)} · {m.purchases} purchase(s)</span>
+            {!!m.sip_instalments && <span className="chip text-ink-muted">SIP {money(m.sip_amount ?? 0)} · {m.sip_instalments}</span>}
+            {m.sales > 0 && <span className="chip text-ink-muted">Out {money(m.money_out)} · {m.sales} sale(s)</span>}
+            {m.income !== 0 && <span className="chip text-ink-muted">Income {money(m.income)}</span>}
+            <span className="chip text-ink-muted">Closing {money(m.closing_value)}</span>
             {m.added_share !== null && <span className="chip text-ink-muted">{Math.round(m.added_share * 100)}% added after start</span>}
           </>
         )}
         {policy && (policy.min_months || policy.min_value) && (
           <span className="chip text-ink-muted">
             Return policy{policy.min_months ? ` · from ${policy.min_months} mo` : ""}
-            {policy.min_value ? ` · from ${policy.currency} ${amount(policy.min_value)}` : ""}
+            {policy.min_value ? ` · from ${money(policy.min_value, policy.currency)}` : ""}
           </span>
         )}
       </div>
@@ -201,7 +201,7 @@ export function SchemeReturns({ schemes }: { schemes: SchemeReturn[] }) {
                 {s.symbol}
                 <div className="mt-1 flex flex-wrap gap-1">
                   {s.from && <span className="chip text-ink-muted">held {s.from}{s.to ? ` → ${s.to}` : ""}</span>}
-                  {s.moved && <span className="chip text-ink-muted">In {amount(s.moved.money_in)} · {s.moved.purchases} purchase(s)</span>}
+                  {s.moved && <span className="chip text-ink-muted">In {money(s.moved.money_in)} · {s.moved.purchases} purchase(s)</span>}
                   {!!s.moved?.sip_instalments && <span className="chip text-ink-muted">{s.moved.sip_instalments} SIP</span>}
                   {s.notes.map((n) => <span key={n} className="chip text-ink-muted">{n}</span>)}
                   {reasonsOf(s.client, s.scheme).map((x) => <span key={x} className="chip text-warn">{x}</span>)}

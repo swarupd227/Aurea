@@ -1,4 +1,5 @@
 /** The firm's return policy (B-507): when a household's or goal's return is not shown, who recorded it and why. */
+import { money } from "@/lib/format";
 
 interface Version {
   min_months: number | null;
@@ -15,7 +16,7 @@ export interface ReturnPolicyPayload {
 }
 
 const months = (v: Version) => (v.min_months ? `${v.min_months} mo` : "Not set");
-const value = (v: Version) => (v.min_value ? `${v.currency} ${v.min_value.toLocaleString("en-IN")}` : "Not set");
+const value = (v: Version) => (v.min_value ? money(v.min_value, v.currency) : "Not set");
 
 export function ReturnPolicyCard({ result }: { result: ReturnPolicyPayload }) {
   const p = result.policy;

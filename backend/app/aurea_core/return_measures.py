@@ -331,10 +331,10 @@ def _scheme_row(inst: Instrument, led, series, *, today: date, policy: ReturnPol
     row = {"instrument_id": str(iid), "symbol": inst.symbol, "name": inst.name, "units": round(units, 6), "held_since": None,
            "from": None, "to": None, "days": None, "months": None, "value": None, "moved": None, "notes": []}
 
-    def none(why: str, scheme_why: str | None = None) -> dict:
+    def none(why: str) -> dict:
         money_name, _, scheme_name = labels(None)
         return {**row, "client": figure(money_name, reasons=[why], suppressed=household_suppressed),
-                "scheme": figure(scheme_name, reasons=[scheme_why or why]), "gap": None}
+                "scheme": figure(scheme_name, reasons=[why]), "gap": None}
 
     if abs(opening) > tolerance:
         return none(f"the ledger does not show how {opening:,.3f} of its units were acquired")

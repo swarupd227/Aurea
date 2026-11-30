@@ -44,7 +44,8 @@ async def run() -> None:
     wanted = ["firm", "household", "person", "legal_entity", "mandate", "account", "instrument",
               "price", "holding", "txn", "tax_lot", "model_portfolio",
               "benchmark_basis", "ledger_entry",    # what a benchmark series is, and the record of saying so (B-503)
-              "corporate_action", "corporate_action_entitlement"]    # a split posted before it wrote a ledger line (B-505)
+              "corporate_action", "corporate_action_entitlement",    # a split posted before it wrote a ledger line (B-505)
+              "return_policy", "sip"]    # when a return is shown, and the SIP instalments among its money (B-507)
     tables =[Base.metadata.tables[n] for n in wanted]
     async with db.begin() as conn:
         await conn.run_sync(lambda c: Base.metadata.create_all(c, tables=tables))
