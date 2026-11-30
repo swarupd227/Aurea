@@ -18,6 +18,10 @@ that make a bill defensible:
   credit                 An issued invoice is never edited or deleted. It is offset in full by a
                          credit note, and cash already taken is put back as its own entry - the
                          rule a settled trade already follows: offset, never reversed.
+  ended terms            Where fee terms ended before the days a bill charged for, `fee_terms.rebill`
+                         credits it in full and bills the days they ran: the cash already taken stands
+                         against that bill, and the rest is a refund a person records as repaid.
+  once                   A day of a mandate is on one standing bill, whichever fee terms billed it.
 """
 from __future__ import annotations
 
@@ -30,7 +34,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aurea_core import fee_gates, firm_time
-from app.aurea_core.billing import preview
+from app.aurea_core.billing import entry_billed, preview, standing_days
 from app.aurea_core.billing_reconcile import merge_checks, reconcile_invoice
 from app.core.db import utcnow
 from app.models.billing import BillingRun, Invoice
@@ -95,7 +99,11 @@ async def _unbilled(session: AsyncSession, firm_id: uuid.UUID, pv: dict) -> tupl
     )).scalars().all()
     billed = {(str(i.arrangement_id), i.period_start.isoformat()) for i in existing if i.status != "held"}
     held = {(str(i.arrangement_id), i.period_start.isoformat()): i for i in existing if i.status == "held"}
-    entries = [e for e in pv["arrangements"] if (e["arrangement_id"], e["period_start"]) not in billed]
+    # Billed by the mandate's days as well, so terms that replaced others never charge a day again (B-510). A bill that
+    # shares only some days is drafted and held by the reconciliation, which names the bill to credit.
+    days = await standing_days(session, firm_id)
+    entries = [e for e in pv["arrangements"]
+               if (e["arrangement_id"], e["period_start"]) not in billed and not entry_billed(e, days)]
     return entries, len(pv["arrangements"]) - len(entries), held
 
 
@@ -287,9 +295,12 @@ def check_creditable(inv: Invoice) -> dict:
     return {"returned": sum(float(_d(row["amount"])) for row in paid), "accounts": len(paid)}
 
 
-async def credit_invoice(session: AsyncSession, invoice: Invoice, *, reason: str, by: str) -> Invoice:
+async def credit_invoice(session: AsyncSession, invoice: Invoice, *, reason: str, by: str, return_cash: bool = True) -> Invoice:
     """Offset an issued invoice in full. The invoice is kept; a credit note is added, and any
-    cash taken for it is put back as its own entry - nothing is edited or deleted."""
+    cash taken for it is put back as its own entry - nothing is edited or deleted.
+
+    `return_cash=False` is for ended fee terms only (`fee_terms.rebill`): what was taken stands against the bill raised
+    again for the days that ran, and the rest goes back when a person records the repayment from its evidence."""
     inv = (await session.execute(
         select(Invoice).where(Invoice.id == invoice.id).with_for_update()
         .execution_options(populate_existing=True)
@@ -309,7 +320,7 @@ async def credit_invoice(session: AsyncSession, invoice: Invoice, *, reason: str
     session.add(note)
     await session.flush()
 
-    if inv.debit_status == "posted":
+    if inv.debit_status == "posted" and return_cash:
         paid = (inv.debit_detail or {}).get("accounts", [])
         for row in paid:
             acc = await session.get(Account, uuid.UUID(row["account_id"]))

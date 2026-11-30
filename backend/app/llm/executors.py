@@ -51,6 +51,7 @@ from app.llm.goal_executors import GoalExecutors
 from app.llm.india_data_executors import IndiaDataExecutors
 from app.llm.india_family_executors import IndiaFamilyExecutors
 from app.llm.india_polish_executors import IndiaPolishExecutors
+from app.llm.fee_terms_executors import FeeTermsExecutors
 from app.llm.india_gates_executors import IndiaGatesExecutors
 from app.llm.india_batch_b_executors import IndiaBatchBExecutors
 from app.llm.india_batch_a_executors import IndiaBatchAExecutors
@@ -137,7 +138,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -289,6 +290,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             "explain_invoice": self.explain_invoice,
             "run_billing": self.run_billing,
             "credit_invoice": self.credit_invoice,
+            # Fee terms changed, ended and refunded (B-510): app/llm/fee_terms_executors.py.
+            **self._fee_terms_map(),
             "read_composites": self.read_composites,
             "read_composite_report": self.read_composite_report,
             "read_firm_definition_check": self.read_firm_definition_check,
@@ -4083,7 +4086,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return result
 
         result = await billing_views.overview(self.session, self.firm_id)
-        ex = result["exceptions"]
+        ex, terms = result["exceptions"], result["fee_terms"]
         result.update({"scope": "firm", "invoices": result["open_run"]["invoices"] if result["open_run"] else []})
         unauthorised = sum(1 for i in ex["unpaid"] if i["debit_status"] == "no_authority")
         result["message"] = (
@@ -4093,6 +4096,9 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
               f"for lack of cash, {unauthorised} with no authority to debit fees on file, and "
               f"{len(ex['taken_without_gate'])} fee(s) already taken fail a check that now applies."
         )
+        if any(terms.values()):
+            result["message"] += (f" Fee terms: {terms['waiting']} change(s) waiting for a second person, {terms['to_rebill']} bill(s) to "
+                                  f"credit and bill again pro rata, {terms['refunds_outstanding']} refund(s) outstanding.")
         return result
 
     async def explain_invoice(self, inputs: dict[str, Any]) -> dict[str, Any]:
@@ -4119,7 +4125,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         calc, val = view.get("calculation") or {}, (view.get("calculation") or {}).get("valuation") or {}
         view["message"] = (
             f"{view['number'] or 'Draft'} for {view['household_name'] or view['mandate_name']}: "
-            f"{view['currency']} {view['amount']:,.2f} for {view['period_start']} to {view['period_end']}, "
+            f"{view['currency']} {view['amount']:,.2f} for {view['covered_from'] or view['period_start']} to "
+            f"{view['covered_to'] or view['period_end']}, "
             f"on a balance of {calc.get('billable_value', 0):,.2f} valued on {val.get('basis_date')} "
             f"(oldest price {val.get('oldest_price_date') or 'not recorded'}; a single snapshot, not an "
             f"average balance)."
@@ -6207,6 +6214,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._risk_rating_preview(inputs))
         if tool_key in ("record_screening_decision", "sign_off_edd"):
             return rows(*await self._aml_preview(tool_key, inputs))
+        if tool_key in ("change_fee_terms", "end_fee_terms", "decide_fee_terms", "rebill_ended_fee", "record_fee_repayment"):
+            return rows(*await self._fee_terms_preview(tool_key, inputs))
         named = {"record_tax_document": self._tax_document_preview, "execute_orders": self._orders_preview, "credit_invoice": self._credit_preview,
                  "record_valuation": self._valuation_preview, "record_client_consent": self._consent_preview,
                  "record_compliance_filing": self._filing_preview, "record_sebi_registration": self._sebi_registration_preview,

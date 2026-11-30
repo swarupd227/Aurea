@@ -164,3 +164,5 @@ from app.models import recon_queue  # noqa: F401,E402
 from app.models import market_holiday  # noqa: F401,E402
 # Whether a benchmark instrument's closes are price only or total return, as a person recorded it (B-503).
 from app.models import benchmarks  # noqa: F401,E402
+# Fee terms changed or ended from the signed document, and what is refunded (B-510).
+from app.models import fee_terms  # noqa: F401,E402

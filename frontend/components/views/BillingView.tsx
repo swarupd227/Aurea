@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Receipt } from "lucide-react";
 import { Card, Empty, ErrorState, SkeletonList } from "@/components/ui";
 import { FeeCapTable, TakenWithoutGateTable } from "@/app/workspace/components/artifacts/FeeGates";
+import { FeeTermsTables, type FeeTermsPayload } from "@/app/workspace/components/artifacts/FeeTermsCard";
 import { InvoiceCard } from "@/app/workspace/components/artifacts/InvoiceCard";
 import { ReconStanding, type ReconBeside } from "@/app/workspace/components/artifacts/ReconStanding";
 import { api, getUser } from "@/lib/api";
@@ -64,7 +65,10 @@ function InvoiceTable({ rows, onOpen, openId, testId, recon }: { rows: any[]; on
                 <div className="text-xs text-ink-muted">{i.household_name ?? i.mandate_name}</div>
                 <ReconStanding standing={recon?.households[i.household_id]} />
               </td>
-              <td className="py-1.5 pr-3 font-mono text-xs text-ink-muted whitespace-nowrap">{i.period_start} → {i.period_end}</td>
+              <td className="py-1.5 pr-3 font-mono text-xs text-ink-muted whitespace-nowrap">
+                {i.covered_from ?? i.period_start} → {i.covered_to ?? i.period_end}
+                {(i.final_part || i.pro_rata_of) && <div className="text-[10px]">{i.pro_rata_of ? `pro rata of ${i.pro_rata_of}` : "last part"}</div>}
+              </td>
               <td className={`py-1.5 pr-3 text-right font-mono tabular-nums whitespace-nowrap ${i.amount < 0 ? "text-ok" : "text-ink"}`}>{money(i.amount, i.currency)}</td>
               <td className="py-1.5 pr-3 whitespace-nowrap">
                 <span className={`font-mono text-xs ${i.status === "held" ? "text-crit" : i.status === "debited" ? "text-ok" : "text-ink-muted"}`}>{i.status}</span>
@@ -89,6 +93,7 @@ function InvoiceTable({ rows, onOpen, openId, testId, recon }: { rows: any[]; on
 export function BillingView({ focusInvoice = null }: { focusInvoice?: string | null }) {
   const nav = useViewNav();
   const { data, loading, error, refetch } = useApi<any>("/api/billing/overview");
+  const { data: terms } = useApi<FeeTermsPayload>("/api/billing/fee-terms");
   const role = getUser()?.role as string | undefined;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -297,6 +302,13 @@ export function BillingView({ focusInvoice = null }: { focusInvoice?: string | n
               <FeeCapTable caps={data.fee_caps ?? []} />
               <TakenWithoutGateTable rows={ex.taken_without_gate ?? []} />
             </div>
+          </Card>
+        )}
+
+        {terms && terms.mandates.length > 0 && (
+          <Card data-testid="billing-fee-terms">
+            <div className="mb-3 font-semibold text-ink">Fee terms</div>
+            <FeeTermsTables data={terms} say={nav.say} />
           </Card>
         )}
 

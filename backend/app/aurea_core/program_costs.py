@@ -573,7 +573,8 @@ async def _fee_cap(session: AsyncSession, firm: Firm, household_id: uuid.UUID, a
     """SEBI's cap for the family beside the advice fee, as the billing preview reads it."""
     figures = law_figures.cited(CAP_KEYS, today)
     preview = await billing.preview(session, firm.id, as_of=today)
-    view = next((e["fee_cap"] for e in preview["arrangements"] if e.get("household_id") == str(household_id) and e.get("fee_cap")), None)
+    view = next((e["fee_cap"] for e in preview["arrangements"] if e.get("household_id") == str(household_id) and e.get("fee_cap")
+                 and not e["fee_cap"].get("earlier_year")), None)
     if view is None:
         return {"state": NOT_ASSESSED, "cap": None, "basis": None, "over": None, "figures": figures,
                 "said": "No bill is worked for this household today, so its family's cap is not read"}

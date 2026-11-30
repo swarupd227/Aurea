@@ -307,7 +307,14 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "read_billing":
       return r.scope === "household" && typeof r.household_id === "string" ? `/studio/clients/${r.household_id}` : "/studio/billing";
     case "run_billing":
+    case "change_fee_terms":
+    case "end_fee_terms":
+    case "decide_fee_terms":
+    case "rebill_ended_fee":
+    case "record_fee_repayment":
       return "/studio/billing";
+    case "read_fee_terms":
+      return r.scope === "household" && typeof r.household_id === "string" ? `/studio/clients/${r.household_id}` : "/studio/billing";
     case "read_private_valuations":
     case "record_valuation":
       return "/studio/valuations";

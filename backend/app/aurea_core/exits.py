@@ -12,8 +12,9 @@ With no designation the account goes through the estate, which needs an executor
 its basis, and elsewhere basis steps up only where the market's law says so.
 
 Closing is a person's act too, once every account is empty and no order is open. It ends the mandates, and a
-household that has wholly gone leaves the list every agent scans. A final part-period fee is shown as days
-unbilled and raised by hand. Estate tax, community property and a spouse's half step-up are not modelled.
+household that has wholly gone leaves the list every agent scans. Nothing more is billed in advance; a person ends
+the fee terms from the signed document (`fee_terms.py`), and the next billing run drafts the days they ran. Estate
+tax, community property and a spouse's half step-up are not modelled.
 """
 from __future__ import annotations
 
@@ -25,9 +26,8 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, markets, reconciliation, registration, wash_sale
+from app.aurea_core import billing, fee_terms, firm_time, markets, reconciliation, registration, wash_sale
 from app.aurea_core.valuation import latest_prices
-from app.models.billing import Invoice
 from app.models.consent import TradeConsent
 from app.models.enums import RecommendationStatus
 from app.models.exits import AccountTransfer, ClientExit
@@ -39,7 +39,7 @@ from app.models.trading import Order
 from app.provenance import ledger
 
 LEAVING, DECEASED, EXECUTOR = "leaving", "deceased", "executor"
-NOT_MODELLED = ["estate_tax", "community_property", "spousal_half_step_up", "final_part_period_fee"]
+NOT_MODELLED = ["estate_tax", "community_property", "spousal_half_step_up"]
 SHOWN_CLOSED = 10
 # What passes as a retirement wrapper keeps its basis wherever it goes.
 _RETIREMENT = {"traditional_ira", "roth_ira", "sep_ira", "simple_ira", "employer_rollover", "inherited_ira",
@@ -555,9 +555,10 @@ async def _view(session: AsyncSession, row: ClientExit) -> dict:
         Recommendation.subject_id.in_(mandate_ids), Recommendation.status == RecommendationStatus.PROPOSED))).all() if mandate_ids else []
     consents = (await session.execute(select(TradeConsent.id).where(
         TradeConsent.mandate_id.in_(mandate_ids), TradeConsent.status == "awaiting"))).all() if mandate_ids else []
-    billed = (await session.execute(select(Invoice.period_end).where(
-        Invoice.mandate_id.in_(mandate_ids), Invoice.kind == "invoice", Invoice.status.in_(("issued", "debited")))
-        .order_by(Invoice.period_end.desc()).limit(1))).scalars().first() if mandate_ids else None
+    # Billed through the last day a standing bill charges for, which a pro rata bill ends before its period does.
+    days = await billing.standing_days(session, row.firm_id)
+    billed = max((hi for m in mandate_ids for _, hi in days.get(str(m), [])), default=None)
+    fees = await fee_terms.for_mandates(session, row.firm_id, mandate_ids)
     trustee_of = []
     if person is not None:
         entities = (await session.execute(select(LegalEntity).where(LegalEntity.household_id == row.household_id))).scalars().all()
@@ -576,6 +577,8 @@ async def _view(session: AsyncSession, row: ClientExit) -> dict:
             "open_proposals": len(proposals), "consents_waiting": len(consents),
             "billed_through": billed.isoformat() if billed else None,
             "unbilled_days": (row.event_date - billed).days if billed and row.event_date > billed else None,
+            "fee_terms_running": fees["running"] if row.status != "cancelled" else 0,
+            "fee_refunds_outstanding": fees["refunds_outstanding"],
             "trustee_of": trustee_of, "rmd_due": [a["name"] for a in accounts if a["rmd"]],
             "beneficiaries_incomplete": [a["name"] for a in accounts if a["beneficiary_status"] == "incomplete"],
             "through_estate": [a["name"] for a in accounts if a["beneficiary_status"] == "estate"],

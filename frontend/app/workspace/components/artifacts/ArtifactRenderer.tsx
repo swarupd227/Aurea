@@ -25,6 +25,7 @@ import { SleeveNettingCard } from "./SleeveNettingCard";
 import { WashSaleCalendarCard } from "./WashSaleCalendarCard";
 import { PerformanceCard } from "./PerformanceCard";
 import { BillingCard } from "./BillingCard";
+import { FeeTermsCard } from "./FeeTermsCard";
 import { ValuationCard } from "./ValuationCard";
 import { PriceFreshnessCard } from "./PriceFreshnessCard";
 import { PriceHistoryCard } from "./PriceHistoryCard";
@@ -959,6 +960,14 @@ export function artifactCard(artifact: Artifact) {
       case "credit_invoice":
         if (!Array.isArray(artifact.result?.invoices)) return null;
         return <BillingCard result={artifact.result as any} />;
+      case "read_fee_terms":
+      case "change_fee_terms":
+      case "end_fee_terms":
+      case "decide_fee_terms":
+      case "rebill_ended_fee":
+      case "record_fee_repayment":
+        if (!Array.isArray(artifact.result?.mandates) || !Array.isArray(artifact.result?.refunds)) return null;
+        return <FeeTermsCard result={artifact.result as any} />;
       case "explain_invoice":
         if (!artifact.result?.calculation) return null;
         return <InvoiceCard result={artifact.result as any} />;

@@ -111,7 +111,9 @@ async def recheck(session: AsyncSession, run: BillingRun, drafts: list[Invoice])
         # The calculation's own findings stand. The price ones are judged again today, on the prices the amount rests on; a
         # draft made before prices were kept one by one keeps its stale finding, and its valuation ages from its own date.
         own = [c for c in stored if c["code"] not in FACT_CODES and c["code"] not in PRICE_BLOCKS]
-        priced = billing.price_checks(valuation, today)
+        # The last part of ended terms is valued on its last day, so its prices are as old as they were then (B-510).
+        as_at = valuation.get("basis") == "as_at"
+        priced = billing.price_checks(valuation, date.fromisoformat(valuation["basis_date"]) if as_at else today)
         if not dated and not any(c["code"] == "stale_valuation" for c in priced):
             kept = [c for c in stored if c["code"] == "stale_valuation"]
             basis = valuation.get("basis_date")

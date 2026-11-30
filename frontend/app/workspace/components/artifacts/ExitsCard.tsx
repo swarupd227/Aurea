@@ -42,6 +42,8 @@ export interface ClientExit {
     consents_waiting: number;
     billed_through: string | null;
     unbilled_days: number | null;
+    fee_terms_running?: number;
+    fee_refunds_outstanding?: number;
     trustee_of: string[];
     rmd_due: string[];
     beneficiaries_incomplete: string[];
@@ -68,6 +70,8 @@ export function ExitChips({ exit: e }: { exit: ClientExit }) {
       {c.through_estate.length > 0 && <span className="chip text-warn">{c.through_estate.length} through the estate</span>}
       {c.rmd_due.length > 0 && <span className="chip text-warn">RMD due {c.rmd_due.length}</span>}
       {c.trustee_of.length > 0 && <span className="chip text-warn" title={c.trustee_of.join(", ")}>trustee to replace {c.trustee_of.length}</span>}
+      {!!c.fee_terms_running && <span className="chip text-warn">fee terms running {c.fee_terms_running}</span>}
+      {!!c.fee_refunds_outstanding && <span className="chip text-warn">fee refunds due {c.fee_refunds_outstanding}</span>}
       {c.unbilled_days != null && <span className="chip text-ink-muted" title={`billed through ${c.billed_through}`}>{c.unbilled_days} days unbilled</span>}
     </div>
   );

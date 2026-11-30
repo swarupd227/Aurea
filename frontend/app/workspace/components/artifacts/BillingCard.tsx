@@ -25,6 +25,10 @@ interface InvoiceRow {
   debit_reason?: string | null;
   at_approval?: { outcome: string; why: string | null } | null;
   credit_of?: string | null;
+  covered_from?: string | null;
+  covered_to?: string | null;
+  final_part?: boolean;
+  pro_rata_of?: string | null;
 }
 
 interface Unagreed {
@@ -39,7 +43,8 @@ interface BillingPayload {
   household_name?: string;
   invoices: InvoiceRow[];
   open_run?: { as_of: string; awaiting_decision?: boolean; summary?: { amount_by_currency?: Record<string, number> } } | null;
-  exceptions?: { no_agreement: Unagreed[]; held: InvoiceRow[]; unpaid: InvoiceRow[]; taken_without_gate?: TakenWithoutGate[] } | null;
+  exceptions?: { no_agreement: Unagreed[]; held: InvoiceRow[]; unpaid: InvoiceRow[]; taken_without_gate?: TakenWithoutGate[]; not_billed?: { mandate_id: string; why: string }[] } | null;
+  fee_terms?: { waiting: number; to_rebill: number; refunds_outstanding: number };
   billed_this_year?: Record<string, number>;
   reconciliation?: ReconBeside;
   fee_caps?: FeeCap[];
@@ -94,6 +99,10 @@ export function BillingCard({ result }: { result: BillingPayload }) {
               <Chip text={`${ex.no_agreement.length} no agreement`} tone={ex.no_agreement.length ? "text-warn" : undefined} />
               <Chip text={`${ex.held.length} held`} tone={ex.held.length ? "text-crit" : undefined} />
               <Chip text={`${ex.unpaid.length} unpaid`} tone={ex.unpaid.length ? "text-warn" : undefined} />
+              {!!ex.not_billed?.length && <Chip text={`${ex.not_billed.length} leaving or closed, not billed`} tone="text-warn" />}
+              {!!result.fee_terms?.waiting && <Chip text={`${result.fee_terms.waiting} fee terms waiting`} tone="text-warn" />}
+              {!!result.fee_terms?.to_rebill && <Chip text={`${result.fee_terms.to_rebill} to rebill`} tone="text-warn" />}
+              {!!result.fee_terms?.refunds_outstanding && <Chip text={`${result.fee_terms.refunds_outstanding} refunds due`} tone="text-warn" />}
             </div>
           )}
         </div>
@@ -121,7 +130,10 @@ export function BillingCard({ result }: { result: BillingPayload }) {
                     <div className="text-xs text-ink-muted">{i.household_name ?? i.mandate_name}</div>
                     {i.household_id && <ReconStanding standing={result.reconciliation?.households[i.household_id]} />}
                   </td>
-                  <td className="px-3 py-1.5 font-mono text-xs text-ink-muted whitespace-nowrap">{i.period_start} → {i.period_end}</td>
+                  <td className="px-3 py-1.5 font-mono text-xs text-ink-muted whitespace-nowrap">
+                    {i.covered_from ?? i.period_start} → {i.covered_to ?? i.period_end}
+                    {(i.final_part || i.pro_rata_of) && <div className="text-[10px]">{i.pro_rata_of ? `pro rata of ${i.pro_rata_of}` : "last part"}</div>}
+                  </td>
                   <td className={`px-3 py-1.5 text-right font-mono tabular-nums whitespace-nowrap ${i.amount < 0 ? "text-ok" : "text-ink"}`}>
                     {money(i.amount, i.currency)}
                   </td>

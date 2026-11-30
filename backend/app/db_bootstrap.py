@@ -174,6 +174,9 @@ async def bootstrap() -> None:
         await conn.execute(text("ALTER TABLE onboarding_case ADD COLUMN IF NOT EXISTS custodian_account_id VARCHAR(64)"))
         await conn.execute(text("ALTER TABLE onboarding_case ADD COLUMN IF NOT EXISTS custodian_push_status VARCHAR(16)"))
         await conn.execute(text("ALTER TABLE onboarding_case ADD COLUMN IF NOT EXISTS custodian_push_at TIMESTAMPTZ"))
+        # B-510: how a mandate's fee terms ended, and which terms replaced them.
+        for column in ("end_document VARCHAR(300)", "end_reason VARCHAR(300)", "replaces_id UUID", "replaced_on DATE"):
+            await conn.execute(text(f"ALTER TABLE fee_arrangement ADD COLUMN IF NOT EXISTS {column}"))
         # L200 Track A step 2: fee schedule, billing method, householding, maker/checker.
         # create_all() creates new tables but never adds columns to existing ones.
         await conn.execute(text("ALTER TABLE onboarding_case ADD COLUMN IF NOT EXISTS fee_schedule_id UUID REFERENCES fee_schedule(id) ON DELETE SET NULL"))

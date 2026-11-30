@@ -30,7 +30,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import accredited, adviser_fees, firm_time, law_figures, licences, markets, pre_advice
+from app.aurea_core import accredited, adviser_fees, billing, firm_time, law_figures, licences, markets, pre_advice
 from app.models.billing import Invoice
 from app.models.enums import EntityType
 from app.models.graph import LegalEntity, Mandate
@@ -75,6 +75,47 @@ async def _capped(session: AsyncSession, mandate_ids: list[str], exempt_people: 
     return out, exempt
 
 
+async def _closed_adviser_mandates(session: AsyncSession, firm, rows: list[dict]) -> set[str]:
+    """The mandates now closed whose last part is being billed and were on the adviser's track: the gates still reach them."""
+    out = set()
+    for e in rows:
+        if e.get("final_part"):
+            mandate = await session.get(Mandate, uuid.UUID(e["mandate_id"]))
+            track = licences.track_for(firm, mandate) if mandate is not None and not mandate.is_active else None
+            if track is not None and track.key == pre_advice.ADVISER:
+                out.add(e["mandate_id"])
+    return out
+
+
+def _by_year(market, by_family: dict[str, list[dict]]) -> list[tuple]:
+    """Each family's bills by financial year: the year of the running period, and an earlier one for a last part or a period
+    a back-dated change reaches that falls in it. Only the running year reads the terms' yearly charge."""
+    out = []
+    for key, rows in by_family.items():
+        def year_of(e):
+            return markets.tax_year(market, date.fromisoformat(e["period_end"]))
+
+        late = [e for e in rows if e.get("final_part") or e.get("catch_up")]
+        main = year_of(([e for e in rows if e not in late] or rows)[0])
+        years: dict[str, tuple] = {}
+        for e in rows:
+            year = year_of(e) if e in late else main
+            years.setdefault(year["label"], (year, []))[1].append(e)
+        out.extend((key, mine, year, label == main["label"]) for label, (year, mine) in years.items())
+    return out
+
+
+def _one_per_mandate(rows: list[dict]) -> tuple[list[dict], list[dict]]:
+    """The running terms' latest bill for each mandate, and one bill for each mandate (running terms first)."""
+    running: dict[str, dict] = {}
+    last: dict[str, dict] = {}
+    for e in sorted(rows, key=lambda r: r.get("period_start") or ""):
+        last[e["mandate_id"]] = e
+        if not e.get("final_part"):
+            running[e["mandate_id"]] = e
+    return list(running.values()), list({**last, **running}.values())
+
+
 async def apply(session: AsyncSession, firm, entries: list[dict], as_of: date) -> None:
     """Adds the cap and agreement blocks to an Indian adviser's bills, in place, with what each family is billed.
 
@@ -96,6 +137,7 @@ async def apply(session: AsyncSession, firm, entries: list[dict], as_of: date) -
     for household_id, rows in by_household.items():
         hh = uuid.UUID(household_id)
         adviser = {str(m.id) for m in await pre_advice.adviser_mandates(session, firm, hh)}
+        adviser |= await _closed_adviser_mandates(session, firm, rows)
         rows = [e for e in rows if e["mandate_id"] in adviser]
         if not rows:
             continue
@@ -123,10 +165,10 @@ async def apply(session: AsyncSession, firm, entries: list[dict], as_of: date) -
     # offset by its note and billable again.
     done = {(str(a), s.isoformat()) for a, s in (await session.execute(select(Invoice.arrangement_id, Invoice.period_start).where(
         Invoice.firm_id == firm.id, Invoice.kind == "invoice", Invoice.status.in_(("issued", "debited"))))).all()}
-    for key, rows in by_family.items():
+    standing = await billing.standing_days(session, firm.id)
+    for key, rows, year, running in _by_year(market, by_family):
         family = fams.keyed(key)
         recorded = family is not None and family.basis == "recorded"
-        year = markets.tax_year(market, date.fromisoformat(rows[0]["period_end"]))
         start, end = year["start"], year["end"]
         if recorded:
             scope = [Invoice.mandate_id.in_(fams.mandates.get(key) or [uuid.uuid4()])]
@@ -136,11 +178,14 @@ async def apply(session: AsyncSession, firm, entries: list[dict], as_of: date) -
             Invoice.firm_id == firm.id, *scope, Invoice.status.in_(BILLED),
             Invoice.period_end >= start, Invoice.period_end <= end))).all()))
         # `not_this_bill` marks a mandate the family's reading needs but the run being approved does not bill.
-        this_bill = sum(e["amount"] for e in rows
-                        if not e.get("not_this_bill") and (e.get("arrangement_id"), e.get("period_start")) not in done)
-        yearly = sum(e["amount"] * e["periods_per_year"] / e["period_fraction"] for e in rows if e["period_fraction"])
-        aua = sum(a["securities"] for e in rows for a in e["accounts"])
-        modes = {(e.get("schedule") or {}).get("fee_type") for e in rows}
+        this_bill = sum(e["amount"] for e in rows if not e.get("not_this_bill")
+                        and (e.get("arrangement_id"), e.get("period_start")) not in done and not billing.entry_billed(e, standing))
+        # A mandate can have more than one part here (old terms' last days, new terms' first): its yearly charge and its
+        # assets are read once, from the terms still running.
+        terms, one = _one_per_mandate(rows)
+        yearly = sum(e["amount"] * e["periods_per_year"] / e["period_fraction"] for e in terms if e["period_fraction"]) if running else 0.0
+        aua = sum(a["securities"] for e in one for a in e["accounts"])
+        modes = {(e.get("schedule") or {}).get("fee_type") for e in one}
         household_ids = sorted({uuid.UUID(e["household_id"]) for e in rows})
         fee_terms = await adviser_fees.family_terms(session, firm, household_ids, start, end)
         cap, basis = cap_for(modes, aua, as_of, switched_on=fee_terms["switched_on"])
@@ -155,6 +200,8 @@ async def apply(session: AsyncSession, firm, entries: list[dict], as_of: date) -
                 "figures": law_figures.cited(["in_ia_fee_fixed_cap", "in_ia_fee_aua_cap", *adviser_fees.LAW_KEYS], as_of)}
         elected = fee_terms["mode"]
         billed_mode = "fixed" if modes == {"flat_fee"} else "aua"
+        if not running:
+            view["earlier_year"] = True
         for e in rows:
             e["fee_cap"] = view
             if elected is not None and elected.mode != billed_mode:

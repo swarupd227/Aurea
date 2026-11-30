@@ -66,7 +66,9 @@ async def run() -> None:
               # read_billing shows each household's reconciliation standing beside the bills (B-472)
               "custody_statement", "recon_certificate",
               # a fee is debited only on the client's authority, from the consent registry (B-501)
-              "consent_record", "onboarding_case"]
+              "consent_record", "onboarding_case",
+              # the overview counts fee terms waiting and refunds due beside the bills (B-510)
+              "fee_terms_change", "fee_refund", "fee_repayment"]
     async with db.begin() as conn:
         await conn.run_sync(lambda c: Base.metadata.create_all(
             c, tables=[Base.metadata.tables[n] for n in wanted]))

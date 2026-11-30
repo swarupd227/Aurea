@@ -13,7 +13,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import billing_run, fee_gates, firm_time
+from app.aurea_core import billing_run, fee_gates, fee_terms, firm_time
 from app.models.tenant import Firm
 from app.models.billing import BillingRun, Invoice
 from app.models.enums import RecommendationStatus
@@ -28,6 +28,9 @@ def invoice_view(inv: Invoice, *, detail: bool = False, credit_of_number: str | 
         "household_id": str(inv.household_id) if inv.household_id else None,
         "household_name": inv.household_name,
         "period_start": inv.period_start.isoformat(), "period_end": inv.period_end.isoformat(),
+        # The days charged for, where they are fewer than the period, and the bill a pro rata one replaces (B-510).
+        "covered_from": (inv.calculation or {}).get("covered_from"), "covered_to": (inv.calculation or {}).get("covered_to"),
+        "final_part": bool((inv.calculation or {}).get("final_part")), "pro_rata_of": (inv.calculation or {}).get("pro_rata_of"),
         "amount": float(inv.amount), "currency": inv.currency,
         "checks": inv.checks or [], "overrides": inv.overrides or [],
         "debit_status": inv.debit_status,
@@ -117,6 +120,7 @@ async def overview(session: AsyncSession, firm_id: uuid.UUID) -> dict:
         "open_run": await run_view(session, open_run, with_invoices=True) if open_run else None,
         "exceptions": {
             "no_agreement": pv["no_agreement"],
+            "not_billed": pv["not_billed"],       # leaving, deceased or closed with terms still running (B-510)
             "held": [invoice_view(i) for i in held],
             "unpaid": [invoice_view(i) for i in unpaid],
             # Fees already taken that today's gates would not have let go. Listed, never rewritten.
@@ -124,6 +128,7 @@ async def overview(session: AsyncSession, firm_id: uuid.UUID) -> dict:
         },
         "recent_runs": [await run_view(session, r) for r in recent],
         "billed_this_year": billed,
+        "fee_terms": await fee_terms.open_items(session, firm_id),
     }
     # Each adviser family's cap: as the waiting run reads it where one bills the family, else as it stands today.
     waiting = (out["open_run"] or {}).get("fee_caps") or []

@@ -163,7 +163,7 @@ async def _india_pack(session: AsyncSession, firm) -> dict:
     caps: dict[str, dict] = {}
     for e in (await billing.preview(session, firm.id))["arrangements"]:
         # A household's capped bill reads over an accredited investor's exempt one (B-291): the cap is what the page is about.
-        if e.get("fee_cap") and (e["household_id"] not in caps or (caps[e["household_id"]].get("exempt") and not e["fee_cap"].get("exempt"))):
+        if e.get("fee_cap") and not e["fee_cap"].get("earlier_year") and (e["household_id"] not in caps or (caps[e["household_id"]].get("exempt") and not e["fee_cap"].get("exempt"))):
             caps[e["household_id"]] = {"household_id": e["household_id"], "household": e["household_name"], **e["fee_cap"]}
     return {"pre_advice": await pre_advice.for_firm(session, firm),
             "fee_caps": sorted(caps.values(), key=lambda c: c["household"] or ""),

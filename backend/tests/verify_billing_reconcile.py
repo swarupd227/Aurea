@@ -88,10 +88,10 @@ async def run() -> None:
                 return arr
 
             async def invoice(arr, *, amount=2_500.0, value=1_000_000, group=None, status="draft", start=Q3[0],
-                              householded=False):
+                              householded=False, end=Q3[1]):
                 inv = Invoice(
                     firm_id=firm.id, run_id=run_row.id, kind="invoice", status=status, arrangement_id=arr.id,
-                    mandate_id=arr.mandate_id, mandate_name="M", period_start=start, period_end=Q3[1],
+                    mandate_id=arr.mandate_id, mandate_name="M", period_start=start, period_end=end,
                     amount=amount, currency="NZD", checks=[],
                     calculation={"billable_value": value, "group_value": group, "periods_per_year": 4,
                                  "period_fraction": 1.0, "householded": householded})
@@ -144,8 +144,10 @@ async def run() -> None:
             await invoice(arr, status="issued")
             check("a second bill for an issued period is blocked",
                   "duplicate_period" in blocks(await reconcile_invoice(s, await invoice(arr))), True)
-            other_period = await invoice(arr, start=date(2026, 4, 1))
+            other_period = await invoice(arr, start=date(2026, 4, 1), end=date(2026, 6, 30))
             check("a different period is not a duplicate", "duplicate_period" in blocks(await reconcile_invoice(s, other_period)), False)
+            overlapping = await invoice(arr, start=date(2026, 4, 1))        # April to September shares the billed quarter
+            check("a period that shares billed days is blocked", "duplicate_period" in blocks(await reconcile_invoice(s, overlapping)), True)
 
             print("\n=== A first bill that bears no relation to the agreed balance ===")
             check("agreed on 200,000, first billed on 1,000,000: warned",

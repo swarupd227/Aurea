@@ -60,6 +60,9 @@ class BillingAgent(BaseAgent):
             parts.append(f"{held} held by a block ({', '.join(f'{c} x{k}' for c, k in blocks.items())})")
         if warns:
             parts.append("warnings: " + ", ".join(f"{c} x{k}" for c, k in warns.items()))
+        last = sum(1 for i in invoices if (i.calculation or {}).get("final_part"))
+        if last:
+            parts.append(f"{last} the last part of ended fee terms, valued on the last day billed")
         if unagreed:
             parts.append(f"{len(unagreed)} mandate(s) have no agreement on file and are not billed")
         if summary.get("already_billed"):
@@ -134,7 +137,8 @@ class BillingAgent(BaseAgent):
                         "insufficient_cash": "not yet paid - there was not enough cash in the account to take it",
                         }.get(inv.debit_status, "not taken from your account")
                 lines.append(f"{inv.invoice_number}: {inv.currency} {float(inv.amount):,.2f} for "
-                             f"{inv.period_start.isoformat()} to {inv.period_end.isoformat()}, {paid}.")
+                             f"{(inv.calculation or {}).get('covered_from') or inv.period_start.isoformat()} to "
+                             f"{(inv.calculation or {}).get('covered_to') or inv.period_end.isoformat()}, {paid}.")
             session.add(Message(
                 firm_id=run.firm_id, household_id=household_id, author_role=MessageAuthor.AGENT,
                 author_name="Billing", body="Your fee invoice has been issued.\n" + "\n".join(lines) +

@@ -16,10 +16,11 @@ from __future__ import annotations
 
 from datetime import timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aurea_core import fees as fees_core
+from app.aurea_core.billing import STANDING, covered_days, overlaps
 from app.models.billing import FeeArrangement, Invoice
 from app.models.onboarding import FeeSchedule
 
@@ -44,8 +45,12 @@ async def reconcile_invoice(session: AsyncSession, invoice: Invoice) -> list[dic
     if arr is None:
         return [_check("agreement_missing", "block",
                        "The fee arrangement this bill was raised on no longer exists.")]
+    window = covered_days(invoice.period_start, invoice.period_end, invoice.calculation)
     if arr.status != "active":
-        checks.append(_check("agreement_ended", "block", "The fee arrangement has ended."))
+        # Terms ended from a signed document are still billed for the days they ran, and no further (B-510).
+        if not (arr.end_document and arr.ended_on and window and window[1] <= arr.ended_on):
+            checks.append(_check("agreement_ended", "block", "The fee arrangement has ended." if not (arr.ended_on and window) else
+                                 f"The fee arrangement ended on {arr.ended_on.isoformat()}; this bill runs to {window[1].isoformat()}."))
     if not arr.is_confirmed:
         checks.append(_check("agreement_unconfirmed", "block",
                              "The fee arrangement has not been confirmed by a second person."))
@@ -64,15 +69,19 @@ async def reconcile_invoice(session: AsyncSession, invoice: Invoice) -> list[dic
             f"The schedule was edited on {edited_at:%Y-%m-%d}, after the fee was confirmed on "
             f"{confirmed_at:%Y-%m-%d}; the client agreed to the earlier version."))
 
-    clash = (await session.execute(
-        select(func.count()).select_from(Invoice).where(
-            Invoice.firm_id == invoice.firm_id, Invoice.arrangement_id == arr.id, Invoice.kind == "invoice",
-            Invoice.period_start == invoice.period_start, Invoice.id != invoice.id,
-            Invoice.status.in_(("issued", "debited"))))).scalar_one()
+    # By the mandate and the days billed, not the arrangement alone: replaced terms must not charge a day again (B-510).
+    standing = (await session.execute(
+        select(Invoice).where(
+            Invoice.firm_id == invoice.firm_id, or_(Invoice.arrangement_id == arr.id, Invoice.mandate_id == arr.mandate_id),
+            Invoice.kind == "invoice", Invoice.id != invoice.id, Invoice.status.in_(STANDING))
+        .order_by(Invoice.invoice_number))).scalars().all()
+    clash = [o for o in standing if (o.arrangement_id == arr.id and o.period_start == invoice.period_start)
+             or overlaps(window, covered_days(o.period_start, o.period_end, o.calculation))]
     if clash:
         checks.append(_check("duplicate_period", "block",
-                             f"A bill for {invoice.period_start.isoformat()} to {invoice.period_end.isoformat()} "
-                             "has already been issued on this arrangement."))
+                             f"Days from {invoice.period_start.isoformat()} to {invoice.period_end.isoformat()} are already billed for "
+                             f"this mandate on {', '.join(o.invoice_number or 'a bill' for o in clash)}. That bill is credited before "
+                             "those days are billed again."))
 
     # Re-derive the fee from the agreement and compare it with what was drafted.
     calc = invoice.calculation or {}

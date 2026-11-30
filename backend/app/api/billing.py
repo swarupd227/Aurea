@@ -19,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_firm
-from app.aurea_core import billing, billing_run, billing_views
+from app.aurea_core import billing, billing_run, billing_views, fee_terms
 from app.aurea_core.invoice_pdf import render_invoice_pdf
 from app.core import decision_rights
 from app.core.db import get_db
@@ -38,6 +38,17 @@ ProposeDep = Depends(require_roles(
 @router.get("/overview")
 async def get_overview(user: User = StaffDep, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
     return await billing_views.overview(db, firm.id)
+
+
+@router.get("/fee-terms")
+async def get_fee_terms(household_id: uuid.UUID | None = None, user: User = StaffDep, firm: Firm = Depends(current_firm),
+                        db: AsyncSession = Depends(get_db)):
+    """Each mandate's fee terms, changes waiting, last parts, unexpired fees and refunds (B-510). Recording is the
+    conversation's, behind its Confirm card."""
+    try:
+        return await fee_terms.view(db, firm.id, household_id=household_id)
+    except fee_terms.FeeTermsError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
 
 @router.get("/preview")

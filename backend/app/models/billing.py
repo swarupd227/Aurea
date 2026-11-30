@@ -55,6 +55,13 @@ class FeeArrangement(Base):
     confirmed_by: Mapped[str | None] = mapped_column(String(200))
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     notes: Mapped[str | None] = mapped_column(Text)
+    # B-510: what ended these terms, where a person recorded it from the signed document (`aurea_core/fee_terms.py`). Only
+    # terms ended that way have their last part billed, and their unexpired advance shown.
+    end_document: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    end_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # The terms these replaced, and the day the change was confirmed: a back-dated change bills the periods it reaches.
+    replaces_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    replaced_on: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     @property
     def is_confirmed(self) -> bool:
