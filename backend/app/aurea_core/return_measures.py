@@ -20,7 +20,7 @@ moved: it is the timing of that money meeting the path of the holdings, not an e
     edited) suppresses a household's or goal's return on a window shorter than its months or a value under its minimum.
     With none recorded nothing is suppressed, and no threshold is ever assumed.
 
-Securities only and gross of fees, as the engine is. Nothing here writes anything but the policy. Staff read it; a client
+Securities only and gross of fees, as the engine is; net of fees is beside it in `net_returns.py` (B-508). Nothing here writes anything but the policy. Staff read it; a client
 sees a return only in a published pack (B-512), so there is no client tool.
 """
 from __future__ import annotations
@@ -58,7 +58,7 @@ CONVENTIONS = [
     "TWRR: months linked, money moved inside a month weighted by the days it had",
     "A year or more: a year's rate. Under a year: not annualised",
     "Scheme: CAGR, or absolute return under a year, point to point on real NAVs",
-    "Securities only, gross of fees; cash and money held elsewhere are not counted",
+    "Securities only; cash and money held elsewhere are not counted. Gross of fees unless it says net of fees",
 ]
 
 
@@ -290,6 +290,7 @@ async def apply(session: AsyncSession, result: dict, account_ids: list, *, firm_
     block = window_returns(result, policy, firm)
     result.pop("flows", None)
     result.pop("part_history", None)
+    result.pop("monthly", None)
     if block["moved"] and block["from"]:
         bought = await sip_bought(session, firm_id=firm_id, account_ids=account_ids, start=date.fromisoformat(block["from"]),
                                   end=date.fromisoformat(block["to"]))
@@ -479,7 +480,8 @@ async def goal_returns(session: AsyncSession, household_id: uuid.UUID, account_i
 
 # -- The household's whole reading --------------------------------------------------------------------------------------
 
-async def household_view(session: AsyncSession, household_id: uuid.UUID, *, firm_id: uuid.UUID) -> dict | None:
+async def household_view(session: AsyncSession, household_id: uuid.UUID, *, firm_id: uuid.UUID, tax_year: str | None = None,
+                         with_tax: bool = False) -> dict | None:
     """What the performance card and the conversation read: the household's returns, each goal's and each held scheme's.
     None if the household is not this firm's."""
     result = await performance.household_performance(session, household_id, firm_id=firm_id)
@@ -490,6 +492,11 @@ async def household_view(session: AsyncSession, household_id: uuid.UUID, *, firm
     result["goals"] = await goal_returns(session, household_id, account_ids, whole, firm_id=firm_id)
     result["schemes"] = await scheme_returns(session, account_ids, firm_id=firm_id, household_suppressed=result["suppressed"])
     result["conventions"] = CONVENTIONS
+    # Net of fees and, for a reader entitled to it, each taxpayer's realised tax (B-508).
+    from app.aurea_core import net_returns
+
+    result["after_costs"] = await net_returns.after_costs(session, household_id, firm_id=firm_id, tax_year=tax_year,
+                                                          with_tax=with_tax)
     return result
 
 

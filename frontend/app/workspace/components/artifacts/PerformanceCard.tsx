@@ -1,5 +1,6 @@
 import { windowChips, type WindowDisclosures } from "@/lib/performanceWindow";
 import { BenchmarkChips, type BenchmarkComparison } from "./BenchmarkCard";
+import { NetFigures, type AfterCosts } from "./NetFigures";
 import {
   GoalReturns, HouseholdReturns, SchemeReturns,
   type GoalReturn, type ReturnBlock, type ReturnPolicyStands, type SchemeReturn,
@@ -52,6 +53,8 @@ interface PerformancePayload {
   return_policy?: ReturnPolicyStands | null;
   goals?: GoalReturn[];
   schemes?: SchemeReturn[];
+  /** Net of fees and each taxpayer's realised tax (B-508). */
+  after_costs?: AfterCosts | null;
 }
 
 function pct(n: number | null | undefined, signed = false) {
@@ -87,7 +90,7 @@ export function PerformanceCard({ result }: { result: PerformancePayload }) {
   const max = Math.max(0.0001, ...result.periods.map((p) => Math.abs(p.return)));
   const chips: { text: string; warn?: boolean }[] = [
     { text: "Securities only" },
-    { text: "Gross of fees" },
+    { text: result.after_costs ? "Gross of fees unless marked net" : "Gross of fees" },
     { text: "No deposits or withdrawals recorded" },
   ];
   if (d.synthetic_price_symbols.length) chips.push({ text: `Synthetic price: ${d.synthetic_price_symbols.join(", ")}`, warn: true });
@@ -170,6 +173,11 @@ export function PerformanceCard({ result }: { result: PerformancePayload }) {
         </>
       )}
 
+      {result.after_costs && (
+        <div className="border-t border-border-soft">
+          <NetFigures costs={result.after_costs} />
+        </div>
+      )}
       {!!result.goals?.length && (
         <div className="border-t border-border-soft">
           <GoalReturns goals={result.goals} />

@@ -1,5 +1,6 @@
 import { money } from "@/lib/format";
 import { reviewDay } from "./ReviewsCard";
+import { TaxByTaxpayer } from "./NetFigures";
 
 /** The settlement chip, with the recorded holidays the day passed over beside it (B-468). */
 export function SettlementChip({ t }: { t: any }) {
@@ -95,6 +96,11 @@ export function TaxDocumentsCard({ result }: { result: any }) {
               <span className={`chip ${e.status === "received" ? "text-ok" : e.status === "overdue" ? "text-crit" : "text-ink-muted"}`}>{e.status}</span>
             </div>
           ))}
+        </div>
+      )}
+      {result.by_taxpayer && (
+        <div className="border-t border-border-soft">
+          <TaxByTaxpayer tax={result.by_taxpayer} />
         </div>
       )}
     </div>

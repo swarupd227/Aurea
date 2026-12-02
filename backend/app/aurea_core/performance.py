@@ -342,8 +342,8 @@ async def performance_for_accounts(
     """TWR, MWR and attribution for the combined securities held in these accounts (`shares`: pro-rata parts of them).
     `with_flows` also returns `flows`, every dated amount the money-weighted return is struck on as the investor sees it,
     and `part_history`, why a figure over this window would not stand on the whole of what was held and moved (B-507)."""
-    def extra(flows=(), part=()) -> dict:
-        return {"flows": list(flows), "part_history": list(part)} if with_flows else {}
+    def extra(flows=(), part=(), monthly=()) -> dict:
+        return {"flows": list(flows), "part_history": list(part), "monthly": list(monthly)} if with_flows else {}
 
     if not account_ids:
         return {**_empty(), **extra()}
@@ -493,6 +493,7 @@ async def performance_for_accounts(
         return i.asset_class if i and i.asset_class else "multi_asset"
 
     periods: list[dict] = []
+    monthly: list[dict] = []
     factor = 1.0
     contribution: dict[str, float] = defaultdict(float)
     class_factor: dict[str, float] = defaultdict(lambda: 1.0)
@@ -556,6 +557,7 @@ async def performance_for_accounts(
             if cdenom > _EPS:
                 class_factor[cls] *= 1.0 + (c["vb"] - c["va"] - c["f"] + c["inc"]) / cdenom
         factor *= 1.0 + r
+        monthly.append({"start": a.isoformat(), "end": b.isoformat(), "return": r, "base": denom})    # for net of fees
 
         if not started:
             dated.extend([(a, -va, "opening"), *moved])
@@ -637,7 +639,7 @@ async def performance_for_accounts(
 
     return {
         **boundaries,
-        **extra(({"on": d.isoformat(), "amount": round(amount, 2), "kind": kind} for d, amount, kind in dated), part),
+        **extra(({"on": d.isoformat(), "amount": round(amount, 2), "kind": kind} for d, amount, kind in dated), part, monthly),
         "twr": round(factor - 1.0, 4), "mwr": mwr,
         "start": periods[0]["start"], "end": periods[-1]["end"], "months": len(periods),
         "periods": periods, "start_value": periods[0]["start_value"],

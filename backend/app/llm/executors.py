@@ -764,20 +764,29 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
 
         household_id = _parse_uuid(inputs.get("household_id") or "", "household_id")
         # The household's XIRR and TWRR, labelled, with each goal's and each held scheme's (B-507).
-        result = await return_measures.household_view(self.session, household_id, firm_id=self.firm_id)
+        from app.aurea_core import gain_budget, net_returns
+
+        try:
+            result = await return_measures.household_view(
+                self.session, household_id, firm_id=self.firm_id, tax_year=inputs.get("tax_year"),
+                with_tax=self.role in gain_budget.READERS)
+        except gain_budget.GainBudgetError as exc:
+            raise ExecutorError(str(exc))
         if result is None:
             raise ExecutorError(f"Household {household_id} not found or access denied")
 
         d = result["disclosures"]
-        measured = return_measures.message(result, await self.session.get(Firm, self.firm_id))
+        firm = await self.session.get(Firm, self.firm_id)
+        measured = return_measures.message(result, firm)
+        costs = net_returns.message(result["after_costs"], firm)
         if result["twr"] is None and not result["suppressed"]:
             result["message"] = " ".join([
                 "Performance could not be measured - there is not enough price history on file "
                 "for this household's holdings.", *(f"{n[0].upper()}{n[1:]}." for n in performance.window_notes(d)),
-                *measured[1:]])
+                *measured[1:], *costs])
             return result
 
-        notes = ["securities only", "gross of fees", "no deposits or withdrawals recorded"]
+        notes = ["securities only", "gross of fees unless it says net", "no deposits or withdrawals recorded"]
         if d["synthetic_price_symbols"]:
             notes.append("synthetic prices: " + ", ".join(d["synthetic_price_symbols"]))
         if d["unpriced_flat_symbols"]:
@@ -796,7 +805,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                 beside.append(f"The benchmark and alpha are for the whole window, not a year's rate; the whole-window "
                               f"time-weighted return is {result['twr']:+.1%}.")
             beside.append(performance.benchmark_note(result))
-        result["message"] = " ".join([*measured, "(" + "; ".join(notes) + ").", *beside])
+        result["message"] = " ".join([*measured, "(" + "; ".join(notes) + ").", *beside, *costs])
         return result
 
     async def read_private_valuations(self, inputs: dict[str, Any]) -> dict[str, Any]:
@@ -2671,10 +2680,15 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             raise ExecutorError("tax_year must be a year.")
         if inputs.get("household_id"):
             household_id = _parse_uuid(inputs["household_id"], "household_id")
-            result = await tax_documents.for_household(self.session, household_id, firm_id=self.firm_id, tax_year=year)
+            from app.aurea_core import gain_budget
+
+            result = await tax_documents.for_household(self.session, household_id, firm_id=self.firm_id, tax_year=year,
+                                                       by_taxpayer=self.role in gain_budget.READERS)
             if result is None:
                 raise ExecutorError(f"Household {household_id} not found or access denied")
             result["message"] = f"{result['household']}, {result['tax_year_label']}: {result['received']} received, {result['awaited']} awaited, {result['overdue']} overdue. This is a summary from the book, not the official form."
+            if result.get("by_taxpayer"):
+                result["message"] += tax_documents.taxpayer_message(result, await self.session.get(Firm, self.firm_id))
             return result
         result = await tax_documents.for_firm(self.session, self.firm_id, tax_year=year)
         s = result["summary"]

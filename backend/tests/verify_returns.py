@@ -363,7 +363,7 @@ async def policy(Session) -> None:
         check("  no other figure leaks it", (r["twr"], r["mwr"], r["periods"], r["attribution"], r["alpha"]),
               (None, None, [], [], None))
         check("  the policy is named", (r["return_policy"]["min_months"], r["return_policy"]["recorded_by"]), (12, "compliance"))
-        route = await core_api.household_performance(home.id, firm=b.firm, db=s)
+        route = await core_api.household_performance(home.id, user=User(role=UserRole.ADVISER), firm=b.firm, db=s)
         check("the page's route reads the same", (route["returns"]["money"]["status"], route["twr"]), ("suppressed", None))
         said = (await adviser.read_performance({"household_id": str(home.id)}))["message"]
         check("the conversation says suppressed and gives no figure", ("suppressed" in said, "5.00%" in said, "Alpha" in said.split("(")[0]),

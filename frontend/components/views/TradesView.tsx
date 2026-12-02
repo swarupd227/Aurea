@@ -3,6 +3,7 @@
 import { Card, Empty, ErrorState, SkeletonList } from "@/components/ui";
 import { money, firmLocale } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
+import { TaxByTaxpayer } from "@/app/workspace/components/artifacts/NetFigures";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 import { NavChips, SettlementChip } from "@/app/workspace/components/artifacts/TradesCard";
 import { TransactionRegisterSection } from "./TransactionRegisterSection";
@@ -85,11 +86,14 @@ export function TaxDocumentsView({ household = null }: { household?: string | nu
             <Card key={r.household_id} className="overflow-hidden p-0">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-soft px-4 py-2.5">
                 <div className="text-sm text-ink">{r.household}</div>
-                <div className="flex flex-wrap gap-1.5">
-                  <span className="chip text-ink-muted">held a year or less {money(r.realised.short)}</span>
-                  <span className="chip text-ink-muted">longer {money(r.realised.long)}</span>
-                </div>
+                {!r.by_taxpayer && (
+                  <div className="flex flex-wrap gap-1.5">
+                    <span className="chip text-ink-muted">held a year or less {money(r.realised.short)}</span>
+                    <span className="chip text-ink-muted">longer {money(r.realised.long)}</span>
+                  </div>
+                )}
               </div>
+              {r.by_taxpayer && <TaxByTaxpayer tax={r.by_taxpayer} />}
               <div className="divide-y divide-border-soft">
                 {r.expected.map((e: any, i: number) => (
                   <div key={i} className="flex flex-wrap items-center gap-1.5 px-4 py-2" title={e.document ?? undefined}>

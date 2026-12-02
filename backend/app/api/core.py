@@ -11,6 +11,7 @@ from app.aurea_core import behavioural, firm_time, goal_tradeoff, planning, regu
 from app.aurea_core.graph import household_brain, list_households
 from app.core.db import get_db
 from app.core.security import get_current_user, staff_user
+from app.models.identity import User
 from app.models.tenant import Firm
 
 router = APIRouter(prefix="/api/core", tags=["core"], dependencies=[Depends(staff_user)])
@@ -173,13 +174,18 @@ async def household_wash_sale_calendar(
 
 @router.get("/households/{household_id}/performance")
 async def household_performance(
-    household_id: uuid.UUID, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)
+    household_id: uuid.UUID, tax_year: str | None = None, user: User = Depends(staff_user),
+    firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)
 ):
     """XIRR and TWRR for a household's securities, each goal's and each held scheme's, with attribution and what the
     figures do and do not cover (`aurea_core/performance.py`, `return_measures.py`). The conversation reads the same."""
-    from app.aurea_core import return_measures
+    from app.aurea_core import gain_budget, return_measures
 
-    result = await return_measures.household_view(db, household_id, firm_id=firm.id)
+    try:
+        result = await return_measures.household_view(db, household_id, firm_id=firm.id, tax_year=tax_year,
+                                                      with_tax=user.role in gain_budget.READERS)
+    except gain_budget.GainBudgetError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     if result is None:
         raise HTTPException(status_code=404, detail="Household not found")
     return result

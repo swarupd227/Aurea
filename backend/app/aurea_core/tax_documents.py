@@ -144,7 +144,17 @@ def _last_year(market, today: date) -> int:
     return (markets.tax_year(market, today)["start"].year if market else today.year) - 1
 
 
-async def for_household(session: AsyncSession, household_id: uuid.UUID, *, firm_id: uuid.UUID, tax_year: int | None = None) -> dict | None:
+def taxpayer_message(view: dict, firm: Firm) -> str:
+    say = markets.money_for(firm)
+    rows = view["by_taxpayer"]["taxpayers"]
+    return "".join(f" {t['taxpayer']}: net realised {say(t['net_realised'])}"
+                   + (f", exemption used {say(t['exemption']['used'])}" if t["exemption"] else "")
+                   + (", tax not assessed" if t["estimated_tax"]["amount"] is None else f", estimated tax {say(t['estimated_tax']['amount'])}")
+                   + (f" ({'; '.join(t['needs'])})" if t["needs"] else "") + "." for t in rows)
+
+
+async def for_household(session: AsyncSession, household_id: uuid.UUID, *, firm_id: uuid.UUID, tax_year: int | None = None,
+                        by_taxpayer: bool = False) -> dict | None:
     household = await session.get(Household, household_id)
     if household is None or household.firm_id != firm_id:
         return None
@@ -154,7 +164,16 @@ async def for_household(session: AsyncSession, household_id: uuid.UUID, *, firm_
     accounts, owners = await _accounts(session, firm_id)
     mine = [a for a in accounts.values() if owners.get(a.mandate_id) == household_id]
     received = (await session.execute(select(TaxDocument).where(TaxDocument.household_id == household_id))).scalars().all()
-    return {**await household_year(session, firm, household, year, today, mine, received), "as_of": today.isoformat(), "not_the_official_form": True}
+    out = {**await household_year(session, firm, household, year, today, mine, received), "as_of": today.isoformat(), "not_the_official_form": True}
+    # India reads gains taxpayer by taxpayer and by holding class, never as the household's year-split (B-508).
+    from app.aurea_core import harvest_guard
+
+    if by_taxpayer and harvest_guard.applies(firm, household.values) and date(year, 4, 1) <= today:
+        from app.aurea_core import net_returns
+
+        out["by_taxpayer"] = await net_returns.realised_tax(session, firm, household, tax_year=f"{year}-{(year + 1) % 100:02d}",
+                                                            today=today)
+    return out
 
 
 async def for_firm(session: AsyncSession, firm_id: uuid.UUID, *, tax_year: int | None = None) -> dict:

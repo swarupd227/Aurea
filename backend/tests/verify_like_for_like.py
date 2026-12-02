@@ -264,7 +264,7 @@ async def run() -> None:
             adviser = ToolExecutors(s, users[UserRole.ADVISER].id, UserRole.ADVISER, firm.id)
             said = (await adviser.read_performance({"household_id": str(hh.id)}))["message"]
             check("the conversation says so", ("price only" in said, "No alpha" in said), (True, True))
-            route = await core_api.household_performance(hh.id, firm=firm, db=s)
+            route = await core_api.household_performance(hh.id, user=User(role=UserRole.ADVISER), firm=firm, db=s)
             check("the page's route reads the same", (route["alpha"], route["benchmark"]["basis"]), (None, "price_only"))
 
             print("\n=== B-503: only a recorded total return carries alpha ===")
