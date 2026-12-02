@@ -184,7 +184,9 @@ async def apply(session: AsyncSession, firm, entries: list[dict], as_of: date) -
         # A mandate can have more than one part here (old terms' last days, new terms' first): its yearly charge and its
         # assets are read once, from the terms still running.
         terms, one = _one_per_mandate(rows)
-        yearly = sum(e["amount"] * e["periods_per_year"] / e["period_fraction"] for e in terms if e["period_fraction"]) if running else 0.0
+        # The yearly fee as billing worked it: annualising a rounded part-period amount can miss by cents, and a day decides which.
+        yearly = sum(e["yearly_fee"] if e.get("yearly_fee") is not None else e["amount"] * e["periods_per_year"] / e["period_fraction"]
+                     for e in terms if e["period_fraction"]) if running else 0.0
         aua = sum(a["securities"] for e in one for a in e["accounts"])
         modes = {(e.get("schedule") or {}).get("fee_type") for e in one}
         household_ids = sorted({uuid.UUID(e["household_id"]) for e in rows})

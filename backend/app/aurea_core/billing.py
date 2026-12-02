@@ -530,6 +530,8 @@ async def _calculate(session: AsyncSession, firm_id: uuid.UUID, as_of: date,
                 "aua_basis": r.get("aua_basis"),
                 "group_value": round(group_value, 2) if len(members) > 1 else None,
                 "annual_fee": calc["annual_fee"] if calc and arr.id in unrounded else None,
+                # This mandate's own share of a year, before a part period and its rounding: what SEBI's cap reads.
+                "yearly_fee": round(calc["annual_fee"] * r["value"] / group_value, 6) if calc and arr.id in unrounded else None,
                 "effective_bps": calc["effective_bps"] if calc and arr.id in unrounded else None,
                 "breakdown": calc["breakdown"] if calc and arr.id in unrounded else [],
                 "amount": amount,
