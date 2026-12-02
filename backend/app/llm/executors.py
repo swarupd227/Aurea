@@ -34,6 +34,7 @@ from app.llm.price_history_executors import PriceHistoryExecutors
 from app.llm.benchmark_executors import BenchmarkExecutors
 from app.llm.return_executors import ReturnPolicyExecutors
 from app.llm.report_release_executors import ReportReleaseExecutors
+from app.llm.report_pack_executors import ReportPackExecutors
 from app.llm.gain_budget_executors import GainBudgetExecutors
 from app.llm.frictions_executors import FrictionExecutors
 from app.llm.stp_executors import StpExecutors
@@ -142,7 +143,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, ReportPackExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -446,6 +447,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._return_policy_map(),
             # Report release checks, outliers, restatements and delivery (B-513): app/llm/report_release_executors.py.
             **self._report_release_map(),
+            # The quarterly pack's template and disclosure blocks (B-512): app/llm/report_pack_executors.py.
+            **self._report_pack_map(),
             # The annual gain budget per taxpayer (B-433): app/llm/gain_budget_executors.py.
             **self._gain_budget_map(),
             # Exit loads, STT and the 12-month boundary (B-434): app/llm/frictions_executors.py.
@@ -5946,7 +5949,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return card(await self._proposal_preview(rec, action, note))
         if str(rec.status) != "proposed":
             raise ExecutorError(f"Already {rec.status}")
-        from app.aurea_core import plan_summary, report_basis, report_release
+        from app.aurea_core import plan_summary, quarterly_pack, report_basis, report_release
         from app.core import decision_rights
 
         # Who may take this decision on a report is said before its card, whichever report it is (B-499).
@@ -5980,7 +5983,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             ("Report", report.title), ("Client", household.name if household else None), ("Period", report.period),
             ("Figures as of", f"{old['as_of']} · {old['days']} day(s) old" if old["as_of"] else "Not recorded"),
             ("Stale", f"{old['days']} days old · over {old['stale_after_days']} · redraft first" if old["stale"] else None),
-            *report_basis.card_rows(report.data),
+            *report_basis.card_rows(report.data), *quarterly_pack.card_rows(report.data),
             *(await report_release.card_rows(self.session, await self._firm(), report)
               if action in ("approve", "modify") else []),          # B-513
             ("Decision", "Approve, and the client can read it" if action == "approve" else action.title()),
@@ -6075,6 +6078,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         if tool_key in ("accept_report_prices", "record_return_band", "disposition_return_outlier", "restate_report",
                         "record_report_delivery"):
             return rows(*await self._report_release_preview(tool_key, inputs))
+        if tool_key in ("record_pack_template", "record_pack_disclosure"):
+            return rows(*await self._report_pack_preview(tool_key, inputs))
         if tool_key == "record_return_policy":
             return rows(*await self._return_policy_preview(inputs))
         if tool_key == "record_program_selection":

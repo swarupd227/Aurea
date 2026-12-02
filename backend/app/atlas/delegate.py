@@ -15,6 +15,7 @@ from app.models.graph import Household, LegalEntity, Mandate, Person
 INTENTS = [
     (("rebalance", "drift", "rebalanc", "trade", "trim", "tax-loss", "harvest"), AgentKey.DRIFT_REBALANCING, "mandate"),
     (("meeting", "prep", "brief", "agenda"), AgentKey.MEETING_PREP, "household"),
+    (("quarterly pack", "quarter pack", "client pack", "quarterly client pack"), AgentKey.QUARTERLY_PACK, "household"),
     (("plan summary", "summary of the plan", "summarise the plan", "summarize the plan"), AgentKey.PLAN_SUMMARY, "household"),
     (("report", "commentary", "performance", "review note", "statement"), AgentKey.RESEARCH_REPORTING, "household"),
     (("outreach", "reassure", "care", "volatility", "check in", "check-in", "retention"), AgentKey.CLIENT_CARE, "household"),

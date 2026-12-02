@@ -98,7 +98,8 @@ PLAN_SUMMARY_DECIDERS: frozenset[UserRole] = frozenset({UserRole.ADVISER})
 
 # Agents whose approved proposals publish a portfolio review to a client (B-499). Publishing is the adviser's, the
 # household's recorded one; the people who work on reports, and compliance, may dismiss a draft or withdraw one.
-PORTFOLIO_REVIEW_AGENTS: frozenset[str] = frozenset({AgentKey.RESEARCH_REPORTING.value})
+# The quarterly client pack (B-512) is published on the same terms.
+PORTFOLIO_REVIEW_AGENTS: frozenset[str] = frozenset({AgentKey.RESEARCH_REPORTING.value, AgentKey.QUARTERLY_PACK.value})
 PORTFOLIO_REVIEW_APPROVERS: frozenset[UserRole] = frozenset({UserRole.ADVISER})
 PORTFOLIO_REVIEW_STOPPERS: frozenset[UserRole] = frozenset({
     UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.RESEARCH_CIO, UserRole.COMPLIANCE})

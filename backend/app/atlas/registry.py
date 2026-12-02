@@ -45,6 +45,7 @@ def build_registry() -> dict[AgentKey, BaseAgent]:
     # Distribution
     from app.agents.product_match import ProductMatchAgent
     from app.agents.plan_summary import PlanSummaryAgent
+    from app.agents.quarterly_pack import QuarterlyPackAgent
     # India research (B-446)
     from app.agents.scheme_watch import SchemeWatchAgent
 
@@ -87,6 +88,7 @@ def build_registry() -> dict[AgentKey, BaseAgent]:
         # Distribution
         ProductMatchAgent(),
         PlanSummaryAgent(),
+        QuarterlyPackAgent(),
         SchemeWatchAgent(),
     ]
     return {a.key: a for a in agents}

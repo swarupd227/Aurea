@@ -7,6 +7,7 @@ import { AllocationDonut } from "@/components/Charts";
 import { getUser } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { ReportBasisChips } from "@/components/ReportBasis";
+import { PackSections } from "@/components/PackSections";
 
 /** One report published to the client. Its sections are the report's own published text. */
 export default function CanvasReport() {
@@ -33,6 +34,7 @@ export default function CanvasReport() {
             {r.data?.allocation && (
               <div className="mt-6 border-b border-border-soft pb-6"><AllocationDonut data={r.data.allocation} size={160} /></div>
             )}
+            {r.data?.pack && <div className="mt-6 border-b border-border-soft pb-6"><PackSections pack={r.data.pack} /></div>}
             <div className="mt-6 space-y-6">
               {r.sections?.map((s: any, i: number) => (
                 <section key={i}>

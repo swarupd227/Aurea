@@ -133,6 +133,8 @@ class AgentKey(StrEnum):
     PRODUCT_MATCH = "product_match"
     # The plan of record's client summary (B-196)
     PLAN_SUMMARY = "plan_summary"
+    # The quarterly client pack (B-512, aurea_core/quarterly_pack.py).
+    QUARTERLY_PACK = "quarterly_pack"
     # India: watch triggers on the research file (B-446)
     SCHEME_WATCH = "scheme_watch"
 

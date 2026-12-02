@@ -158,6 +158,13 @@ CATALOGUE: dict[str, dict] = {
         "checkpoint": "The household's adviser approves before the client can read it; approving checks the plan is "
                       "still the current one, and records no delivery.",
     },
+    AgentKey.QUARTERLY_PACK: {
+        "name": "Quarterly Client Pack", "stage": "Advise & engage",
+        "default_tier": AutonomyTier.TIER_1, "subject": "household",
+        "senses": "The last finished quarter: returns, goals, allocation against policy, fees and realised gains on file.",
+        "acts": "Freezes those figures into a draft pack, each with its source and day; no model writes it.",
+        "checkpoint": "The household's recorded adviser approves it before the client reads it; compliance may stop it.",
+    },
     AgentKey.DRIFT_REBALANCING: {
         "name": "Drift & Tax-Managed Rebalancing", "stage": "Manage & optimise",
         "default_tier": AutonomyTier.TIER_2, "subject": "mandate", "lighthouse": True,

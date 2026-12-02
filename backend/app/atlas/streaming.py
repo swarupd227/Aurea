@@ -33,6 +33,7 @@ THINK_LABELS = {
     "warm_introduction": "Tracing who the firm knows who knows each prospect",
     "product_match": "Reading each client against the product's target market",
     "scheme_watch": "Reading each thesis's triggers against the recorded facts",
+    "quarterly_pack": "Freezing the quarter's figures into the client pack",
     "plan_summary": "Setting out the client's plan summary from the plan of record's frozen figures",
 }
 

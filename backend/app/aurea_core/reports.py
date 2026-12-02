@@ -30,7 +30,7 @@ LIST_LIMIT = 200
 _AGENT = AgentKey.RESEARCH_REPORTING.value
 # The agents that draft a client report and propose it: the portfolio review, and the plan summary (B-196), which is
 # drafted from the plan of record alone (plan_summary.py). Each keeps its own draft per household.
-REPORT_AGENTS: tuple[str, ...] = (_AGENT, AgentKey.PLAN_SUMMARY.value)
+REPORT_AGENTS: tuple[str, ...] = (_AGENT, AgentKey.PLAN_SUMMARY.value, AgentKey.QUARTERLY_PACK.value)
 _PUBLISHED = (RecommendationStatus.APPROVED.value, RecommendationStatus.MODIFIED.value,
               RecommendationStatus.EXECUTED.value)
 
@@ -73,9 +73,13 @@ def client_text(report: ClientReport, *, disclosure: bool = True) -> str:
     submitted for and cited against (B-332), so it is built one way only. With `disclosure` off, the firm's own recorded disclosure words are left out:
     what compliance wrote does not make a report promotional."""
     parts = [report.title or ""]
-    words = None if disclosure else ((report.data or {}).get("disclosure") or {}).get("words")
+    data = report.data or {}
+    words: set[str] = set()
+    if not disclosure:     # the firm's words, and a quarterly pack's approved blocks (B-512)
+        words = {w for w in [(data.get("disclosure") or {}).get("words"),
+                             *(b["words"] for b in (data.get("pack") or {}).get("block_words", []))] if w}
     for sec in report.sections or []:
-        if isinstance(sec, dict) and not (words and sec.get("body") == words):
+        if isinstance(sec, dict) and sec.get("body") not in words:
             parts.append(f"{sec.get('heading') or ''}\n{sec.get('body') or ''}".strip())
     return "\n\n".join(p for p in parts if p).strip()
 
@@ -108,9 +112,10 @@ async def release_refusal(session: AsyncSession, firm, report: ClientReport) -> 
     """Why this draft may not be published to its client, or None."""
     if invented_view(report):
         return ("This draft carries a house view nobody recorded (text written when no model was available). Redraft the report.")
-    from app.aurea_core import report_release
+    from app.aurea_core import quarterly_pack, report_release
 
-    return (report_basis.release_refusal(firm, report.data) or await promotion_refusal(session, firm, report)
+    return (report_basis.release_refusal(firm, report.data) or await quarterly_pack.release_refusal(session, firm, report.data)
+            or await promotion_refusal(session, firm, report)
             or await report_release.refusal(session, firm, report))     # B-513: a synthetic, stale or missing price
 
 

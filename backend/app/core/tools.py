@@ -4478,6 +4478,48 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.PORTFOLIO_TEAM, UserRole.RESEARCH_CIO},
     ),
 
+    "read_pack_setup": Tool(
+        key="read_pack_setup",
+        name="Read Quarterly Pack Setup",
+        speaking_agent="astra",
+        description="The quarterly client pack's template (which sections a new draft carries) and the firm's recorded disclosure blocks with their versions. A pack is drafted by running quarterly_pack on a household.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[],
+        output=ToolOutput("object", "The pack template and disclosure blocks"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.RESEARCH_CIO, UserRole.COMPLIANCE,
+                       UserRole.BRANCH_LEADER, UserRole.ADMIN},
+    ),
+
+    "record_pack_template": Tool(
+        key="record_pack_template",
+        name="Record Quarterly Pack Template",
+        speaking_agent="astra",
+        description="Record which sections new quarterly client packs carry, in order, from: returns, goals, allocation, fees, gains. Packs already drafted or published are unchanged. Take the sections and reason from the user.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this pack template?",
+        inputs=[ToolInput("sections", "string", "The section keys in order, comma separated", required=True),
+                ToolInput("reason", "string", "Why, in the user's words", required=True)],
+        output=ToolOutput("object", "The pack setup with the record made"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+
+    "record_pack_disclosure": Tool(
+        key="record_pack_disclosure",
+        name="Record Pack Disclosure Block",
+        speaking_agent="astra",
+        description="Record or withdraw an approved disclosure block that every new quarterly client pack carries, exactly as compliance gives the words: never write or reword them. A new version replaces the block of the same key.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this disclosure block?",
+        inputs=[ToolInput("key", "string", "The block's short name, for example past_performance", required=True),
+                ToolInput("title", "string", "Its heading; may be left out when changing an existing block", required=False),
+                ToolInput("words", "string", "The words exactly as given; not needed to withdraw", required=False),
+                ToolInput("withdraw", "string", "true to withdraw the block", required=False),
+                ToolInput("reason", "string", "Why, in the user's words", required=True)],
+        output=ToolOutput("object", "The pack setup with the record made"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+
     "read_return_policy": Tool(
         key="read_return_policy",
         name="Read Return Policy",
@@ -6644,7 +6686,8 @@ TOOLS: dict[str, Tool] = {
             "only by approving its proposal (recommendation_id) with decide_recommendation. A draft whose proposal was "
             "dismissed, or that has none, cannot be published: draft a fresh one by running research_reporting on the "
             "household, or plan_summary for a plan summary (kind plan_summary), which is drafted from the plan of "
-            "record's frozen figures alone and approved only by the client's adviser."
+            "record's frozen figures alone and approved only by the client's adviser. A quarterly client pack (kind "
+            "quarterly_pack) is drafted by running quarterly_pack on the household."
         ),
         change_state=ToolChangeState.NO,
         confirmation=None,

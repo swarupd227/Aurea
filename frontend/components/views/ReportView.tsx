@@ -16,6 +16,7 @@ import { ViewHeader, chip } from "./ViewHeader";
 import { ReportBasisChips } from "@/components/ReportBasis";
 import { ReportState } from "./ReportsView";
 import { ReportReleaseCard } from "@/app/workspace/components/artifacts/ReportReleaseCard";
+import { PackSections } from "@/components/PackSections";
 import { firmLocale } from "@/lib/format";
 
 /** One client report, as the client would read it, and what can happen to it next. A report reaches
@@ -42,6 +43,10 @@ export function ReportView({ id }: { id: string }) {
   function redraft() {
     // A plan summary (B-196) is redrafted by its own agent, from the plan of record's frozen figures.
     const summary = r.kind === "plan_summary";
+    if (r.kind === "quarterly_pack") {
+      if (nav.say) return nav.say(withRef(`Draft the quarterly client pack for ${r.household_name} again.`, "household", r.household_id));
+      return runner.run({ agentKey: "quarterly_pack", subjectType: "household", subjectId: r.household_id, label: "Quarterly pack" });
+    }
     if (nav.say) return nav.say(withRef(summary ? `Draft the plan summary for ${r.household_name} again.` : `Draft a fresh client report for ${r.household_name}.`,
       "household", r.household_id));
     runner.run(summary ? { agentKey: "plan_summary", subjectType: "household", subjectId: r.household_id, label: "Plan summary" }
@@ -111,6 +116,7 @@ export function ReportView({ id }: { id: string }) {
             <AllocationDonut data={r.data.allocation} size={160} />
           </div>
         )}
+        {r.data?.pack && <div className="mb-5 border-b border-border-soft pb-5"><PackSections pack={r.data.pack} /></div>}
         <div className="space-y-5" data-testid="report-sections">
           {r.sections?.map((s: any, i: number) => (
             <section key={i}>

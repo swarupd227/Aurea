@@ -1,6 +1,7 @@
 import { titleCase } from "@/lib/format";
 import { CardHead, CardShell, Chip, obj } from "./CanvasCardParts";
 import { ReportBasisChips } from "@/components/ReportBasis";
+import { PackSections } from "@/components/PackSections";
 
 // One report published to the client (`read_my_report`): its title, period and what it covers. The
 // section bodies are the report's own prose and are not drawn on the card.
@@ -40,6 +41,7 @@ export function MyReportCard({ result }: { result: MyReportPayload }) {
           <ReportBasisChips basis={r.data.price_basis} disclosureRecorded={r.data.disclosure?.recorded} />
         </div>
       )}
+      {r.data?.pack && <div className="border-b border-border-soft px-3 py-2"><PackSections pack={r.data.pack} /></div>}
       {headings.length > 0 && (
         <ol className="divide-y divide-border-soft" data-testid="my-report-sections">
           {headings.map((h, i) => (

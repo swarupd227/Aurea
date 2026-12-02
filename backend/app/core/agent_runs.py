@@ -66,6 +66,7 @@ SUBJECT_REQUIRED: dict[AgentKey, str] = {
     AgentKey.DRIFT_REBALANCING: "mandate",
     AgentKey.RESEARCH_REPORTING: "household",
     AgentKey.PLAN_SUMMARY: "household",
+    AgentKey.QUARTERLY_PACK: "household",
     AgentKey.MEETING_PREP: "household",
     AgentKey.MEETING_COMPANION: "meeting",
     **{k: "onboarding_case" for k in CASE_AGENTS},
@@ -136,7 +137,7 @@ def forced_to_proposal(agent_key: str | AgentKey) -> bool:
             or key in decision_rights.DISTRIBUTION_AGENTS or key in decision_rights.PLAN_SUMMARY_AGENTS
             or key in decision_rights.RESEARCH_WATCH_AGENTS
             or key in decision_rights.OUTREACH_AGENTS
-            or key in (AgentKey.RESEARCH_REPORTING.value, AgentKey.PROTECTION_PLANNING.value))
+            or key in (AgentKey.RESEARCH_REPORTING.value, AgentKey.PROTECTION_PLANNING.value, AgentKey.QUARTERLY_PACK.value))
 
 
 def acts_on_its_own(agent_key: str | AgentKey, tier: str) -> bool:

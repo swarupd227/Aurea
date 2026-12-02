@@ -172,3 +172,5 @@ from app.models import return_policy  # noqa: F401,E402
 from app.models import fee_review  # noqa: F401,E402
 # Release checks on client reports, restatements and delivery evidence (B-513).
 from app.models import report_release  # noqa: F401,E402
+# The quarterly client pack's template versions and approved disclosure blocks (B-512).
+from app.models import report_pack  # noqa: F401,E402

@@ -83,6 +83,8 @@ _AGENTS = [
      "Reads each household's cover against what it would need if someone died, could not work or needed care, and puts a measured gap to a person. Approving adds a review task; it buys nothing and recommends no product."),
     ("plan_summary", "Plan Summary", "agent", "Head of Advice", "medium",
      "Sets out a client's plan summary from the plan of record's frozen figures alone, no model writing it, and proposes it. The client reads it only once their adviser approves; approving checks the plan is still current."),
+    ("quarterly_pack", "Quarterly Client Pack", "agent", "Head of Advice", "medium",
+     "Freezes a household's quarter figures from what is on file into a draft client pack, no model writing it, and proposes it. The client reads it only once their recorded adviser approves."),
     ("scheme_watch", "Scheme Watch", "agent", "Head of Research", "medium",
      "Reads each research thesis's triggers against recorded facts and puts what fired to research with the day it is to be decided by. Never trades; approving moves the shelf to watch, or records an exit where it is already closed."),
 ]
