@@ -162,7 +162,6 @@ reproduced). Build order: B-498, B-500 and B-501 first.
 
 | ID | Item | Where it stands | Size |
 |---|---|---|---|
-| B-508 | Net of fees, and realised tax beside the return | Not started. Estimates | M |
 | B-509 | Indian benchmarks from licensed data: tiers, mapping, a blend and total return series | Not started. Values: index provider and APMI licence | M |
 | B-512 | **Demo.** The quarterly client pack | Not started. Benchmark values: licence | L |
 | B-513 | Release checks, outliers, restatements and delivery evidence | Not started. Delivery statuses: vendor | M |
@@ -269,6 +268,7 @@ reproduced). Build order: B-498, B-500 and B-501 first.
 | B-522 | What the XIRR and TWRR build left: money held elsewhere has no XIRR, household returns ignore loaded price files, and, read from the code and not run, a freshly seeded fund household has one NAV and so likely reads XIRR "not assessed" (check before the demonstration data in B-516) | B-507 | 30 Nov, reported by the build |
 | B-523 | What the GST invoice build left: no GST on performance fee lines, the fee terms card shows a last part's "to bill" figure before GST, and the rate and its effect on SEBI's cap await counsel | B-506 | 30 Nov, reported by the build |
 | B-524 | What the yearly fee review left: the client's fee estimate still counts cash, the billing run's cap ignores reimbursements, no bill can be raised for an undercharge, no demonstration review is seeded (older bills read "not assessed"), and the assets-under-advice basis, part-year cap and GST await counsel | B-511 | 30 Nov, reported by the build |
+| B-525 | What the net-of-fees build left: goal and scheme returns stay before fees, no tax estimate before 2026-27, no demonstration data is seeded for it, and the screens have not been viewed | B-508 | 2 Dec, reported by the build |
 
 ## Parked until a client needs it
 
@@ -299,6 +299,7 @@ B-26 waits for a real custodian statement.
 
 | ID | Item | Proven so far |
 |---|---|---|
+| B-508 | Returns after fees beside the gross ones, each fee taken from cash counted once with the GST inside it said, and per taxpayer the realised gains by holding class, exemption used and a tax estimate | Built 2 Dec, merged locally, **not deployed**. Suite `verify_net_returns` 43. Unpaid bills are listed, not counted; research sees no tax. Left: B-525. No browser or real-model check |
 | B-506 | What was charged, on a proper invoice: dated, with the days covered, GST from a registration the administrator records, set-offs and refunds counting the tax, and every fee taken read by financial year (E14 and E15 were real; a rebill set off in a year was counted twice) | Built 30 Nov, merged locally, **not deployed**. Suite `verify_invoice_gst` 120. No registration recorded means no tax line; rate assumed and unreviewed. Left: B-523. No browser or real-model check |
 | B-511 | The fee file and the yearly recalculation: every family's year against agreement, mode and cap, variances a person dispositions, reimbursements from evidence, a "Yearly review" tab on Billing (E16 was real: the fee counted 4,400,000 where the cap read 4,000,000) | Built 30 Nov, merged locally, **not deployed**. Suite `verify_fee_review` 120. Cash leaves an adviser's fee base only once compliance records that basis; until then bills warn (the owner agreed on 2 Dec). A reimbursed bill cannot then be credited. Left: B-524. No browser or real-model check |
 | B-507 | XIRR and TWRR, both labelled, by household and goal with the gap and money moved, each held scheme's own return beside the client's, and a suppression policy compliance or research records (a money-weighted return that dropped flows in months measuring nothing is fixed: it read -60% on a gaining holding) | Built 30 Nov, merged locally, **not deployed**. Suite `verify_returns` 92 on the same code. No client tool, no net-of-fees return (B-508). Left: B-522. No browser or real-model check |
