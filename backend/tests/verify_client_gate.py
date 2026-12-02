@@ -34,7 +34,7 @@ from app.api import canvas, engage, studio
 from app.atlas import runtime, streaming
 from app.atlas.base import AgentContext, Subject
 from app.atlas.registry import get_agent
-from app.aurea_core import ad_approval, advisers, client_outreach, client_view, messages, reports
+from app.aurea_core import ad_approval, advisers, client_outreach, client_view, messages, report_release, reports
 from app.core import agent_runs, decision_rights
 from app.core.db import Base, utcnow
 from app.core.tools import TOOLS, tools_for_role
@@ -450,7 +450,14 @@ async def behaviour() -> None:
                 await s.commit()
                 rec = (await s.execute(select(Recommendation).where(Recommendation.agent_key == REPORTING.value, Recommendation.status == "proposed",
                                                                     Recommendation.subject_id == sharma.id))).scalars().one()
-                return rec, await s.get(ClientReport, uuid.UUID(rec.payload["report_id"]), populate_existing=True)
+                report = await s.get(ClientReport, uuid.UUID(rec.payload["report_id"]), populate_existing=True)
+                # Invented prices hold it until the household's adviser accepts them (B-513, verify_report_release).
+                if (await report_release.price_check(s, firm, report))["state"] == "held":
+                    theirs = await advisers.adviser_of(s, firm.id, sharma.id)
+                    await report_release.accept_prices(s, firm, theirs.role, user_id=theirs.id, by=theirs.full_name,
+                                                       report_id=report.id, reason="Demonstration prices, said in the report")
+                    await s.commit()
+                return rec, report
 
             def house(report):
                 return [x for x in report.sections if x["heading"] == "Positioning & house view"]

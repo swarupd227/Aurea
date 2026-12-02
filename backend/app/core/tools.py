@@ -6658,6 +6658,101 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.RESEARCH_CIO, UserRole.ADMIN},
     ),
 
+    "read_report_release": Tool(
+        key="read_report_release",
+        name="Read Report Release Checks",
+        speaking_agent="astra",
+        description="Release checks, restatements and delivery evidence for client reports. With report_id: that report's checks (prices, reconciliation, benchmark map, return outliers), its restatement and how it reached the client. With household_id: that household's return outliers. With neither: the firm's recorded return bands, its three measures, restatements and deliveries not proven. Only the price check holds a release.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[
+                ToolInput("report_id", "uuid", "One report, from read_reports", required=False),
+                ToolInput("household_id", "uuid", "One household's return outliers", required=False),],
+        output=ToolOutput("object", "Checks, restatement and delivery"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.BRANCH_LEADER,
+                       UserRole.COMPLIANCE, UserRole.RESEARCH_CIO, UserRole.OPERATIONS, UserRole.ADMIN},
+    ),
+
+    "accept_report_prices": Tool(
+        key="accept_report_prices",
+        name="Accept Report Prices",
+        speaking_agent="astra",
+        description="Accept the synthetic, stale or missing prices that hold a draft report, with the adviser's own reason. Only the household's recorded adviser. It publishes nothing; the report still needs its approval.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Accept these prices on this report?",
+        inputs=[
+                ToolInput("report_id", "uuid", "The report, from read_reports", required=True),
+                ToolInput("reason", "string", "Why the adviser accepts these prices, in their words", required=True),],
+        output=ToolOutput("object", "The release checks as they now stand"),
+        roles_required={UserRole.ADVISER},
+    ),
+
+    "record_return_band": Tool(
+        key="record_return_band",
+        name="Record Return Band",
+        speaking_agent="astra",
+        description="Record the band outside which a month's return is an outlier, for one model portfolio or every strategy without its own, with the reason. Take both ends and the reason from the user; never suggest a band.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this return band?",
+        inputs=[
+                ToolInput("strategy_id", "uuid", "The model portfolio, from read_report_release; empty for every strategy without its own band", required=False),
+                ToolInput("low_pct", "number", "Low end of a month's return, per cent", required=True),
+                ToolInput("high_pct", "number", "High end of a month's return, per cent", required=True),
+                ToolInput("reason", "string", "Why the firm sets it, in the user's words", required=True),],
+        output=ToolOutput("object", "The release checks as they now stand"),
+        roles_required={UserRole.COMPLIANCE, UserRole.RESEARCH_CIO},
+    ),
+
+    "disposition_return_outlier": Tool(
+        key="disposition_return_outlier",
+        name="Disposition Return Outlier",
+        speaking_agent="astra",
+        description="Record what a person found about a month outside its band: explained_flows, explained_market or to_correct. Take the mandate and month from read_report_release this turn. It changes no price, holding or ledger line.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this finding on the outlier?",
+        inputs=[
+                ToolInput("household_id", "uuid", "The household", required=True),
+                ToolInput("mandate_id", "uuid", "The outlier's mandate_id", required=True),
+                ToolInput("month_end", "string", "The outlier's month_end, YYYY-MM-DD", required=True),
+                ToolInput("disposition", "string", "explained_flows, explained_market or to_correct", required=True),
+                ToolInput("note", "string", "What was found, in the user's words", required=True),],
+        output=ToolOutput("object", "The release checks as they now stand"),
+        roles_required={UserRole.ADVISER, UserRole.PORTFOLIO_TEAM, UserRole.OPERATIONS},
+    ),
+
+    "restate_report": Tool(
+        key="restate_report",
+        name="Restate Report",
+        speaking_agent="astra",
+        description="Record that a report the client received was wrong: its restatement tier (1, 2 or 3, as the firm defines them) and the cause, both from the user. The released report is kept as it was. It withdraws and sends nothing: withdraw_report and a fresh draft are separate steps.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this restatement?",
+        inputs=[
+                ToolInput("report_id", "uuid", "The report, from read_reports", required=True),
+                ToolInput("tier", "number", "The firm's tier: 1, 2 or 3", required=True),
+                ToolInput("cause", "string", "The cause, in the user's words", required=True),],
+        output=ToolOutput("object", "The release checks as they now stand"),
+        roles_required={UserRole.ADVISER, UserRole.COMPLIANCE},
+    ),
+
+    "record_report_delivery": Tool(
+        key="record_report_delivery",
+        name="Record Report Delivery",
+        speaking_agent="astra",
+        description="Record from its evidence how a published report reached the client: channel (email, whatsapp, post, hand), the status the evidence reports (sent, delivered, read, bounced, failed), the date, who it went to and the evidence. It sends nothing. Only delivered or read counts as proof.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this delivery evidence?",
+        inputs=[
+                ToolInput("report_id", "uuid", "The report, from read_reports", required=True),
+                ToolInput("channel", "string", "email, whatsapp, post or hand", required=True),
+                ToolInput("status", "string", "sent, delivered, read, bounced or failed", required=True),
+                ToolInput("on_date", "string", "The date the evidence reports, YYYY-MM-DD", required=True),
+                ToolInput("recipient", "string", "Who it went to", required=True),
+                ToolInput("evidence", "string", "A message id, receipt or courier reference", required=True),],
+        output=ToolOutput("object", "The release checks as they now stand"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS},
+    ),
+
     "withdraw_report": Tool(
         key="withdraw_report",
         name="Withdraw Report",

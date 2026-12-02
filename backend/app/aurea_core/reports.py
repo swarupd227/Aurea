@@ -5,7 +5,7 @@ approving that proposal, and leaves one way, that proposal being rolled back. So
 publishes anything: a report is read together with its newest proposal, which says what can happen
 to it next. Everything is firm-scoped: a report from another firm reads as not found. `release_refusal` is why a
 draft may not reach its client: a house view nobody recorded, nothing saying what it rests on (report_basis.py), a
-promise of return, or a promotional text with no approval. `approver_refusal` is who may publish it: the household's
+promise of return, a promotional text with no approval, or a price nobody accepted (report_release.py, B-513). `approver_refusal` is who may publish it: the household's
 recorded adviser (B-499). Both are asked before an approval is spent and again as the report is published.
 """
 from __future__ import annotations
@@ -108,7 +108,10 @@ async def release_refusal(session: AsyncSession, firm, report: ClientReport) -> 
     """Why this draft may not be published to its client, or None."""
     if invented_view(report):
         return ("This draft carries a house view nobody recorded (text written when no model was available). Redraft the report.")
-    return report_basis.release_refusal(firm, report.data) or await promotion_refusal(session, firm, report)
+    from app.aurea_core import report_release
+
+    return (report_basis.release_refusal(firm, report.data) or await promotion_refusal(session, firm, report)
+            or await report_release.refusal(session, firm, report))     # B-513: a synthetic, stale or missing price
 
 
 async def approver_refusal(session: AsyncSession, firm, report: ClientReport, *, agent_key, user_id) -> str | None:

@@ -210,3 +210,14 @@ async def get_report(report_id: uuid.UUID, firm: Firm = Depends(current_firm), d
     except report_core.ReportError:
         raise HTTPException(status_code=404, detail="Report not found")
     return (await report_core.views(db, firm.id, [r], full=True))[0]
+
+
+@router.get("/reports/{report_id}/release")
+async def report_release_checks(report_id: uuid.UUID, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+    """The release checks, restatement and delivery evidence of one report (B-513). Writes are the conversation's tools."""
+    from app.aurea_core import report_release
+
+    try:
+        return await report_release.report_view(db, firm, report_id)
+    except report_release.ReleaseError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))

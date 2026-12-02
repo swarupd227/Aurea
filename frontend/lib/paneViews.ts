@@ -334,6 +334,13 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "create_task":
     case "refer_proposal":
       return "/studio/tasks";
+    case "read_report_release":
+    case "accept_report_prices":
+    case "disposition_return_outlier":
+    case "restate_report":
+    case "record_report_delivery":
+    case "record_return_band":
+      return r.report_id ? `/studio/reports/${r.report_id}` : "/studio/reports";
     case "read_reports":
     case "withdraw_report": {
       const rs = Array.isArray(r.reports) ? r.reports : [];

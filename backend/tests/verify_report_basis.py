@@ -37,7 +37,7 @@ from app.api import canvas, engage, studio
 from app.api.threads import _my_open_proposals
 from app.atlas import runtime
 from app.atlas.base import Subject
-from app.aurea_core import advisers, client_view, firm_time, pre_advice, reports, rulebook
+from app.aurea_core import advisers, client_view, firm_time, pre_advice, report_release, reports, rulebook
 from app.aurea_core.graph import household_brain
 from app.aurea_core.valuation import revalue_firm
 from app.core import decision_rights
@@ -174,7 +174,14 @@ async def main() -> int:
                 rec = (await s.execute(select(Recommendation).where(
                     Recommendation.agent_key == REPORTING.value, Recommendation.status == "proposed",
                     Recommendation.subject_id == home.id).execution_options(populate_existing=True))).scalars().one()
-                return rec, await s.get(ClientReport, uuid.UUID(rec.payload["report_id"]), populate_existing=True)
+                report = await s.get(ClientReport, uuid.UUID(rec.payload["report_id"]), populate_existing=True)
+                # Its invented prices hold it until the household's adviser accepts them (B-513, verify_report_release).
+                theirs = await advisers.adviser_of(s, firm.id, home.id)
+                if theirs and (await report_release.price_check(s, firm, report))["state"] == "held":
+                    await report_release.accept_prices(s, firm, theirs.role, user_id=theirs.id, by=theirs.full_name,
+                                                       report_id=report.id, reason="Demonstration prices, said in the report")
+                    await s.commit()
+                return rec, report
 
             async def decide(rec, who, action=HumanAction.APPROVE, **kw):
                 out = await runtime.decide(s, firm=firm, recommendation=rec, action=action, actor_id=who.id,

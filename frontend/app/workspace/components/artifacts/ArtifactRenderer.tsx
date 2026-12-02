@@ -33,6 +33,7 @@ import { PriceFreshnessCard } from "./PriceFreshnessCard";
 import { PriceHistoryCard } from "./PriceHistoryCard";
 import { BenchmarkCard } from "./BenchmarkCard";
 import { ReturnPolicyCard } from "./ReturnPolicyCard";
+import { ReportReleaseCard } from "./ReportReleaseCard";
 import { ReconciliationCard } from "./ReconciliationCard";
 import { StatementFileCard } from "./StatementFileCard";
 import { ReconQueueCard } from "./ReconQueueCard";
@@ -307,6 +308,15 @@ export function artifactCard(artifact: Artifact) {
         // When a return is too young or too small to show (B-507).
         if (!Array.isArray(artifact.result?.history)) return null;
         return <ReturnPolicyCard result={artifact.result as any} />;
+      case "read_report_release":
+      case "accept_report_prices":
+      case "record_return_band":
+      case "disposition_return_outlier":
+      case "restate_report":
+      case "record_report_delivery":
+        // Release checks, outliers, restatements and delivery evidence of client reports (B-513).
+        if (!artifact.result?.scope) return null;
+        return <ReportReleaseCard result={artifact.result as any} />;
       case "read_private_valuations":
         if (!Array.isArray(artifact.result?.instruments)) return null;
         return <ValuationCard result={artifact.result as any} />;

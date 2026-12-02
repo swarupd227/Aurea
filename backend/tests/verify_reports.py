@@ -271,7 +271,10 @@ async def behaviour() -> None:
             await client_refused("a client cannot read a draft", drafted, client_wei, 404)
             approve = {"recommendation_id": str(live.id), "action": "approve"}
             t1, ev = await ask("decide_recommendation", approve)
-            check("the card names the report, its figures' age and what approving does", rows(ev), {
+            check("the card lists the release checks (B-513)", [k for k in rows(ev) if k.startswith("Check · ")],
+                  ["Check · Prices", "Check · Reconciliation", "Check · Benchmark map", "Check · Return outliers"])
+            check("the card names the report, its figures' age and what approving does",
+                  {k: v for k, v in rows(ev).items() if not k.startswith("Check · ")}, {
                 "Report": f"Portfolio review — {chen.name}", "Client": chen.name, "Period": f"As at {today.isoformat()}",
                 "Figures as of": f"{today.isoformat()} · 0 day(s) old", "Prices": "No priced holding on file",
                 "Projections": "Estimates", "Disclosure words": "None recorded by the firm",

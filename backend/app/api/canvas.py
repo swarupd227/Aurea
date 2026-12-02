@@ -230,6 +230,9 @@ async def canvas_report(report_id: uuid.UUID, user: User = Depends(get_current_u
     r = await client_view.report(db, report_id, hid, firm_id=firm.id)
     if r is None:
         raise HTTPException(status_code=404, detail="Report not available")
+    from app.aurea_core import report_release
+
+    await report_release.opened(db, firm, report_id, user)        # delivery evidence, for the client alone (B-513)
     return r
 
 

@@ -15,6 +15,7 @@ import { ViewLink, useViewNav } from "./ViewNav";
 import { ViewHeader, chip } from "./ViewHeader";
 import { ReportBasisChips } from "@/components/ReportBasis";
 import { ReportState } from "./ReportsView";
+import { ReportReleaseCard } from "@/app/workspace/components/artifacts/ReportReleaseCard";
 import { firmLocale } from "@/lib/format";
 
 /** One client report, as the client would read it, and what can happen to it next. A report reaches
@@ -24,6 +25,7 @@ export function ReportView({ id }: { id: string }) {
   const nav = useViewNav();
   const runner = useAgentRunner();
   const { data: r, loading, error, refetch } = useApi<any>(`/api/engage/reports/${id}`, [id]);
+  const { data: release, refetch: recheck } = useApi<any>(`/api/engage/reports/${id}/release`, [id]);
   const [rec, setRec] = useState<any>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -101,6 +103,7 @@ export function ReportView({ id }: { id: string }) {
         }
       />
       {err && <div className="mb-3 text-xs text-crit">{err}</div>}
+      {release && <div className="mb-4"><ReportReleaseCard result={release} /></div>}
 
       <Card>
         {r.data?.allocation && (
@@ -120,7 +123,7 @@ export function ReportView({ id }: { id: string }) {
 
       {rec?.status === "proposed" && (
         <div className="mt-5">
-          <RecommendationCard rec={rec} inReport defaultOpen onDecided={(u) => { setRec(u); refetch(); nav.changed(); }} />
+          <RecommendationCard rec={rec} inReport defaultOpen onDecided={(u) => { setRec(u); refetch(); recheck(); nav.changed(); }} />
         </div>
       )}
     </div>
