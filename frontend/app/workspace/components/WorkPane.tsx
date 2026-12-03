@@ -46,6 +46,7 @@ import { AccountFeaturesView } from "@/components/views/AccountFeaturesView";
 import { OnboardingScoreboardView } from "@/components/views/OnboardingScoreboardView";
 import { ConstructionScoreboardView } from "@/components/views/ConstructionScoreboardView";
 import { OperationsScoreboardView } from "@/components/views/OperationsScoreboardView";
+import { QuarterCloseView } from "@/components/views/QuarterCloseView";
 import { AnchorMapView } from "@/components/views/AnchorMapView";
 import { RepaperingView } from "@/components/views/RepaperingView";
 import { OnboardingQueuesView } from "@/components/views/OnboardingQueuesView";
@@ -173,6 +174,8 @@ function ViewBody({ pane }: { pane: PaneMatch }) {
       return <OnboardingScoreboardView />;
     case "construction":
       return <ConstructionScoreboardView />;
+    case "quarter_close":
+      return <QuarterCloseView />;
     case "operations":
       return <OperationsScoreboardView />;
     case "anchor_map":

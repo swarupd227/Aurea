@@ -34,6 +34,7 @@ import { PriceHistoryCard } from "./PriceHistoryCard";
 import { BenchmarkCard } from "./BenchmarkCard";
 import { ReturnPolicyCard } from "./ReturnPolicyCard";
 import { ReportReleaseCard } from "./ReportReleaseCard";
+import { QuarterCloseCard } from "./QuarterCloseCard";
 import { PackSetupCard } from "./PackSetupCard";
 import { ReconciliationCard } from "./ReconciliationCard";
 import { StatementFileCard } from "./StatementFileCard";
@@ -612,6 +613,12 @@ export function artifactCard(artifact: Artifact) {
         // India's construction scoreboard (B-448).
         if (!Array.isArray(artifact.result?.metrics)) return null;
         return <ConstructionScoreboardCard result={artifact.result as any} />;
+      case "read_quarter_close":
+      case "open_quarter_close":
+      case "plan_close_step":
+      case "draft_quarter_packs":
+        // The quarter-end close (B-514).
+        return <QuarterCloseCard result={artifact.result as any} />;
       case "read_operations_scoreboard":
         // India's operations scoreboard (B-481).
         if (!Array.isArray(artifact.result?.metrics)) return null;

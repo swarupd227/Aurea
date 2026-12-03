@@ -33,6 +33,7 @@ from app.llm.operations_executors import OperationsExecutors
 from app.llm.price_history_executors import PriceHistoryExecutors
 from app.llm.benchmark_executors import BenchmarkExecutors
 from app.llm.return_executors import ReturnPolicyExecutors
+from app.llm.quarter_close_executors import QuarterCloseExecutors
 from app.llm.report_release_executors import ReportReleaseExecutors
 from app.llm.report_pack_executors import ReportPackExecutors
 from app.llm.gain_budget_executors import GainBudgetExecutors
@@ -143,7 +144,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, ReportPackExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -447,6 +448,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._return_policy_map(),
             # Report release checks, outliers, restatements and delivery (B-513): app/llm/report_release_executors.py.
             **self._report_release_map(),
+            # The quarter-end close (B-514): app/llm/quarter_close_executors.py.
+            **self._quarter_close_map(),
             # The quarterly pack's template and disclosure blocks (B-512): app/llm/report_pack_executors.py.
             **self._report_pack_map(),
             # The annual gain budget per taxpayer (B-433): app/llm/gain_budget_executors.py.
@@ -6078,6 +6081,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         if tool_key in ("accept_report_prices", "record_return_band", "disposition_return_outlier", "restate_report",
                         "record_report_delivery"):
             return rows(*await self._report_release_preview(tool_key, inputs))
+        if tool_key in ("open_quarter_close", "plan_close_step", "draft_quarter_packs"):
+            return rows(*await self._quarter_close_preview(tool_key, inputs))
         if tool_key in ("record_pack_template", "record_pack_disclosure"):
             return rows(*await self._report_pack_preview(tool_key, inputs))
         if tool_key == "record_return_policy":

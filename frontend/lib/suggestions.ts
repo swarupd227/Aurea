@@ -340,6 +340,8 @@ export function pageSuggestions(pathname: string, role: string, ctx: SuggestionC
       return [{ label: "Composites", prompt: "How are the composites performing?" }, { label: "Firm definition", prompt: "Does the firm definition check come back clean?" }];
     case "/studio/anchor-map":
       return [{ label: "Anchor map", prompt: "Show me the construction anchor map with counsel's status." }, WAITING];
+    case "/studio/quarter-close":
+      return [{ label: "Quarter close", prompt: "How is the quarter-end close going?" }, WAITING];
     case "/studio/operations":
       return [{ label: "Operations scoreboard", prompt: "How are operations doing?" }, WAITING];
     case "/studio/construction":

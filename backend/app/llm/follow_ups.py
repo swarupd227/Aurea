@@ -219,6 +219,8 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
                                                  ("read_program_selection", "Which households need a program-selection refresh?")],
     "record_plan_exception": lambda i, r: [("read_construction_scoreboard", "How is our book doing on portfolio construction?")],
     # India's operations scoreboard (B-481).
+    "read_quarter_close": lambda i, r: [("read_report_release", "Show me the release checks and deliveries not proven."),
+                                        ("read_fee_review", "Show me the yearly fee recalculation.")],
     "read_operations_scoreboard": lambda i, r: [("read_transaction_register", "Show me the transaction register and its rejects."),
                                                 ("read_sip_failures", "Which SIP instalments or debits have failed?"),
                                                 ("read_break_queue", "Which breaks need a documented status, and who owns them?")],

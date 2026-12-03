@@ -532,6 +532,15 @@ _TOOLS = [
      "Reads when the firm shows a return, who recorded that and why. Staff only."),
     ("record_return_policy", "Record Return Policy (tool)", "tool", "Head of Compliance", "medium",
      "Records the minimum months and value below which a return is not shown, with a reason. Confirm-gated, compliance or research."),
+    # The quarter-end close (B-514).
+    ("read_quarter_close", "Read Quarter Close (tool)", "tool", "Head of Operations", "low",
+     "Reads the quarter-end close's steps and measures from evidence. Staff only."),
+    ("open_quarter_close", "Open Quarter Close (tool)", "tool", "Head of Operations", "low",
+     "Records that a close was opened and who a package is due to. Confirm-gated, operations, branch leader or compliance."),
+    ("plan_close_step", "Plan Close Step (tool)", "tool", "Head of Operations", "low",
+     "Records a close step's owner and planned day. Confirm-gated."),
+    ("draft_quarter_packs", "Draft Quarter Packs (tool)", "tool", "Head of Advice", "medium",
+     "Runs the quarterly pack agent for households with no pack; each stops at a proposal. Confirm-gated."),
     # Report release checks, restatements and delivery (B-513).
     ("read_report_release", "Read Report Release Checks (tool)", "tool", "Head of Advice", "low",
      "Reads release checks, return outliers, restatements and delivery evidence of client reports. Staff only."),

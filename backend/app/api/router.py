@@ -125,6 +125,11 @@ api_router.include_router(construction_scoreboard_api.router)
 from app.api import operations_scoreboard as operations_scoreboard_api  # noqa: E402
 
 api_router.include_router(operations_scoreboard_api.router)
+
+# The quarter-end close (B-514).
+from app.api import quarter_close as quarter_close_api  # noqa: E402
+
+api_router.include_router(quarter_close_api.router)
 # India's scheme screen, read on the Product shelf (B-445).
 from app.api import scheme_screen as scheme_screen_api  # noqa: E402
 
