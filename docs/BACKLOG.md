@@ -164,7 +164,6 @@ reproduced). Build order: B-498, B-500 and B-501 first.
 |---|---|---|---|
 | B-509 | Indian benchmarks from licensed data: tiers, mapping, a blend and total return series | Not started. Values: index provider and APMI licence | M |
 | B-515 | Distributor trail reconciliation | Parked pending the owner: is any client a distributor. Registrar files: vendor | L |
-| B-516 | **Demo.** The quarter close on the demonstration firm | Not started. Last | M |
 
 ## Smaller items
 
@@ -269,6 +268,7 @@ reproduced). Build order: B-498, B-500 and B-501 first.
 | B-526 | What the release-checks build left: no delivery statuses from a provider (vendor), opening a report in the conversation does not count as delivery, the restatement tiers are undefined, outliers read three monthly returns, and no demonstration data is seeded | B-513 | 2 Dec, reported by the build |
 | B-527 | What the quarterly pack left: benchmark values (licence), a verified Portfolio Manager account return, a choice of quarter, demonstration blocks and price history so its returns are assessed (B-516), and no screen check | B-512 | 3 Dec, reported by the build |
 | B-528 | What the quarter-close build left: the trail measure reads "not built" (B-515), a fully certified "done" step and the fee-accuracy and advance measures have not been seen with data, bulk drafting is not limited to advisers or checked so, and no screen or real-model check | B-514 | 3 Dec, reported by the build |
+| B-529 | What the demonstration quarter close left: no source certifies in full (reconciliation does not read "deposit" lines), fund households' returns are not assessed (no NAV history), a quarter ending on a weekend with only daily prices is untested, and recording a fee repayment was not tried | B-516 | 3 Dec, reported by the build |
 
 ## Parked until a client needs it
 
@@ -299,6 +299,7 @@ B-26 waits for a real custodian statement.
 
 | ID | Item | Proven so far |
 |---|---|---|
+| B-516 | **Demo.** The quarter close on the demonstration firm: month-end prices where a month has none (synthetic), depository statements and certificates, a return band, disclosure blocks, a waiting fee change and the opened close; nothing billed, approved or released. Quarterly returns now read a monthly price at month end | Built 3 Dec, merged locally, **not deployed**. Suite `verify_india_reporting` 29. Run by `india_demo_backfill`. Left: B-529. No screen check |
 | B-514 | The quarter-end close: each step worked out from evidence with a recorded owner and day, packs drafted in one go (each still stops at its adviser) and eight measures, on the Money and trades page | Built 3 Dec, merged locally, **not deployed**. Suite `verify_quarter_close` 77. Nothing blocks; clients and research cannot read. Demo data in B-516. Left: B-528 |
 | B-512 | The quarterly client pack: returns, goals and funded ratio, allocation against policy, fees, gains and exemption, each with its source and day, on compliance's recorded template and disclosure blocks, published only by the household's adviser through its proposal and subject to the release checks | Built 3 Dec, merged locally, **not deployed**. Suite `verify_quarterly_pack`. No benchmark or PMS account return. Left: B-527. No browser or real-model check |
 | B-513 | Four release checks on a client report (a synthetic, stale or missing price holds it until the household's adviser accepts it with a reason; reconciliation, benchmark map and outliers show), return bands and outlier findings, restatements with tier and cause, and delivery recorded with evidence | Built 2 Dec, merged locally, **not deployed**. Suite `verify_report_release` 105. Reports on demonstration prices will need that acceptance. Left: B-526. No browser or real-model check |
