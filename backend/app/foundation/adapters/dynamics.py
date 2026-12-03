@@ -115,7 +115,7 @@ def fixture() -> dict[str, list[dict]]:
              "_ownerid_value": _U1, "modifiedon": "2026-11-03T13:50:00Z"},
             {"activityid": "c3e4f5a6-0004-4d00-9000-0000000000a4", "activitytypecode": "appointment",
              "subject": "Portfolio review", "description": "Walk through the inherited holdings.",
-             "scheduledstart": "2026-12-02T02:00:00Z", "actualend": None, "createdon": "2026-11-18T08:00:00Z",
+             "scheduledstart": "2030-12-02T02:00:00Z", "actualend": None, "createdon": "2026-11-18T08:00:00Z",
              "_regardingobjectid_value": _O[2], f"_regardingobjectid_value@{LOOKUP}": "opportunity",
              "_ownerid_value": _U2, "modifiedon": "2026-11-18T08:00:00Z"},
             {"activityid": "c3e4f5a6-0005-4d00-9000-0000000000a5", "activitytypecode": "phonecall",
