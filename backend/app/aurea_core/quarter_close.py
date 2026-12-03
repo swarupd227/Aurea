@@ -242,7 +242,7 @@ async def _returns_step(session: AsyncSession, firm: Firm, q: dict, people: dict
             outside += 1
             continue
         counted += 1
-        perf = await performance.performance_for_accounts(session, own, firm_id=firm.id, with_flows=True)
+        perf = await performance.performance_for_accounts(session, own, firm_id=firm.id, with_flows=True, whole_months=True)
         if not perf.get("start"):
             rows.append(_row(home["name"], NOT_ASSESSED, "Not enough price history", hid))
             continue

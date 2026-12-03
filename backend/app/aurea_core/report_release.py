@@ -268,7 +268,8 @@ async def scan(session: AsyncSession, firm, household_id, *, start: date | None 
             continue
         low, high = float(band.low), float(band.high)
         row["band"] = {"low": low, "high": high, "own": band.model_portfolio_id is not None}
-        perf = await performance.performance_for_accounts(session, [a.id for a in accounts], firm_id=firm.id)
+        perf = await performance.performance_for_accounts(session, [a.id for a in accounts], firm_id=firm.id,
+                                                          whole_months=True)
         months = [p for p in perf["periods"] if (end is None or date.fromisoformat(p["end"]) <= end)
                   and (start is None or date.fromisoformat(p["end"]) > start)]
         months = months if start is not None else months[-MONTHS:]

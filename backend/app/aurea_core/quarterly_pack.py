@@ -256,7 +256,7 @@ async def _returns(session, firm, household_id, account_ids, quarter, today) -> 
                (await session.execute(select(Account.id).where(Account.mandate_id == m.id))).scalars().all()]
     own = [a for a in account_ids if a not in set(managed)]
     left_out = len(own) != len(account_ids)
-    perf = await performance.performance_for_accounts(session, own, firm_id=firm.id, with_flows=True)
+    perf = await performance.performance_for_accounts(session, own, firm_id=firm.id, with_flows=True, whole_months=True)
     policy = await return_measures.standing(session, firm_id=firm.id)
     money = await net_returns.fee_money(session, firm.id, household_id, own)
     lines, why, figures, got = [], [], {}, []
@@ -295,7 +295,8 @@ async def _returns(session, firm, household_id, account_ids, quarter, today) -> 
             said("quarter", reading)
         said("history", perf)
     if not left_out and account_ids:
-        whole = await performance.performance_for_accounts(session, account_ids, firm_id=firm.id, with_flows=True)
+        whole = await performance.performance_for_accounts(session, account_ids, firm_id=firm.id, with_flows=True,
+                                                          whole_months=True)
         for g in await return_measures.goal_returns(session, household_id, account_ids, whole, firm_id=firm.id):
             x = g["returns"]
             ok = [x[k] for k in ("money", "time") if x[k]["status"] == return_measures.ASSESSED]

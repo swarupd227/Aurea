@@ -55,7 +55,7 @@ from app.models.reconciliation import CustodyStatement, ReconBreak
 from app.models.statement_files import StatementFile
 from app.models.tenant import Firm
 from app.models.trading import Order
-from seed import corporate_actions_backfill, india_demo, india_demo_backfill as backfill, india_operations as story
+from seed import corporate_actions_backfill, india_demo, india_demo_backfill as backfill, india_operations as story, india_reporting
 
 PASS, FAIL = [], []
 ROOT = Path(__file__).resolve().parents[2]
@@ -139,14 +139,18 @@ async def run_backfill(maker) -> str:
     async def no_agent(*args, **kwargs):
         return None
 
-    real = backfill.SessionLocal, backfill.run_agent, service.sync_market_data
-    backfill.SessionLocal, backfill.run_agent, service.sync_market_data = maker, no_agent, prices
+    async def nothing(session, firm, skipped):
+        return {}
+
+    # The quarter close's records come after the story and certify other sources; `verify_india_reporting` covers them.
+    real = backfill.SessionLocal, backfill.run_agent, service.sync_market_data, india_reporting.add
+    backfill.SessionLocal, backfill.run_agent, service.sync_market_data, india_reporting.add = maker, no_agent, prices, nothing
     out = io.StringIO()
     try:
         with contextlib.redirect_stdout(out):
             await backfill.main()
     finally:
-        backfill.SessionLocal, backfill.run_agent, service.sync_market_data = real
+        backfill.SessionLocal, backfill.run_agent, service.sync_market_data, india_reporting.add = real
     return out.getvalue()
 
 

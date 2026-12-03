@@ -98,6 +98,10 @@ seed wrote and that has no fee-debit record of any kind; each record says no cli
 Invented NAV history an earlier seed wrote for a fund (B-505, `seed/fund_nav_backfill.py`) is listed here and left as it
 is: removing it is `python -m seed.fund_nav_backfill --remove`.
 
+What the quarter close needs (B-516, `seed/india_reporting.py`) is added once: synthetic month-end prices only where a month has
+none, depository statements and certificates for the last finished quarter, a return band, disclosure blocks, a fee terms
+change left waiting for a second person, and the close opened and planned. It bills, releases and delivers nothing.
+
 Run: python -m seed.india_demo_backfill
 """
 from __future__ import annotations
@@ -376,6 +380,12 @@ async def main() -> None:
         story_skipped: list[str] = []
         story_rows = await india_operations.add(s, firm, story_skipped)
         await s.commit()
+        # B-516, after the price sync and the statement file: what the quarter close needs, for the last finished quarter.
+        from seed import india_reporting
+
+        close_skipped: list[str] = []
+        close_rows = await india_reporting.add(s, firm, close_skipped)
+        await s.commit()
         # B-448, on today's prices: the first sighting of each mandate outside a band, which the worker then keeps. A second run
         # the same day opens nothing.
         from app.aurea_core import construction_scoreboard
@@ -407,6 +417,9 @@ async def main() -> None:
     for line in story_skipped:
         print(f"SKIPPED. {line}")
     print(f"Fee-debit authority: {fee_authorities} demonstration record(s) added.")
+    print("Quarter close demonstration: " + ", ".join(f"{n} {k}" for k, n in close_rows.items()) + " record(s) added.")
+    for line in close_skipped:
+        print(f"SKIPPED. {line}")
     for line in old_budgets:
         print(f"GAIN BUDGET. {line}")
     for line in fund_navs:
