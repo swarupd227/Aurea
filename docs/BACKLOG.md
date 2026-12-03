@@ -163,7 +163,6 @@ reproduced). Build order: B-498, B-500 and B-501 first.
 | ID | Item | Where it stands | Size |
 |---|---|---|---|
 | B-509 | Indian benchmarks from licensed data: tiers, mapping, a blend and total return series | Not started. Values: index provider and APMI licence | M |
-| B-512 | **Demo.** The quarterly client pack | Not started. Benchmark values: licence | L |
 | B-514 | **Demo.** Quarter-end close and its measures | Not started. After B-511 and B-513 | M |
 | B-515 | Distributor trail reconciliation | Parked pending the owner: is any client a distributor. Registrar files: vendor | L |
 | B-516 | **Demo.** The quarter close on the demonstration firm | Not started. Last | M |
@@ -269,6 +268,7 @@ reproduced). Build order: B-498, B-500 and B-501 first.
 | B-524 | What the yearly fee review left: the client's fee estimate still counts cash, the billing run's cap ignores reimbursements, no bill can be raised for an undercharge, no demonstration review is seeded (older bills read "not assessed"), and the assets-under-advice basis, part-year cap and GST await counsel | B-511 | 30 Nov, reported by the build |
 | B-525 | What the net-of-fees build left: goal and scheme returns stay before fees, no tax estimate before 2026-27, no demonstration data is seeded for it, and the screens have not been viewed | B-508 | 2 Dec, reported by the build |
 | B-526 | What the release-checks build left: no delivery statuses from a provider (vendor), opening a report in the conversation does not count as delivery, the restatement tiers are undefined, outliers read three monthly returns, and no demonstration data is seeded | B-513 | 2 Dec, reported by the build |
+| B-527 | What the quarterly pack left: benchmark values (licence), a verified Portfolio Manager account return, a choice of quarter, demonstration blocks and price history so its returns are assessed (B-516), and no screen check | B-512 | 3 Dec, reported by the build |
 
 ## Parked until a client needs it
 
@@ -299,6 +299,7 @@ B-26 waits for a real custodian statement.
 
 | ID | Item | Proven so far |
 |---|---|---|
+| B-512 | The quarterly client pack: returns, goals and funded ratio, allocation against policy, fees, gains and exemption, each with its source and day, on compliance's recorded template and disclosure blocks, published only by the household's adviser through its proposal and subject to the release checks | Built 3 Dec, merged locally, **not deployed**. Suite `verify_quarterly_pack`. No benchmark or PMS account return. Left: B-527. No browser or real-model check |
 | B-513 | Four release checks on a client report (a synthetic, stale or missing price holds it until the household's adviser accepts it with a reason; reconciliation, benchmark map and outliers show), return bands and outlier findings, restatements with tier and cause, and delivery recorded with evidence | Built 2 Dec, merged locally, **not deployed**. Suite `verify_report_release` 105. Reports on demonstration prices will need that acceptance. Left: B-526. No browser or real-model check |
 | B-508 | Returns after fees beside the gross ones, each fee taken from cash counted once with the GST inside it said, and per taxpayer the realised gains by holding class, exemption used and a tax estimate | Built 2 Dec, merged locally, **not deployed**. Suite `verify_net_returns` 43. Unpaid bills are listed, not counted; research sees no tax. Left: B-525. No browser or real-model check |
 | B-506 | What was charged, on a proper invoice: dated, with the days covered, GST from a registration the administrator records, set-offs and refunds counting the tax, and every fee taken read by financial year (E14 and E15 were real; a rebill set off in a year was counted twice) | Built 30 Nov, merged locally, **not deployed**. Suite `verify_invoice_gst` 120. No registration recorded means no tax line; rate assumed and unreviewed. Left: B-523. No browser or real-model check |
