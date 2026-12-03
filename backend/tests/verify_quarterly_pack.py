@@ -21,7 +21,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 import app.models  # noqa: F401
 from app.atlas import runtime
 from app.atlas.base import Subject
-from app.aurea_core import (advisers, client_view, firm_time, net_returns, performance, plan_record, pms, pre_advice, quarterly_pack, reports)
+from app.aurea_core import (advisers, client_view, firm_time, net_returns, performance, plan_record, pms, pre_advice, quarterly_pack,
+                            report_release, reports)
 from app.aurea_core.graph import household_brain
 from app.core import agent_runs, decision_rights
 from app.core.db import Base
@@ -218,7 +219,15 @@ async def main() -> int:
             await refused("a paraplanner gets none", card(para, "decide_recommendation", decision(rec)), "adviser")
             await refused("compliance may not approve", card(compliance, "decide_recommendation", decision(rec)), "adviser")
             check("the client reads no draft", await client_view.report(s, report.id, dsouza.id, firm_id=firm.id), None)
+            # B-513's release checks reach a pack: its invented prices hold it until the household's adviser accepts them.
+            await refused("a pack on invented prices is held", card(adviser, "decide_recommendation", decision(rec)), "price check")
+            await report_release.accept_prices(s, firm, adviser.role, user_id=adviser.id, by=adviser.full_name,
+                                               report_id=report.id, reason="Demonstration prices, said in the pack")
+            await s.commit()
+            checked = await report_release.checks(s, firm, report)
+            check("nothing holds it once accepted", checked["held"], [])
             rows = await card(adviser, "decide_recommendation", decision(rec))
+            check("the card lists the release checks", len([k for k in rows if k.startswith("Check · ")]), 4)
             check("the card names the quarter and each section",
                   (rows.get("Quarter", "").startswith(report.data["pack"]["quarter"]["label"]),
                    [t for t in quarterly_pack.SECTIONS.values() if t not in rows], rows.get("Disclosure blocks")),

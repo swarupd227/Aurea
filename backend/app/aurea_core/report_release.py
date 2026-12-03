@@ -403,6 +403,9 @@ async def checks(session: AsyncSession, firm, report: ClientReport, *, start: da
     stop publication now (reports.release_refusal asks the same price check)."""
     from app.aurea_core import reports
 
+    quarter = ((report.data or {}).get("pack") or {}).get("quarter")     # a quarterly pack names the period it covers (B-512)
+    if quarter and start is None and end is None:
+        start, end = date.fromisoformat(quarter["from"]), date.fromisoformat(quarter["to"])
     found = [await price_check(session, firm, report), await _recon_check(session, firm, report.household_id),
              await _benchmark_check(session, firm, report.household_id),
              await scan(session, firm, report.household_id, start=start, end=end or reports.figures_as_of(report))]
