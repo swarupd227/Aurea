@@ -117,7 +117,7 @@ async def main() -> int:
             q = await india_money.queue(s, firm)
             by_state = {e["state"]: e for e in q}
             check("four things stand between a SIP and its debit", sorted(by_state), ["failed", "first_debit_failed", "none", "requested"])
-            check("each has its age", {k: v["age_days"] for k, v in by_state.items()}, {"failed": 5, "requested": 12, "first_debit_failed": 4, "none": 100})
+            check("each has its age", {k: v["age_days"] for k, v in by_state.items()}, {"failed": 5, "requested": 12, "first_debit_failed": 4 + max((today - timedelta(days=4)).day - 28, 0), "none": 100})   # a SIP day stops at the 28th
             check("each names its owner, its SIP and its task", ([e["owner"] is not None for e in q], [len(e["sips"]) for e in q], {e["task"] for e in q}), ([True] * 4, [1] * 4, {"open"}))
             check("all are past their chase line", [e["overdue"] for e in q], [True] * 4)
             check("a confirmed first debit leaves Karthik's mandate out", any(e["account_id"] == str(karthik.id) for e in q), False)
