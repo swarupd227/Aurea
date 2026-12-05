@@ -6698,7 +6698,8 @@ TOOLS: dict[str, Tool] = {
             ToolInput("limit", "number", "Max reports to return (default 20, at most 50)", required=False),
         ],
         output=ToolOutput("object", "Reports with their status and proposal, and how many are drafts, with clients or awaiting a decision"),
-        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.RESEARCH_CIO, UserRole.ADMIN},
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.RESEARCH_CIO, UserRole.COMPLIANCE,
+                        UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.ADMIN},
     ),
 
     # B-514: the quarter-end close. Every write pauses on a Confirm card (app/llm/quarter_close_executors.py).
@@ -9258,8 +9259,8 @@ OPEN_VIEWS: dict[str, tuple[str, str, set[UserRole]]] = {
     "meetings": ("/studio/meetings", "Meetings", {_A, _P}),
     "meeting": ("/studio/meetings", "Meeting", {_A, _P}),
     "tasks": ("/studio/tasks", "Tasks", {_A, _P, _C}),
-    "reports": ("/studio/reports", "Reports", {_A, _P, _R}),
-    "report": ("/studio/reports", "Report", {_A, _P, _R}),
+    "reports": ("/studio/reports", "Reports", {_A, _P, _R, _C, _O, _B}),
+    "report": ("/studio/reports", "Report", {_A, _P, _R, _C, _O, _B}),
     "messages": ("/studio/messages", "Messages", {_A, _P}),
     "message_thread": ("/studio/messages", "Messages", {_A, _P}),
     "ips": ("/studio/ips", "IPS monitoring", {_A, _P, _PT, _C, _O, _B}),
