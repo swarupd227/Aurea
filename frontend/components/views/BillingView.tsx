@@ -10,7 +10,7 @@ import { InvoiceCard } from "@/app/workspace/components/artifacts/InvoiceCard";
 import { GstChips } from "@/app/workspace/components/artifacts/FeeYears";
 import { ReconStanding, type ReconBeside } from "@/app/workspace/components/artifacts/ReconStanding";
 import { api, getUser } from "@/lib/api";
-import { firmCurrency, firmLocale } from "@/lib/format";
+import { firmCurrency, firmLocale, mandateUnder, who } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { withRef } from "@/lib/refs";
 import { useViewNav } from "./ViewNav";
@@ -65,6 +65,7 @@ function InvoiceTable({ rows, onOpen, openId, testId, recon }: { rows: any[]; on
               <td className="py-1.5 pr-3">
                 <div className="text-ink">{i.number ?? "Draft"}{i.kind === "credit_note" ? " · credit note" : ""}</div>
                 <div className="text-xs text-ink-muted">{i.household_name ?? i.mandate_name}</div>
+                {mandateUnder(i.household_name, i.mandate_name) && <div className="text-xs text-ink-muted" data-testid="bill-mandate">{i.mandate_name}</div>}
                 <ReconStanding standing={recon?.households[i.household_id]} />
               </td>
               <td className="py-1.5 pr-3 font-mono text-xs text-ink-muted whitespace-nowrap">
@@ -294,7 +295,7 @@ export function BillingView({ focusInvoice = null, tab = null, file = null }: { 
                 <div className="space-y-1">
                   {ex.no_agreement.map((u: any) => (
                     <div key={u.mandate_id} className="flex justify-between gap-3 text-sm">
-                      <span className="text-ink">{u.household_name ?? u.mandate_name}{u.pending_confirmation ? " · awaiting confirmation" : ""}</span>
+                      <span className="text-ink">{u.household_name ?? u.mandate_name}{mandateUnder(u.household_name, u.mandate_name) && ` · ${u.mandate_name}`}{u.pending_confirmation ? " · awaiting confirmation" : ""}</span>
                       <span className="font-mono tabular-nums text-ink-muted">{u.value.toLocaleString(firmLocale(), { maximumFractionDigits: 0 })}</span>
                     </div>
                   ))}
@@ -353,7 +354,7 @@ export function BillingView({ focusInvoice = null, tab = null, file = null }: { 
                       <td className="py-1.5 pr-3 font-mono text-xs text-ink-muted">{r.status}</td>
                       <td className="py-1.5 pr-3 text-right font-mono tabular-nums text-ink-muted">{r.summary?.invoices ?? "—"}</td>
                       <td className="py-1.5 pr-3 font-mono text-xs tabular-nums text-ink">{totals(r.summary?.result?.issued_by_currency)}</td>
-                      <td className="py-1.5 text-xs text-ink-muted">{r.approved_by ?? "—"}</td>
+                      <td className="py-1.5 text-xs text-ink-muted">{who(r.approved_by)}</td>
                     </tr>
                   ))}
                 </tbody>

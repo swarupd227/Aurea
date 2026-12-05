@@ -1,4 +1,4 @@
-import { firmLocale } from "@/lib/format";
+import { firmLocale, who } from "@/lib/format";
 import { withRef } from "@/lib/refs";
 
 /** A mandate's fee terms, what waits for a second person, what is to be billed again and what is owed back, from
@@ -70,7 +70,7 @@ export function FeeTermsTables({ data, say, all = true }: { data: FeeTermsPayloa
                 {c.after && <div className="font-mono text-[10px] text-ink-muted">{said(c.after)}</div>}
               </td>
               <td className={date}>{c.effective_on}</td>
-              <td className={`${cell} text-xs text-ink-muted`}>{c.recorded_by}</td>
+              <td className={`${cell} text-xs text-ink-muted`}>{who(c.recorded_by)}</td>
               <td className={cell}>
                 {say && (
                   <button className="btn-outline" data-testid="fee-terms-confirm"

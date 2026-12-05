@@ -1,3 +1,4 @@
+import { who } from "@/lib/format";
 /** Release checks, return outliers, restatements and delivery evidence for client reports (backend
  * `aurea_core/report_release.py`, B-513). Figures, tables and chips. */
 
@@ -77,7 +78,7 @@ export function ReportReleaseCard({ result }: { result: ReportReleasePayload }) 
             <tr key={c.key}>
               <Td>{c.label}</Td>
               <Td><span className={`chip ${TONE[c.state]}`}>{STATE[c.state]}</span></Td>
-              <Td>{c.summary}{c.accepted && ` · ${c.accepted.recorded_by}: ${c.accepted.reason}`}</Td>
+              <Td>{c.summary}{c.accepted && ` · ${who(c.accepted.recorded_by)}: ${c.accepted.reason}`}</Td>
             </tr>
           ))}
         </Table>
@@ -102,7 +103,7 @@ export function ReportReleaseCard({ result }: { result: ReportReleasePayload }) 
         <Table head={["On", "Channel", "Status", "To", "Evidence", "By"]} testid="report-deliveries">
           {result.deliveries.map((d, i) => (
             <tr key={i}>
-              <Td mono>{d.on}</Td><Td>{d.channel_label}</Td><Td>{d.status_label}</Td><Td>{d.recipient}</Td><Td>{d.evidence}</Td><Td>{d.recorded_by}</Td>
+              <Td mono>{d.on}</Td><Td>{d.channel_label}</Td><Td>{d.status_label}</Td><Td>{d.recipient}</Td><Td>{d.evidence}</Td><Td>{who(d.recorded_by)}</Td>
             </tr>
           ))}
         </Table>
@@ -111,7 +112,7 @@ export function ReportReleaseCard({ result }: { result: ReportReleasePayload }) 
       {result.restatement && (
         <Table head={["Recorded", "Cause", "By", "Replaced by"]} testid="report-restatement">
           <tr>
-            <Td mono>{result.restatement.recorded_on}</Td><Td>{result.restatement.cause}</Td><Td>{result.restatement.recorded_by}</Td>
+            <Td mono>{result.restatement.recorded_on}</Td><Td>{result.restatement.cause}</Td><Td>{who(result.restatement.recorded_by)}</Td>
             <Td>{result.restatement.replaced_by ? result.restatement.replaced_by.period ?? result.restatement.replaced_by.title : "Not yet"}</Td>
           </tr>
         </Table>
@@ -132,7 +133,7 @@ export function ReportReleaseCard({ result }: { result: ReportReleasePayload }) 
         <Table head={["Strategy", "Low", "High", "By", "Reason"]} testid="report-return-bands">
           {result.bands?.length ? result.bands.map((b) => (
             <tr key={b.strategy_id ?? "all"}>
-              <Td>{b.strategy}</Td><Td mono>{pct(b.low)}</Td><Td mono>{pct(b.high)}</Td><Td>{b.recorded_by}</Td><Td>{b.reason}</Td>
+              <Td>{b.strategy}</Td><Td mono>{pct(b.low)}</Td><Td mono>{pct(b.high)}</Td><Td>{who(b.recorded_by)}</Td><Td>{b.reason}</Td>
             </tr>
           )) : <tr><td className="px-3 py-1.5" colSpan={5}><span className="chip text-warn">No band recorded · outliers not assessed</span></td></tr>}
         </Table>

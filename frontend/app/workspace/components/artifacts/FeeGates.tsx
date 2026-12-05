@@ -1,4 +1,4 @@
-import { firmLocale } from "@/lib/format";
+import { firmLocale, mandateUnder } from "@/lib/format";
 
 /** An adviser family's yearly fee cap as it reads on its bills, from `aurea_core/fee_gates.family_caps` (B-501). */
 export interface FeeCap {
@@ -15,6 +15,7 @@ export interface FeeCap {
   members: string[];
   households: string[];
   household_ids: string[];
+  mandates?: string[];
   figures: { key: string; label: string; source: string; as_of: string; status: string }[];
 }
 
@@ -51,9 +52,10 @@ export function FeeCapTable({ caps }: { caps: FeeCap[] }) {
         </thead>
         <tbody className="divide-y divide-border-soft">
           {caps.map((c) => (
-            <tr key={`${c.households.join()}-${c.year}-${c.exempt}-${c.cap}`}>
+            <tr key={`${c.households.join()}-${c.mandates?.join()}-${c.year}-${c.exempt}-${c.cap}`}>
               <td className="px-3 py-1.5">
                 <div className="text-ink">{c.households.join(", ")}</div>
+                {!!c.mandates?.length && <div className="text-xs text-ink-muted" data-testid="fee-cap-mandates">{c.mandates.join(", ")}</div>}
                 <div className="font-mono text-[10px] text-ink-muted">{c.year ? `${c.year} · ` : ""}{c.basis}</div>
               </td>
               <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink">{figure(c.cap)}</td>
@@ -100,7 +102,7 @@ export function TakenWithoutGateTable({ rows }: { rows: TakenWithoutGate[] }) {
             <tr key={r.id}>
               <td className="px-3 py-1.5">
                 <div className="text-ink">{r.number}</div>
-                <div className="text-xs text-ink-muted">{r.household_name ?? r.mandate_name}</div>
+                <div className="text-xs text-ink-muted">{r.household_name ?? r.mandate_name}{mandateUnder(r.household_name, r.mandate_name) && ` · ${r.mandate_name}`}</div>
               </td>
               <td className="px-3 py-1.5 font-mono text-xs text-ink-muted whitespace-nowrap">{r.taken_on}</td>
               <td className="px-3 py-1.5 text-right font-mono tabular-nums whitespace-nowrap text-ink">

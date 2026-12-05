@@ -1,4 +1,4 @@
-import { firmLocale } from "@/lib/format";
+import { firmLocale, who } from "@/lib/format";
 
 /** What a bill rests on, or a client's bills of a year, from `aurea_core/fee_review.bill_file` and `household_file` (B-511). */
 interface Position {
@@ -119,10 +119,10 @@ export function FeeFileCard({ result }: { result: FeeFilePayload }) {
         <Fact label="Assets counted" value={result.aua_basis ? words(result.aua_basis) : "—"} />
         <Fact label="Agreement" value={g ? `${g.schedule} · ${g.billing_frequency} · ${g.billing_method}` : "not on file"} />
         <Fact label="Terms" value={g ? `${g.effective_from} → ${g.ended_on ?? "running"}` : "—"} />
-        <Fact label="Set / confirmed" value={g ? `${g.set_by ?? "—"} / ${g.confirmed_by ?? "—"}` : "—"} />
+        <Fact label="Set / confirmed" value={g ? `${who(g.set_by)} / ${who(g.confirmed_by)}` : "—"} />
         <Fact label="Mode elected" value={result.mode_elected ? `${result.mode_elected.mode_label} from ${result.mode_elected.effective_on}` : "not on file"} />
         <Fact label="Cap as billed" value={result.fee_cap ? (result.fee_cap.exempt ? "exempt" : `${money(result.fee_cap.cap, cur)} · ${result.fee_cap.year}`) : "—"} />
-        <Fact label="Issued" value={result.issued_on ? `${result.issued_on} · ${result.issued_by}` : "—"} />
+        <Fact label="Issued" value={result.issued_on ? `${result.issued_on} · ${who(result.issued_by)}` : "—"} />
         <Fact label="Taken" value={result.taken_on ?? "—"} />
         <Fact label="Valued on" value={a?.basis_date ?? "—"} />
       </div>

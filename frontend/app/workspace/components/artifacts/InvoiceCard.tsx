@@ -1,4 +1,4 @@
-import { firmLocale } from "@/lib/format";
+import { firmLocale, mandateUnder, who } from "@/lib/format";
 import { API_BASE, getToken } from "@/lib/api";
 import { PerformanceFeeTable, type PerformanceFee } from "./FeeYears";
 
@@ -93,7 +93,7 @@ export function InvoiceCard({ result }: { result: InvoicePayload }) {
     <div className="overflow-hidden rounded-lg border border-border bg-surface" data-testid="invoice-card">
       <div className="flex items-center justify-between border-b border-border-soft px-3 py-2">
         <div className="text-sm font-medium text-ink">
-          {result.number ?? "Draft"}{result.kind === "credit_note" ? " · credit note" : ""} · {result.household_name ?? result.mandate_name}
+          {result.number ?? "Draft"}{result.kind === "credit_note" ? " · credit note" : ""} · {result.household_name ?? result.mandate_name}{mandateUnder(result.household_name, result.mandate_name) && ` · ${result.mandate_name}`}
         </div>
         <button className="btn-ghost text-xs" onClick={() => downloadPdf(result.id, result.number)}>PDF</button>
       </div>
@@ -199,7 +199,7 @@ export function InvoiceCard({ result }: { result: InvoicePayload }) {
         {result.checks.map((k) => (
           <span key={k.code} className={`chip ${k.severity === "block" ? "text-crit" : k.severity === "warn" ? "text-warn" : "text-ink-muted"}`} title={k.detail}>{label(k.code)}</span>
         ))}
-        {result.overrides.map((o) => <span key={o.code} className="chip text-warn" title={o.reason}>accepted by {o.accepted_by}: {label(o.code)}</span>)}
+        {result.overrides.map((o) => <span key={o.code} className="chip text-warn" title={o.reason}>accepted by {who(o.accepted_by)}: {label(o.code)}</span>)}
       </div>
     </div>
   );

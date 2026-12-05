@@ -78,3 +78,15 @@ export const ASSET_COLORS: Record<string, string> = {
   commodity: "#b9852b",
   multi_asset: "#9aa7b2",
 };
+
+/** Who a record says it was. A seeded demonstration record carries the seed's own label there ("seed: …"), which is
+ * not a person and is never shown as one. */
+export function who(name: string | null | undefined): string {
+  if (!name) return "—";
+  return name.startsWith("seed:") ? "Demonstration data" : name;
+}
+
+/** The mandate to name under a household, so a household with several does not read as the same row twice. */
+export function mandateUnder(household: string | null | undefined, mandate: string | null | undefined): string | null {
+  return household && mandate && mandate !== household ? mandate : null;
+}

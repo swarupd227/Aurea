@@ -1,4 +1,4 @@
-import { firmCurrency, firmLocale } from "@/lib/format";
+import { firmCurrency, firmLocale, mandateUnder } from "@/lib/format";
 import { FeeCapTable, TakenWithoutGateTable, type FeeCap, type TakenWithoutGate } from "./FeeGates";
 import { ReconStanding, type ReconBeside } from "./ReconStanding";
 import { FeeYearsTable, GstChips, PerformanceFeeTable, type FeeYear, type GstStanding, type PerformanceFee } from "./FeeYears";
@@ -156,6 +156,7 @@ export function BillingCard({ result }: { result: BillingPayload }) {
                   <td className="px-3 py-1.5">
                     <div className="text-ink">{i.number ?? "Draft"}{i.kind === "credit_note" ? " · credit note" : ""}</div>
                     <div className="text-xs text-ink-muted">{i.household_name ?? i.mandate_name}</div>
+                    {mandateUnder(i.household_name, i.mandate_name) && <div className="text-xs text-ink-muted" data-testid="bill-mandate">{i.mandate_name}</div>}
                     {i.household_id && <ReconStanding standing={result.reconciliation?.households[i.household_id]} />}
                   </td>
                   <td className="px-3 py-1.5 font-mono text-xs text-ink-muted whitespace-nowrap">
@@ -198,7 +199,7 @@ export function BillingCard({ result }: { result: BillingPayload }) {
           <tbody className="divide-y divide-border-soft">
             {ex.no_agreement.map((u) => (
               <tr key={u.mandate_name}>
-                <td className="px-3 py-1.5 text-ink">{u.household_name ?? u.mandate_name}{u.pending_confirmation ? " · awaiting confirmation" : ""}</td>
+                <td className="px-3 py-1.5 text-ink">{u.household_name ?? u.mandate_name}{mandateUnder(u.household_name, u.mandate_name) && ` · ${u.mandate_name}`}{u.pending_confirmation ? " · awaiting confirmation" : ""}</td>
                 <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink-muted">{u.value.toLocaleString(firmLocale(), { maximumFractionDigits: 0 })}</td>
               </tr>
             ))}

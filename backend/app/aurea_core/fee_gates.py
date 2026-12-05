@@ -192,11 +192,13 @@ def family_caps(entries: list[dict]) -> list[dict]:
         row = out.setdefault(key, {**{k: view.get(k) for k in (
             "year", "cap", "basis", "billed_this_year", "this_bill", "yearly_charge", "second_opinion_fee", "over", "excludes_gst")},
             "exempt": view.get("exempt", False), "members": (view.get("family") or {}).get("members") or [], "households": [],
-            "household_ids": [], "figures": [f for f in view.get("figures", []) if f["key"] in ("in_ia_fee_fixed_cap", "in_ia_fee_aua_cap")]
+            "household_ids": [], "mandates": [], "figures": [f for f in view.get("figures", []) if f["key"] in ("in_ia_fee_fixed_cap", "in_ia_fee_aua_cap")]
             or view.get("figures", [])})
         if e.get("household_name") and e["household_name"] not in row["households"]:
             row["households"].append(e["household_name"])
             row["household_ids"].append(e.get("household_id"))
+        if e.get("mandate_name") and e["mandate_name"] not in row["mandates"]:
+            row["mandates"].append(e["mandate_name"])
     return sorted(out.values(), key=lambda r: r["households"])
 
 

@@ -1,4 +1,5 @@
 "use client";
+import { who } from "@/lib/format";
 
 import { Card, ErrorState, SkeletonList } from "@/components/ui";
 import { FeeFileCard, type FeeFilePayload } from "@/app/workspace/components/artifacts/FeeFileCard";
@@ -22,7 +23,7 @@ export function FeeReviewTab({ file, say }: { file: string | null; say?: Say }) 
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="font-semibold text-ink">Fee recalculation · {data.year}</div>
           <div className="flex flex-wrap items-center gap-1.5">
-            {data.review ? <span className="chip text-ink-muted">as of {data.review.as_of} · {data.review.run_by}</span>
+            {data.review ? <span className="chip text-ink-muted">as of {data.review.as_of} · {who(data.review.run_by)}</span>
               : <span className="chip text-warn">{data.applies ? "not run" : "not built for this firm"}</span>}
             {say && data.applies && (
               <button className="btn-primary" data-testid="fee-review-run" onClick={() => say("Recalculate this financial year's fees.")}>

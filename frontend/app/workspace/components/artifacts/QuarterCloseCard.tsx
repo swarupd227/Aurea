@@ -1,3 +1,4 @@
+import { who } from "@/lib/format";
 /** The quarter-end close and its measures (backend `aurea_core/quarter_close.py`, B-514). Figures, tables and chips:
  * each step's state is read from evidence, and every measure opens to the records behind its passes and misses. */
 
@@ -54,7 +55,7 @@ export function QuarterCloseCard({ result }: { result: QuarterClosePayload }) {
         </div>
         <div className="flex flex-wrap gap-1.5">
           <span className="chip text-ink-muted" data-testid="quarter-close-opened">
-            {result.opened ? `Opened ${result.opened.on} · ${result.opened.by}` : "Not opened"}
+            {result.opened ? `Opened ${result.opened.on} · ${who(result.opened.by)}` : "Not opened"}
           </span>
           <span className="chip text-ink-muted">{result.households} household(s)</span>
           <span className="chip text-ink-muted">{result.calendar}</span>

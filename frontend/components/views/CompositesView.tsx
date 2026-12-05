@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle, Check, BarChart3, FileCheck } from "lucide-react";
-import { Card, Empty, Spinner } from "@/components/ui";
+import { Card, Empty, ErrorState, Spinner } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { money } from "@/lib/format";
 import { BenchmarkDisclosureView, CompositeChips } from "@/app/workspace/components/artifacts/CompositeReportCard";
@@ -16,7 +16,8 @@ const th = "text-left py-1.5 px-2 text-[10px] uppercase tracking-wide font-mediu
 const td = "py-1.5 px-2 tabular-nums font-mono text-xs text-ink whitespace-nowrap";
 
 function CompositePresentation({ compositeId }: { compositeId: string }) {
-  const { data, loading } = useApi<any>(`/api/composites/${compositeId}/report`, [compositeId]);
+  const { data, loading, error, refetch } = useApi<any>(`/api/composites/${compositeId}/report`, [compositeId]);
+  if (error) return <Card><ErrorState what="this composite" message={error} onRetry={refetch} /></Card>;
   if (loading || !data) return <Spinner />;
 
   const std = data.ex_post_std_dev;
@@ -109,7 +110,7 @@ function FirmDefinitionCheck() {
  * and each composite's construction, dispersion and ex-post standard deviation, with the months of
  * history it used. Reads only. */
 export function CompositesView() {
-  const { data, loading } = useApi<any>("/api/composites");
+  const { data, loading, error, refetch } = useApi<any>("/api/composites");
   const { data: returnPolicy } = useApi<ReturnPolicyPayload>("/api/core/return-policy");
 
   return (
@@ -123,7 +124,8 @@ export function CompositesView() {
         <FirmDefinitionCheck />
         {returnPolicy?.history && <ReturnPolicyCard result={returnPolicy} />}
         {loading && <Spinner />}
-        {!loading && !data?.items?.length && <Empty>No composites defined yet.</Empty>}
+        {error && <Card><ErrorState what="composites" message={error} onRetry={refetch} /></Card>}
+        {!loading && !error && !data?.items?.length && <Empty>No composites</Empty>}
         {!loading && data?.items?.map((c: any) => (
           <CompositePresentation key={c.id} compositeId={c.id} />
         ))}

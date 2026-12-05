@@ -59,7 +59,7 @@ export const VIEWS: View[] = [
   // Clients & advice
   { href: "/studio/clients", label: "Clients", icon: Users, roles: [A, P, PT, R, O, B], intent: "clients", keywords: ["households", "families"] },
   { href: "/studio/meetings", label: "Meetings", icon: CalendarClock, roles: [A, P], intent: "clients", keywords: ["prep", "brief", "calendar"] },
-  { href: "/studio/reports", label: "Reports", icon: FileText, roles: [A, P, R], intent: "clients", keywords: ["research", "packs"] },
+  { href: "/studio/reports", label: "Reports", icon: FileText, roles: [A, P, R, C, O, B], intent: "clients", keywords: ["research", "packs"] },
   { href: "/studio/messages", label: "Messages", icon: MessageSquare, roles: [A, P], intent: "clients", keywords: ["client care", "outreach"] },
   { href: "/studio/family", label: "Family aggregate", icon: UserCircle, roles: [A, P, PT], intent: "clients", keywords: ["household wealth", "aggregate"] },
   { href: "/studio/estate", label: "Estate & succession", icon: Landmark, roles: [A, P, PT], intent: "clients", keywords: ["wills", "heirs", "trust"] },

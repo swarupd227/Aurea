@@ -1,4 +1,4 @@
-import { firmLocale } from "@/lib/format";
+import { firmLocale, who } from "@/lib/format";
 import { withRef } from "@/lib/refs";
 
 /** The yearly fee recalculation, from `aurea_core/fee_review.view` (B-511). With `say`, each row's action is a sentence to
@@ -192,7 +192,7 @@ export function FeeReviewTables({ data, say }: { data: FeeReviewPayload; say?: S
               </td>
               <td className={`${num} text-ink-muted`}>{points(l.bps)}</td>
               <td className={cell}>
-                <span className={`chip ${tone(l.state)}`} title={l.disposition ? `${l.disposition.reason} · ${l.disposition.document} · ${l.disposition.decided_by}` : undefined}>
+                <span className={`chip ${tone(l.state)}`} title={l.disposition ? `${l.disposition.reason} · ${l.disposition.document} · ${who(l.disposition.decided_by)}` : undefined}>
                   {words(l.state)}
                 </span>
               </td>
