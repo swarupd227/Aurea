@@ -740,6 +740,9 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "record_first_debit":
     case "read_india_savings":
     case "record_savings_holding":
+    case "read_savings_checks":
+    case "record_savings_contribution":
+    case "record_ssy_consideration":
     case "read_pledges":
     case "record_pledge":
     case "read_tax_habits":

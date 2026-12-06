@@ -5772,7 +5772,7 @@ TOOLS: dict[str, Tool] = {
         key="record_savings_holding",
         name="Record Savings or Pension Holding",
         speaking_agent="astra",
-        description="India: records a holding of one of ppf, ssy, scss, nsc, nps, epf, g_sec, listed_bond, mld, reit_invit, sgb or ulip from its statement: household_id, kind, institution, value (as the statement states), value_on (the statement's date YYYY-MM-DD), document, and person_id, rate (the statement's rate, a percentage a year), maturity_on and account_label if shown. A ulip may carry started_on, annual_premium, fund_management_charge (percent) and charges_note; an sgb grams and series; an nps tier and equity_share_percent (the share in equity as the statement shows it). A newer statement replaces the line for the same person, institution and class. It is a held-away line, counted once in net worth, and estimates nothing.",
+        description="India: records a holding of one of ppf, ssy, scss, nsc, nps, epf, g_sec, listed_bond, mld, reit_invit, sgb, ulip, bank_deposit, po_td, po_rd, po_mis or frsb from its statement (a bank deposit and the post office and floating-rate kinds need account_label, so a second is not taken for a newer statement of the first): household_id, kind, institution, value (as the statement states), value_on (the statement's date YYYY-MM-DD), document, and person_id, rate (the statement's rate, a percentage a year), maturity_on and account_label if shown. A ulip may carry started_on, annual_premium, fund_management_charge (percent) and charges_note; an sgb grams and series; an nps tier and equity_share_percent (the share in equity as the statement shows it). A newer statement replaces the line for the same person, institution and class. It is a held-away line, counted once in net worth, and estimates nothing.",
         change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
         confirmation="Record this holding?",
         inputs=[
@@ -9233,6 +9233,62 @@ TOOLS: dict[str, Tool] = {
         ],
         output=ToolOutput("object", "The mandate's overlay under the new version"),
         roles_required={UserRole.ADVISER},
+    ),
+
+    # ─── Small-savings caps, Sukanya eligibility and the deposit insurer's limit, India (B-540, aurea_core/savings_checks.py). ───
+    "read_savings_checks": Tool(
+        key="read_savings_checks",
+        name="Read Small-Savings and Deposit Checks",
+        speaking_agent="astra",
+        description="India: what a person recorded from passbooks and statements, read against the rules. PPF and Sukanya deposits against their yearly caps (per person, and per account) and SCSS deposits against its total cap, each with the headroom or the amount over; a scheme held with no deposit recorded for the year is 'not assessed', and no deposit recorded does not mean none was made. With a household it also gives each child's Sukanya age condition from the date of birth on file, the girl-child condition as a person stated it (never worked out), and the latest record of what was considered; and the household's recorded bank deposits per bank and depositor against the deposit insurer's limit, with each bank's share. The limits are assumed figures that counsel has not reviewed. Nothing moves money and nothing is recommended. Without a household it reads the whole book.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("household_id", "uuid", "One household (from search_households)", required=False)],
+        output=ToolOutput("object", "The caps, Sukanya checks and deposit-insurance reading"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE,
+                       UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.ADMIN},
+    ),
+
+    "record_savings_contribution": Tool(
+        key="record_savings_contribution",
+        name="Record Savings Deposit",
+        speaking_agent="astra",
+        description="India: records a deposit into a PPF, Sukanya Samriddhi (ssy) or SCSS account from its passbook or statement: household_id, person_id (the depositor), kind (ppf, ssy or scss), paid_on (YYYY-MM-DD), amount and document; an ssy also takes account_label and beneficiary_id (the child it is in the name of). To correct one, give reverses_id (the deposit) and the reason. The Confirm card shows the year's total against the cap. A total over a cap is recorded and shown, never corrected: what the scheme does with the excess is the passbook's to say. It moves no money.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this deposit?",
+        inputs=[
+            ToolInput("household_id", "uuid", "The household", required=True),
+            ToolInput("person_id", "uuid", "The depositor", required=True),
+            ToolInput("kind", "string", "ppf, ssy or scss", required=True),
+            ToolInput("paid_on", "string", "The day the deposit was made, YYYY-MM-DD", required=False),
+            ToolInput("amount", "number", "The amount the passbook states", required=False),
+            ToolInput("document", "string", "The passbook or statement, and where it is filed", required=True),
+            ToolInput("account_label", "string", "The account as the passbook labels it (needed for ssy)", required=False),
+            ToolInput("beneficiary_id", "uuid", "An ssy: the child the account is in the name of", required=False),
+            ToolInput("reverses_id", "uuid", "To correct a deposit: the deposit it reverses", required=False),
+            ToolInput("reason", "string", "Why, for a reversal", required=False),
+        ],
+        output=ToolOutput("object", "The deposit and the total after it"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS},
+    ),
+
+    "record_ssy_consideration": Tool(
+        key="record_ssy_consideration",
+        name="Record Sukanya Account Consideration",
+        speaking_agent="astra",
+        description="India: records what was decided about a Sukanya Samriddhi account for a child: household_id, person_id (the child), outcome (ineligible, not_opened or opened), document (the birth certificate or application it rests on), girl_child (yes or no, as the birth certificate states it; never worked out) and a reason. 'ineligible' is accepted only where the check says so on the date of birth and the facts stated, and is kept as the record that the account was considered; the latest record for a child stands. It opens nothing and moves no money.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this?",
+        inputs=[
+            ToolInput("household_id", "uuid", "The household", required=True),
+            ToolInput("person_id", "uuid", "The child", required=True),
+            ToolInput("outcome", "string", "ineligible, not_opened or opened", required=True),
+            ToolInput("document", "string", "The birth certificate, application or note it rests on, and where it is filed", required=True),
+            ToolInput("girl_child", "string", "yes or no, as the birth certificate states it", required=False),
+            ToolInput("reason", "string", "Why it was considered and not opened", required=False),
+        ],
+        output=ToolOutput("object", "The record and the check it stood on"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS},
     ),
 }
 

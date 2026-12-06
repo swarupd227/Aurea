@@ -79,6 +79,7 @@ import { GovernanceCard } from "./GovernanceCard";
 import { IndiaGatesCard } from "./IndiaGatesCard";
 import { IndiaChannelsCard } from "./IndiaChannelsCard";
 import { IndiaBatchACard } from "./IndiaBatchACard";
+import { SavingsChecksCard } from "./SavingsChecksCard";
 import { IndiaMoneyCard } from "./IndiaMoneyCard";
 import { IndiaBatchCCard } from "./IndiaBatchCCard";
 import { IndiaRemECard } from "./IndiaRemECard";
@@ -858,6 +859,11 @@ export function artifactCard(artifact: Artifact) {
         if (!Array.isArray(artifact.result?.people) && !Array.isArray(artifact.result?.mandates) && !Array.isArray(artifact.result?.holdings)
             && !Array.isArray(artifact.result?.pledges) && !Array.isArray(artifact.result?.gain_harvest) && artifact.result?.applies !== false) return null;
         return <IndiaBatchACard result={artifact.result as any} />;
+      case "read_savings_checks":
+      case "record_savings_contribution":
+      case "record_ssy_consideration":
+        if (!Array.isArray(artifact.result?.caps) && !artifact.result?.after && !artifact.result?.check && artifact.result?.applies !== false) return null;
+        return <SavingsChecksCard result={artifact.result as any} />;
       case "read_mf_orders":
       case "record_mf_order":
       case "read_distribution_separation":

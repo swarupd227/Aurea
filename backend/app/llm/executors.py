@@ -61,6 +61,7 @@ from app.llm.fee_review_executors import FeeReviewExecutors
 from app.llm.india_gates_executors import IndiaGatesExecutors
 from app.llm.india_batch_b_executors import IndiaBatchBExecutors
 from app.llm.india_batch_a_executors import IndiaBatchAExecutors
+from app.llm.savings_checks_executors import SavingsChecksExecutors
 from app.llm.india_tax_planning_executors import IndiaTaxPlanningExecutors
 from app.llm.india_money_executors import IndiaMoneyExecutors
 from app.llm.sip_failure_executors import SipFailureExecutors
@@ -144,7 +145,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -532,6 +533,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             "record_tax_inputs": self.record_tax_inputs,
             # India, the consolidation workbench (B-389): app/llm/consolidation_executors.py.
             **self._consolidation_map(),
+            # India, small-savings caps, Sukanya eligibility and the deposit insurer's limit (B-540): app/llm/savings_checks_executors.py.
+            **self._savings_checks_map(),
             # India, health cover and a savings policy's values (B-397): app/llm/health_cover_executors.py.
             **self._health_map(),
             # B-394: goals recorded and sized, and a SIP's goal: app/llm/goal_executors.py.
@@ -6040,6 +6043,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._ips_preview(inputs))
         if tool_key in ("record_protection_policy", "end_protection_policy", "record_income", "set_care_assumptions"):
             return rows(*await self._protection_preview(tool_key, inputs))
+        if tool_key in ("record_savings_contribution", "record_ssy_consideration"):
+            return rows(*await self._savings_checks_preview(tool_key, inputs))
         if tool_key in ("record_health_policy", "end_health_policy", "set_health_cover_figure", "record_policy_values"):
             return rows(*await self._health_preview(tool_key, inputs))
         if tool_key in ("record_retirement_contribution", "record_annuity_rate", "record_ups_membership", "end_retirement_record"):

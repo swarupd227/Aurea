@@ -56,8 +56,9 @@ CLASSES = {"equity": "Equity", "debt": "Debt", "gold": "Gold", "reit_invit": "RE
 # Shown even at nothing, so a class with nothing on file reads as such.
 ALWAYS = ("equity", "debt", "gold", "reit_invit", "cash", "property", "unclassified")
 SAVINGS_SUBS = {"ppf": "small_savings", "ssy": "small_savings", "scss": "small_savings", "nsc": "small_savings", "epf": "provident_fund",
-                "g_sec": "government_security", "listed_bond": "listed_bond", "mld": "mld"}
-SOVEREIGN_SAVINGS = ("ppf", "ssy", "scss", "nsc", "g_sec")
+                "g_sec": "government_security", "listed_bond": "listed_bond", "mld": "mld",
+                "po_td": "small_savings", "po_rd": "small_savings", "po_mis": "small_savings", "frsb": "government_security"}
+SOVEREIGN_SAVINGS = ("ppf", "ssy", "scss", "nsc", "g_sec", "po_td", "po_rd", "po_mis", "frsb")
 UNCLASSIFIED = {"no_class": "No instrument or class on file", "hybrid": "Hybrid or multi-asset, no split recorded",
                 "commodity": "Commodity, not recorded as gold or other", "remainder": "Rest of the mix not recorded",
                 "total_only": "A total with no holdings listed", "profile": "Profile figure, no holdings",
