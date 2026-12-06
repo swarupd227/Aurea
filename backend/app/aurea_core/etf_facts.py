@@ -175,7 +175,7 @@ async def order_flags(session: AsyncSession, firm: Firm, orders: list[dict], ins
         say = "; ".join(x["say"] for x in r["reasons"])
         out.append({"symbol": o["symbol"], "side": o["side"], "state": r["state"], "reasons": r["reasons"],
                     "say": (f"{o['symbol']} is recorded as an ETF and this is a market order. {say}. "
-                            "A limit price against the iNAV is the discipline for an ETF; this order is placed at market, and nothing is refused. "
+                            "A limit price against the iNAV is one way to set the price; this order is placed at market, and nothing is refused. "
                             f"{LINES_NOTE}")})
     return out
 
