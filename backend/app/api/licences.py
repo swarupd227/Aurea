@@ -1459,3 +1459,61 @@ async def guardian_papers(user: User = ReaderDep, firm: Firm = Depends(current_f
     from app.aurea_core import counsel_review, guardianship
 
     return await counsel_review.annotate(db, firm, await guardianship.papers(db, firm))
+
+
+# ── A loan against securities (B-547). The tools record_securities_loan and close_securities_loan behind their Confirm cards are the same actions. ──
+
+class SecuritiesLoanIn(BaseModel):
+    household_id: uuid.UUID
+    lender: str
+    sanctioned_amount: float
+    advance_rate: float
+    interest_rate: float
+    sanctioned_on: date
+    document: str
+    drawn_amount: float | None = None
+    drawn_on: date | None = None
+    margin_call_ltv: float | None = None
+    rate_type: str | None = None
+    person_id: uuid.UUID | None = None
+    platform_earns: str | None = None
+    earning_note: str | None = None
+    earning_document: str | None = None
+    replaces_id: uuid.UUID | None = None
+
+
+class SecuritiesLoanCloseIn(BaseModel):
+    loan_id: uuid.UUID
+    reason: str
+    document: str
+
+
+@router.get("/securities-loans")
+async def securities_loans_view(household_id: uuid.UUID | None = None, user: User = ReaderDep, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+    from app.aurea_core import securities_loans
+
+    return {**await securities_loans.overview(db, firm, household_id=household_id), "can_record": user.role in securities_loans.RECORDERS}
+
+
+@router.post("/securities-loans")
+async def record_securities_loan(body: SecuritiesLoanIn, user: User = ReaderDep, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+    from app.aurea_core import securities_loans
+
+    try:
+        result = await securities_loans.record_loan(db, firm, user.role, by=user.email, **body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    await db.commit()
+    return result
+
+
+@router.post("/securities-loans/close")
+async def close_securities_loan(body: SecuritiesLoanCloseIn, user: User = ReaderDep, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+    from app.aurea_core import securities_loans
+
+    try:
+        result = await securities_loans.close_loan(db, firm, user.role, by=user.email, **body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    await db.commit()
+    return result

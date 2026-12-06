@@ -183,3 +183,5 @@ from app.models import wrapper_comparison  # noqa: F401,E402
 from app.models import bonds  # noqa: F401,E402
 # A ULIP or endowment against a term policy plus a fund, on the adviser's stated figures (B-539).
 from app.models import unbundling  # noqa: F401,E402
+# A loan against securities, from its sanction letter (B-547).
+from app.models import securities_loan  # noqa: F401,E402

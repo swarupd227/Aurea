@@ -84,6 +84,7 @@ import { IndiaChannelsCard } from "./IndiaChannelsCard";
 import { IndiaBatchACard } from "./IndiaBatchACard";
 import { SavingsChecksCard } from "./SavingsChecksCard";
 import { BondsReitsCard } from "./BondsReitsCard";
+import { MyLoansCard, SecuritiesLoansCard, isMyLoans } from "./SecuritiesLoansCard";
 import { IndiaMoneyCard } from "./IndiaMoneyCard";
 import { IndiaBatchCCard } from "./IndiaBatchCCard";
 import { IndiaRemECard } from "./IndiaRemECard";
@@ -905,6 +906,14 @@ export function artifactCard(artifact: Artifact) {
       case "record_reit_distribution":
         if (!Array.isArray(artifact.result?.bonds) && !artifact.result?.bond && !artifact.result?.recorded && artifact.result?.applies !== false) return null;
         return <BondsReitsCard result={artifact.result as any} />;
+      case "read_securities_loans":
+      case "compare_borrow_or_sell":
+      case "record_securities_loan":
+      case "close_securities_loan":
+        if (!Array.isArray(artifact.result?.loans) && artifact.result?.sell_now === undefined && artifact.result?.units_held === undefined && artifact.result?.applies !== false) return null;
+        return <SecuritiesLoansCard result={artifact.result as any} />;
+      case "read_my_securities_loans":
+        return isMyLoans(artifact.result) ? <MyLoansCard result={artifact.result as any} /> : null;
       case "read_mf_orders":
       case "record_mf_order":
       case "read_distribution_separation":

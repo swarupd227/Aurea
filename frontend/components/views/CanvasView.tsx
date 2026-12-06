@@ -17,6 +17,7 @@ import { SyntheticChip } from "@/components/ReportBasis";
 import { ChannelRequests } from "@/app/workspace/components/artifacts/IndiaRemECard";
 import { MyKycPeople } from "@/app/workspace/components/artifacts/IndiaKycRegistryCard";
 import { MyOnboardingAccounts } from "@/app/workspace/components/artifacts/MyOnboardingCard";
+import { LoanRows } from "@/app/workspace/components/artifacts/SecuritiesLoansCard";
 import { constructionTerms } from "@/app/workspace/components/artifacts/IpsCard";
 import { FeeYearsTable, GstChips, MandateFeeTable, PerformanceFeeTable } from "@/app/workspace/components/artifacts/FeeYears";
 
@@ -99,6 +100,8 @@ function Page({ householdId }: { householdId: string | null }) {
   const kyc = useApi<any>(`/api/canvas/kyc${qs}`, [qs]);
   // India: the step each of the household's accounts has reached (B-392). Absent elsewhere, and where none is on file.
   const opening = useApi<any>(`/api/canvas/onboarding${qs}`, [qs]);
+  // India: the household's own loans against securities and whether the platform earns on them (B-547). Absent elsewhere and where none is on file.
+  const loans = useApi<any>(`/api/canvas/securities-loans${qs}`, [qs]);
   const [channelBusy, setChannelBusy] = useState(false);
   const [channelSent, setChannelSent] = useState<string | null>(null);
   const [requestBusy, setRequestBusy] = useState(false);
@@ -277,6 +280,13 @@ function Page({ householdId }: { householdId: string | null }) {
         <Card className="mb-4 overflow-hidden p-0" data-testid="canvas-kyc">
           <div className="border-b border-border-soft px-3 py-2 text-sm font-medium text-ink">{client ? "Your KYC" : "KYC"}</div>
           <MyKycPeople people={kyc.data.people ?? []} />
+        </Card>
+      )}
+
+      {loans.data?.applies && (loans.data.loans ?? []).length > 0 && (!householdId || loans.data.household_id === householdId) && (
+        <Card className="mb-4 overflow-hidden p-0" data-testid="canvas-securities-loans">
+          <div className="border-b border-border-soft px-3 py-2 text-sm font-medium text-ink">{client ? "Your loans against securities" : "Loans against securities"}</div>
+          <LoanRows loans={loans.data.loans} />
         </Card>
       )}
 

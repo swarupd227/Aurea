@@ -76,6 +76,18 @@ async def canvas_net_worth(
     return balance_sheet.for_client(sheet)
 
 
+@router.get("/securities-loans")
+async def canvas_securities_loans(
+    household_id: uuid.UUID | None = None,
+    user: User = Depends(get_current_user), firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db),
+):
+    """India: this household's own loans against securities as on file, and whether the platform earns on them (B-547). Read only."""
+    from app.aurea_core import securities_loans
+
+    hid = await _resolve_household(db, user, household_id)
+    return {**await securities_loans.for_household_client(db, firm, hid), "household_id": str(hid)}
+
+
 @router.get("/ips")
 async def canvas_ips(
     household_id: uuid.UUID | None = None,
