@@ -83,6 +83,9 @@ def lines(**changes) -> list[dict]:
         line.setdefault("reason", f"Reason on file for {program}")
         if program == "sif" and line["status"] in ("chosen", "shortlisted"):
             line.setdefault("derivative_statement", "The strategy uses derivatives, as explained to the client")
+        if program == "sif" and line["status"] == "chosen":    # B-537: a chosen SIF carries its two suitability items
+            line.setdefault("shorting_understood", True)
+            line.setdefault("interval_liquidity_understood", True)
         out.append(line)
     return out
 

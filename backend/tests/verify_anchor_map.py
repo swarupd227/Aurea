@@ -118,8 +118,8 @@ def map_checks() -> None:
     texts = [p.read_text(encoding="utf-8") for p in APP.rglob("*.py") if p.name not in ("law_figures.py", "anchor_map.py")]
     idle = [r.key for a in am.ANCHORS for r in a.rules if not r.applied_in]
     check("a rule said to be applied nowhere is read nowhere", [k for k in idle if any(k in t for t in texts)], [])
-    check("the categorisation, overseas limits and SIF structure are applied nowhere", sorted(idle), sorted([
-        "in_mf_categorisation_rule", "in_mf_overseas_securities_cap_usd", "in_mf_overseas_etf_cap_usd", "in_sif_framework_rule"]))
+    check("the categorisation and overseas limits are applied nowhere (the SIF structure is read in manager diligence, B-537)", sorted(idle), sorted([
+        "in_mf_categorisation_rule", "in_mf_overseas_securities_cap_usd", "in_mf_overseas_etf_cap_usd"]))
 
     print("\n=== The L200-6 anchors: IRDAI, OBPP, DICGC, REIT and LAS ===")
     by = {a.key: a for a in am.ANCHORS}
@@ -217,7 +217,7 @@ async def reading_checks(s) -> None:
     check("each carries source, as-of day and where it is applied",
           [k for k, r in rows.items() if not (r["source"] and r["as_of"] and isinstance(r["applied_in"], list))], [])
     check("counts add up", (got["counts"]["rules"], got["counts"]["unread"], got["counts"]["not_applied"]),
-          (len(am.KEYS), sum(len(a.unread) for a in am.ANCHORS), 4))
+          (len(am.KEYS), sum(len(a.unread) for a in am.ANCHORS), 3))
     check("it never says the firm is compliant", "nothing here says the firm is compliant" in got["note"], True)
     check("figures as a person reads them",
           (rows["in_pms_exit_load_y1"]["said"], rows["in_mf_cutoff_standard"]["said"], rows["in_fifo_rule"]["said"],

@@ -120,7 +120,8 @@ ANCHORS: tuple[Anchor, ...] = (
     )),
     Anchor("aif_sif", "AIF Regulations and the SIF framework", (
         _r("in_sif_min_ticket", "SIF minimum", _GATES),
-        _r("in_sif_framework_rule", "SIF categories and structure"),
+        _r("in_sif_framework_rule", "SIF categories and structure", _DILIGENCE),
+        _r("in_sif_strategy_terms_rule", "SIF terms recorded from the document", _DILIGENCE, "Program-selection file"),
         _r("in_sif_derivative_statement_rule", "SIF derivative statement", "Program-selection file"),
         _r("in_aif_category_rule", "AIF categories", _GATES),
         _r("in_aif_min_ticket", "AIF minimum", _GATES, _AGREE, _DILIGENCE),
