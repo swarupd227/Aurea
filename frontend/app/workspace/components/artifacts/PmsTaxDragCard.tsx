@@ -20,10 +20,10 @@ export function PmsTaxDragRows({ data }: { data: any }) {
         <div key={`${t.taxpayer}-${t.tax_year}`} className="px-3 py-2" data-testid="pms-tax-drag-row">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-auto min-w-0 flex-1 text-sm text-ink">{t.taxpayer}<span className="ml-2 text-xs text-ink-muted">{t.tax_year}</span></span>
-            <span className="chip tabular-nums text-ink" title="Estimated tax on the PMS gains alone, per taxpayer, for a qualified person to check" data-testid="pms-tax-drag-tax">{`Tax ${inr(t.tax)}`}</span>
-            <span className="chip tabular-nums text-ink-muted" title="Tax as points of the portfolio's opening value; needs the statement's opening value" data-testid="pms-tax-drag-points">{`Drag ${pct(t.drag_points)}`}</span>
+            <span className={`chip tabular-nums ${t.tax == null ? "text-warn" : "text-ink"}`} title="Estimated tax on the PMS gains alone, per taxpayer, for a qualified person to check" data-testid="pms-tax-drag-tax">{`Tax ${inr(t.tax)}`}</span>
+            <span className={`chip tabular-nums ${t.drag_points == null ? "text-warn" : "text-ink-muted"}`} title="Tax as points of the portfolio's opening value; needs the statement's opening value" data-testid="pms-tax-drag-points">{`Drag ${pct(t.drag_points)}`}</span>
             <span className="chip tabular-nums text-ink-muted" title={data.return_basis} data-testid="pms-tax-drag-return">{`Reported ${pct(t.reported_return)}${t.reported_return_rupees != null ? ` · ${inr(t.reported_return_rupees)}` : ""}`}</span>
-            <span className="chip tabular-nums text-ink-muted" title="The reported return less the drag" data-testid="pms-tax-drag-after">{`After tax ${pct(t.after_tax_return)}`}</span>
+            <span className={`chip tabular-nums ${t.after_tax_return == null ? "text-warn" : "text-ink-muted"}`} title="The reported return less the drag" data-testid="pms-tax-drag-after">{`After tax ${pct(t.after_tax_return)}`}</span>
             {(t.tax_incomplete ?? []).map((m: string) => <span key={m} className="chip text-warn" title="Not on the taxpayer's profile, so the tax is partial">{`${m.replace("_", " ")} not on file`}</span>)}
           </div>
           <div className="mt-1 flex flex-wrap gap-1.5">
@@ -56,6 +56,18 @@ export function PmsTaxDragRows({ data }: { data: any }) {
   );
 }
 
+/** What the estimate leaves out, as chips: each item is visible, the whole sentence is its title. */
+export function TaxDragCaveats({ data }: { data: any }) {
+  const items: string[] = data.not_modelled ?? [];
+  if (!items.length) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 border-t border-border-soft px-3 py-2" data-testid="pms-tax-drag-not-modelled">
+      <span className="tile-label">Not modelled</span>
+      {items.map((m) => <span key={m} className="chip max-w-[22rem] truncate text-ink-muted" title={m}>{m}</span>)}
+    </div>
+  );
+}
+
 export function PmsTaxDragCard({ result }: { result: any }) {
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-surface" data-testid="pms-tax-drag-card">
@@ -66,6 +78,7 @@ export function PmsTaxDragCard({ result }: { result: any }) {
         {result.counts && <span className={`chip ${result.counts.not_assessed ? "text-warn" : "text-ok"}`}>{`${result.counts.not_assessed} not assessed`}</span>}
       </div>
       <PmsTaxDragRows data={result} />
+      <TaxDragCaveats data={result} />
     </div>
   );
 }

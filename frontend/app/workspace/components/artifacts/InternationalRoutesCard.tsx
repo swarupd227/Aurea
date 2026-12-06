@@ -7,7 +7,7 @@ import { CardHead, CardShell, Chip } from "./CanvasCardParts";
 // The checklist is items to confirm, not legal advice and not reviewed by counsel; nothing here ranks a route.
 
 const usd = (v: number | null | undefined) => (v == null ? "Not assessed" : `USD ${v.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`);
-const tone = (state: string) => (state === "estimate" ? "text-warn" : state === "not_assessed" ? "text-ink-muted" : "text-ink");
+const tone = (state: string) => (state === "estimate" ? "text-ink-muted" : state === "not_assessed" ? "text-warn" : "text-ink");
 
 export function isRoutesOverview(r: any): boolean {
   return r && typeof r === "object" && Array.isArray(r.headroom) && Array.isArray(r.gift_city_funds);
@@ -23,7 +23,7 @@ export function RoutesRows({ result }: { result: any }) {
         <div key={h.id} className="flex flex-wrap items-center gap-1.5 px-3 py-2" data-testid="overseas-headroom">
           <span className="mr-auto text-sm text-ink">{h.symbol}</span>
           <span className="chip text-ink-muted" title={h.limit_label}>{h.limit_kind === "etf" ? "Overseas ETFs" : "Overseas securities"}</span>
-          <span className={`chip tabular-nums ${h.no_headroom ? "text-crit" : "text-ink"}`} data-testid="headroom-usd" title={`From the notice of ${h.notice_on}`}>{h.no_headroom ? "No headroom" : `Headroom ${usd(h.headroom_usd)}`}</span>
+          <span className={`chip tabular-nums ${h.no_headroom ? "text-crit" : h.headroom_usd == null ? "text-warn" : "text-ink"}`} data-testid="headroom-usd" title={`From the notice of ${h.notice_on}`}>{h.no_headroom ? "No headroom" : `Headroom ${usd(h.headroom_usd)}`}</span>
           <span className="chip tabular-nums text-ink-muted" title="Days since the notice's date">{`Notice ${h.notice_on} · ${h.days_since_notice}d`}</span>
           {h.subscriptions && <span className="chip text-ink-muted">{`Subscriptions ${h.subscriptions}`}</span>}
           {h.above_industry_figure && <span className="chip text-warn" data-testid="headroom-above-figure" title={`The industry figure held is ${usd(h.industry_figure_usd)}, assumed and not reviewed: check the notice`}>Above the figure held</span>}
@@ -35,9 +35,9 @@ export function RoutesRows({ result }: { result: any }) {
             <span className="mr-auto text-sm text-ink">{g.symbol}</span>
             <span className="chip text-ink-muted" title={g.structure}>GIFT City fund</span>
             <span className="chip text-ink-muted">{g.fund_house}</span>
-            <span className="chip tabular-nums text-ink-muted">{g.minimum_usd == null ? "Minimum not recorded" : `Minimum ${usd(g.minimum_usd)}`}</span>
-            <span className="chip tabular-nums text-ink-muted">{g.expense_ratio_pct == null ? "Expense ratio not recorded" : `${g.expense_ratio_pct}% a year`}</span>
-            <span className="chip text-ink-muted" title={g.redemption_terms ?? "Not recorded"}>{g.lock_in_months == null ? "Lock-in not recorded" : `Lock-in ${g.lock_in_months} months`}</span>
+            <span className={`chip tabular-nums ${g.minimum_usd == null ? "text-warn" : "text-ink-muted"}`}>{g.minimum_usd == null ? "Minimum not recorded" : `Minimum ${usd(g.minimum_usd)}`}</span>
+            <span className={`chip tabular-nums ${g.expense_ratio_pct == null ? "text-warn" : "text-ink-muted"}`}>{g.expense_ratio_pct == null ? "Expense ratio not recorded" : `${g.expense_ratio_pct}% a year`}</span>
+            <span className={`chip ${g.lock_in_months == null ? "text-warn" : "text-ink-muted"}`} title={g.redemption_terms ?? "Not recorded"}>{g.lock_in_months == null ? "Lock-in not recorded" : `Lock-in ${g.lock_in_months} months`}</span>
             <span className={`chip ${g.lrs_applies ? "text-ink-muted" : "text-warn"}`} title="Only as the document says">{g.lrs_applies === "yes" ? "Remittance counts" : g.lrs_applies === "no" ? "Remittance does not count" : "Remittance not stated"}</span>
           </div>
         </div>
@@ -50,7 +50,7 @@ export function RoutesRows({ result }: { result: any }) {
       )}
       <div className="flex flex-wrap items-center gap-1.5 px-3 py-2">
         {(result.figures ?? []).map((f: any) => (
-          <span key={f.key} className="chip text-ink-muted" title={`${f.source} (as of ${f.as_of})`}>{`${f.counsel?.label ?? "Not reviewed"}: ${f.label.replace("ASSUMED: ", "").slice(0, 44)}`}</span>
+          <span key={f.key} className="chip max-w-[22rem] truncate text-ink-muted" title={`${f.source} (as of ${f.as_of})`}>{`${f.counsel?.label ?? "Not reviewed"}: ${f.label.replace("ASSUMED: ", "")}`}</span>
         ))}
       </div>
     </div>
@@ -121,7 +121,7 @@ export function RouteTable({ result }: { result: any }) {
       <div className="flex flex-wrap items-center gap-1.5 border-t border-border-soft px-3 py-2">
         <span className="chip text-ink-muted" data-testid="route-not-advised" title={result.note}>Laid out, not advised on</span>
         <span className="chip text-warn" title={result.estimate}>Estimates are for a qualified person to check</span>
-        <span className="chip text-ink-muted" title={(result.not_modelled ?? []).join("; ")}>Not modelled</span>
+        <span className="chip text-ink-muted" title={(result.not_modelled ?? []).join("; ")}>{`Not modelled: ${(result.not_modelled ?? []).length}`}</span>
       </div>
     </div>
   );

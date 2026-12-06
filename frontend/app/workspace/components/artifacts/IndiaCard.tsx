@@ -199,7 +199,7 @@ export function PmsReportCard({ result }: { result: any }) {
         {PRICE_CHIPS.flatMap(([key, label, tone]) => (result.prices?.[key] ?? []).map((s: string) => <span key={`${key}-${s}`} className={`chip ${tone}`}>{label}: {s}</span>))}
         {result.tax_drag?.state === "recorded" && (
           <span className="chip tabular-nums text-ink-muted" title={`${result.tax_drag.said}. Tax year ${result.tax_drag.tax_year}; reported return ${pct(result.tax_drag.reported_return)}`} data-testid="pms-report-tax-drag">
-            {`Tax drag ${result.tax_drag.tax_year} ${money(result.tax_drag.tax, "INR")}${result.tax_drag.drag_points == null ? "" : ` · ${pct(result.tax_drag.drag_points)}`}`}
+            {`Tax drag (estimate) ${result.tax_drag.tax_year} ${money(result.tax_drag.tax, "INR")}${result.tax_drag.drag_points == null ? "" : ` · ${pct(result.tax_drag.drag_points)}`}`}
           </span>
         )}
         {result.tax_drag?.state === "not_assessed" && <span className="chip text-warn" title={result.tax_drag.said} data-testid="pms-report-tax-drag">Tax drag: not assessed</span>}

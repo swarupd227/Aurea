@@ -10,7 +10,7 @@ import { money, titleCase } from "@/lib/format";
 import { withRef } from "@/lib/refs";
 import { LicenceChips } from "@/app/workspace/components/artifacts/LicenceCard";
 import { FeeCapChips, PreAdviceChecks } from "@/app/workspace/components/artifacts/SebiCard";
-import { PmsTaxDragRows } from "@/app/workspace/components/artifacts/PmsTaxDragCard";
+import { PmsTaxDragRows, TaxDragCaveats } from "@/app/workspace/components/artifacts/PmsTaxDragCard";
 import { GuardianChips, PmsClients, ResidencyPeople } from "@/app/workspace/components/artifacts/IndiaCard";
 import { AggregatorConsents, StatementChips } from "@/app/workspace/components/artifacts/AggregatorCard";
 import { AdvertisingChecker, AnnexureTable, ComplaintRows } from "@/app/workspace/components/artifacts/ComplaintsCard";
@@ -369,7 +369,7 @@ export function LicencesView() {
             <span className="chip text-ink-muted" title={(taxDrag.data.not_modelled ?? []).join("; ")}>Estimate: for a qualified person to check</span>
             <span className={`chip ${taxDrag.data.counts?.not_assessed ? "text-warn" : "text-ok"}`}>{taxDrag.data.counts?.not_assessed ?? 0} not assessed</span>
           </div>
-          <div className="-mx-3"><PmsTaxDragRows data={taxDrag.data} /></div>
+          <div className="-mx-3"><PmsTaxDragRows data={taxDrag.data} /><TaxDragCaveats data={taxDrag.data} /></div>
         </Card>
       )}
 
