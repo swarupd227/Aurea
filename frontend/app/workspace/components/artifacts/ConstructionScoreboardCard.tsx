@@ -5,11 +5,11 @@ const th = "px-3 py-1.5 font-medium";
 const NONE = "not assessed";
 const SHOWN = 8;
 
-const quiet = (cell: string) => (cell === NONE || cell === "Not recorded" || cell === "not yet observed" ? "text-ink-muted" : "text-ink");
+const quiet = (cell: string) => (cell === NONE || cell === "Not recorded" ? "text-warn" : cell === "not yet observed" ? "text-ink-muted" : "text-ink");
 
 /** The numerator over the denominator, each named, and the rate. Nothing where the measure is not assessed. */
 export function ConstructionFigures({ m }: { m: any }) {
-  if (!m.assessed) return <span className="chip text-ink-muted" data-testid="construction-not-assessed">{NONE}</span>;
+  if (!m.assessed) return <span className="chip text-warn" data-testid="construction-not-assessed">{NONE}</span>;
   return (
     <span className="flex flex-wrap items-center gap-1.5" data-testid="construction-figures">
       <span className="chip tabular-nums" title={`${m.numerator.label} of ${m.denominator.label}`}>
@@ -60,7 +60,7 @@ function Chips({ m }: { m: any }) {
 /** One measure in full. */
 export function ConstructionMetric({ m, link }: { m: any; link?: React.ReactNode }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-surface" data-testid={`construction-metric-${m.key.replace(/_/g, "-")}`}>
+    <div className="overflow-hidden rounded-lg border border-border bg-surface" id={`construction-${m.key.replace(/_/g, "-")}`} data-testid={`construction-metric-${m.key.replace(/_/g, "-")}`}>
       <div className="flex flex-wrap items-center gap-1.5 border-b border-border-soft px-3 py-2">
         <span className="mr-auto text-sm font-medium text-ink">{m.label}</span>
         <ConstructionFigures m={m} />

@@ -46,7 +46,7 @@ export function ProductFileCard({ result }: { result: any }) {
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-soft px-3 py-2" data-testid="product-file-header">
         <div className="text-sm font-medium text-ink">{result.symbol} · product file</div>
         <div className="flex flex-wrap gap-1.5">
-          <span className="chip text-ink-muted" data-testid="product-file-shelf">{String(shelf.status || "not reviewed").replace("_", " ")}</span>
+          <span className="chip text-ink-muted" data-testid="product-file-shelf">{String(shelf.status || "not reviewed").replace(/_/g, " ")}</span>
           <span className={`chip ${tier.tier == null ? "text-warn" : tier.needs_signoff && !tier.signed ? "text-warn" : "text-ink-muted"}`}
             title={tier.signed_by ? `Signed off by ${who(tier.signed_by)} on ${tier.signed_on}` : undefined} data-testid="product-file-tier">
             {tier.label}{tier.needs_signoff ? (tier.signed ? " · signed off" : " · awaits sign-off") : ""}
@@ -54,6 +54,7 @@ export function ProductFileCard({ result }: { result: any }) {
           <span className={`chip ${result.offerable ? "text-ok" : "text-warn"}`} title={result.why_not ?? undefined} data-testid="product-file-offerable">
             {result.offerable ? "offerable" : "not offerable"}
           </span>
+          {!result.offerable && result.why_not && <span className="chip max-w-[24rem] truncate text-warn" title={result.why_not} data-testid="product-file-why-not">{result.why_not}</span>}
           <span className="chip tabular-nums text-ink-muted" data-testid="product-file-memo">memo {result.memo?.recorded}/{result.memo?.total}</span>
         </div>
       </div>
@@ -85,6 +86,7 @@ export function ProductFileCard({ result }: { result: any }) {
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-1.5 border-t border-border-soft px-3 py-1.5" data-testid="product-file-other-parts">
+        <span className="text-xs text-ink">Other memo parts</span>
         {(result.other_parts || []).map((p: any) => (
           <span key={p.part} className={`chip ${p.state === "recorded" ? "text-ok" : "text-warn"}`} title={p.summary ?? undefined}
             data-testid={`product-file-part-${p.part}`}>{p.label}: {p.state === "recorded" ? (p.counterparty ?? "recorded") : "not assessed"}</span>
@@ -95,7 +97,7 @@ export function ProductFileCard({ result }: { result: any }) {
         {alts.length === 0 && <span className="chip text-ink-muted" title={result.alternatives?.note}>none recorded</span>}
         {alts.map((a, i) => (
           <span key={i} className="chip text-ink-muted" title={a.why ?? undefined} data-testid="product-file-alternative">
-            {a.household ?? "household"} · {a.program ?? a.source} · {a.status} · {a.decided_on}
+            {a.household ?? "household"} · {a.program ?? a.source} · {String(a.status).replace(/_/g, " ")} · {a.decided_on}
           </span>
         ))}
       </div>

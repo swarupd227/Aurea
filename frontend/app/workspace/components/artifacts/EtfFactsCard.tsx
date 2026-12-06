@@ -4,6 +4,8 @@
 // discount, average traded value) read against assumed lines. Figures and chips only: every source and caveat is a chip's title. Nothing is
 // fetched, no iNAV is held, and a fact not recorded reads "not assessed".
 
+import { money } from "@/lib/format";
+
 const Chip = ({ children, tone = "text-ink-muted", title, testid }: { children: React.ReactNode; tone?: string; title?: string; testid?: string }) => (
   <span className={`chip tabular-nums ${tone}`} title={title} data-testid={testid}>{children}</span>
 );
@@ -29,11 +31,13 @@ export function EtfFactRows({ products, lines }: { products: any[]; lines?: any 
                 ? <Chip title={`${from(p.sources.premium_discount_pct)}; against the iNAV the source states, none is held here`} testid="etf-premium">{`${Math.abs(p.premium_discount_pct)}% ${p.premium_discount_pct > 0 ? "premium" : p.premium_discount_pct < 0 ? "discount" : "to iNAV"}`}</Chip>
                 : NA("Premium or discount", "etf-premium-missing")}
               {p.avg_traded_value != null
-                ? <Chip title={`${from(p.sources.avg_traded_value)}; spans ${p.traded_value_days} days`} testid="etf-traded">{`Traded ${Math.round(p.avg_traded_value).toLocaleString("en-IN")} a day`}</Chip>
+                ? <Chip title={`${from(p.sources.avg_traded_value)}; spans ${p.traded_value_days} days`} testid="etf-traded">{`Traded ${money(Math.round(p.avg_traded_value), "INR")} a day`}</Chip>
                 : NA("Traded value", "etf-traded-missing")}
               {p.screen && p.screen.state === "ok" && <Chip testid="etf-screen-ok" title={lines ? `Assumed lines: spread ${lines.max_spread_pct}%, traded value ${lines.min_traded_value}, age ${lines.max_age_days} days` : undefined}>Screen readable</Chip>}
               {p.screen && p.screen.state === "not_assessed" && <Chip tone="text-warn" testid="etf-screen-absent" title="No screen recorded: a market order on it is flagged">Screen not assessed</Chip>}
-              {p.screen && p.screen.state === "check" && <Chip tone="text-warn" testid="etf-screen-check" title={p.screen.reasons.map((r: any) => r.say).join("; ")}>Screen thin or stale</Chip>}
+              {p.screen && p.screen.state === "check" && (p.screen.reasons ?? []).map((r: any, i: number) => (
+                <Chip key={i} tone="text-warn" testid="etf-screen-check" title={r.say}>{r.kind === "stale" ? "Screen stale" : r.kind === "missing" ? "Screen incomplete" : "Screen thin"}</Chip>
+              ))}
             </>
           )}
         </div>
@@ -52,7 +56,15 @@ export function EtfFactsCard({ result }: { result: any }) {
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-soft px-3 py-2">
         <div className="text-sm font-medium text-ink">ETF and index fund facts</div>
         <span className="chip text-ink-muted" title={result.note}>As recorded</span>
-        <span className="chip text-ink-muted" title={result.lines_note}>Assumed lines</span>
+        <span className="chip text-warn" title={result.lines_note} data-testid="etf-assumed-lines">Assumed lines · not reviewed</span>
+        {result.lines && (
+          <span className="flex w-full flex-wrap gap-1.5" data-testid="etf-lines">
+            <span className="chip tabular-nums text-ink-muted">{`spread over ${result.lines.max_spread_pct}%`}</span>
+            <span className="chip tabular-nums text-ink-muted">{`traded value under ${money(result.lines.min_traded_value, "INR")}`}</span>
+            <span className="chip tabular-nums text-ink-muted">{`screen older than ${result.lines.max_age_days} days`}</span>
+            <span className="chip tabular-nums text-ink-muted">{`order over ${result.lines.max_order_share_pct}% of a day`}</span>
+          </span>
+        )}
       </div>
       {(result.products ?? []).length === 0
         ? <div className="px-3 py-2"><span className="chip text-warn" data-testid="etf-facts-empty">Nothing recorded to read</span></div>
