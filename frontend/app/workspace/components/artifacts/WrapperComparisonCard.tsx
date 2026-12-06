@@ -43,6 +43,12 @@ function Taxpayer({ t, wrappers }: { t: any; wrappers: any[] }) {
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-xs">
+          <thead>
+            <tr>
+              <th className="py-1 pr-3" />
+              {wrappers.map((w) => <th key={w.key} className="px-2 py-1 text-right font-medium text-ink">{w.label}</th>)}
+            </tr>
+          </thead>
           <tbody className="divide-y divide-border-soft">
             {ROWS.map((r) => (
               <tr key={r.field}>
@@ -95,9 +101,12 @@ export function WrapperComparisonTable({ view }: { view: any }) {
     <div className="space-y-2" data-testid="wrapper-table">
       <div className="flex flex-wrap gap-1.5">
         {view.stated ? (
-          <span className="chip text-warn" title={view.stated.document ?? undefined} data-testid="wrapper-stated">
-            {percent(view.stated.rate)} a year before tax · {view.stated.label}
-          </span>
+          <>
+            <span className="chip tabular-nums text-ink" title={view.stated.document ?? undefined} data-testid="wrapper-stated">
+              {percent(view.stated.rate)} a year before tax · {view.stated.label}
+            </span>
+            <span className="chip text-warn" data-testid="wrapper-not-forecast">stated by the adviser · not a forecast</span>
+          </>
         ) : <span className="chip text-warn" data-testid="wrapper-stated">no return stated</span>}
         <span className="chip text-ink">{money(view.amount, "INR")} · {view.months} months{view.amount_assumed || view.months_assumed ? " · assumed" : ""}</span>
         <span className="chip text-ink-muted">as of {reviewDay(view.as_of)}</span>
@@ -111,9 +120,6 @@ export function WrapperComparisonTable({ view }: { view: any }) {
                 {w.label}: {w.rule.key}{reviewed(w.rule.key) === "confirmed" ? "" : " · assumed, unreviewed"}
               </span>
             ))}
-          </div>
-          <div className="grid gap-1 text-xs" style={{ gridTemplateColumns: `repeat(${wrappers.length}, minmax(0, 1fr))` }}>
-            {wrappers.map((w) => <div key={w.key} className="px-2 text-right font-medium text-ink">{w.label}</div>)}
           </div>
           {(view.taxpayers ?? []).map((t: any) => <Taxpayer key={t.id} t={t} wrappers={wrappers} />)}
           <Costs view={view} />

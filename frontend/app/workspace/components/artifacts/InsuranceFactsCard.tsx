@@ -21,7 +21,7 @@ export function ratioText(r: InsurerRatio | undefined) {
 export function RatioChip({ ratio }: { ratio: InsurerRatio | undefined }) {
   const has = ratio?.ratio_percent != null;
   return (
-    <span className={`chip tabular-nums ${has ? "text-ink-muted" : "text-ink-muted"}`} title={has ? ratio?.source_document : undefined} data-testid="insurer-ratio">
+    <span className={`chip tabular-nums ${has ? "text-ink-muted" : "text-warn"}`} title={has ? ratio?.source_document : undefined} data-testid="insurer-ratio">
       {ratioText(ratio)}
     </span>
   );
@@ -38,7 +38,7 @@ export function ChargeChips({ charges, tax }: { charges: Charges | null | undefi
         : (
           <>
             {charges.lines.map((l, i) => <span key={`${l.kind}${i}`} className="chip tabular-nums text-ink-muted">{line(l)}</span>)}
-            {charges.missing.length > 0 && <span className="chip text-ink-muted">{words(charges.missing)} not recorded</span>}
+            {charges.missing.length > 0 && <span className="chip text-warn" data-testid="ulip-missing">{words(charges.missing)} not recorded</span>}
           </>
         )}
       {charges.above_cap.map((a) => (
@@ -99,20 +99,32 @@ export function AnnuityTable({ rows }: { rows: AnnuityQuote[] }) {
   );
 }
 
-function RatioTable({ rows }: { rows: InsurerRatio[] }) {
+export function RatioTable({ rows }: { rows: InsurerRatio[] }) {
   return (
-    <table className="w-full text-sm" data-testid="claim-ratios">
-      <tbody className="divide-y divide-border-soft">
-        {rows.map((r) => (
-          <tr key={`${r.insurer}${r.line}`}>
-            <td className="px-3 py-1.5 text-ink">{r.insurer}</td>
-            <td className="px-3 py-1.5 text-xs text-ink-muted">{r.line}</td>
-            <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink">{r.ratio_percent}%</td>
-            <td className="px-3 py-1.5 text-right text-xs text-ink-muted" title={r.source_document}>{r.fiscal_year}</td>
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm" data-testid="claim-ratios">
+        <thead>
+          <tr className="text-left text-[10px] uppercase tracking-wide text-ink-muted">
+            <th className="px-3 py-1.5 font-medium">Insurer</th>
+            <th className="px-3 py-1.5 font-medium">Line</th>
+            <th className="px-3 py-1.5 text-right font-medium">Claims settled</th>
+            <th className="px-3 py-1.5 text-right font-medium">Year</th>
+            <th className="px-3 py-1.5 font-medium">Source</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody className="divide-y divide-border-soft">
+          {rows.map((r) => (
+            <tr key={`${r.insurer}${r.line}`}>
+              <td className="px-3 py-1.5 text-ink">{r.insurer}</td>
+              <td className="px-3 py-1.5 text-xs text-ink-muted">{r.line}</td>
+              <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink">{r.ratio_percent}%</td>
+              <td className="px-3 py-1.5 text-right font-mono text-xs tabular-nums text-ink-muted">{r.fiscal_year}</td>
+              <td className="max-w-[16rem] truncate px-3 py-1.5 text-xs text-ink-muted" title={r.source_document}>{r.source_document ?? "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -125,7 +137,7 @@ export function InsuranceFactsBody({ result }: { result: any }) {
   const empty = !ulips.length && !annuities.length && !health.length && !ratios.length;
   return (
     <>
-      {empty && <div className="px-3 py-3 font-mono text-xs text-ink-muted">nothing recorded · not on file does not mean none</div>}
+      {empty && <div className="px-3 py-2"><span className="chip text-warn" title="Not on file does not mean none">Nothing recorded</span></div>}
       {ulips.length > 0 && (
         <div className="divide-y divide-border-soft" data-testid="insurance-ulips">
           {ulips.map((p: any) => (

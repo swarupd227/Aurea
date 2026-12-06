@@ -22,11 +22,11 @@ export function BondRows({ bonds }: { bonds: any[] }) {
           {b.annual_coupon != null && <span className="chip tabular-nums text-ink-muted" title="Face value x bonds x coupon">{`${inr(b.annual_coupon)} a year`}</span>}
           {b.stated_yield != null && <span className="chip tabular-nums text-ink-muted" title="Stated by the document; not worked out here" data-testid="bond-yield">{`Yield ${b.stated_yield}%`}</span>}
           {b.rating
-            ? <span className="chip text-ink-muted" data-testid="bond-rating" title={`Given ${b.rating.rated_on}, ${b.rating.age_days} days ago`}>{`${b.rating.rating} · ${b.rating.agency}`}</span>
+            ? <span className={`chip tabular-nums ${b.rating.age_days > 365 ? "text-warn" : "text-ink-muted"}`} data-testid="bond-rating" title={`Given ${b.rating.age_days} days ago`}>{`${b.rating.rating} · ${b.rating.agency} · ${b.rating.rated_on}`}</span>
             : <span className="chip text-warn" data-testid="bond-rating-missing" title="No rating recorded from a document">Rating not assessed</span>}
           {b.maturity_on && <span className={`chip tabular-nums ${b.matured ? "text-warn" : "text-ink-muted"}`} title="Maturity day">{b.matured ? `Matured ${b.maturity_on}` : `Matures ${b.maturity_on}`}</span>}
           {b.platform && <span className="chip text-ink-muted" title={b.bought_on ? `Bought ${b.bought_on}` : "The platform it was bought on"}>{b.platform}</span>}
-          {(b.not_assessed ?? []).length > 0 && <span className="chip text-warn" data-testid="bond-not-assessed" title={b.note}>{`${b.not_assessed.length} not on file`}</span>}
+          {(b.not_assessed ?? []).filter((x: string) => x !== "rating").map((x: string) => <span key={x} className="chip text-warn" data-testid="bond-not-assessed" title={b.note}>{`${x}: not assessed`}</span>)}
         </div>
       ))}
     </div>

@@ -2,7 +2,7 @@
 
 import { Card, ErrorState, SkeletonList } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
-import { AnnuityTable, type AnnuityQuote, type InsurerRatio } from "@/app/workspace/components/artifacts/InsuranceFactsCard";
+import { AnnuityTable, RatioTable, type AnnuityQuote, type InsurerRatio } from "@/app/workspace/components/artifacts/InsuranceFactsCard";
 
 /** B-538: the annuity quotes and claim-settlement ratios on file, on the Protection page. A unit-linked policy's charge lines
  * and the 2021 line sit on its own row above, and a health policy's restoration, bonus and port on its chips. Read only: a
@@ -22,20 +22,7 @@ export function InsuranceFactsSection({ household = null }: { household?: string
       <Card className="mb-4 overflow-hidden p-0">
         {annuities.length > 0 && <AnnuityTable rows={annuities} />}
         {ratios.length > 0 && (
-          <div className={annuities.length ? "border-t border-border-soft" : ""}>
-            <table className="w-full text-sm" data-testid="claim-ratios">
-              <tbody className="divide-y divide-border-soft">
-                {ratios.map((r) => (
-                  <tr key={`${r.insurer}${r.line}`}>
-                    <td className="px-3 py-1.5 text-ink">{r.insurer}</td>
-                    <td className="px-3 py-1.5 text-xs text-ink-muted">{r.line}</td>
-                    <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink">{r.ratio_percent}%</td>
-                    <td className="px-3 py-1.5 text-right text-xs text-ink-muted" title={r.source_document}>{r.fiscal_year}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <div className={annuities.length ? "border-t border-border-soft" : ""}><RatioTable rows={ratios} /></div>
         )}
       </Card>
     </section>
