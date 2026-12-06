@@ -192,9 +192,9 @@ ANCHORS: tuple[Anchor, ...] = (
         Unread("2021 ULIP tax change: maturity proceeds taxable above an aggregate annual premium line", "No threshold is held; whether a policy falls under it is not assessed"),
     )),
     Anchor("bonds_deposits", "SEBI online bond platform provider framework and deposit insurance", (
+        _r("in_dicgc_limit", "Deposit insurance: what one depositor is paid in one bank", "Savings registry"),
     ), (
         Unread("Online bond platform provider framework", "No rule is held; a listed bond is recorded as the person holds it and nothing is sold"),
-        Unread("DICGC deposit insurance limit per depositor per bank", "No limit is held and no deposit is checked against one"),
     )),
     Anchor("reit_invit", "REIT and InvIT Regulations: units and distribution reporting", (
         _r("in_reit_invit_rule", "Gain on listed units, and the make-up of a distribution", "Savings registry"),

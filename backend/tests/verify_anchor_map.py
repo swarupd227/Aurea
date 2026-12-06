@@ -129,11 +129,12 @@ def map_checks() -> None:
           (sorted(r.key for r in by["insurance"].rules), [r.key for r in by["reit_invit"].rules],
            [r.key for r in by["loans_against_securities"].rules]),
           (["in_ulip_fmc_cap", "in_ulip_lock_in_years"], ["in_reit_invit_rule"], ["in_pledge_rule"]))
+    check("B-540's deposit insurance limit is the bonds-and-deposits anchor's rule, no longer unread", [r.key for r in by["bonds_deposits"].rules], ["in_dicgc_limit"])
     topics = " | ".join(u.topic for a in am.ANCHORS for u in a.unread)
     check("what the document names and nothing holds is listed unread, not as a rule",
-          [t for t in ("Surrender-value", "2021 ULIP", "Online bond platform", "DICGC", "margin and advance-rate", "Distribution character") if t not in topics], [])
-    check("no DICGC, OBPP, 2021 ULIP or margin figure is invented",
-          [k for k in law_figures.VERSIONS if re.search(r"dicgc|obpp|ulip_(tax|threshold|premium)|las_margin|advance_rate", k)], [])
+          [t for t in ("Surrender-value", "2021 ULIP", "Online bond platform", "margin and advance-rate", "Distribution character") if t not in topics], [])
+    check("no OBPP, 2021 ULIP or margin figure is invented",
+          [k for k in law_figures.VERSIONS if re.search(r"obpp|ulip_(tax|threshold|premium)|las_margin|advance_rate", k)], [])
     check("every L200-6 anchor says what stands in for what is unread", [a.key for a in by.values() if a.key in ANCHOR_KEYS[6:] and not all(u.instead for u in a.unread)], [])
 
     print("\n=== What has not been read is listed, never as a rule ===")
