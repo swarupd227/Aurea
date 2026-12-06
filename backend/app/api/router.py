@@ -142,6 +142,10 @@ api_router.include_router(quarter_close_api.router)
 from app.api import scheme_screen as scheme_screen_api  # noqa: E402
 
 api_router.include_router(scheme_screen_api.router)
+# India's category checks and expense ratio slab, read on the Product shelf (B-544).
+from app.api import category_checks as category_checks_api  # noqa: E402
+
+api_router.include_router(category_checks_api.router)
 # Governed model portfolios, read for the Models page (B-431).
 from app.api import model_governance as model_governance_api  # noqa: E402
 

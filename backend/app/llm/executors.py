@@ -64,9 +64,9 @@ from app.llm.india_batch_b_executors import IndiaBatchBExecutors
 from app.llm.india_batch_a_executors import IndiaBatchAExecutors
 from app.llm.savings_checks_executors import SavingsChecksExecutors
 from app.llm.bonds_executors import BondsExecutors
+from app.llm.category_check_executors import CategoryCheckExecutors
 from app.llm.product_approval_executors import ProductApprovalExecutors
 from app.llm.wrapper_comparison_executors import WrapperComparisonExecutors
-from app.llm.unbundling_executors import UnbundlingExecutors
 from app.llm.unbundling_executors import UnbundlingExecutors
 from app.llm.india_tax_planning_executors import IndiaTaxPlanningExecutors
 from app.llm.india_money_executors import IndiaMoneyExecutors
@@ -151,7 +151,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors, CategoryCheckExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -545,6 +545,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._savings_checks_map(),
             # India, a listed bond's facts and a REIT or InvIT distribution's parts (B-541): app/llm/bonds_executors.py.
             **self._bonds_map(),
+            # India, category checks and the expense ratio slab (B-544): app/llm/category_check_executors.py.
+            **self._category_check_map(),
             # A product's approval memo (B-536): app/llm/product_approval_executors.py.
             **self._product_approval_map(),
             # The wrapper comparison for hedged and alternative strategies (B-534): app/llm/wrapper_comparison_executors.py.

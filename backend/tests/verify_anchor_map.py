@@ -55,7 +55,7 @@ ANCHOR_KEYS = ["investment_adviser", "mutual_funds", "portfolio_managers", "aif_
 # The modules that read an Indian construction figure. One that starts reading a new figure fails here until the map names it.
 CONSTRUCTION_MODULES = ("adviser_fees", "consolidation", "distribution_separation", "fee_cap", "frictions", "gain_budget",
                         "illiquidity", "india_after_tax", "lrs", "manager_diligence", "mf_orders", "pms", "product_gates",
-                        "program_costs", "program_selection", "tax_india", "transition", "pledges", "policy_values")
+                        "program_costs", "program_selection", "tax_india", "transition", "pledges", "policy_values", "category_checks")
 ADDED = ("in_ia_risk_profile_rule", "in_ia_suitability_rule", "in_ia_trade_consent_rule", "in_ia_direct_plan_rule",
          "in_pms_direct_plan_rule", "in_pms_segregation_rule", "in_pms_high_water_mark_rule", "in_pms_report_rule",
          "in_mf_categorisation_rule", "in_mf_overseas_securities_cap_usd", "in_mf_overseas_etf_cap_usd", "in_sif_framework_rule",

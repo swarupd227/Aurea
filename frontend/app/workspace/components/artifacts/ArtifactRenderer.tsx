@@ -109,6 +109,7 @@ import { PlanCard } from "./PlanCard";
 import { ShelfCard } from "./ShelfCard";
 import { SchemeCard } from "./SchemeCard";
 import { SchemeScreenCard } from "./SchemeScreenCard";
+import { CategoryChecksCard } from "./CategoryChecksCard";
 import { ResearchFileCard } from "./ResearchFileCard";
 import { ExitProtocolCard } from "./ExitProtocolCard";
 import { ManagerDiligenceCard } from "./ManagerDiligenceCard";
@@ -895,6 +896,10 @@ export function artifactCard(artifact: Artifact) {
       case "record_ssy_consideration":
         if (!Array.isArray(artifact.result?.caps) && !Array.isArray(artifact.result?.ssy) && !artifact.result?.deposit_insurance && !artifact.result?.after && !artifact.result?.check && artifact.result?.applies !== false) return null;
         return <SavingsChecksCard result={artifact.result as any} />;
+      case "read_category_checks":
+        // India's category checks and the expense ratio slab (B-544).
+        if (!Array.isArray(artifact.result?.schemes) && artifact.result?.applies !== false) return null;
+        return <CategoryChecksCard result={artifact.result as any} />;
       case "read_bonds_reits":
       case "record_bond_facts":
       case "record_reit_distribution":

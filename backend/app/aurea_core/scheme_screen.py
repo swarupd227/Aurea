@@ -44,6 +44,7 @@ shares and ratios are fractions; firm_id is keyword-only):
     screen["expense"]    {assessed, latest, series, change_points}
     screen["capacity"]   {aum, aum_change, inflow_status, inflows}                                    (asset surge)
     screen["drift"]      {assessed, limits, split, outside: [{bucket, bound, limit, share, since}]}    (style drift)
+    screen["category"]   {ter, aum, cap: {state, cap_pct, reason}, minimum: {applies, assessed, lines}}      (B-544, category_checks)
 """
 from __future__ import annotations
 
@@ -57,7 +58,7 @@ from statistics import median
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, markets, price_history, scheme_facts
+from app.aurea_core import category_checks, firm_time, markets, price_history, scheme_facts
 from app.core.db import utcnow
 from app.models.enums import MarketType
 from app.models.india_batch_c import SchemeTer
@@ -427,6 +428,7 @@ async def screens(session: AsyncSession, *, firm_id: uuid.UUID, instrument_ids=N
         disclosed.setdefault(row.instrument_id, []).append(row)
     standing_facts = await scheme_facts.standing(session, firm_id=firm_id)
     say = markets.money_for(firm)
+    standing_ters = category_checks.latest_ters(ters)
 
     out: dict = {}
     for inst in schemes:
@@ -462,6 +464,8 @@ async def screens(session: AsyncSession, *, firm_id: uuid.UUID, instrument_ids=N
             "document_benchmark": standing.benchmark_name, "windows": windows, "manager": manager,
             "expense": _expense(ters, ids_of), "capacity": _capacity(facts.get(inst.id, []), standing, say),
             "drift": drift(disclosed.get(inst.id, []), limit_rows.get(inst.id)),
+            # B-544: the recorded ratio against the cap for its assets (none is on file), and the category's minimum holdings.
+            "category": category_checks.reading(inst, standing, ters, disclosed.get(inst.id, []), today, standing_ters=standing_ters),
         }
     return out
 

@@ -87,13 +87,16 @@ ANCHORS: tuple[Anchor, ...] = (
         _r("in_mf_categorisation_rule", "Scheme categories"),
         _r("in_mf_overseas_securities_cap_usd", "Industry overseas limit, securities"),
         _r("in_mf_overseas_etf_cap_usd", "Industry overseas limit, exchange traded funds"),
+        _r("in_mf_large_mid_min_share", "Large and mid cap scheme: minimum in each", "Category checks"),
+        _r("in_mf_expense_slab_rule", "Expense ratio cap declines with assets (no figure held)", "Category checks"),
+        _r("in_mf_b30_status_rule", "B-30 expense allowance (status unconfirmed, not applied)", "Category checks"),
         _r("in_lrs_limit_usd", "A person's remittance limit", "Overseas remittance"),
         _r("in_lrs_tcs_threshold", "Tax at source on remittance, threshold", "Overseas remittance"),
         _r("in_lrs_tcs_rate_other", "Tax at source on remittance, rate", "Overseas remittance"),
     ), (
-        Unread("Expense ratio caps", "No cap is held or checked (left with B-331)"),
+        Unread("Expense ratio caps", "No cap figure is held, so a recorded ratio reads 'no cap on file' (left with B-331; B-544 reads it when one is recorded)"),
         Unread("Exit-load norms", "Each scheme's load is read from what a person recorded"),
-        Unread("Category minimum holdings", "Only a limit a person recorded from the scheme document is checked"),
+        Unread("Category minimum holdings, other than large and mid cap", "Only the large and mid cap share is held (B-544); otherwise a limit a person recorded from the scheme document is checked"),
         Unread("Overseas headroom of a scheme", "No headroom figure is held"),
     )),
     Anchor("portfolio_managers", "Portfolio Managers Regulations", (

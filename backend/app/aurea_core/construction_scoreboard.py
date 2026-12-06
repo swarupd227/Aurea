@@ -599,6 +599,17 @@ FUND_STATES = {"regular": "Regular, no exception", "excepted": "Regular, excepti
                "not_valued": "No real price", "direct": "Direct"}
 
 
+async def _cost_position(book: Book, funds: list[Held]) -> dict:
+    """B-544: what these holders pay, each fund's recorded expense ratio weighted by the value held, beside the lowest recorded in its
+    category on the shelf (`category_checks.weigh`). A fund with no recorded ratio or no real price is left out and counted."""
+    from app.aurea_core import category_checks, scheme_facts
+    from app.models.india_batch_c import SchemeTer
+
+    ters = list((await book.session.execute(select(SchemeTer).where(SchemeTer.firm_id == book.firm.id))).scalars().all())
+    shelf = await scheme_facts.schemes(book.session, firm_id=book.firm.id)
+    return category_checks.weigh([{"instrument": h.instrument, "value": h.value, "real": h.real} for h in funds], ters, shelf)
+
+
 async def direct_plan_share(book: Book) -> dict:
     if not licences.held(book.firm):
         return _not_assessed(["No licence on file, so no mandate is known to be an investment adviser's"])
@@ -646,6 +657,10 @@ async def direct_plan_share(book: Book) -> dict:
     if others:
         chips.append(f"{others} mandate(s) on other tracks not counted")
     chips += ["Managed book only", "A product with no scheme code and no plan on file is not read as a fund"]
+    cost = await _cost_position(book, funds)
+    if cost["assessed"]:
+        chips.append(f"Client-weighted expense ratio {cost['weighted_ter_pct']:g}% on {say(cost['value'])}, "
+                     "against the lowest recorded on the firm's shelf in each category: see the data")
     missing = []
     if counts["not_recorded"]:
         missing.append("The plan of some schemes is not recorded")
@@ -653,12 +668,15 @@ async def direct_plan_share(book: Book) -> dict:
         missing.append("Some holdings have no real price")
     if not of:
         missing.insert(0, "No mutual fund holding with a recorded plan and a real price on an investment adviser mandate")
+    if not cost["assessed"] and of:
+        missing.append(f"Client-weighted expense ratio not assessed: {cost['reason']}")
     return _metric(
         numerator=_side("In direct plans", values["direct"], say(values["direct"])),
         denominator=_side("Mutual funds with a recorded plan", of, say(of)),
         count=f"{say(values['direct'])} of {say(of)} direct", columns=["Client", "Mandate", "Scheme", "Plan", "Value", "Exception"],
         rows=rows, chips=chips, missing=missing,
-        data={"values": values, "counts": counts, "advised_mandates": len(advised), "holdings": items}, view="/studio/products")
+        data={"values": values, "counts": counts, "advised_mandates": len(advised), "holdings": items, "cost_position": cost},
+        view="/studio/products")
 
 
 # ── 5. Realised-gain budget usage ───────────────────────────────────────────
