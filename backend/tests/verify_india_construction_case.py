@@ -300,7 +300,7 @@ async def transition_step(w: Walk) -> None:
     summary = book["summary"]
     check("nine folios kept or re-mapped and five to exit", (summary["classified"]["keep_remap"], summary["classified"]["exit"]), (9, 5))
     open_ = [h["account_label"] for h in book["holdings"] if not h["decision"]]
-    check("the one unclassified line is the emergency fund's folio, not one of the fourteen", open_, [m.LIQUID[1]])
+    check("the unclassified lines are the emergency fund's folio and the products-shelf demonstration's bond (B-553), not one of the fourteen", sorted(open_), sorted([m.LIQUID[1], "DEMO-BOND-01"]))
     check("eleven code changes and two transfers confirmed", (summary["code_changes"], summary["demat_transfers"]),
           ({"confirmed": 11}, {"confirmed": 2}))
     check("the workbench, with every exit on one planned day, reads over budget", "over by" in book["message"], True)
