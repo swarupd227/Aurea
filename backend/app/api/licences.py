@@ -1517,3 +1517,42 @@ async def close_securities_loan(body: SecuritiesLoanCloseIn, user: User = Reader
         raise HTTPException(status_code=422, detail=str(exc))
     await db.commit()
     return result
+
+
+# ── A PMS manager's tax drag (B-546). The tools read_pms_tax_drag and record_pms_realised behind its Confirm card are the same actions. ──
+
+class PmsRealisedIn(BaseModel):
+    mandate_id: uuid.UUID
+    tax_year: str
+    document: str
+    source: str | None = None
+    st_equity: float | None = None
+    lt_equity: float | None = None
+    st_slab: float | None = None
+    lt_other: float | None = None
+    turnover_ratio: float | None = None
+    reported_return_pct: float | None = None
+    opening_value: float | None = None
+
+
+@router.get("/pms-tax-drag")
+async def pms_tax_drag_view(mandate_id: uuid.UUID | None = None, user: User = ReaderDep, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+    from app.aurea_core import pms_tax_drag
+
+    try:
+        view = await pms_tax_drag.overview(db, firm, mandate_id=mandate_id)
+    except pms_tax_drag.DragError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    return {**view, "can_record": user.role in pms_tax_drag.RECORDERS}
+
+
+@router.post("/pms-tax-drag")
+async def record_pms_realised(body: PmsRealisedIn, user: User = ReaderDep, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+    from app.aurea_core import pms_tax_drag
+
+    try:
+        result = await pms_tax_drag.record_realised_year(db, firm, user.role, by=user.email, **body.model_dump())
+    except (pms_tax_drag.DragError, pms_tax_drag.pms_ledger.LedgerError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    await db.commit()
+    return result

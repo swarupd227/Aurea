@@ -187,3 +187,5 @@ from app.models import unbundling  # noqa: F401,E402
 from app.models import securities_loan  # noqa: F401,E402
 # A debt scheme's maturity, modified duration and stated yield (B-545).
 from app.models import debt_facts  # noqa: F401,E402
+# PMS tax drag: realised gains by tax year and the manager's turnover, from a statement (B-546).
+from app.models import pms_tax_drag  # noqa: F401,E402
