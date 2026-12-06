@@ -81,11 +81,16 @@ export function ProgramLadder({ view }: { view: any }) {
                           </span>
                         ))}
                         {o.sif_terms?.state === "on_file" ? (
-                          <span className="chip text-ink-muted" data-testid="program-sif-terms"
-                            title={o.sif_terms.groups.flatMap((g: any) => g.terms.map((t: any) => `${t.label}: ${t.said}`)).join("; ")}>
-                            {o.sif_terms.manager}: terms on file{o.sif_terms.structure ? `, ${o.sif_terms.structure.replace(/_/g, " ")}` : ""}
+                          <span className="chip text-ink-muted" data-testid="program-sif-terms">{o.sif_terms.manager}: terms on file</span>
+                        ) : <span className="chip text-warn" data-testid="program-sif-terms">{o.sif_terms?.state === "ambiguous" ? "SIF terms: more than one match" : "SIF terms not on file"}</span>}
+                        {o.sif_terms?.state === "on_file" && (o.sif_terms.groups ?? []).map((g: any) => (
+                          <span key={g.group} className="flex flex-wrap items-center gap-1" data-testid={`program-sif-group-${g.group}`}>
+                            <span className="tile-label">{g.label}</span>
+                            {g.state === "on_file"
+                              ? g.terms.map((t: any) => <span key={t.term} className="chip tabular-nums text-ink-muted" title={t.document}>{t.label}: {t.said}</span>)
+                              : <span className="chip text-warn">not on file</span>}
                           </span>
-                        ) : <span className="chip text-warn" data-testid="program-sif-terms">SIF terms not on file</span>}
+                        ))}
                       </div>
                     )}
                   </div>

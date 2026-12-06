@@ -1,4 +1,4 @@
-import { money } from "@/lib/format";
+import { money, who } from "@/lib/format";
 
 export interface Product {
   symbol: string;
@@ -35,7 +35,7 @@ export function ProductChips({ product: p }: { product: Product }) {
       {p.inflows_suspended && <span className="chip text-crit">inflows suspended</span>}
       {p.review_overdue && <span className="chip text-warn">review overdue</span>}
       {p.minimum_class && <span className="chip text-ink-muted">{p.minimum_class.replace("_", " ")} only</span>}
-      {p.tier ? <span className="chip text-ink-muted" data-testid="product-tier" title={p.tier_signed_by ? `Signed off by ${p.tier_signed_by}` : undefined}>{p.tier_label ?? `Tier ${p.tier}`}</span>
+      {p.tier ? <span className="chip text-ink-muted" data-testid="product-tier" title={p.tier_signed_by ? `Signed off by ${who(p.tier_signed_by)}` : undefined}>{p.tier_label ?? `Tier ${p.tier}`}</span>
         : p.status !== "not_reviewed" && <span className="chip text-ink-muted" data-testid="product-tier">not tiered</span>}
       {p.tier_awaits_signoff && <span className="chip text-warn" data-testid="product-tier-signoff">tier awaits sign-off</span>}
       {p.dearer_class && <span className="chip text-warn">dearer class</span>}
