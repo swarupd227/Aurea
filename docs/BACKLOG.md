@@ -165,6 +165,33 @@ reproduced). Build order: B-498, B-500 and B-501 first.
 | B-509 | Indian benchmarks from licensed data: tiers, mapping, a blend and total return series | Not started. Values: index provider and APMI licence | M |
 | B-515 | Distributor trail reconciliation | Parked pending the owner: is any client a distributor. Registrar files: vendor | L |
 
+### L200-6, products deep dive
+
+From an analysis on 6 Dec of the L200-6 India document against the code (50 requirements: 8 built, 31 partly, 11 missing; `reports/india-docs/L200-6_gap_analysis.md`, found by reading and not reproduced). Owner decisions taken 6 Dec, on the recommendations: a product's tier is a label the existing controls read, set by research, with compliance signing off tiers 3 and 4; a wrapper comparison stays in the adviser's file; a stated return is labelled as stated and not a forecast; a platform that earns on a client's loan says so on file; the AIF liquidity budget stays shown and blocks nothing; no firm is assumed to distribute insurance or bonds. Build order: B-540, B-552, B-549; then B-535 to B-537; B-538 then B-539; B-534, B-541, B-545, B-544; B-546 to B-548 and B-542; B-550, B-551, B-553. B-543 waits for a licence.
+
+| ID | Item | Where it stands | Size |
+|---|---|---|---|
+| B-534 | A wrapper comparison for hedged and alternative strategies (star) | Not started. SIF, Cat III AIF and an advisory-implemented hedge on one stated return, after the tax each wrapper's rule gives, rule and source beside it; a recorded comparison kept with the program-selection version. The adviser's file and views only, no client tool. New `aurea_core/wrapper_comparison.py`. Estimates; Cat III character rules at secondary level, counsel | M |
+| B-535 | Product risk tiers 1 to 4 and what they decide (star) | Not started. A tier on each shelf decision, set by research, as a label the existing controls read (complexity, conflict, sign-off), not a new control. `models/shelf.py` new column, `shelf.py`, `product_distribution.py`, ShelfView | M |
+| B-536 | Product approval memo | Not started. Five-lens memo, operational readiness, counterparty review of the AMC, insurer or manager, training and sales limits, before a product is first offered; compliance signs off tiers 3 and 4, never the recorder. New `aurea_core/product_approval.py` | M |
+| B-537 | SIF terms | Not started. Strategy category, structure (open, interval, closed), windows, bounded short exposure, exit load and minimum, recorded from its document; structured suitability items. Extends `manager_diligence.py` and `program_selection.py` | S-M |
+| B-538 | Insurance product facts | Not started. ULIP charge lines and the 2021 tax threshold as a law figure; commercial annuity record; health restoration, no-claim bonus and portability; claim-settlement ratio recorded with year and source. New columns in `db_bootstrap.py` | M |
+| B-539 | Unbundling comparison for a ULIP or endowment | Not started. Policy charges and implied return against a term premium plus a stated fund return, in rupees; surrendered proceeds linked to a goal's SIP. After B-538 | M |
+| B-540 | Small-savings and deposit checks | Not started. Contribution caps against recorded balances; Sukanya eligibility from the child's recorded date of birth; floating-rate savings bond and post-office deposit kinds; DICGC limit as an assumed law figure with a per-bank reading of recorded deposits | S |
+| B-541 | Bond and REIT facts | Not started. A listed bond's terms, rating with agency and date and the platform bought on, recorded from the contract note; a REIT or InvIT distribution split into components; a bond line in the after-tax comparison | M |
+| B-542 | Passive and ETF reading | Not started. What each instrument needs, a recorded spread, premium or discount and traded value, limit-price discipline for an ETF order (a check, not a block). iNAV feed: vendor | M |
+| B-543 | Fund tracking difference against the index | Not started. Blocked: index total-return licence (shares B-509) | M |
+| B-544 | Category checks and the TER slab | Not started. Category minimum holdings and a TER cap by AUM as assumed law-figure rows; recorded ratio against the cap; client-weighted TER as the cost-position metric. B-30 status: counsel | M |
+| B-545 | Debt facts and the target-maturity ladder | Not started. A scheme's maturity, recorded modified duration and yield; a goal's date mapped to funds maturing near it | M |
+| B-546 | PMS tax drag | Not started. A manager's turnover and each client's realised gains and losses by tax year, from the manager's statement or the demat, per taxpayer | M |
+| B-547 | Loan against securities terms | Not started. A loan recorded against its pledge (lender, amount, advance rate, rate, margin trigger); headroom and the fall to a call; a borrow-or-sell comparison; whether the platform earns on the loan, recorded and shown to the client | M |
+| B-548 | International routes | Not started. Overseas fund headroom as a recorded fact; GIFT City fund kind; foreign-asset disclosure checklist; the three routes side by side. Disclosure wording: counsel | M |
+| B-549 | Gold disclosure | Not started. A recorded fact that a holding is digital or physical gold, shown as outside securities regulation; a gold fund fact | S |
+| B-550 | Shelf scoreboard additions (star) | Not started. Wrapper-comparison coverage, tier exposure, legacy-product workdown, eligibility checks logged, review currency by tier. After B-534, B-535, B-538 | S-M |
+| B-551 | The product file | Not started. One read-only view per product holding the five lenses and linking the cost, tax, liquidity, operations and suitability readings and the rejected alternatives. After B-534 to B-536 | M |
+| B-552 | L200-6 anchor map entries | Not started. The IRDAI, OBPP, DICGC, REIT and LAS anchors in `anchor_map.py` | S |
+| B-553 | Demonstration data for the products shelf | Not started. A Mehta-like demonstration household, labelled invented; `seed/india_products.py` plus backfill. Last | M |
+
 ## Smaller items
 
 | ID | Item | L100 | Where it stands |
