@@ -15,7 +15,8 @@ LRS_TERMS = ("person_id", "remitted_on", "amount_usd", "amount_inr", "purpose", 
 MANDATE_TERMS = ("account_id", "reference", "mandate_type", "per_debit_limit", "starts_on", "expires_on", "last4", "status", "document", "cancel", "reason",
                  "stage", "request_reference", "on")
 SAVINGS_TERMS = ("household_id", "kind", "institution", "value", "value_on", "document", "person_id", "rate", "maturity_on", "account_label")
-SAVINGS_DETAILS = ("started_on", "annual_premium", "fund_management_charge", "charges_note", "grams", "series", "tier", "opened_on", "employer", "issuer", "equity_share_percent")
+SAVINGS_DETAILS = ("started_on", "annual_premium", "fund_management_charge", "charges_note", "grams", "series", "tier", "opened_on", "employer", "issuer", "equity_share_percent",
+                   "platform", "form", "custody")
 PLEDGE_TERMS = ("account_id", "instrument", "lender", "units", "marked_on", "document", "release_of")
 GIFT_TERMS = ("giver_id", "receiver_id", "relationship", "gifted_on", "value", "description", "document", "consideration", "instrument", "quantity")
 
@@ -211,6 +212,9 @@ class IndiaBatchAExecutors:
                 return [("Household", p["household"].name), ("Class", p["label"]), ("Held at", p["institution"]), ("Owner", p["person"].full_name if p["person"] else "Joint"),
                         ("Value", money(p["value"])), ("As at", spoken(p["value_on"])), ("Rate on the statement", f"{p['rate']:g}% a year" if p["rate"] is not None else "Not stated"),
                         ("Matures", spoken(p["maturity_on"]) if p["maturity_on"] else None),
+                        ("Grams", f"{p['details']['grams']:g}" if p["details"].get("grams") is not None else None),
+                        ("Platform", p["details"].get("platform")), ("Form", p["details"].get("form")), ("Kept", p["details"].get("custody")),
+                        ("Regulation", "Outside securities regulation: no regulator's investor protection of a fund or a bond" if p["kind"] in india_savings.OUTSIDE_SECURITIES else None),
                         ("Tier", p["details"].get("tier")), ("In equity", f"{p['details']['equity_share_percent']:g}%" if p["details"].get("equity_share_percent") is not None else None), ("Replaces", "An earlier statement for the same holding" if p["replacing"] else "Nothing on file"),
                         ("Statement", p["source"]), ("Note", "Counted once in net worth; nothing is estimated or recommended")]
             if tool_key == "record_pledge":

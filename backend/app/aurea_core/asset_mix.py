@@ -66,14 +66,19 @@ SUBS = {
     "equity": dict(scheme_facts.CAP_SEGMENTS),
     "debt": {**scheme_facts.DEBT_KINDS, "small_savings": "Small savings", "provident_fund": "Provident fund",
              "government_security": "Government security", "listed_bond": "Listed bond", "mld": "Market-linked debenture"},
-    "gold": {"physical": "Physical gold", "sovereign_gold_bond": "Sovereign Gold Bond", "security": "Fund, ETF or paper gold"},
+    "gold": {"physical": "Physical gold", "digital": "Digital gold", "etf": "Gold ETF", "fund_of_etf": "Gold fund (fund of ETFs)",
+             "sovereign_gold_bond": "Sovereign Gold Bond", "security": "Fund, ETF or paper gold"},
     "property": {"direct": "Held directly", "security": "Held as a security"},
     "unclassified": UNCLASSIFIED,
 }
 NO_SUB = {"equity": "Size not recorded", "debt": "Duration not recorded"}
 # What a person may name as a class, and the subclasses they may name for it.
 RECORDABLE = ("equity", "debt", "gold", "reit_invit", "cash", "property", "alternatives", "commodity")
-RECORD_SUBS = {"equity": scheme_facts.CAP_SEGMENTS, "debt": scheme_facts.DEBT_KINDS}
+# A gold fund fact: what the research team read from the scheme document (an ETF held in demat, or a fund of ETFs bought by SIP).
+GOLD_FUND_KINDS = {"etf": "Gold ETF", "fund_of_etf": "Gold fund (fund of ETFs)"}
+RECORD_SUBS = {"equity": scheme_facts.CAP_SEGMENTS, "debt": scheme_facts.DEBT_KINDS, "gold": GOLD_FUND_KINDS}
+# What is not a security, read from where it is recorded: digital gold and physical gold (a disclosure, never a ban).
+OUTSIDE_SECURITIES = (("gold", "physical"), ("gold", "digital"))
 INSTRUMENT_RECORDERS = (UserRole.RESEARCH_CIO, UserRole.PORTFOLIO_TEAM)
 HOLDING_RECORDERS = (UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS)
 READERS = (UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE, UserRole.OPERATIONS,
@@ -162,6 +167,8 @@ def classify(*, instrument: Instrument | None = None, facts=None, own: Standing 
             shares = [("unclassified", "unit_linked", 1.0)]
         elif savings == "sgb":
             shares = [("gold", "sovereign_gold_bond", 1.0)]
+        elif savings in ("digital_gold", "physical_gold"):
+            shares = [("gold", savings.split("_")[0], 1.0)]
         elif savings == "reit_invit":
             shares = [("reit_invit", None, 1.0)]
         else:
@@ -197,7 +204,7 @@ def classify(*, instrument: Instrument | None = None, facts=None, own: Standing 
     if any(c == "debt" for c, _, _ in filled):
         credit = ((own.credit if own else None) or (general.credit if general else None)
                   or (facts.credit_profile if facts is not None else None) or ({"sovereign": 1.0} if savings in SOVEREIGN_SAVINGS else None))
-    return filled, not physical, credit, basis
+    return filled, not (physical or savings == "physical_gold"), credit, basis
 
 
 def split_value(value: float, shares: list[tuple[str, str | None, float]], credit: dict | None) -> tuple[Part, ...]:
@@ -416,9 +423,19 @@ def summarise(held: list[Position]) -> dict:
         "totals": {"assets": round(assets, 2), "financial": round(financial, 2), "not_financial": round(assets - financial, 2),
                    "unclassified": round(sum(v[0] for v in amounts.get("unclassified", {}).values()), 2)},
         "classes": classes,
+        "outside_securities": _outside_securities(amounts, assets),
         "debt_credit": [{"key": k, "label": labels[k], "amount": round(credit[k], 2), "share_of_debt": round(credit[k] / debt, 4)}
                         for k in labels if debt > 0 and round(credit.get(k, 0.0), 2) != 0],
     }
+
+
+def _outside_securities(amounts: dict, assets: float) -> dict:
+    """What is held as digital or physical gold: outside securities regulation, shown beside the mix and never taken out of it."""
+    parts = [{"key": sub, "label": sub_label(cls, sub), "amount": round(amounts.get(cls, {}).get(sub, (0.0, 0.0))[0], 2)}
+             for cls, sub in OUTSIDE_SECURITIES if amounts.get(cls, {}).get(sub, (0.0, 0.0))[0]]
+    total = round(sum(x["amount"] for x in parts), 2)
+    return {"amount": total, "share_of_assets": round(total / assets, 4) if assets > 0 and total else None, "parts": parts,
+            "figure": "in_gold_outside_securities"}
 
 
 def _view(p: Position) -> dict:
@@ -477,7 +494,7 @@ def _sub_named(cls: str, value) -> str | None:
     if cls == "equity" and said not in scheme_facts.CAP_SEGMENTS:
         said = re.sub(r"_cap$", "", said)
     if cls not in RECORD_SUBS:
-        raise AssetMixError(f"A subclass is recorded for equity (a cap segment) or debt (a duration kind), not for {CLASSES[cls].lower()}.")
+        raise AssetMixError(f"A subclass is recorded for equity (a cap segment), debt (a duration kind) or gold (a gold fund kind), not for {CLASSES[cls].lower()}.")
     if said not in RECORD_SUBS[cls]:
         raise AssetMixError(f"For {cls} the subclass is one of {', '.join(RECORD_SUBS[cls])}.")
     return said
@@ -522,7 +539,7 @@ def allowed(*, instrument: Instrument | None = None, line_class: str | None = No
     if savings:
         if savings in ("nps", "ulip"):
             return None, True
-        return {{"sgb": "gold", "reit_invit": "reit_invit"}.get(savings, "debt")}, False
+        return {{"sgb": "gold", "digital_gold": "gold", "physical_gold": "gold", "reit_invit": "reit_invit"}.get(savings, "debt")}, False
     if tax_class in _PHYSICAL:
         return {_BY_TAX_CLASS[tax_class][0]}, False
     if instrument is not None and (instrument.values_tags or {}).get("tax_class") == "reit_invit":
