@@ -16,6 +16,7 @@ import { AdvertisingChecker, AnnexureTable, ComplaintRows } from "@/app/workspac
 import { KycCounts, KycParties } from "@/app/workspace/components/artifacts/IndiaKycCard";
 import { EstateHousehold, FamilyChips } from "@/app/workspace/components/artifacts/FamilyEstateCard";
 import { SavingsChecks } from "@/app/workspace/components/artifacts/SavingsChecksCard";
+import { BondsReits } from "@/app/workspace/components/artifacts/BondsReitsCard";
 import { ReminderRows } from "@/app/workspace/components/artifacts/PolishCard";
 import { CounselRows, LicenceMapTable, PolicyForm, PolicyRows } from "@/app/workspace/components/artifacts/GovernanceCard";
 import { IndiaDateItems } from "@/app/workspace/components/artifacts/RegulatoryCountdownCard";
@@ -590,6 +591,19 @@ export function LicencesView() {
             <span className="chip text-ink-muted" title="The limits are assumed figures that counsel has not reviewed">Limits unreviewed</span>
           </div>
           <div className="-mx-3"><SavingsChecks checks={data.savings.checks} /></div>
+        </Card>
+      )}
+
+      {data.savings?.applies && ((data.savings.holdings ?? []).some((h: any) => h.kind === "listed_bond") || (data.savings.distributions ?? []).length > 0) && (
+        <Card className="mb-4">
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            <span className="tile-label mr-auto">Bonds and REIT distributions</span>
+            <span className="chip text-ink-muted" title="Ratings and yields are what a person recorded from a document; nothing is fetched">As recorded</span>
+          </div>
+          <div className="-mx-3">
+            <BondsReits bonds={(data.savings.holdings ?? []).filter((h: any) => h.kind === "listed_bond").map((h: any) => ({ ...h, ...h.bond, label: h.account_label, isin: h.details?.isin, issuer: h.details?.issuer }))}
+              distributions={data.savings.distributions ?? []} years={data.savings.distribution_years} />
+          </div>
         </Card>
       )}
 

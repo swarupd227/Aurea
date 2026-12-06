@@ -127,6 +127,20 @@ function Taxpayer({ t }: { t: any }) {
                   ) : <td colSpan={5} className="px-2 py-1 text-right"><span className="chip text-warn" title={h.needs}>{h.short}</span></td>}
                 </tr>
               ))}
+              {(t.bonds ?? []).map((b: any) => (
+                <tr key={`bond-${b.id}`} data-testid="after-tax-bond" title={b.state === "assessed" ? `${b.basis} at ${pct(b.rate_borne * 100)}` : b.needs}>
+                  <td className="px-2 py-1 text-ink-soft">{`Listed bond${b.label ? ` · ${b.label}` : ""}`}</td>
+                  {b.state === "assessed" ? (
+                    <>
+                      <td className={`${td} text-ink-muted`} title="The yield the document states">{pct(b.stated_yield)}</td>
+                      <td className={`${td} text-ink`}>{rupees(b.after_tax_value)}</td>
+                      <td className={`${td} text-ink-muted`}>{rupees(b.tax_takes)}</td>
+                      <td className={`${td} text-ink`}>{pct(b.after_tax_return)}</td>
+                      <td className={td}><Real r={b} /></td>
+                    </>
+                  ) : <td colSpan={5} className="px-2 py-1 text-right"><span className="chip text-warn" title={b.needs}>{b.short}</span></td>}
+                </tr>
+              ))}
             </tbody>
           </table>
           {t.plans.length > 0 && (

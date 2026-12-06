@@ -75,6 +75,7 @@ NOT_MODELLED = [
     "An equity savings fund recorded as neither equity-oriented nor a specified fund",
     "A scheme's own holdings: its tax class is read as recorded",
     "The option of a holding that matches no scheme on file",
+    "A listed bond's gain on a sale or redemption away from par: its whole stated yield is taken as interest",
 ]
 ASSUMPTIONS = [
     "The stated return is the same every year and compounds yearly",
@@ -269,6 +270,17 @@ def income_plan(rate_percent: float, amount: float, months: int, rates: dict, *,
             "basis": "Each distribution at slab", "rate_borne": round(rates["distribution"], 6)}
 
 
+def bond_line(bond: dict, amount: float, months: int, rates: dict, inflation: float | None) -> dict:
+    """A listed bond held by the household, at the same amount and period as the other vehicles. Its stated yield is what a person recorded
+    from the contract note or term sheet; with none it is not assessed. The whole yield is taken as interest at slab each year."""
+    row = {"id": bond["id"], "label": bond["label"], "institution": bond["institution"], "stated_yield": bond["stated_yield"],
+           "rating": bond["rating"], "maturity_on": bond["maturity_on"]}
+    if bond["stated_yield"] is None:
+        return {**row, "state": "not_assessed", "short": "No stated yield", "needs": "The bond's yield, recorded from the contract note or term sheet."}
+    return {**row, "state": "assessed", **held("deposit", bond["stated_yield"], amount, months, rates, treatment="interest", inflation=inflation),
+            "basis": "The whole stated yield as interest at slab each year"}
+
+
 # ── The reading ──────────────────────────────────────────────────────────────
 
 def _treatment(rate: dict) -> str | None:
@@ -415,6 +427,9 @@ async def comparison(session: AsyncSession, firm: Firm, *, household_id: uuid.UU
     if market is None or market.code != "IN":
         raise AfterTaxError("This comparison is for a household taxed in India.")
     on_file = {r["vehicle"]: r for r in rates if r["state"] == "on_file"}
+    from app.aurea_core import bonds
+
+    household_bonds = await bonds.held_bonds(session, firm, household.id)
     rows = []
     for t in await _taxpayers(session, firm, household.id, today):
         tax = t.pop("tax")
@@ -432,6 +447,7 @@ async def comparison(session: AsyncSession, firm: Firm, *, household_id: uuid.UU
         rows.append({**base, "state": "assessed", "slab_rate": float(slab), "surcharge_rate": surcharge, "regime": regime,
                      "regime_assumed": not tax.get("regime"), "surcharge_assessed": tax.get("annual_income") is not None,
                      "held": [_held_row(k, label, on_file.get(k), value, period, borne, cpi) for k, label in VEHICLES.items()],
+                     "bonds": [bond_line(b, value, period, borne, cpi) for b in household_bonds if b["person_id"] in (None, uuid.UUID(t["id"]))],
                      "plans": [{"vehicle": k, "label": VEHICLES[k], "name": on_file[k]["name"], "rate": on_file[k]["rate"],
                                 "growth": held(k, on_file[k]["rate"], value, period, borne, treatment=_treatment(on_file[k]), inflation=cpi),
                                 "income": income_plan(on_file[k]["rate"], value, period, borne, inflation=cpi)}
