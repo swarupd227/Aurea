@@ -9765,6 +9765,41 @@ TOOLS: dict[str, Tool] = {
                         UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.RESEARCH_CIO},
     ),
 
+    # ─── Index fund against ETF, and an ETF's recorded screen, India (B-542, aurea_core/etf_facts.py). ───
+    "read_etf_facts": Tool(
+        key="read_etf_facts",
+        name="Read ETF and Index Fund Facts",
+        speaking_agent="astra",
+        description="India: whether a product is recorded as an ETF or an index fund and what each needs (an ETF needs a demat and a broker and trades on the exchange; an index fund transacts at NAV, takes a SIP and needs no demat), and the spread, premium or discount and average traded value a person recorded from a screen or document, each with its source and date, read against assumed unreviewed lines. With a symbol, one product; without, every product with a fact on file. A fact not recorded reads 'not assessed': nothing is fetched, no iNAV is held and nothing is read from a name.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("symbol", "string", "The product's symbol, AMFI code or name. Leave out to list every product with passive facts", required=False)],
+        output=ToolOutput("object", "The products and their recorded passive facts"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE,
+                        UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.RESEARCH_CIO},
+    ),
+
+    "record_etf_facts": Tool(
+        key="record_etf_facts",
+        name="Record ETF and Index Fund Facts",
+        speaking_agent="astra",
+        description="India: records what a screen or document states about one product: symbol, document (the screen or document), as_of (its date) and any of vehicle (etf or index_fund, required the first time), spread_pct (bid-ask spread, percent), premium_discount_pct (against the iNAV the source states, a premium positive), avg_traded_value (rupees a day) with traded_value_days (the days it spans). Added and never edited: a later record stands over an earlier one, fact by fact. Record only what the person gives from the named source and never fill one in from knowledge, a name or a feed. It buys and sells nothing.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record these passive product facts from the screen or document?",
+        inputs=[
+            ToolInput("symbol", "string", "The product's symbol, AMFI code or name", required=True),
+            ToolInput("document", "string", "The screen or document these come from", required=True),
+            ToolInput("as_of", "string", "The date of the screen or document, YYYY-MM-DD", required=True),
+            ToolInput("vehicle", "string", "etf or index_fund, as the document states it. Required when none is on file", required=False),
+            ToolInput("spread_pct", "number", "The bid-ask spread the screen shows, percent of the price", required=False),
+            ToolInput("premium_discount_pct", "number", "The premium (positive) or discount (negative) to the iNAV the source states, percent", required=False),
+            ToolInput("avg_traded_value", "number", "The average value traded a day, rupees, as the screen states it", required=False),
+            ToolInput("traded_value_days", "integer", "The days that average spans. Required with the traded value", required=False),
+        ],
+        output=ToolOutput("object", "The product's passive facts after recording"),
+        roles_required={UserRole.RESEARCH_CIO, UserRole.PORTFOLIO_TEAM},
+    ),
+
     # ─── International routes, India (B-548, aurea_core/international_routes.py). ───
     "read_international_routes": Tool(
         key="read_international_routes",

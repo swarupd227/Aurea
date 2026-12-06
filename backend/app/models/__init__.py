@@ -191,3 +191,5 @@ from app.models import debt_facts  # noqa: F401,E402
 from app.models import pms_tax_drag  # noqa: F401,E402
 # Overseas fund headroom, GIFT City funds and a direct foreign holding's particulars, as recorded (B-548).
 from app.models import international_routes  # noqa: F401,E402
+# An ETF's or index fund's recorded vehicle, spread, premium or discount and traded value (B-542).
+from app.models import etf_facts  # noqa: F401,E402

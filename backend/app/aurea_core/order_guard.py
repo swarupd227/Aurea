@@ -17,6 +17,9 @@ Two more read India's own facts: a sale that needs units a lender holds a lien o
 the person's remittance headroom for the financial year (`lrs`, B-293). A sale also answers to its taxpayer's gain budget for the year
 (`gain_budget`, B-433).
 
+A market order on an instrument recorded as an ETF whose recorded screen (spread, traded value, its date) is absent, stale or thin is named
+on the card as `etf_screen` (`etf_facts`, B-542) and refuses nothing: it is a note to read, as a rebuy after a loss is.
+
 A refusal covers the whole set, as it does at approval: a set is read as a whole, and a sale may be funding
 a buy. An Indian rebuy after a loss is a flag, not a refusal, as it is on a proposal.
 """
@@ -28,7 +31,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import cash_movement, exits, firm_time, frictions, fund_acceptance, gain_budget, guardianship, harvest_guard, india_onboarding, ips, ips_sleeves, kyc_india, lrs, pledges, product_fit, product_gates, shelf, values_overlay, wash_sale
+from app.aurea_core import cash_movement, etf_facts, exits, firm_time, frictions, fund_acceptance, gain_budget, guardianship, harvest_guard, india_onboarding, ips, ips_sleeves, kyc_india, lrs, pledges, product_fit, product_gates, shelf, values_overlay, wash_sale
 from app.aurea_core import orders as order_engine
 from app.aurea_core.equity_comp import CONCENTRATED
 from app.aurea_core.risk_profile import CAPACITY_EQUITY_MAX
@@ -196,6 +199,8 @@ async def review(session: AsyncSession, *, firm: Firm, mandate: Mandate, account
     loaded = await frictions.hold_conflicts(session, firm, mandate, orders, today=today)
     if loaded:
         notes = [*(notes or []), f"This mandate holds loaded units, and this order sells some. {' '.join(loaded)}"]
+    # A market order on an ETF whose recorded screen is absent, stale or thin is named on the card and refuses nothing (B-542).
+    etf_screen = await etf_facts.order_flags(session, firm, filling, instruments)
     return {"refused": refused, "flags": flags, "policy": policy, "watched": watched, "concentrated": concentrated,
-            "outside_target_market": outside, "notes": notes, "gain_budget": budgets,
+            "outside_target_market": outside, "notes": notes, "gain_budget": budgets, "etf_screen": etf_screen,
             "frictions": await frictions.for_orders(session, firm=firm, orders=orders, today=today)}
