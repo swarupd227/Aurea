@@ -229,7 +229,7 @@ async def scenario(s) -> None:
     check("the advised mandate only, not the PMS holding", (sc_cost["value"], sc_cost["weighted_ter_pct"]), (1200000.0, 0.479))
     check("a chip says it, and the direct share is unchanged", (any("Client-weighted expense ratio" in c for c in dp["chips"]), dp["rate_pct"]),
           (True, 84.0))
-    check("the catalogue is still the document's eight", len(board["metrics"]), 8)
+    check("this item adds no measure: the catalogue is the document's eight and B-550's five", len(board["metrics"]), 13)
 
     print("\n=== The tool, who holds it, and what it writes ===")
     tool = TOOLS["read_category_checks"]
