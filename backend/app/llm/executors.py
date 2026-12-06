@@ -70,6 +70,7 @@ from app.llm.securities_loan_executors import SecuritiesLoanExecutors
 from app.llm.debt_facts_executors import DebtFactsExecutors
 from app.llm.international_routes_executors import InternationalRoutesExecutors
 from app.llm.product_approval_executors import ProductApprovalExecutors
+from app.llm.product_file_executors import ProductFileExecutors
 from app.llm.wrapper_comparison_executors import WrapperComparisonExecutors
 from app.llm.unbundling_executors import UnbundlingExecutors
 from app.llm.india_tax_planning_executors import IndiaTaxPlanningExecutors
@@ -155,7 +156,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors, CategoryCheckExecutors, SecuritiesLoanExecutors, DebtFactsExecutors, PmsTaxDragExecutors, InternationalRoutesExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors, CategoryCheckExecutors, SecuritiesLoanExecutors, DebtFactsExecutors, PmsTaxDragExecutors, InternationalRoutesExecutors, ProductFileExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -561,6 +562,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._international_routes_map(),
             # A product's approval memo (B-536): app/llm/product_approval_executors.py.
             **self._product_approval_map(),
+            # A product's file (B-551): app/llm/product_file_executors.py.
+            **self._product_file_map(),
             # The wrapper comparison for hedged and alternative strategies (B-534): app/llm/wrapper_comparison_executors.py.
             **self._wrapper_comparison_map(),
             # The unbundling comparison, a policy against a term policy plus a fund (B-539): app/llm/unbundling_executors.py.

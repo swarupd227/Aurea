@@ -2338,6 +2338,19 @@ TOOLS: dict[str, Tool] = {
                        UserRole.BRANCH_LEADER, UserRole.RESEARCH_CIO, UserRole.OPERATIONS},
     ),
 
+    "read_product_file": Tool(
+        key="read_product_file",
+        name="Read Product File",
+        speaking_agent="astra",
+        description="One product's whole file: the five lenses (economics, tax, liquidity, operations, suitability) each with what the approval memo recorded and the readings other records hold under it, the tier and its sign-off, the target market, the shelf decision, and the alternatives a person recorded as not taken. Anything nothing is recorded for reads not assessed. It reads only and holds nothing back. To show it beside the conversation call open_view with view products.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("symbol", "string", "The product's symbol, or its name as the person says it", required=True)],
+        output=ToolOutput("object", "The product's file"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE,
+                       UserRole.BRANCH_LEADER, UserRole.RESEARCH_CIO, UserRole.OPERATIONS},
+    ),
+
     "record_product_approval_part": Tool(
         key="record_product_approval_part",
         name="Record Product Approval Part",

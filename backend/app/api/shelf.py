@@ -53,7 +53,7 @@ async def read_product(symbol: str, user: User = ReaderDep, firm: Firm = Depends
                        session: AsyncSession = Depends(get_db)) -> dict:
     """One product: its target market, whether it may be offered, and who it fits. An adviser reads their own
     clients, as `read_product_fit` does; only compliance learns how many were left off for monitoring."""
-    from app.aurea_core import product_distribution as pd, product_fit
+    from app.aurea_core import product_distribution as pd, product_file, product_fit
 
     try:
         inst = await pd.instrument(session, firm.id, symbol)
@@ -71,7 +71,9 @@ async def read_product(symbol: str, user: User = ReaderDep, firm: Firm = Depends
                        "target_market": pd.tm_view(state["target_market"]), "offerable": state["offerable"], "why_not": state["why_not"],
                        "shelf_status": state["decision"].status if state["decision"] else None,
                        "signoff": {"by": signed.decided_by, "on": signed.decided_on.isoformat(), "reason": signed.reason} if signed else None},
-            "fit": fit, "approval": state["approval"]}
+            "fit": fit, "approval": state["approval"],
+            # The product's whole file (B-551): read-only, from the records other modules keep.
+            "file": await product_file.reading(session, firm, inst, role=role, user=user)}
 
 
 @router.get("/schemes/{symbol}")
