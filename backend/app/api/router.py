@@ -146,6 +146,8 @@ api_router.include_router(scheme_screen_api.router)
 from app.api import category_checks as category_checks_api  # noqa: E402
 
 api_router.include_router(category_checks_api.router)
+from app.api import debt_facts as debt_facts_api  # noqa: E402
+api_router.include_router(debt_facts_api.router)
 # Governed model portfolios, read for the Models page (B-431).
 from app.api import model_governance as model_governance_api  # noqa: E402
 

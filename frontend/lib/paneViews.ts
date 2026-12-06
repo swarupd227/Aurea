@@ -602,6 +602,7 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "record_education_goal":
     // Goals recorded, changed and sized open the client's plan, where each goal is laid out (B-394).
     case "read_goal_sizing":
+    case "read_target_maturity_ladder":
     case "add_goal":
     case "update_goal":
     // India's planning measures (B-400) sit on the client's plan, and the book's on the plan's list of clients.
@@ -635,6 +636,8 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "read_scheme":
     case "add_scheme":
     case "record_scheme_facts":
+    case "read_debt_facts":
+    case "record_debt_facts":
     case "read_scheme_screen":
     case "read_category_checks":
     case "record_scheme_portfolio":

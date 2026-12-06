@@ -1,0 +1,28 @@
+"""A debt scheme's recorded maturity, duration and yield for the Product shelf page (B-545). Read only: it is the module `debt_facts`
+that the tool `read_debt_facts` reads. Recording is the tool `record_debt_facts`, behind its Confirm card."""
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import current_firm
+from app.aurea_core import debt_facts
+from app.core.db import get_db
+from app.core.security import require_roles
+from app.models.enums import UserRole
+from app.models.identity import User
+from app.models.tenant import Firm
+
+router = APIRouter(prefix="/api/shelf/debt-facts", tags=["shelf"])
+READERS = (UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE, UserRole.OPERATIONS,
+           UserRole.BRANCH_LEADER, UserRole.RESEARCH_CIO)
+ReaderDep = Depends(require_roles(*READERS))
+
+
+@router.get("")
+async def read_debt_facts(symbol: str | None = None, user: User = ReaderDep, firm: Firm = Depends(current_firm),
+                          session: AsyncSession = Depends(get_db)) -> dict:
+    try:
+        return await debt_facts.overview(session, firm, symbol)
+    except debt_facts.DebtError as exc:
+        raise HTTPException(404, str(exc))
