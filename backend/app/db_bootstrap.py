@@ -394,6 +394,13 @@ async def bootstrap() -> None:
                 log.warning("superadmin_not_created",
                             reason=f"set AUREA_SUPERADMIN_PASSWORD (at least {SUPERADMIN_MIN_LENGTH} characters) to create it")
 
+    # B-538: health restoration, no-claim bonus and portability, and a unit-linked statement's charge lines.
+    async with engine.begin() as conn:
+        for column in ("restoration VARCHAR(200)", "no_claim_bonus_percent NUMERIC(5,2)", "no_claim_bonus_max_percent NUMERIC(6,2)",
+                       "ported_from VARCHAR(120)", "ported_credit_months INTEGER"):
+            await conn.execute(text(f"ALTER TABLE health_policy ADD COLUMN IF NOT EXISTS {column}"))
+        await conn.execute(text("ALTER TABLE policy_value_statement ADD COLUMN IF NOT EXISTS charge_lines JSON"))
+
     log.info("schema_bootstrapped", tables=len(Base.metadata.tables))
 
 

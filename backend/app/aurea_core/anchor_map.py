@@ -185,12 +185,13 @@ ANCHORS: tuple[Anchor, ...] = (
     )),
     Anchor("insurance", "IRDAI product rules: ULIP charges and surrender values, and the 2021 ULIP tax change", (
         _r("in_ulip_lock_in_years", "Unit-linked policy lock-in", "Savings registry", "Policy values"),
-        _r("in_ulip_fmc_cap", "Unit-linked policy, fund management charge cap", "Savings registry"),
+        _r("in_ulip_fmc_cap", "Unit-linked policy, fund management charge cap", "Savings registry", "Policy values"),
+        _r("in_ulip_tax_premium_threshold", "Unit-linked policy: the 2021 premium line above which maturity proceeds are taxable", "Policy values"),
     ), (
         Unread("IRDAI charge caps and disclosure for linked products, in their own text", "Only the lock-in and the fund management charge cap are held, as assumed; a policy's other charges are what a person recorded from its illustration"),
         Unread("Surrender-value rules, which the document says were revised and to verify as current", "A surrender value is what a person recorded from the insurer's statement; none is worked out"),
         Unread("Health-insurance standardisation norms", "Nothing reads them"),
-        Unread("2021 ULIP tax change: maturity proceeds taxable above an aggregate annual premium line", "No threshold is held; whether a policy falls under it is not assessed"),
+        Unread("The Finance Act 2021 text of the ULIP tax change, in its own words", "Only the premium line is held, as assumed; the tax itself is not worked out"),
     )),
     Anchor("bonds_deposits", "SEBI online bond platform provider framework and deposit insurance", (
         _r("in_dicgc_limit", "Deposit insurance: what one depositor is paid in one bank", "Savings registry"),

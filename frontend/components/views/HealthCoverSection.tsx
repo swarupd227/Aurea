@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { withRef } from "@/lib/refs";
 import { money } from "@/app/workspace/components/artifacts/ProtectionCard";
+import { RatioChip } from "@/app/workspace/components/artifacts/InsuranceFactsCard";
 import { FigureChip, MemberTable, PolicyLayout, RenewalChip, type HealthHousehold, type PolicyValue } from "@/app/workspace/components/artifacts/HealthCoverCard";
 import { useViewNav } from "./ViewNav";
 
@@ -232,6 +233,7 @@ export function HealthCoverSection({ household = null, protectionHomes = [] }: {
                         <RenewalChip p={p} />
                         {p.not_counted && p.status !== "ended" && <span className="chip text-warn" title={p.not_counted}>not counted</span>}
                         {p.status !== "ended" && p.limits.map((l) => <span key={l} className="chip text-ink-muted">{l}</span>)}
+                        {p.status !== "ended" && p.insurer_ratio && <RatioChip ratio={p.insurer_ratio} />}
                       </div>
                     </td>
                     <td className="px-4 py-2 text-right">

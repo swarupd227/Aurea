@@ -12,11 +12,12 @@ HEALTH_TOOLS = ("read_health_cover", "record_health_policy", "end_health_policy"
                 "read_policy_values", "record_policy_values")
 HEALTH_TERMS = ("household_id", "kind", "provider", "sum_insured", "members", "source_document", "deductible", "policy_number",
                 "room_rent_cap", "co_payment_percent", "co_payment_terms", "sub_limits", "waiting_periods", "covered_since",
-                "renewal_on", "annual_premium", "replaces_id")
+                "renewal_on", "annual_premium", "replaces_id", "restoration", "no_claim_bonus_percent", "no_claim_bonus_max_percent",
+                "ported_from", "ported_credit_months")
 FIGURE_TERMS = ("family_cover", "parent_cover", "source_document")
 VALUE_TERMS = ("product", "statement_date", "premiums_paid", "source_document", "policy_id", "person_id", "provider", "sum_assured",
                "policy_number", "commenced_on", "annual_premium", "premium_years_left", "surrender_value", "paid_up_value",
-               "fund_value", "maturity_on", "maturity_value", "maturity_basis", "charges_stated")
+               "fund_value", "maturity_on", "maturity_value", "maturity_basis", "charges_stated", "charge_lines")
 
 
 def _terms(inputs: dict, keys) -> dict:
@@ -148,6 +149,12 @@ class HealthCoverExecutors:
                         ("Sub-limits", "; ".join(f"{s['item']}: {s['limit']}" for s in p["sub_limits"]) or None),
                         ("Waiting periods", waits or None), ("Covered since", spoken(p["covered_since"])),
                         ("Renews on", spoken(p["renewal_on"])), ("Premium a year", some(p["annual_premium"])),
+                        ("Restoration", p["restoration"]),
+                        ("No-claim bonus", (f"{p['no_claim_bonus_percent']:g}% a claim-free year"
+                                            + (f", up to {p['no_claim_bonus_max_percent']:g}%" if p["no_claim_bonus_max_percent"] is not None else ""))
+                         if p["no_claim_bonus_percent"] is not None else None),
+                        ("Ported from", (p["ported_from"] + (f", {p['ported_credit_months']} months credited" if p["ported_credit_months"] is not None else ""))
+                         if p["ported_from"] else None),
                         ("Replaces", f"{health_cover.KIND_TEXT[old.kind]} with {old.provider}, which ends" if old else None),
                         ("Counted", "No, " + health_cover.EMPLOYER_NOT_COUNTED if p["kind"] == "employer_group" else None),
                         ("Document", p["document"])]
@@ -179,6 +186,11 @@ class HealthCoverExecutors:
                     ("Paid-up value", some(v["paid_up_value"]) or "Not on the statement"), ("Fund value", some(v["fund_value"])),
                     ("Maturity benefit", f"{say(v['maturity_value'])}, {v['maturity_basis']}" if v["maturity_value"] is not None else None),
                     ("Matures on", spoken(v["maturity_on"])), ("Charges stated", v["charges_stated"]),
+                    ("Charge lines", "; ".join(f"{policy_values.CHARGE_TEXT[l['kind']]} " + (f"{l['value']:g}% of {'premium' if l['basis'] == 'percent_of_premium' else 'fund'}"
+                                                                                       if l["basis"] != "amount_a_year" else f"{say(l['value'])} a year")
+                                               for l in v["charge_lines"]) if v["charge_lines"] else None),
+                    ("Above the assumed cap", f"Fund management {layout['charges']['above_cap'][0]['stated']:g}% is over {layout['charges']['above_cap'][0]['cap']:g}% (assumed, not reviewed)"
+                     if layout["charges"] and layout["charges"]["above_cap"] else None),
                     ("Continuing implies", f"about {rate['rate'] * 100:.1f}% a year against surrendering" if rate["rate"] is not None else None),
                     ("Locked in", f"until {lock['until']} (assumed rule, not reviewed)" if lock and lock.get("status") == "locked" else None),
                     ("Stands", None if p["stands"] else "No: a later statement is on file"), ("Document", v["source_document"]),

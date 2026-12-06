@@ -55,6 +55,12 @@ class HealthPolicy(Base):
     ended_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     ended_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
     ended_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # B-538: what the schedule states about restoration, the no-claim bonus and a port. None is "not recorded", never "none".
+    restoration: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    no_claim_bonus_percent: Mapped[float | None] = mapped_column(Numeric(5, 2), nullable=True)      # added to the sum insured per claim-free year
+    no_claim_bonus_max_percent: Mapped[float | None] = mapped_column(Numeric(6, 2), nullable=True)  # the most the bonus can reach
+    ported_from: Mapped[str | None] = mapped_column(String(120), nullable=True)                     # the insurer it was ported from
+    ported_credit_months: Mapped[int | None] = mapped_column(Integer, nullable=True)                # continuity the new insurer accepted
 
 
 class PolicyValueStatement(Base):
@@ -76,6 +82,24 @@ class PolicyValueStatement(Base):
     maturity_value: Mapped[float | None] = mapped_column(Numeric(20, 2), nullable=True)
     maturity_basis: Mapped[str | None] = mapped_column(String(12), nullable=True)  # guaranteed | illustrated
     charges_stated: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # B-538: [{kind, basis, value}] as the illustration or statement states them (allocation, administration, mortality,
+    # fund_management, other). None is "not recorded", never "no charge".
+    charge_lines: Mapped[list | None] = mapped_column(JSON, nullable=True)
     currency: Mapped[str] = mapped_column(String(3), default="INR")
     source_document: Mapped[str] = mapped_column(String(255))
     recorded_by: Mapped[str] = mapped_column(String(200))
+
+
+class InsurerClaimRatio(Base):
+    """An insurer's claim-settlement ratio as a person read it from a document (B-538): the IRDAI handbook or the
+    insurer's own disclosure. Added and never edited; for one insurer, line and year the latest recorded stands. There is no feed."""
+    __tablename__ = "insurer_claim_ratio"
+
+    firm_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("firm.id", ondelete="CASCADE"), index=True)
+    insurer: Mapped[str] = mapped_column(String(120))
+    line: Mapped[str] = mapped_column(String(8))                  # life | health
+    ratio_percent: Mapped[float] = mapped_column(Numeric(6, 2))
+    fiscal_year: Mapped[str] = mapped_column(String(9))           # 2024-25
+    source_document: Mapped[str] = mapped_column(String(255))
+    recorded_by: Mapped[str] = mapped_column(String(200))
+    as_of: Mapped[date] = mapped_column(Date)

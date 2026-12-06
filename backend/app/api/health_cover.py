@@ -48,6 +48,11 @@ class HealthPolicyIn(BaseModel):
     renewal_on: str | None = None
     annual_premium: float | None = None
     replaces_id: uuid.UUID | None = None
+    restoration: str | None = None
+    no_claim_bonus_percent: float | None = None
+    no_claim_bonus_max_percent: float | None = None
+    ported_from: str | None = None
+    ported_credit_months: int | None = None
 
 
 class EndIn(BaseModel):
@@ -80,6 +85,7 @@ class StatementIn(BaseModel):
     maturity_value: float | None = None
     maturity_basis: str | None = None
     charges_stated: str | None = None
+    charge_lines: str | None = None
 
 
 def _rights(user: User) -> dict:
