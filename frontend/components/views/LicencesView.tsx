@@ -15,6 +15,7 @@ import { AggregatorConsents, StatementChips } from "@/app/workspace/components/a
 import { AdvertisingChecker, AnnexureTable, ComplaintRows } from "@/app/workspace/components/artifacts/ComplaintsCard";
 import { KycCounts, KycParties } from "@/app/workspace/components/artifacts/IndiaKycCard";
 import { EstateHousehold, FamilyChips } from "@/app/workspace/components/artifacts/FamilyEstateCard";
+import { SavingsChecks } from "@/app/workspace/components/artifacts/SavingsChecksCard";
 import { ReminderRows } from "@/app/workspace/components/artifacts/PolishCard";
 import { CounselRows, LicenceMapTable, PolicyForm, PolicyRows } from "@/app/workspace/components/artifacts/GovernanceCard";
 import { IndiaDateItems } from "@/app/workspace/components/artifacts/RegulatoryCountdownCard";
@@ -578,6 +579,17 @@ export function LicencesView() {
             <span className="chip tabular-nums text-ink-muted" title="Counted once in net worth, as held away">{money(data.savings.total, "INR")}</span>
           </div>
           <div className="-mx-3"><SavingsRows data={{ ...data.savings, rules: data.savings.rules }} /></div>
+        </Card>
+      )}
+
+      {data.savings?.checks?.applies && ((data.savings.checks.caps ?? []).length > 0 || (data.savings.checks.not_assessed ?? []).length > 0
+        || (data.savings.checks.deposit_insurance?.readings ?? []).length > 0) && (
+        <Card className="mb-4">
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            <span className="tile-label mr-auto">Small-savings and deposit checks</span>
+            <span className="chip text-ink-muted" title="The limits are assumed figures that counsel has not reviewed">Limits unreviewed</span>
+          </div>
+          <div className="-mx-3"><SavingsChecks checks={data.savings.checks} /></div>
         </Card>
       )}
 

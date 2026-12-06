@@ -229,8 +229,8 @@ async def main() -> int:
             print("\n=== B-296: the shelf's other classes and the rule each carries ===")
             check("every class has its rule figures in law_figures", all(all(k in law_figures.VERSIONS for k in c["rules"]) for c in india_savings.KINDS.values()), True)
             table = {t["kind"]: t for t in india_savings.rules_table(today)}
-            check("fourteen classes laid out (digital and physical gold added, B-549)", len(table), 14)
-            check("the administered ones say their rate is the statement's, never assumed", sorted(k for k, t in table.items() if t["rate_note"]), ["epf", "nsc", "ppf", "scss", "ssy"])
+            check("nineteen classes laid out in all (twelve, B-549's two gold kinds and B-540's five deposit kinds)", len(table), 19)
+            check("the administered ones say their rate is the statement's, never assumed", sorted(k for k, t in table.items() if t["rate_note"]), ["epf", "frsb", "nsc", "po_mis", "po_rd", "po_td", "ppf", "scss", "ssy"])
             check("NPS's rule says 60% lump sum, 40% annuity, locked in to 60", all(x in table["nps"]["rules"][0]["label"] for x in ("60", "40%", "annuity")), True)
             check("SGB says new issuance is discontinued and to verify", ("discontinued" in table["sgb"]["rules"][0]["label"], "verify" in table["sgb"]["rules"][0]["source"]), (True, True))
             check("a market-linked debenture's gain is short-term whatever the period", (tax_india.bucket("mld", date(2020, 1, 1), today), tax_india.long_term_from("mld", date(2020, 1, 1))),
@@ -440,7 +440,7 @@ async def main() -> int:
                                                                  "value": 150_000, "value_on": today.isoformat(), "document": "Certificate, filed", "rate": 7.7})
             check("confirmed, it reads back with its rule", ([h["kind"] for h in done["holdings"]].count("nsc"), "nsc" in [t["kind"] for t in done["rules"]]), (1, True))
             read = await adv.execute("read_india_savings", {})
-            check("with no household it lays out every class's rule", (len(read["all_rules"]), read["applies"]), (14, True))
+            check("with no household it lays out every class's rule", (len(read["all_rules"]), read["applies"]), (len(india_savings.KINDS), True))
             card = await adv.preview_change("record_pledge", {"account_id": str(k_account.id), "instrument": "NIFTYBEES.NS", "lender": "A second lender (invented)", "units": 1_000, "document": "Confirmation, filed"})
             check("the pledge card says the units can no longer be sold and marks nothing at the depository", (any("no longer be sold" in r["value"] for r in card["rows"]),
                                                                                                                 any("depository" in r["value"] for r in card["rows"])), (True, True))

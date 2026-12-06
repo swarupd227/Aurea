@@ -10,6 +10,8 @@ beside it the rule that class carries: where it comes from, what the tax treatme
   mld                   market-linked debenture: a gain is short-term whatever the period (`tax_india.NEVER_LONG` already holds the class)
   reit_invit            listed units: a gain follows listed equity (`tax_india`); a distribution's character is not modelled
   sgb                   Sovereign Gold Bond: exempt at maturity for an individual, 2.5% interest taxable, new issuance discontinued (verify)
+  bank_deposit, po_td, po_rd, po_mis, frsb   a bank deposit, post office deposits and RBI's floating-rate savings bond (B-540); read against the
+                        deposit insurer's limit and the schemes' caps in `savings_checks.py`
   ulip                  unit-linked insurance: lock-in and the fund management charge laid out beside what the policy states it charges
 
 A holding is a held-away line (`held_away.py`), so net worth counts it once: a statement replaces the line for the same person, institution and
@@ -52,6 +54,11 @@ KINDS: dict[str, dict] = {
                      "details": ["grams", "platform"]},
     "physical_gold": {"label": "Physical gold", "asset_class": "commodity", "rules": ["in_gold_outside_securities"], "administered": False,
                       "details": ["grams", "form", "custody"]},
+    "bank_deposit": {"label": "Bank deposit", "asset_class": "fixed_income", "rules": ["in_bank_deposit_rule"], "administered": False, "details": ["deposit_type"]},
+    "po_td": {"label": "Post Office Time Deposit", "asset_class": "fixed_income", "rules": ["in_po_deposit_rule"], "administered": True, "details": ["opened_on"]},
+    "po_rd": {"label": "Post Office Recurring Deposit", "asset_class": "fixed_income", "rules": ["in_po_deposit_rule"], "administered": True, "details": ["opened_on"]},
+    "po_mis": {"label": "Post Office Monthly Income Scheme", "asset_class": "fixed_income", "rules": ["in_po_deposit_rule"], "administered": True, "details": ["opened_on"]},
+    "frsb": {"label": "RBI Floating Rate Savings Bond", "asset_class": "fixed_income", "rules": ["in_frsb_rule"], "administered": True, "details": ["opened_on"]},
     "ulip": {"label": "Unit-linked insurance policy", "asset_class": "multi_asset", "rules": ["in_ulip_lock_in_years", "in_ulip_fmc_cap"], "administered": False,
              "details": ["started_on", "annual_premium", "fund_management_charge", "charges_note"]},
 }
@@ -60,6 +67,10 @@ LISTED_TAX = {"listed_bond": "Other listed: short-term at slab, long-term at 12.
               "g_sec": "Interest at slab; a gain on a sale is other listed (tax_india_full)",
               "sgb": "Sold on the exchange: other listed (tax_india_full); redeemed at maturity: exempt for an individual (in_sgb_rule)",
               "reit_invit": "A gain on listed units: listed equity (tax_india)"}
+
+
+# A second deposit at one bank replaces the first unless the statement's own label tells them apart (B-540).
+NEEDS_LABEL = frozenset({"bank_deposit", "po_td", "po_rd", "po_mis", "frsb"})
 
 
 class SavingsError(ValueError):
@@ -122,6 +133,8 @@ async def prepare(session: AsyncSession, firm: Firm, role, *, household_id, kind
             pid = person_id if isinstance(person_id, uuid.UUID) else uuid.UUID(str(person_id))
         except ValueError:
             raise SavingsError("Give the person from the client's page.")
+    if k in NEEDS_LABEL and not (account_label or "").strip():
+        raise SavingsError("Give the account or receipt as the statement labels it, so a second one is not taken for a newer statement of the first.")
     rate_value = None
     if rate not in (None, ""):
         try:
@@ -255,5 +268,8 @@ async def household_view(session: AsyncSession, firm: Firm, household_id: uuid.U
 async def overview(session: AsyncSession, firm: Firm) -> dict:
     view = await household_view(session, firm)
     if view.get("applies"):
+        from app.aurea_core import savings_checks     # which reads these lines
+
         view["all_rules"] = rules_table(firm_time.today(firm))
+        view["checks"] = await savings_checks.reading(session, firm)
     return view

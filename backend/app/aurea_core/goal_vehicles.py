@@ -36,7 +36,7 @@ _ROWS = {
 }
 _EDUCATION_LONG = [
     ("Public Provident Fund", "Tax-sheltered debt beside equity for education", "Limits and lock-in apply"),
-    ("Sukanya Samriddhi Account", "Government-backed debt for a daughter's goal", "Girl child under 10: eligibility not assessed"),
+    ("Sukanya Samriddhi Account", "Government-backed debt for a daughter's goal", "Girl child under 10: not assessed here; check_ssy_eligibility reads the child's recorded date of birth"),
 ]
 
 

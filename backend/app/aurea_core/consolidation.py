@@ -86,7 +86,7 @@ NOT_MODELLED = [
     "Losses brought forward against a later tax year's exits",
 ] + tax_india.NOT_MODELLED
 # Savings accounts and policies (india_savings) that sit in no folio or demat account: nothing moves them, so they are not listed here.
-NOT_CONSOLIDATED = frozenset({"ppf", "ssy", "scss", "nsc", "nps", "epf", "ulip", "digital_gold", "physical_gold"})
+NOT_CONSOLIDATED = frozenset({"ppf", "ssy", "scss", "nsc", "nps", "epf", "ulip", "digital_gold", "physical_gold", "bank_deposit", "po_td", "po_rd", "po_mis", "frsb"})
 TOLERANCE = 0.001
 MAX_LINES = 50
 

@@ -645,7 +645,26 @@ ALL: tuple[LawFigure, ...] = (
     LawFigure("in_ppf_annual_cap", "Public Provident Fund: the most one person deposits in a financial year", 150_000, "INR",
               "ASSUMED: Public Provident Fund Scheme 2019 as stated in the L200-2 India edition (Nov 2026) section 4; the Scheme was not re-read",
               date(2026, 11, 27)),
-    LawFigure("in_ups_rule", "Unified Pension Scheme: an assured-pension option beside NPS for central government staff, recorded here as a "
+    LawFigure("in_ssy_annual_cap", "Sukanya Samriddhi Account: the most deposited into one account in a financial year", 150_000, "INR",
+              "ASSUMED: Sukanya Samriddhi Account Rules 2016 as understood; not re-read and not reviewed by counsel (B-540)", date(2026, 12, 6)),
+    LawFigure("in_scss_deposit_cap", "Senior Citizens' Savings Scheme: the most one depositor holds on deposit across every account", 3_000_000, "INR",
+              "ASSUMED: Senior Citizens' Savings Scheme Rules 2019 as amended in 2023, as understood; not re-read and not reviewed by counsel (B-540)", date(2026, 12, 6)),
+    LawFigure("in_dicgc_limit", "Deposit insurance: the most the Deposit Insurance and Credit Guarantee Corporation pays one depositor in one bank, "
+              "principal and interest together, for deposits in the same capacity", 500_000, "INR",
+              "ASSUMED: the Deposit Insurance and Credit Guarantee Corporation Act 1961 as amended in 2021, as understood and as named in the L200-6 requirements; "
+              "not re-read and not reviewed by counsel (B-540). Which institutions the Act covers, and how a merged bank's deposits add, are not modelled",
+              date(2026, 12, 6)),
+    LawFigure("in_po_deposit_rule", "Post office time, recurring and monthly-income deposits: sovereign, rate set by the Government; interest is taxable "
+              "and is not insured by the deposit insurer", None, "rule",
+              "ASSUMED: the Post Office Savings Schemes as understood; their terms and caps were not read and no cap is held (B-540)", date(2026, 12, 6)),
+    LawFigure("in_frsb_rule", "RBI Floating Rate Savings Bond: sovereign, the rate resets by a rule the Government states, interest is taxable, "
+              "and it cannot be sold on an exchange", None, "rule",
+              "ASSUMED: the Floating Rate Savings Bonds 2020 (Taxable) scheme as understood; not read, and the rate is the statement's, never assumed (B-540)",
+              date(2026, 12, 6)),
+    LawFigure("in_bank_deposit_rule", "A bank deposit: the rate is the deposit's own; interest is taxable at slab; what the deposit insurer pays one depositor "
+              "in one bank is limited (in_dicgc_limit)", None, "rule",
+              "ASSUMED: as for in_dicgc_limit; not reviewed by counsel (B-540)", date(2026, 12, 6)),
+    LawFigure("in_ups_rule","Unified Pension Scheme: an assured-pension option beside NPS for central government staff, recorded here as a "
               "membership; its pension is not worked out", None, "rule",
               "ASSUMED: the L200-2 India edition (Nov 2026) section 4.2, which says to verify current terms; the notification was not read",
               date(2026, 11, 27)),
