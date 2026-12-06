@@ -692,7 +692,7 @@ async def g_batch_b(P: Proof):
 async def g_batch_c(P: Proof):
     async with P.section("Mutual fund orders: rail and NAV day", "operations"):
         r = await P.tool("operations", "read_mf_orders")
-        P.ok("Four fund orders carry a rail, one NAV day differs from the rule and one is not assessed", "operations", (len(r["orders"]), r["breaks"], r["not_assessed"]) == (4, 1, 1), (len(r["orders"]), r["breaks"], r["not_assessed"]))
+        P.ok("Nine fund orders carry a rail (the four of batch C and the five demonstration purchases of the statement files), one NAV day differs from the rule and one is not assessed", "operations", (len(r["orders"]), r["breaks"], r["not_assessed"]) == (9, 1, 1), (len(r["orders"]), r["breaks"], r["not_assessed"]))
         d = pick(r["orders"], state="differs")
         # The seed has the registrar one business day late: three days on the calendar where the rule's day is a Friday, else one.
         # Which it is depends on the day the firm was seeded, so it is read from the order.
