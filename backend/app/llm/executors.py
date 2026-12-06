@@ -62,6 +62,7 @@ from app.llm.india_gates_executors import IndiaGatesExecutors
 from app.llm.india_batch_b_executors import IndiaBatchBExecutors
 from app.llm.india_batch_a_executors import IndiaBatchAExecutors
 from app.llm.savings_checks_executors import SavingsChecksExecutors
+from app.llm.product_approval_executors import ProductApprovalExecutors
 from app.llm.india_tax_planning_executors import IndiaTaxPlanningExecutors
 from app.llm.india_money_executors import IndiaMoneyExecutors
 from app.llm.sip_failure_executors import SipFailureExecutors
@@ -145,7 +146,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -537,6 +538,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._consolidation_map(),
             # India, small-savings caps, Sukanya eligibility and the deposit insurer's limit (B-540): app/llm/savings_checks_executors.py.
             **self._savings_checks_map(),
+            # A product's approval memo (B-536): app/llm/product_approval_executors.py.
+            **self._product_approval_map(),
             # India, health cover and a savings policy's values (B-397): app/llm/health_cover_executors.py.
             **self._health_map(),
             # B-394: goals recorded and sized, and a SIP's goal: app/llm/goal_executors.py.
@@ -2108,7 +2111,11 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                 r = await pd.prepare_signoff(self.session, self.firm_id, symbol=inputs.get("symbol"), reason=inputs.get("reason"),
                                              by=await self._shelf_user())
                 tm = r["target_market"]
+                from app.aurea_core import product_approval
+
+                memo = await product_approval.reading(self.session, await self._firm(), r["instrument"])
                 return [("Product", f"{r['instrument'].symbol} · {r['instrument'].name}"), ("Target market", f"Version {tm.version}, {tm.document}"),
+                        ("Approval memo", f"{memo['status'].capitalize()}: {memo['recorded']} of {memo['total']} parts recorded, the rest not assessed"),
                         ("Complexity", tm.complexity), ("Conflict", tm.conflict.replace("_", " ")), ("Recorded by", tm.recorded_by),
                         ("Reason", r["reason"]), ("Effect", "Advisers' lists may offer it to clients in its target market")]
             r = await pd.prepare_outcome(self.session, self.firm_id, household_id=(await self._own_household(inputs.get("household_id") or "")).id,
@@ -6090,6 +6097,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._ips_preview(inputs))
         if tool_key in ("record_protection_policy", "end_protection_policy", "record_income", "set_care_assumptions"):
             return rows(*await self._protection_preview(tool_key, inputs))
+        if tool_key == "record_product_approval_part":
+            return rows(*await self._product_approval_preview(tool_key, inputs))
         if tool_key in ("record_savings_contribution", "record_ssy_consideration"):
             return rows(*await self._savings_checks_preview(tool_key, inputs))
         if tool_key in ("record_health_policy", "end_health_policy", "set_health_cover_figure", "record_policy_values"):

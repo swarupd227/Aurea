@@ -112,6 +112,7 @@ import { IlliquidityCard } from "./IlliquidityCard";
 import { AssetMixCard } from "./AssetMixCard";
 import { HouseholdPolicyCard } from "./HouseholdPolicyCard";
 import { DistributionCard, ProductFitCard, TargetMarketCard } from "./ProductFitCard";
+import { ProductApprovalCard } from "./ProductApprovalCard";
 import { TaxDocumentsCard, TradesCard } from "./TradesCard";
 import { AmlCard } from "./AmlCard";
 import { ConsentsCard } from "./ConsentsCard";
@@ -710,6 +711,10 @@ export function artifactCard(artifact: Artifact) {
       case "read_target_market":
         if (!artifact.result?.symbol) return null;
         return <TargetMarketCard result={artifact.result as any} />;
+      case "read_product_approval":
+      case "record_product_approval_part":
+        if (!Array.isArray(artifact.result?.parts)) return null;
+        return <ProductApprovalCard result={artifact.result as any} />;
       case "read_product_fit":
         if (!Array.isArray(artifact.result?.fits)) return null;
         return <ProductFitCard result={artifact.result as any} />;

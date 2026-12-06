@@ -48,6 +48,10 @@ PRODUCT_TIER_RECORDERS: frozenset[UserRole] = frozenset({UserRole.RESEARCH_CIO, 
 PRODUCT_TIER_SIGNERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE})
 PRODUCT_TIERS_NEEDING_SIGNOFF: tuple[int, ...] = (3, 4)
 
+# Who records a part of a product's approval memo (aurea_core/product_approval.py, B-536): the people who keep the shelf, and
+# operations and compliance for the parts that are theirs. A memo part is a recorded fact, not a sign-off.
+PRODUCT_APPROVAL_RECORDERS: frozenset[UserRole] = frozenset({UserRole.RESEARCH_CIO, UserRole.PORTFOLIO_TEAM, UserRole.OPERATIONS, UserRole.COMPLIANCE})
+
 # Who records a new version of the firm's planning assumptions (aurea_core/assumptions.py, B-174): research and the
 # portfolio team, as with the house view and the model portfolios. The administrator's capital market table writes a
 # version through the same record.

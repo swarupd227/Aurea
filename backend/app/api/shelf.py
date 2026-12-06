@@ -71,7 +71,7 @@ async def read_product(symbol: str, user: User = ReaderDep, firm: Firm = Depends
                        "target_market": pd.tm_view(state["target_market"]), "offerable": state["offerable"], "why_not": state["why_not"],
                        "shelf_status": state["decision"].status if state["decision"] else None,
                        "signoff": {"by": signed.decided_by, "on": signed.decided_on.isoformat(), "reason": signed.reason} if signed else None},
-            "fit": fit}
+            "fit": fit, "approval": state["approval"]}
 
 
 @router.get("/schemes/{symbol}")

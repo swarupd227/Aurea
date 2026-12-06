@@ -18,7 +18,7 @@ from datetime import date, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, licences, markets, product_tiers, shelf
+from app.aurea_core import firm_time, licences, markets, product_approval, product_tiers, shelf
 from app.aurea_core.risk_profile import CAPACITIES, PROFILES
 from app.models.enums import AssetClass, MandateType, UserRole
 from app.models.graph import Household
@@ -131,7 +131,9 @@ async def offerable(session: AsyncSession, firm: Firm, inst: Instrument) -> dict
         why = f"compliance has not signed off its {tier['label'].lower()}"
     elif tm.conflict == "third_party_payment" and fee_only(firm):
         why = "the firm is a fee-only adviser, and offers no product it is paid to distribute"
-    return {"offerable": why is None, "why_not": why, "target_market": tm, "decision": decision, "signoff": signed, "tier": tier}
+    # The approval memo (B-536) is shown beside the answer and blocks nothing: no existing control holds a product back for want of one.
+    return {"offerable": why is None, "why_not": why, "target_market": tm, "decision": decision, "signoff": signed, "tier": tier,
+            "approval": await product_approval.reading(session, firm, inst)}
 
 
 def tm_view(tm: ProductTargetMarket | None) -> dict | None:

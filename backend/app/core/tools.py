@@ -2325,6 +2325,37 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.COMPLIANCE},
     ),
 
+    "read_product_approval": Tool(
+        key="read_product_approval",
+        name="Read Product Approval",
+        speaking_agent="astra",
+        description="A product's approval memo as recorded: the five lenses (economics, tax, liquidity, operations, suitability), operational readiness, the counterparty review of the AMC, insurer or manager, training and sales limits, each with its document and who recorded it, or not assessed where nothing is recorded; the conflict read from the target market and the tier. It shows and holds nothing back: whether a product is offered is decided by the shelf, the target market and the sign-offs, not the memo. To show it beside the conversation call open_view with view products.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("symbol", "string", "The product's symbol, or its name as the person says it", required=True)],
+        output=ToolOutput("object", "The memo, part by part"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE,
+                       UserRole.BRANCH_LEADER, UserRole.RESEARCH_CIO, UserRole.OPERATIONS},
+    ),
+
+    "record_product_approval_part": Tool(
+        key="record_product_approval_part",
+        name="Record Product Approval Part",
+        speaking_agent="astra",
+        description="Record one part of a product's approval memo from a document: economics, tax, liquidity, operations or suitability (the five lenses), operational_readiness, counterparty (name the AMC, insurer or manager reviewed), training or sales_limits. Say what the document shows in the person's words and name the document; nothing is worked out or filled in. A later record of the same part replaces it, and the earlier stays on file. It shows on the memo and signs nothing.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this part of the memo? It is kept as the record of the product's approval, and an earlier record stays on file.",
+        inputs=[
+            ToolInput("symbol", "string", "The product's symbol, or its name as the person says it", required=True),
+            ToolInput("part", "string", "economics, tax, liquidity, operations, suitability, operational_readiness, counterparty, training or sales_limits", required=True),
+            ToolInput("summary", "string", "What the document shows for this part, in the person's words", required=True),
+            ToolInput("document", "string", "The document it comes from", required=True),
+            ToolInput("counterparty", "string", "The AMC, insurer or manager reviewed (the counterparty part only)", required=False),
+        ],
+        output=ToolOutput("object", "The memo, part by part"),
+        roles_required={UserRole.RESEARCH_CIO, UserRole.PORTFOLIO_TEAM, UserRole.OPERATIONS, UserRole.COMPLIANCE},
+    ),
+
     "read_target_market": Tool(
         key="read_target_market",
         name="Read Target Market",
