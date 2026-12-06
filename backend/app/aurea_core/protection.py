@@ -311,6 +311,12 @@ async def for_household(session: AsyncSession, household_id: uuid.UUID, *, firm_
 
     market = markets.of_household(firm, (brain.get("household") or {}).get("values"))
     rows = [_policy_row(p, names, today, market.code if market else None) for p in policies]
+    # An insurer's claim-settlement ratio, only where a person recorded one for that insurer (B-538).
+    from app.aurea_core import insurance_facts
+
+    ratios = await insurance_facts.latest_ratios(session, firm_id)
+    for r in rows:
+        r["insurer_ratio"] = insurance_facts.ratio_for(ratios, r["provider"], "life")
     # A rider is listed under the base policy it is attached to, as a figure and a kind, never as a policy of its own to count twice.
     by_id = {r["id"]: r for r in rows}
     for r in rows:

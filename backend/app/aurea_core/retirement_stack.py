@@ -71,6 +71,8 @@ WITHDRAWAL_NOT_MODELLED = [
     "Tax on the annuity, pension and interest income",
 ]
 NOT_ASSESSED_ANNUITY = "no annuity rate on file from a quote"
+COMMERCIAL = "commercial_annuity"
+ANNUITY_VARIANTS = ("immediate", "deferred")
 
 
 class StackError(ValueError):
@@ -143,8 +145,18 @@ async def _member(session: AsyncSession, firm: Firm, role, person_id) -> tuple[P
 
 async def current_records(session: AsyncSession, firm_id: uuid.UUID, household_id: uuid.UUID) -> list[RetirementRecord]:
     return list((await session.execute(select(RetirementRecord).where(
-        RetirementRecord.firm_id == firm_id, RetirementRecord.household_id == household_id, RetirementRecord.status == "current")
+        RetirementRecord.firm_id == firm_id, RetirementRecord.household_id == household_id, RetirementRecord.status == "current",
+        RetirementRecord.kind != COMMERCIAL)
         .order_by(RetirementRecord.kind, RetirementRecord.scheme, RetirementRecord.payer, RetirementRecord.stated_on))).scalars().all())
+
+
+async def commercial_annuities(session: AsyncSession, firm_id: uuid.UUID, household_id: uuid.UUID | None = None) -> list[RetirementRecord]:
+    """The commercial annuity quotes on file (B-538). They are kept apart from the stack: no projection reads them."""
+    query = select(RetirementRecord).where(RetirementRecord.firm_id == firm_id, RetirementRecord.kind == COMMERCIAL,
+                                           RetirementRecord.status == "current")
+    if household_id is not None:
+        query = query.where(RetirementRecord.household_id == household_id)
+    return list((await session.execute(query.order_by(RetirementRecord.stated_on, RetirementRecord.created_at))).scalars().all())
 
 
 def _standing(rows: list[RetirementRecord], person_id, kind: str, scheme: str, payer: str | None) -> RetirementRecord | None:
@@ -194,6 +206,53 @@ async def prepare_annuity_rate(session: AsyncSession, firm: Firm, role, *, perso
             "annuity_rate": round(value, 4), "stated_on": stated, "document": source, "replaces": before, "attributes": {"terms": said} if said else {}}
 
 
+def _yes_no(value, label: str) -> bool:
+    word = str(value).strip().lower() if value is not None else ""
+    if isinstance(value, bool):
+        return value
+    if word in ("yes", "y", "true", "1"):
+        return True
+    if word in ("no", "n", "false", "0"):
+        return False
+    raise StackError(f"Say yes or no for {label}, as the quote states it. A quote that does not say is not recorded.")
+
+
+async def prepare_commercial_annuity(session: AsyncSession, firm: Firm, role, *, person_id, insurer=None, variant=None, rate=None,
+                                     return_of_purchase_price=None, joint_life=None, purchase_price=None, joint_with=None,
+                                     quote_date=None, document=None) -> dict:
+    """A commercial annuity as an insurer quoted it (B-538): the variant, whether the purchase price comes back, whether it
+    pays on to a second life, and the quoted yearly income as a share of the price. No rate is supplied and none is worked out.
+    Nothing here is read by the projection: it is a quote on file, not a purchase."""
+    person, household = await _member(session, firm, role, person_id)
+    who = _clean(insurer, "insurer", least=2, most=120)
+    kind = str(variant or "").strip().lower()
+    if kind not in ANNUITY_VARIANTS:
+        raise StackError(f"The variant is {' or '.join(ANNUITY_VARIANTS)}: income starts at once, or after a deferment.")
+    value = _number(rate, "the quoted rate")
+    if not 0 < value <= RATE_MAX:
+        raise StackError(f"The quoted rate is the yearly income as a percentage of the price, above 0 and at most {RATE_MAX:g}.")
+    back = _yes_no(return_of_purchase_price, "whether the purchase price is returned")
+    joint = _yes_no(joint_life, "whether it is a joint-life annuity")
+    partner = _clean(joint_with, "name", most=120) if joint_with not in (None, "") else None
+    if partner and not joint:
+        raise StackError("A second life is named only for a joint-life annuity.")
+    price = None
+    if purchase_price not in (None, ""):
+        price = _number(purchase_price, "the purchase price")
+        if price <= 0:
+            raise StackError("The purchase price is above zero.")
+    stated = _day(quote_date, "the quote's date", firm_time.today(firm))
+    source = _clean(document, "insurer's quote", least=5)
+    terms = {"insurer": who, "variant": kind, "return_of_purchase_price": back, "joint_life": joint}
+    before = next((r for r in await commercial_annuities(session, firm.id, household.id) if r.person_id == person.id
+                   and all((r.attributes or {}).get(k) == v for k, v in terms.items())), None)
+    if before is not None and stated < before.stated_on:
+        raise StackError(f"A quote of {firm_time.spoken(before.stated_on)} on the same terms is already on file, which is newer than this one.")
+    return {"person": person, "household": household, "kind": COMMERCIAL, "scheme": "annuity", "payer": None, "monthly_amount": None,
+            "annuity_rate": round(value, 4), "stated_on": stated, "document": source, "replaces": before,
+            "attributes": {**terms, "joint_with": partner, "purchase_price": round(price, 2) if price is not None else None}}
+
+
 async def prepare_ups(session: AsyncSession, firm: Firm, role, *, person_id, statement_date=None, document=None) -> dict:
     person, household = await _member(session, firm, role, person_id)
     stated = _day(statement_date, "the document's date", firm_time.today(firm))
@@ -232,6 +291,10 @@ async def record_contribution(session: AsyncSession, firm: Firm, role, *, by: st
 
 async def record_annuity_rate(session: AsyncSession, firm: Firm, role, *, by: str, **terms) -> RetirementRecord:
     return await _write(session, firm, await prepare_annuity_rate(session, firm, role, **terms), by)
+
+
+async def record_commercial_annuity(session: AsyncSession, firm: Firm, role, *, by: str, **terms) -> RetirementRecord:
+    return await _write(session, firm, await prepare_commercial_annuity(session, firm, role, **terms), by)
 
 
 async def record_ups(session: AsyncSession, firm: Firm, role, *, by: str, **terms) -> RetirementRecord:

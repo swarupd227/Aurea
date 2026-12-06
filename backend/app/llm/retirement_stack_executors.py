@@ -134,6 +134,8 @@ def record_words(r, say) -> str:
         return f"{say(float(r.monthly_amount))} a month into {r.scheme.upper()} ({'employer' if r.payer == 'employer' else 'own'})"
     if r.kind == "annuity_rate":
         return f"An annuity rate of {float(r.annuity_rate):g}%"
+    if r.kind == "commercial_annuity":
+        return f"A commercial annuity quote at {float(r.annuity_rate):g}% from {(r.attributes or {}).get('insurer')}"
     return "Unified Pension Scheme membership"
 
 

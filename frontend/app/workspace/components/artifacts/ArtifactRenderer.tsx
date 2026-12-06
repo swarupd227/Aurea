@@ -42,6 +42,7 @@ import { ReconQueueCard } from "./ReconQueueCard";
 import { MarketHolidaysCard } from "./MarketHolidaysCard";
 import { CareFundingChips, ProtectionCard } from "./ProtectionCard";
 import { HealthCoverCard, PolicyValuesCard } from "./HealthCoverCard";
+import { InsuranceFactsCard } from "./InsuranceFactsCard";
 import { AdviceFileCard } from "./AdviceFileCard";
 import { ProgramSelectionCard } from "./ProgramSelectionCard";
 import { ProgramCostsCard } from "./ProgramCostsCard";
@@ -368,6 +369,16 @@ export function artifactCard(artifact: Artifact) {
       case "record_policy_values":
         if (!Array.isArray(artifact.result?.policies) && !artifact.result?.statement) return null;
         return <PolicyValuesCard result={artifact.result as any} />;
+      // B-538: insurance facts a person recorded.
+      case "read_insurance_facts":
+        if (!Array.isArray(artifact.result?.households) && !Array.isArray(artifact.result?.unit_linked) && artifact.result?.applies !== false) return null;
+        return <InsuranceFactsCard result={artifact.result as any} />;
+      case "record_claim_ratio":
+        if (artifact.result?.ratio_percent == null) return null;
+        return <InsuranceFactsCard result={artifact.result as any} />;
+      case "record_commercial_annuity":
+        if (artifact.result?.quoted_rate == null) return null;
+        return <InsuranceFactsCard result={artifact.result as any} />;
       case "read_risk_profiles":
         if (!Array.isArray(artifact.result?.households) && !Array.isArray(artifact.result?.mandates)) return null;
         return <RiskProfileCard result={artifact.result as any} />;

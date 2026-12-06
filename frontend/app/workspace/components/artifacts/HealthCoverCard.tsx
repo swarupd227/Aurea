@@ -1,4 +1,5 @@
 import { money } from "./ProtectionCard";
+import { ChargeChips, RatioChip, type Charges, type InsurerRatio, type UlipTax } from "./InsuranceFactsCard";
 
 /** B-397: who is covered by what health insurance, and an endowment or unit-linked policy laid out as surrender,
  * paid-up and continue. Figures, tables and chips only. */
@@ -33,6 +34,7 @@ export interface HealthPolicyRow {
   limits: string[];
   source_document: string;
   ended_reason?: string | null;
+  insurer_ratio?: InsurerRatio;
 }
 
 export interface HealthFigure { family_cover: number; parent_cover: number | null; source: string; set_by: string }
@@ -235,6 +237,9 @@ export interface PolicyValue {
   options: PolicyOption[];
   continuing_return: { rate: number | null; missing: string[]; basis: string | null; assumes: string } | null;
   lock_in: { status: "locked" | "passed" | "not_assessed"; until?: string; assumed: boolean } | null;
+  charges?: Charges | null;
+  ulip_tax?: UlipTax;
+  insurer_ratio?: InsurerRatio;
 }
 
 const ROWS: { key: keyof PolicyOption; label: string }[] = [
@@ -259,7 +264,9 @@ export function PolicyLayout({ p, household = false }: { p: PolicyValue; househo
         {s.maturity_on && <span className="chip text-ink-muted">matures {s.maturity_on}</span>}
         {s.charges_stated && <span className="chip text-ink-muted" title={s.charges_stated}>charges stated</span>}
         {p.status === "ended" && <span className="chip text-ink-muted">ended</span>}
+        {p.status !== "ended" && <RatioChip ratio={p.insurer_ratio} />}
       </div>
+      {p.status !== "ended" && <ChargeChips charges={p.charges} tax={p.ulip_tax} />}
       {p.options.length > 0 && (
         <div className="mt-1.5 overflow-x-auto">
           <table className="w-full text-sm" data-testid="policy-values-options">

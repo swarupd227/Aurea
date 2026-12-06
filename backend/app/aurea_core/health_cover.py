@@ -29,7 +29,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
-from app.aurea_core import firm_time, markets
+from app.aurea_core import firm_time, insurance_facts, markets
 from app.core.db import utcnow
 from app.models.graph import Household, Person
 from app.models.health_cover import HEALTH_KINDS, HealthPolicy
@@ -47,7 +47,8 @@ RENEWAL_NOTICE_DAYS = 60
 EMPLOYER_NOT_COUNTED = "employer group cover: it ends with the job, so it is shown apart and not counted as the person's own"
 RENEWAL_PASSED = "its renewal date has passed and no later schedule is recorded"
 NOT_MODELLED = ["what_a_hospitalisation_costs", "room_rent_proportionate_deduction", "co_payment_and_sub_limits_not_netted",
-                "waiting_periods_not_netted", "policy_exclusions", "claim_settlement", "portability_and_continuity_credits",
+                "waiting_periods_not_netted", "policy_exclusions", "claim_settlement_of_a_claim", "continuity_credits_not_netted_against_waiting_periods",
+                "restoration_and_no_claim_bonus_not_added_to_the_sum_insured",
                 "premium_affordability", "tax_deduction_for_premiums"]
 
 # What a relationship word means for which figure applies: the household's own family, or a parent.
@@ -120,6 +121,14 @@ def limits_of(row: dict, say) -> list[str]:
         out.append(f"waiting: {w['condition']} {until}")
     if row["deductible"] is not None:
         out.append(f"pays above {say(row['deductible'])}")
+    if row.get("restoration"):
+        out.append(f"restoration: {row['restoration']}")
+    if row.get("no_claim_bonus_percent") is not None:
+        top = f", up to {row['no_claim_bonus_max_percent']:g}%" if row.get("no_claim_bonus_max_percent") is not None else ""
+        out.append(f"no-claim bonus: {row['no_claim_bonus_percent']:g}% a claim-free year{top}")
+    if row.get("ported_from"):
+        credit = f", {row['ported_credit_months']} months credited" if row.get("ported_credit_months") is not None else ""
+        out.append(f"ported from {row['ported_from']}{credit}")
     return out
 
 
@@ -141,7 +150,9 @@ def _row(p: HealthPolicy, today: date, say) -> dict:
         "days_to_renewal": (p.renewal_on - today).days if p.renewal_on and status == "in_force" else None,
         "annual_premium": _num(p.annual_premium), "currency": p.currency, "status": status, "not_counted": why if status != "ended" else None,
         "source_document": p.source_document, "recorded_by": p.recorded_by, "as_of": p.as_of.isoformat(),
-        "ended_reason": p.ended_reason,
+        "ended_reason": p.ended_reason, "restoration": p.restoration, "no_claim_bonus_percent": _num(p.no_claim_bonus_percent),
+        "no_claim_bonus_max_percent": _num(p.no_claim_bonus_max_percent), "ported_from": p.ported_from,
+        "ported_credit_months": p.ported_credit_months,
     }
     out["limits"] = limits_of(out, say)
     return out
@@ -207,6 +218,9 @@ async def for_household(session: AsyncSession, household_id: uuid.UUID, *, firm_
         HealthPolicy.household_id == household_id, HealthPolicy.firm_id == firm_id)
         .order_by(HealthPolicy.as_of, HealthPolicy.created_at))).scalars().all()
     rows = [_row(p, today, say) for p in stored]
+    ratios = await insurance_facts.latest_ratios(session, firm_id)
+    for r in rows:
+        r["insurer_ratio"] = insurance_facts.ratio_for(ratios, r["provider"], "health")
     live = [r for r in rows if r["status"] != "ended"]
     persons = await _persons(session, household_id, firm_id)
 
@@ -396,7 +410,8 @@ async def prepare_policy(
     members: Any, source_document: Any, deductible: Any = None, policy_number: Any = None, room_rent_cap: Any = None,
     co_payment_percent: Any = None, co_payment_terms: Any = None, sub_limits: Any = None, waiting_periods: Any = None,
     covered_since: Any = None, renewal_on: Any = None, annual_premium: Any = None, replaces_id: Any = None,
-    today: date | None = None,
+    restoration: Any = None, no_claim_bonus_percent: Any = None, no_claim_bonus_max_percent: Any = None, ported_from: Any = None,
+    ported_credit_months: Any = None, today: date | None = None,
 ) -> dict:
     """Everything recording a policy would refuse, refused without writing, and what would be written."""
     may_record(role)
@@ -430,6 +445,24 @@ async def prepare_policy(
     share = _amount(co_payment_percent, "The co-payment percent")
     if share is not None and share > 100:
         raise HealthCoverError("The co-payment is a percent, at most 100.")
+    bonus, bonus_top = _amount(no_claim_bonus_percent, "The no-claim bonus percent"), _amount(no_claim_bonus_max_percent, "The most the bonus can reach")
+    if bonus is not None and bonus > 100:
+        raise HealthCoverError("The no-claim bonus is a percent of the sum insured for each claim-free year, at most 100.")
+    if bonus_top is not None and bonus is None:
+        raise HealthCoverError("Give the no-claim bonus percent the schedule states with the most it can reach.")
+    if bonus_top is not None and bonus_top < bonus:
+        raise HealthCoverError("The most the no-claim bonus can reach is not below one year's bonus.")
+    credit = None
+    if ported_credit_months not in (None, ""):
+        try:
+            credit = int(ported_credit_months)
+        except (TypeError, ValueError):
+            raise HealthCoverError("The months of continuity credited must be a whole number.")
+        if not 0 <= credit <= 240:
+            raise HealthCoverError("The months of continuity credited must be between 0 and 240.")
+    origin = _text(ported_from, 120)
+    if credit is not None and origin is None:
+        raise HealthCoverError("Name the insurer this policy was ported from, as the new insurer's acceptance states it.")
     since, renewal = _date(covered_since, "The start of cover"), _date(renewal_on, "The renewal date")
     if since and since > today:
         raise HealthCoverError("The start of cover is in the future.")
@@ -460,6 +493,8 @@ async def prepare_policy(
         "room_rent_cap": _text(room_rent_cap, 200), "co_payment_percent": share, "co_payment_terms": _text(co_payment_terms, 200),
         "sub_limits": parse_sub_limits(sub_limits), "waiting_periods": parse_waiting(waiting_periods), "covered_since": since,
         "renewal_on": renewal, "annual_premium": _amount(annual_premium, "The annual premium"), "replaces": replaced,
+        "restoration": _text(restoration, 200), "no_claim_bonus_percent": bonus, "no_claim_bonus_max_percent": bonus_top,
+        "ported_from": origin, "ported_credit_months": credit,
     }
 
 

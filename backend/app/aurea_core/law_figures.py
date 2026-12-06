@@ -548,6 +548,11 @@ ALL: tuple[LawFigure, ...] = (
     LawFigure("in_ulip_fmc_cap", "A unit-linked insurance policy: the fund management charge is at most this share of the fund a year", 0.0135, "rate",
               "ASSUMED: IRDAI's cap on the fund management charge, as understood; the L100 India edition names ULIP economics as a deeper topic and was not the source; not re-read",
               date(2026, 11, 25)),
+    LawFigure("in_ulip_tax_premium_threshold", "A unit-linked insurance policy issued from 1 February 2021: maturity proceeds lose their exemption when the "
+              "premiums payable across the holder's such policies exceed this amount in a year", 250_000, "INR",
+              "ASSUMED: the Finance Act 2021 change to section 10(10D) of the Income-tax Act, as understood and as named in the L200-6 requirements; not re-read "
+              "and not reviewed by counsel (B-538). The tax itself, a death benefit, and a policy's exact premium basis are not modelled",
+              date(2026, 12, 6), applies_from=date(2021, 2, 1)),
     LawFigure("in_pledge_rule", "A loan against securities: the lender marks a lien on the units at the depository or the registrar, and a unit under lien cannot be sold or transferred", None, "rule",
               "Depositories Act and the depositories' bye-laws on pledge, and the L100 India edition (Nov 2026) section 7 on loans against securities; not re-read", date(2026, 11, 25)),
     LawFigure("in_bonus_cost_rule", "Bonus shares: the cost is nil, and the holding period runs from the day they were allotted", None, "rule",

@@ -13,6 +13,7 @@ illustrated benefit marked as one. Anything missing reads "not on file". It reco
 """
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import date
 from typing import Any
@@ -20,7 +21,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, health_cover, law_figures, protection
+from app.aurea_core import firm_time, health_cover, insurance_facts, law_figures, protection
 from app.models.graph import Household, Person
 from app.models.health_cover import MATURITY_BASES, SAVINGS_PRODUCTS, PolicyValueStatement
 from app.models.protection import ProtectionPolicy
@@ -31,6 +32,18 @@ READERS = health_cover.READERS
 RECORDERS = health_cover.RECORDERS
 PRODUCT_TEXT = {"endowment": "Endowment", "money_back": "Money-back", "whole_life": "Whole life", "unit_linked": "Unit-linked"}
 LOCK_IN = "in_ulip_lock_in_years"
+FMC_CAP = "in_ulip_fmc_cap"
+TAX_LINE = "in_ulip_tax_premium_threshold"
+# The four charge lines the document names for a unit-linked policy, as a statement or illustration states them.
+CHARGE_KINDS = ("allocation", "administration", "mortality", "fund_management")
+CHARGE_TEXT = {"allocation": "Premium allocation", "administration": "Administration", "mortality": "Mortality",
+               "fund_management": "Fund management", "other": "Other"}
+CHARGE_BASES = ("percent_of_premium", "percent_of_fund", "amount_a_year")
+_CHARGE_NAMES = {"allocation": "allocation", "premium allocation": "allocation", "administration": "administration",
+                 "admin": "administration", "policy administration": "administration", "mortality": "mortality",
+                 "fund management": "fund_management", "fund management charge": "fund_management", "fmc": "fund_management",
+                 "other": "other"}
+_CHARGE = re.compile(r"^\s*([a-z ]+?)\s*:\s*([\d,]*\.?\d+)\s*(%\s*(?:of\s+)?(premium|fund)|(?:a|per)\s+year|yearly|annual(?:ly)?)\s*$")
 NOT_MODELLED = ["tax_on_surrender_or_maturity", "bonuses_not_yet_declared", "unit_linked_market_returns", "charges_beyond_those_stated",
                 "cost_and_underwriting_of_replacement_cover", "life_cover_after_surrender_or_paid_up_beyond_the_statement", "policy_loan",
                 "surrender_value_is_not_counted_in_net_worth"]
@@ -55,6 +68,85 @@ def implied_return(*, surrender: float, premium: float, years_left: int, maturit
         middle = (low + high) / 2
         low, high = (middle, high) if grown(middle) < maturity else (low, middle)
     return round((low + high) / 2, 4)
+
+
+def parse_charge_lines(value: Any) -> list[dict] | None:
+    """The charge lines a statement or illustration states: "allocation: 5% of premium; administration: 600 a year;
+    mortality: 1,200 a year; fund management: 1.35% of fund", or a list of {kind, basis, value}. None when none is given:
+    no line recorded is not a line that is nil. Nothing is added or worked out."""
+    if value in (None, "", []):
+        return None
+    shape = ("Each charge line is 'kind: 5% of premium', 'kind: 1.35% of fund' or 'kind: 600 a year', the kind being allocation, "
+             "administration, mortality, fund management or other, as the statement or illustration states it.")
+    entries = value if isinstance(value, (list, tuple)) else [p.strip().lower() for p in str(value).split(";") if p.strip()]
+    out: list[dict] = []
+    for entry in entries:
+        if isinstance(entry, dict):
+            kind = _CHARGE_NAMES.get(str(entry.get("kind") or "").strip().lower().replace("_", " "))
+            basis = str(entry.get("basis") or "").strip().lower()
+            try:
+                number = float(entry.get("value"))
+            except (TypeError, ValueError):
+                raise PolicyValueError(shape)
+        else:
+            found = _CHARGE.match(entry)
+            if not found:
+                raise PolicyValueError(shape)
+            kind = _CHARGE_NAMES.get(found.group(1).strip())
+            basis = {"premium": "percent_of_premium", "fund": "percent_of_fund"}.get(found.group(4), "amount_a_year")
+            number = float(found.group(2).replace(",", ""))
+        if kind is None or basis not in CHARGE_BASES:
+            raise PolicyValueError(shape)
+        if number < 0 or (basis != "amount_a_year" and number > 100):
+            raise PolicyValueError("A charge is not negative, and a percentage is at most 100.")
+        if kind != "other" and any(line["kind"] == kind for line in out):
+            raise PolicyValueError(f"The {CHARGE_TEXT[kind].lower()} charge is given twice.")
+        out.append({"kind": kind, "basis": basis, "value": number})
+    return out or None
+
+
+def charges_view(statement: dict) -> dict | None:
+    """A unit-linked policy's charge lines as stated, the kinds the document names that were not recorded, and a fund
+    management charge above the assumed cap. Pure; nothing is worked out in rupees and no line is invented."""
+    if statement["product"] != "unit_linked":
+        return None
+    lines = statement.get("charge_lines")
+    if not lines:
+        return {"status": "not_recorded", "lines": [], "missing": list(CHARGE_KINDS), "above_cap": [], "cap_key": FMC_CAP}
+    cap = law_figures.value(FMC_CAP) * 100
+    above = [{"kind": l["kind"], "stated": l["value"], "cap": round(cap, 6)} for l in lines
+             if l["kind"] == "fund_management" and l["basis"] == "percent_of_fund" and l["value"] > cap + 1e-9]
+    return {"status": "recorded", "missing": [k for k in CHARGE_KINDS if not any(l["kind"] == k for l in lines)], "above_cap": above,
+            "lines": [{**l, "label": CHARGE_TEXT[l["kind"]]} for l in lines], "cap_key": FMC_CAP}
+
+
+def tax_lines(policies: list[dict]) -> None:
+    """The 2021 line, set on each live unit-linked row in place. The rule is read per person across their policies issued from
+    the law's start day: with every such policy's yearly premium on file the aggregate is compared with the line; with one
+    missing it is not assessed. Whether the exemption is lost is the line's reading only: the tax is never worked out. Pure."""
+    line = law_figures.get(TAX_LINE)
+    start, threshold = line.applies_from, float(line.value)
+    by_person: dict[str, list[dict]] = {}
+    for p in policies:
+        if p["status"] == "in_force" and p["product"] == "unit_linked":
+            by_person.setdefault(p["person_id"], []).append(p)
+    for rows in by_person.values():
+        covered = [p for p in rows if p["statement"]["commenced_on"] and date.fromisoformat(p["statement"]["commenced_on"]) >= start]
+        unknown = [p for p in rows if not p["statement"]["commenced_on"]]
+        short = [p for p in covered if p["statement"]["annual_premium"] is None]
+        total = None if (short or unknown) else round(sum(p["statement"]["annual_premium"] for p in covered), 2)
+        for p in rows:
+            commenced = p["statement"]["commenced_on"]
+            if not commenced:
+                p["ulip_tax"] = {"status": "not_assessed", "missing": ["commencement_date"], "threshold": threshold}
+            elif date.fromisoformat(commenced) < start:
+                p["ulip_tax"] = {"status": "issued_before", "from": start.isoformat(), "threshold": threshold}
+            elif total is None:
+                p["ulip_tax"] = {"status": "not_assessed", "threshold": threshold,
+                                 "missing": ["annual_premium"] if short else ["commencement_date_of_another_policy"]}
+            else:
+                p["ulip_tax"] = {"status": "above" if total > threshold else "within", "aggregate": total, "threshold": threshold,
+                                 "policies": len(covered), "from": start.isoformat()}
 
 
 def lay_out(statement: dict, sum_assured: float | None, today: date) -> dict:
@@ -98,7 +190,7 @@ def lay_out(statement: dict, sum_assured: float | None, today: date) -> dict:
             "continuing_return": {"rate": rate, "missing": missing, "basis": statement["maturity_basis"],
                                   "assumes": "premiums yearly in advance; life cover and tax left out"},
             "premiums_by_the_end": round(paid + ahead, 2) if ahead is not None else None,
-            "lock_in": lock}
+            "lock_in": lock, "charges": charges_view(statement)}
 
 
 def _num(value: Any) -> float | None:
@@ -111,7 +203,8 @@ def _statement(r: PolicyValueStatement) -> dict:
             "premiums_paid": float(r.premiums_paid), "annual_premium": _num(r.annual_premium), "premium_years_left": r.premium_years_left,
             "surrender_value": _num(r.surrender_value), "paid_up_value": _num(r.paid_up_value), "fund_value": _num(r.fund_value),
             "maturity_on": iso(r.maturity_on), "maturity_value": _num(r.maturity_value), "maturity_basis": r.maturity_basis,
-            "charges_stated": r.charges_stated, "source_document": r.source_document, "recorded_by": r.recorded_by}
+            "charges_stated": r.charges_stated, "charge_lines": r.charge_lines or None, "source_document": r.source_document,
+            "recorded_by": r.recorded_by}
 
 
 async def standing(session: AsyncSession, firm_id: uuid.UUID, household_id: uuid.UUID | None = None) -> dict[uuid.UUID, list]:
@@ -153,11 +246,15 @@ async def for_household(session: AsyncSession, household_id: uuid.UUID, *, firm_
             "status": "ended" if ended else "in_force", "ended_reason": policy.ended_reason,
             "statement": latest, "earlier_statements": len(rows) - 1,
             **(lay_out(latest, sum_assured, today) if not ended else {"options": [], "continuing_return": None,
-                                                                     "premiums_by_the_end": None, "lock_in": None}),
+                                                                     "premiums_by_the_end": None, "lock_in": None, "charges": None}),
         })
     policies.sort(key=lambda p: (p["status"] != "in_force", p["person"] or "", p["provider"]))
     live = [p for p in policies if p["status"] == "in_force"]
-    figures = [LOCK_IN] if any(p["product"] == "unit_linked" for p in live) else []
+    tax_lines(policies)
+    ratios = await insurance_facts.latest_ratios(session, firm_id)
+    for p in policies:
+        p["insurer_ratio"] = insurance_facts.ratio_for(ratios, p["provider"], "life")
+    figures = [LOCK_IN, FMC_CAP, TAX_LINE] if any(p["product"] == "unit_linked" for p in live) else []
     return {**base, "applies": True, "as_of": today.isoformat(), "policies": policies,
             "summary": {"policies": len(live), "premiums_paid": round(sum(p["statement"]["premiums_paid"] for p in live), 2),
                         "surrender_value": round(sum(p["statement"]["surrender_value"] or 0 for p in live), 2),
@@ -181,7 +278,7 @@ async def for_firm(session: AsyncSession, firm_id: uuid.UUID, *, today: date | N
                         "surrender_value": round(sum(p["statement"]["surrender_value"] or 0 for p in live), 2),
                         "sum_assured": round(sum(p["sum_assured"] or 0 for p in live), 2),
                         "without_surrender_value": sum(1 for p in live if p["statement"]["surrender_value"] is None)},
-            "law": law_figures.cited([LOCK_IN] if any(p["product"] == "unit_linked" for p in live) else [], today),
+            "law": law_figures.cited([LOCK_IN, FMC_CAP, TAX_LINE] if any(p["product"] == "unit_linked" for p in live) else [], today),
             "not_modelled": NOT_MODELLED, "recommends": "nothing"}
 
 
@@ -215,7 +312,8 @@ async def prepare_statement(
     source_document: Any, policy_id: Any = None, person_id: Any = None, provider: Any = None, sum_assured: Any = None,
     policy_number: Any = None, commenced_on: Any = None, annual_premium: Any = None, premium_years_left: Any = None,
     surrender_value: Any = None, paid_up_value: Any = None, fund_value: Any = None, maturity_on: Any = None,
-    maturity_value: Any = None, maturity_basis: Any = None, charges_stated: Any = None, today: date | None = None,
+    maturity_value: Any = None, maturity_basis: Any = None, charges_stated: Any = None, charge_lines: Any = None,
+    today: date | None = None,
 ) -> dict:
     """Everything recording a statement would refuse, refused without writing, and what would be written. With no
     `policy_id` the life policy itself is recorded too, from `person_id`, `provider` and `sum_assured`."""
@@ -248,6 +346,9 @@ async def prepare_statement(
         raise PolicyValueError("Only a unit-linked policy has a fund value.")
     if surrender is None and paid_up is None and fund is None:
         raise PolicyValueError("Give at least one of the surrender value, the paid-up value or the fund value the statement states.")
+    lines = parse_charge_lines(charge_lines)
+    if lines and kind != "unit_linked":
+        raise PolicyValueError("Charge lines are recorded for a unit-linked policy; an endowment or money-back policy states none here.")
     maturity = _amount(maturity_value, "The maturity benefit")
     basis = str(maturity_basis or "").strip().lower() or None
     if maturity is not None and basis not in MATURITY_BASES:
@@ -306,7 +407,7 @@ async def prepare_statement(
               "annual_premium": _amount(annual_premium, "The annual premium"), "premium_years_left": left, "surrender_value": surrender,
               "paid_up_value": paid_up, "fund_value": fund, "maturity_on": maturity_day, "maturity_value": maturity,
               "maturity_basis": basis if maturity is not None else None, "charges_stated": str(charges_stated or "").strip()[:300] or None,
-              "source_document": document[:255]}
+              "charge_lines": lines, "source_document": document[:255]}
     as_text = {k: (v.isoformat() if isinstance(v, date) else v) for k, v in values.items()}
     sum_now = new_policy["sum_insured"] if new_policy else _num(policy.sum_insured)
     return {"person": person, "household": household, "policy": policy, "new_policy": new_policy, "values": values,
@@ -335,4 +436,4 @@ async def record_statement(session: AsyncSession, firm_id: uuid.UUID, *, recorde
             "product": row.product, "product_label": PRODUCT_TEXT[row.product], "sum_assured": ready["sum_assured"],
             "statement": _statement(row), "policy_recorded": ready["new_policy"] is not None, "stands": ready["stands"],
             **ready["layout"], "not_modelled": NOT_MODELLED, "recommends": "nothing", "currency": firm.base_currency,
-            "law": law_figures.cited([LOCK_IN] if row.product == "unit_linked" else [], firm_time.today(firm))}
+            "law": law_figures.cited([LOCK_IN, FMC_CAP] if row.product == "unit_linked" else [], firm_time.today(firm))}

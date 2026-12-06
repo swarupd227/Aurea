@@ -7,6 +7,7 @@ import { useApi } from "@/lib/hooks";
 import { withRef } from "@/lib/refs";
 import { CARE_FUNDING_TEXT, CareFundingChips, KIND_TEXT, RiderTable, Scenario, isRider, money, payeeText } from "@/app/workspace/components/artifacts/ProtectionCard";
 import { HealthCoverSection } from "./HealthCoverSection";
+import { InsuranceFactsSection } from "./InsuranceFactsSection";
 import { ViewLink, useViewNav } from "./ViewNav";
 import { AllClients, ViewHeader } from "./ViewHeader";
 
@@ -331,6 +332,7 @@ export function ProtectionView({ household = null }: { household?: string | null
       )}
 
       <HealthCoverSection household={household} protectionHomes={data.households} />
+      <InsuranceFactsSection household={household} />
 
       {policies.some((p: any) => isRider(p) && p.status !== "ended") && (
         <>
