@@ -15,12 +15,12 @@ export function isMyLoans(r: any): boolean {
 }
 
 /** Whether the platform earns on the loan, in the figures a client reads: a chip, never a sentence. */
-export function PlatformChip({ platform }: { platform: any }) {
+export function PlatformChip({ platform, staff = false }: { platform: any; staff?: boolean }) {
   if (!platform?.recorded) {
-    return <span className="chip text-warn" data-testid="loan-platform-not-recorded" title="Nobody has recorded, from a document, whether the platform earns on this loan">Platform earnings not recorded</span>;
+    return <span className={`chip ${staff ? "text-warn" : "text-ink-muted"}`} data-testid="loan-platform-not-recorded" title="Nobody has recorded, from a document, whether the platform earns on this loan">{staff ? "Platform earnings not recorded" : "Platform earnings not confirmed"}</span>;
   }
   return platform.earns === "yes"
-    ? <span className="chip text-warn" data-testid="loan-platform-earns" title={platform.what ?? undefined}>{`Platform earns${platform.what ? `: ${platform.what}` : ""}`}</span>
+    ? <span className={`chip ${staff ? "text-warn" : "text-ink"}`} data-testid="loan-platform-earns" title={platform.what ?? undefined}>{`Platform earns${platform.what ? `: ${platform.what}` : ""}`}</span>
     : <span className="chip text-ink-muted" data-testid="loan-platform-none" title="Stated by a document">Platform does not earn</span>;
 }
 
@@ -39,31 +39,32 @@ export function LoanRows({ loans, staff = false }: { loans: any[]; staff?: boole
               <span className="chip tabular-nums text-ink-muted" title={l.drawn_on ? `As at ${l.drawn_on}` : "Not recorded"} data-testid="loan-drawn">
                 {l.drawn_amount == null ? "Drawn not recorded" : `Drawn ${inr(l.drawn_amount)}`}
               </span>
-              <span className="chip tabular-nums text-ink-muted" title="The lender's advance rate, from its sanction letter" data-testid="loan-advance">{`Advance ${l.advance_rate}%`}</span>
+              <span className="chip tabular-nums text-ink-muted" title="The lender's advance rate, from its sanction letter" data-testid="loan-advance">{staff ? `Advance ${l.advance_rate}%` : `Lends up to ${l.advance_rate}% of value`}</span>
               <span className="chip tabular-nums text-ink-muted" title={l.rate_type ? `Rate is ${l.rate_type}` : "Fixed or floating not recorded"}>{`${l.interest_rate}% a year`}</span>
               {l.margin_call_ltv != null
-                ? <span className="chip tabular-nums text-ink-muted" title="The lender's margin call level, from its letter" data-testid="loan-call-level">{`Call at ${l.margin_call_ltv}%`}</span>
-                : <span className="chip text-warn" data-testid="loan-call-level-missing" title="No margin call level recorded, so the distance to a call is not assessed">Call level not recorded</span>}
-              <PlatformChip platform={l.platform} />
+                ? <span className="chip tabular-nums text-ink-muted" title="The lender's margin call level, from its letter" data-testid="loan-call-level">{staff ? `Call at ${l.margin_call_ltv}%` : `Lender asks for more at ${l.margin_call_ltv}% borrowed`}</span>
+                : <span className={`chip ${staff ? "text-warn" : "text-ink-muted"}`} data-testid="loan-call-level-missing" title="No margin call level recorded, so the distance to a call is not assessed">{staff ? "Call level not recorded" : "Call level not confirmed"}</span>}
+              <PlatformChip platform={l.platform} staff={staff} />
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               <span className="chip tabular-nums text-ink" data-testid="loan-collateral" title="Units under lien at this lender, at their real latest price">{`Units worth ${inr(l.collateral_value)}`}</span>
-              <span className="chip tabular-nums text-ink-muted" title="The lower of the sanction and the advance rate times the units' value">{`Drawing power ${inr(l.drawing_power)}`}</span>
+              <span className="chip tabular-nums text-ink-muted" title="The lower of the sanction and the advance rate times the units' value">{`${staff ? "Drawing power" : "Borrowing limit"} ${inr(l.drawing_power)}`}</span>
               {l.shortfall > 0
-                ? <span className="chip tabular-nums text-crit" data-testid="loan-shortfall" title="What is drawn is over the limit">{`Shortfall ${inr(l.shortfall)}`}</span>
-                : <span className="chip tabular-nums text-ok" data-testid="loan-headroom" title="The limit less what is drawn">{`Headroom ${inr(l.headroom)}`}</span>}
-              <span className="chip tabular-nums text-ink-muted" title="What is drawn over the units' value">{`LTV ${pc(l.ltv_now, 1)}`}</span>
+                ? <span className="chip tabular-nums text-crit" data-testid="loan-shortfall" title="What is drawn is over the limit">{staff ? `Shortfall ${inr(l.shortfall)}` : `Over the limit by ${inr(l.shortfall)}`}</span>
+                : <span className="chip tabular-nums text-ok" data-testid="loan-headroom" title="The limit less what is drawn">{staff ? `Headroom ${inr(l.headroom)}` : `Room to borrow ${inr(l.headroom)}`}</span>}
+              <span className="chip tabular-nums text-ink-muted" title="What is drawn over the units' value">{staff ? `LTV ${pc(l.ltv_now, 1)}` : `Borrowed ${pc(l.ltv_now, 1)} of value`}</span>
               <span className={`chip tabular-nums ${l.at_call ? "text-crit" : "text-ink-muted"}`} data-testid="loan-fall-to-call"
                 title="The fall in the pledged units' value that reaches the lender's call level, at today's prices. Arithmetic, not a forecast; the lender may call on its own terms.">
-                {l.at_call ? "At or past the call level" : `Fall to a call ${pc(l.fall_to_call_pct, 1)}`}
+                {l.at_call ? (staff ? "At or past the call level" : "At the lender's call level") : staff ? `Fall to a call ${pc(l.fall_to_call_pct, 1)}` : `Value can fall ${pc(l.fall_to_call_pct, 1)} before a call`}
               </span>
-              {missing.length > 0 && <span className="chip text-warn" data-testid="loan-not-assessed" title={missing.join("; ")}>{`${missing.length} not assessed`}</span>}
+              {missing.length > 0 && <span className={`chip ${staff ? "text-warn" : "text-ink-muted"}`} data-testid="loan-not-assessed" title={staff ? missing.join("; ") : undefined}>{staff ? `${missing.length} not assessed` : "Some figures not available"}</span>}
+              <span className="chip text-ink-muted" data-testid="loan-not-forecast" title="The fall to a call is arithmetic at today's prices; the lender may call on its own terms">at today's prices · not a forecast</span>
             </div>
             {lines.length > 0 && (
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {lines.map((c: any) => (
                   <span key={c.symbol ?? c.name} className="chip tabular-nums text-ink-muted" title={c.priced_on ? `Priced ${c.priced_on}` : "No real price"}>
-                    {`${c.symbol ?? c.name} ${c.units} units${c.value != null ? ` · ${inr(c.value)}` : " · no real price"}`}
+                    {`${c.symbol ?? c.name} ${c.units} units${c.value != null ? ` · ${inr(c.value)}` : staff ? " · no real price" : " · price not available"}`}
                   </span>
                 ))}
               </div>

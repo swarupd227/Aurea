@@ -8,7 +8,7 @@ const pct = (v: number | null | undefined, digits = 2) => (v == null ? "—" : `
 const share = (v: number | null | undefined) => (v == null ? "—" : `${(v * 100).toFixed(1)}%`);
 
 const CAP: Record<string, [string, string]> = {
-  no_cap: ["no cap on file", "text-warn"], not_assessed: ["not assessed", "text-ink-muted"], within: ["within cap", "text-ok"], above: ["above cap", "text-crit"],
+  no_cap: ["no cap on file", "text-warn"], not_assessed: ["not assessed", "text-warn"], within: ["within cap", "text-ok"], above: ["above cap", "text-crit"],
 };
 const MIN: Record<string, [string, string]> = {
   within: ["within", "text-ok"], below: ["below", "text-crit"], not_stated: ["not stated", "text-warn"],
@@ -41,7 +41,7 @@ function SchemeRows({ schemes }: { schemes: any[] }) {
                 <td className="px-3 py-1.5 align-top text-ink-muted">{s.plan ?? "—"}</td>
                 <td className="px-3 py-1.5 text-right align-top font-mono tabular-nums text-ink"
                     title={s.ter ? `${s.ter.document}, as of ${s.ter.as_of}` : "no expense ratio is recorded for this plan"} data-testid="category-ter">
-                  {s.ter ? pct(s.ter.ter_pct, 3) : <Chip testid="category-ter-missing">not assessed</Chip>}
+                  {s.ter ? pct(s.ter.ter_pct, 3) : <Chip tone="text-warn" testid="category-ter-missing">not assessed</Chip>}
                 </td>
                 <td className="px-3 py-1.5 align-top" data-testid="category-cap">
                   <Chip tone={capTone} title={s.cap.reason ?? undefined}>{capLabel}</Chip>
@@ -72,7 +72,7 @@ function CostPosition({ cost }: { cost: any }) {
     return (
       <div className="border-t border-border-soft px-3 py-2" data-testid="category-cost">
         <span className="tile-label mr-2">Client-weighted expense ratio</span>
-        <Chip title={cost.reason ?? undefined}>not assessed</Chip>
+        <Chip tone="text-warn" title={cost.reason ?? undefined}>not assessed</Chip>
       </div>
     );
   }
@@ -104,7 +104,7 @@ function CostPosition({ cost }: { cost: any }) {
                 <td className="px-3 py-1.5 align-top" title={c.reason ?? undefined}>
                   {c.lowest
                     ? <span className="font-mono tabular-nums text-ink-muted">{pct(c.lowest.ter_pct, 3)} · {c.lowest.symbol}</span>
-                    : <Chip>not assessed</Chip>}
+                    : <Chip tone="text-warn">not assessed</Chip>}
                 </td>
                 <td className="px-3 py-1.5 text-right align-top font-mono tabular-nums text-ink-muted" data-testid="category-gap">
                   {c.gap_points == null ? "—" : `${c.gap_points > 0 ? "+" : ""}${c.gap_points.toFixed(3)} pts`}
@@ -130,7 +130,7 @@ export function CategoryChecksCard({ result }: { result: any }) {
         <Chip>as of {result.today}</Chip>
         <Chip tone="text-warn" title={result.note} testid="category-assumed">Assumed, counsel has not reviewed</Chip>
         <Chip tone="text-warn" testid="category-no-cap" title={result.figures?.find((f: any) => f.key === "in_mf_expense_slab_rule")?.source}>No expense cap on file</Chip>
-        <Chip title="Not applied: its status is unconfirmed" testid="category-b30">B-30 allowance not applied</Chip>
+        <Chip title="Not applied: its status is unconfirmed" testid="category-b30">Beyond-30-cities allowance not applied</Chip>
         <Chip>{c.schemes} schemes</Chip>
         {c.no_ratio > 0 && <Chip tone="text-warn">{c.no_ratio} with no ratio</Chip>}
         {c.minimum_below > 0 && <Chip tone="text-crit">{c.minimum_below} below a minimum</Chip>}

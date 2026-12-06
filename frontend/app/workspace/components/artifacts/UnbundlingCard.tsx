@@ -19,7 +19,7 @@ function Row({ label, a, b, testid }: { label: string; a: string; b: string; tes
 }
 
 function Charges({ c }: { c: any }) {
-  if (!c) return <span className="chip text-ink-muted" data-testid="unbundling-charges">no charge lines are stated for this product</span>;
+  if (!c) return <span className="chip text-ink-muted" data-testid="unbundling-charges">no charge lines stated</span>;
   if (c.status === "not_recorded") return <span className="chip text-warn" data-testid="unbundling-charges">charge lines not recorded</span>;
   return (
     <div className="flex flex-wrap gap-1.5" data-testid="unbundling-charges">
@@ -30,7 +30,7 @@ function Charges({ c }: { c: any }) {
         </span>
       ))}
       {c.yearly !== null && <span className="chip tabular-nums text-ink">{inr(c.yearly)} a year{c.share_of_premium != null ? ` · ${num(c.share_of_premium, 1)}% of premium` : ""}</span>}
-      {c.missing?.length > 0 && <span className="chip text-ink-muted">{words(c.missing)} not recorded</span>}
+      {c.missing?.length > 0 && <span className="chip text-warn">{words(c.missing)} not recorded</span>}
     </div>
   );
 }
@@ -46,18 +46,19 @@ export function UnbundlingTable({ view }: { view: any }) {
         <span className="chip text-ink">{p.person} · {p.product_label} · {p.provider}</span>
         <span className="chip text-ink-muted">statement {p.statement_date}</span>
         <span className="chip text-ink-muted" title={view.note}>estimates · not a recommendation</span>
+        <span className="chip text-warn" data-testid="unbundling-not-forecast" title="The term premium, the cover it quotes and the fund return are the adviser's own figures">stated by the adviser · not a forecast</span>
       </div>
       <Charges c={p.charges} />
       {a.state !== "assessed" ? (
         <div className="flex flex-wrap gap-1.5" data-testid="unbundling-missing">
           <span className="chip text-warn" title={a.short}>term plus fund not assessed</span>
-          {a.missing?.length > 0 && <span className="chip text-ink-muted">{words(a.missing)}</span>}
+          {a.missing?.length > 0 && <span className="chip text-warn">{words(a.missing)} not stated</span>}
         </div>
       ) : (
         <>
           <div className="flex flex-wrap gap-1.5" data-testid="unbundling-stated">
-            <span className="chip text-warn">term premium {inr(a.stated.term_premium)} a year · {a.stated.label}</span>
-            <span className="chip text-warn">fund return {num(a.stated.fund_return_percent, 2)}% a year · {a.stated.label}</span>
+            <span className="chip tabular-nums text-ink">term premium {inr(a.stated.term_premium)} a year · {a.stated.label}</span>
+            <span className="chip tabular-nums text-ink">fund return {num(a.stated.fund_return_percent, 2)}% a year · {a.stated.label}</span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
