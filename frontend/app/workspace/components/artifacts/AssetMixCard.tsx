@@ -84,7 +84,7 @@ export function AssetMixBody({ mix }: { mix: AssetMix }) {
           {mix.outside_securities!.parts.map((p) => (
             <span key={p.key} className="chip tabular-nums text-warn" title="Not a security: no regulator's investor protection of a fund or a bond">{p.label} {money(p.amount, ccy)}</span>
           ))}
-          <span className="chip tabular-nums text-ink-muted">{pct(mix.outside_securities!.share_of_assets)} of all</span>
+          <span className="chip tabular-nums text-ink-muted">{pct(mix.outside_securities!.share_of_assets)} of assets</span>
         </div>
       )}
       {mix.debt_credit.length > 0 && (

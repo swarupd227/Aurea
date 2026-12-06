@@ -862,7 +862,7 @@ export function artifactCard(artifact: Artifact) {
       case "read_savings_checks":
       case "record_savings_contribution":
       case "record_ssy_consideration":
-        if (!Array.isArray(artifact.result?.caps) && !artifact.result?.after && !artifact.result?.check && artifact.result?.applies !== false) return null;
+        if (!Array.isArray(artifact.result?.caps) && !Array.isArray(artifact.result?.ssy) && !artifact.result?.deposit_insurance && !artifact.result?.after && !artifact.result?.check && artifact.result?.applies !== false) return null;
         return <SavingsChecksCard result={artifact.result as any} />;
       case "read_mf_orders":
       case "record_mf_order":

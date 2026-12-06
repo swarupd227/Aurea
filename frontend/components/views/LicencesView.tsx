@@ -583,7 +583,7 @@ export function LicencesView() {
       )}
 
       {data.savings?.checks?.applies && ((data.savings.checks.caps ?? []).length > 0 || (data.savings.checks.not_assessed ?? []).length > 0
-        || (data.savings.checks.deposit_insurance?.readings ?? []).length > 0) && (
+        || (data.savings.checks.ssy ?? []).length > 0 || (data.savings.checks.deposit_insurance?.readings ?? []).length > 0) && (
         <Card className="mb-4">
           <div className="mb-2 flex flex-wrap items-center gap-1.5">
             <span className="tile-label mr-auto">Small-savings and deposit checks</span>

@@ -29,7 +29,7 @@ export function CapRows({ checks }: { checks: any }) {
           <span className="mr-auto text-sm text-ink">{n.label}{n.owner ? ` · ${n.owner}` : ""}</span>
           <span className="chip text-ink-muted">{n.institution}</span>
           <span className="chip tabular-nums text-ink-muted" title={`As at ${n.balance_on}`}>{inr(n.balance)}</span>
-          <span className="chip text-warn">{n.state === "prompt" ? "Balance above the limit: read the passbook" : "Not assessed"}</span>
+          <span className="chip text-warn">{n.state === "prompt" ? "Balance over the limit" : "Not assessed"}</span>
         </div>
       ))}
       {(checks.cap_figures ?? []).map((f: any) => (
@@ -52,7 +52,7 @@ export function SsyRows({ rows }: { rows: any[] }) {
           <span className="mr-auto text-sm text-ink">{r.person}</span>
           {r.date_of_birth && <span className="chip tabular-nums text-ink-muted" title="Date of birth on file">{r.date_of_birth}</span>}
           {r.last_day_to_open && <span className="chip tabular-nums text-ink-muted" title="The last day an account may be opened">Open by {r.last_day_to_open}</span>}
-          <span className={`chip ${SSY_TONE[r.status]}`} data-testid="ssy-status">{SSY_LABEL[r.status]}</span>
+          <span className={`chip ${SSY_TONE[r.status] ?? "text-warn"}`} data-testid="ssy-status">{SSY_LABEL[r.status] ?? "Not assessed"}</span>
           {r.record && <span className="chip text-ink-muted" title={r.record.reason ?? r.record.document} data-testid="ssy-record">{r.record.label}</span>}
         </div>
       ))}
@@ -91,14 +91,19 @@ export function DepositRows({ ins }: { ins: any }) {
   );
 }
 
-/** The whole reading, as one card in the pane or the conversation. */
+function Group({ label }: { label: string }) {
+  return <div className="tile-label border-t border-border-soft px-3 pb-0.5 pt-2 first:border-t-0">{label}</div>;
+}
+
+/** The whole reading, as one card in the pane or the conversation. Each kind of check has its own heading, so a total, a
+ * child's eligibility and a bank's deposits are not read as one list. */
 export function SavingsChecks({ checks }: { checks: any }) {
   const has = (checks.caps ?? []).length || (checks.not_assessed ?? []).length;
   return (
     <div data-testid="savings-checks">
-      {has ? <CapRows checks={checks} /> : null}
-      {(checks.ssy ?? []).length > 0 && <SsyRows rows={checks.ssy} />}
-      {checks.deposit_insurance && ((checks.deposit_insurance.readings ?? []).length > 0) && <DepositRows ins={checks.deposit_insurance} />}
+      {has ? <><Group label="Yearly and total caps" /><CapRows checks={checks} /></> : null}
+      {(checks.ssy ?? []).length > 0 && <><Group label="Sukanya Samriddhi" /><SsyRows rows={checks.ssy} /></>}
+      {checks.deposit_insurance && ((checks.deposit_insurance.readings ?? []).length > 0) && <><Group label="Bank deposits against the insurer's limit" /><DepositRows ins={checks.deposit_insurance} /></>}
       {!has && !(checks.ssy ?? []).length && !(checks.deposit_insurance?.readings ?? []).length && (
         <div className="px-3 py-2"><span className="chip text-warn" title={checks.not_on_file}>Nothing recorded to read</span></div>
       )}
