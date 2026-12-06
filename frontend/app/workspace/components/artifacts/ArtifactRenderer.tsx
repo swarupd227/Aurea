@@ -82,6 +82,7 @@ import { IndiaGatesCard } from "./IndiaGatesCard";
 import { IndiaChannelsCard } from "./IndiaChannelsCard";
 import { IndiaBatchACard } from "./IndiaBatchACard";
 import { SavingsChecksCard } from "./SavingsChecksCard";
+import { BondsReitsCard } from "./BondsReitsCard";
 import { IndiaMoneyCard } from "./IndiaMoneyCard";
 import { IndiaBatchCCard } from "./IndiaBatchCCard";
 import { IndiaRemECard } from "./IndiaRemECard";
@@ -888,6 +889,11 @@ export function artifactCard(artifact: Artifact) {
       case "record_ssy_consideration":
         if (!Array.isArray(artifact.result?.caps) && !Array.isArray(artifact.result?.ssy) && !artifact.result?.deposit_insurance && !artifact.result?.after && !artifact.result?.check && artifact.result?.applies !== false) return null;
         return <SavingsChecksCard result={artifact.result as any} />;
+      case "read_bonds_reits":
+      case "record_bond_facts":
+      case "record_reit_distribution":
+        if (!Array.isArray(artifact.result?.bonds) && !artifact.result?.bond && !artifact.result?.recorded && artifact.result?.applies !== false) return null;
+        return <BondsReitsCard result={artifact.result as any} />;
       case "read_mf_orders":
       case "record_mf_order":
       case "read_distribution_separation":

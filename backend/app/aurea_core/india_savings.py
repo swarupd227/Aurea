@@ -6,9 +6,10 @@ beside it the rule that class carries: where it comes from, what the tax treatme
 
   ppf, ssy, scss, nsc   small savings: sovereign, rate set administratively, the rate a recorded fact and never assumed
   nps, epf              retirement: NPS locked in to 60, 60% a tax-free lump sum and 40% an annuity; EPF beside it
-  g_sec, listed_bond    RBI Retail Direct government securities and listed bonds (a gain follows the other-listed class in `tax_india_full`)
+  g_sec, listed_bond    RBI Retail Direct government securities and listed bonds (a gain follows the other-listed class in `tax_india_full`); a bond's
+                        face value, coupon, stated yield, rating and platform are `bonds.py`'s
   mld                   market-linked debenture: a gain is short-term whatever the period (`tax_india.NEVER_LONG` already holds the class)
-  reit_invit            listed units: a gain follows listed equity (`tax_india`); a distribution's character is not modelled
+  reit_invit            listed units: a gain follows listed equity (`tax_india`); a distribution is recorded split into its parts (`bonds.py`), its tax not modelled
   sgb                   Sovereign Gold Bond: exempt at maturity for an individual, 2.5% interest taxable, new issuance discontinued (verify)
   bank_deposit, po_td, po_rd, po_mis, frsb   a bank deposit, post office deposits and RBI's floating-rate savings bond (B-540); read against the
                         deposit insurer's limit and the schemes' caps in `savings_checks.py`
@@ -46,7 +47,8 @@ KINDS: dict[str, dict] = {
     "nps": {"label": "National Pension System account", "asset_class": "multi_asset", "rules": ["in_nps_rule"], "administered": False, "details": ["tier", "equity_share_percent"]},
     "epf": {"label": "Employees' Provident Fund", "asset_class": "fixed_income", "rules": ["in_epf_rule"], "administered": True, "details": ["employer"]},
     "g_sec": {"label": "Government security (RBI Retail Direct)", "asset_class": "fixed_income", "rules": ["in_gsec_rule"], "administered": False, "details": []},
-    "listed_bond": {"label": "Listed bond", "asset_class": "fixed_income", "rules": [], "administered": False, "details": ["issuer"]},
+    "listed_bond": {"label": "Listed bond", "asset_class": "fixed_income", "rules": [], "administered": False,
+                    "details": ["issuer", "isin", "face_value", "units", "coupon_rate", "stated_yield", "rating", "rating_agency", "rated_on", "platform", "bought_on"]},
     "mld": {"label": "Market-linked debenture", "asset_class": "fixed_income", "rules": ["in_mld_rule"], "administered": False, "details": ["issuer"]},
     "reit_invit": {"label": "REIT or InvIT units", "asset_class": "property", "rules": ["in_reit_invit_rule"], "administered": False, "details": []},
     "sgb": {"label": "Sovereign Gold Bond", "asset_class": "commodity", "rules": ["in_sgb_rule"], "administered": False, "details": ["grams", "series"]},
@@ -114,6 +116,13 @@ def _line_key(kind: str) -> str:
     return KINDS[kind]["label"]
 
 
+def _line_name(kind: str, account_label: str | None) -> str:
+    """A listed bond is told from another at one institution by its own label (an ISIN), because the held-away line is one per
+    institution, owner and name."""
+    label = (account_label or "").strip()
+    return f"{KINDS[kind]['label']} {label}" if kind == "listed_bond" and label else KINDS[kind]["label"]
+
+
 async def prepare(session: AsyncSession, firm: Firm, role, *, household_id, kind: str | None, institution: str | None, value, value_on, document: str | None,
                   person_id=None, rate=None, maturity_on=None, details: dict | None = None, account_label: str | None = None) -> dict:
     if not applies(firm):
@@ -159,6 +168,13 @@ async def prepare(session: AsyncSession, firm: Firm, role, *, household_id, kind
             extra["fund_management_charge"] = float(str(extra["fund_management_charge"]).replace("%", ""))
         except ValueError:
             raise SavingsError("The fund management charge is a percentage a year, as the policy states it.")
+    if k == "listed_bond":
+        from app.aurea_core import bonds     # which reads this module
+
+        try:
+            extra = bonds.normalise(extra, today=firm_time.today(firm), maturity_on=matures)
+        except bonds.BondError as exc:
+            raise SavingsError(str(exc)) from None
     if "equity_share_percent" in extra:
         try:
             share = float(str(extra["equity_share_percent"]).replace("%", ""))
@@ -173,16 +189,16 @@ async def prepare(session: AsyncSession, firm: Firm, role, *, household_id, kind
         HeldAwayHolding.person_id == pid if pid else HeldAwayHolding.person_id.is_(None)))).scalars().all()
     replaces = next((r for r in existing if (r.attributes or {}).get("savings_kind") == k and (r.account_label or None) == ((account_label or "").strip() or None)), None)
     ready = await held_away.prepare_holding(
-        session, hid, firm_id=firm.id, institution=institution, instrument_name=_line_key(k), value=value, value_on=_day(value_on, "the statement's date"),
+        session, hid, firm_id=firm.id, institution=institution, instrument_name=_line_name(k, account_label), value=value, value_on=_day(value_on, "the statement's date"),
         source_document=document, person_id=pid, account_label=account_label, asset_class=KINDS[k]["asset_class"],
         replaces_id=replaces.id if replaces else None)
-    return {**ready, "kind": k, "label": KINDS[k]["label"], "rate": rate_value, "maturity_on": matures, "details": extra, "replaces_line": replaces}
+    return {**ready, "kind": k, "label": KINDS[k]["label"], "line_name": _line_name(k, account_label), "rate": rate_value, "maturity_on": matures, "details": extra, "replaces_line": replaces}
 
 
 async def record(session: AsyncSession, firm: Firm, role, *, by: str, **terms) -> dict:
     p = await prepare(session, firm, role, **terms)
     result = await held_away.record_holding(
-        session, p["household"].id, firm_id=firm.id, by=by, institution=p["institution"], instrument_name=p["label"], value=p["value"], value_on=p["value_on"],
+        session, p["household"].id, firm_id=firm.id, by=by, institution=p["institution"], instrument_name=p["line_name"], value=p["value"], value_on=p["value_on"],
         source_document=p["source"], person_id=p["person"].id if p["person"] else None, account_label=p["account_label"], asset_class=KINDS[p["kind"]]["asset_class"],
         replaces_id=p["replaces_line"].id if p["replaces_line"] else None)
     row = await session.get(HeldAwayHolding, uuid.UUID(result["holding_id"]))
@@ -237,6 +253,10 @@ def _extras(kind: str, row: HeldAwayHolding, person: Person | None, today: date)
             out["fmc"] = {"stated": fmc, "cap": round(cap * 100, 4), "over_cap": fmc / 100 > cap + 1e-12}
         out["economics"] = {"annual_premium": d.get("annual_premium"), "note": d.get("charges_note"),
                             "basis": "What the policy states it charges, laid out as recorded; not compared with any other product."}
+    if kind == "listed_bond":
+        from app.aurea_core import bonds
+
+        out["bond"] = bonds.reading(d, a.get("maturity_on"), value, today)
     if kind in ("ppf", "ssy", "scss", "nsc") and a.get("maturity_on"):
         out["matures_on"] = a["maturity_on"]
         out["matured"] = date.fromisoformat(a["maturity_on"]) <= today
@@ -254,13 +274,17 @@ async def household_view(session: AsyncSession, firm: Firm, household_id: uuid.U
         kind = r.attributes["savings_kind"]
         person = people.get(r.person_id)
         a = r.attributes
-        holdings.append({"id": str(r.id), "household_id": str(r.household_id), "kind": kind, "label": KINDS[kind]["label"], "institution": r.institution, "owner": person.full_name if person else None,
+        holdings.append({"id": str(r.id), "household_id": str(r.household_id), "kind": kind, "label": KINDS[kind]["label"], "institution": r.institution, "account_label": r.account_label, "owner": person.full_name if person else None,
                          "value": float(r.value), "currency": r.currency, "value_on": r.value_on.isoformat(), "document": r.source_document,
                          "rate": a.get("rate"), "rate_on": a.get("rate_on"), "administered": KINDS[kind]["administered"],
                          "rate_note": ("Not on file: the rate is set by the Government and is never assumed here." if KINDS[kind]["administered"] and a.get("rate") is None else None),
                          "maturity_on": a.get("maturity_on"), "details": a.get("details") or {}, **_extras(kind, r, person, today)})
     kinds_here = sorted({h["kind"] for h in holdings})
+    from app.aurea_core import bonds
+
+    dist = await bonds.distributions(session, firm, household_id)
     return {"applies": True, "as_of": today.isoformat(), "holdings": holdings, "total": round(sum(h["value"] for h in holdings), 2),
+            "distributions": dist["rows"], "distribution_years": dist["years"],
             "rules": [t for t in rules_table(today) if t["kind"] in kinds_here],
             "note": "Each is a held-away line, counted once in net worth. The rate and the value are the statement's; nothing is estimated or recommended."}
 

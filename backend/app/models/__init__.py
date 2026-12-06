@@ -179,3 +179,5 @@ from app.models import report_pack  # noqa: F401,E402
 # Small-savings contributions and what was considered about a Sukanya account (B-540).
 from app.models import savings_checks  # noqa: F401,E402
 from app.models import wrapper_comparison  # noqa: F401,E402
+# A REIT or InvIT distribution split into its components (B-541).
+from app.models import bonds  # noqa: F401,E402
