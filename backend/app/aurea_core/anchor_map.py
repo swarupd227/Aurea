@@ -66,7 +66,7 @@ _DILIGENCE, _FUND_TAX = "Manager diligence", "Fund tax statements"
 _TAX, _REBAL, _CONSOL, _GLIDE, _AFTER = "Tax position", "Rebalancer", "Consolidation", "Transition glidepath", "After-tax comparison"
 _GUARD, _CARDS, _NAV = "Harvest guard", "Order and proposal cards", "Fund order NAV day"
 
-# The document's six anchors, in its order.
+# The document's anchors, in its order: the L200-3 six, then the L200-6 insurance, bond and deposit, REIT and LAS anchors.
 ANCHORS: tuple[Anchor, ...] = (
     Anchor("investment_adviser", "Investment Adviser Regulations: suitability, risk profile, fees", (
         _r("in_ia_risk_profile_rule", "Risk profile and consent before advice", "Before-advice gate", "Risk profile"),
@@ -181,6 +181,31 @@ ANCHORS: tuple[Anchor, ...] = (
         Unread("NSE NMF II order mechanics", "Orders are recorded after the fact"),
         Unread("Exchange netting of same-day trades", "A same-day sale and rebuy is blocked as a caution"),
         Unread("AMFI registration and code of conduct", "Numbers are recorded as given"),
+    )),
+    Anchor("insurance", "IRDAI product rules: ULIP charges and surrender values, and the 2021 ULIP tax change", (
+        _r("in_ulip_lock_in_years", "Unit-linked policy lock-in", "Savings registry", "Policy values"),
+        _r("in_ulip_fmc_cap", "Unit-linked policy, fund management charge cap", "Savings registry"),
+    ), (
+        Unread("IRDAI charge caps and disclosure for linked products, in their own text", "Only the lock-in and the fund management charge cap are held, as assumed; a policy's other charges are what a person recorded from its illustration"),
+        Unread("Surrender-value rules, which the document says were revised and to verify as current", "A surrender value is what a person recorded from the insurer's statement; none is worked out"),
+        Unread("Health-insurance standardisation norms", "Nothing reads them"),
+        Unread("2021 ULIP tax change: maturity proceeds taxable above an aggregate annual premium line", "No threshold is held; whether a policy falls under it is not assessed"),
+    )),
+    Anchor("bonds_deposits", "SEBI online bond platform provider framework and deposit insurance", (
+    ), (
+        Unread("Online bond platform provider framework", "No rule is held; a listed bond is recorded as the person holds it and nothing is sold"),
+        Unread("DICGC deposit insurance limit per depositor per bank", "No limit is held and no deposit is checked against one"),
+    )),
+    Anchor("reit_invit", "REIT and InvIT Regulations: units and distribution reporting", (
+        _r("in_reit_invit_rule", "Gain on listed units, and the make-up of a distribution", "Savings registry"),
+    ), (
+        Unread("REIT and InvIT Regulations, in their own text", "The unit gain rests on the equity gain rule; nothing else is read"),
+        Unread("Distribution character: interest, rent, dividend and return of capital", "Not modelled; a distribution is not split by what it is made of"),
+    )),
+    Anchor("loans_against_securities", "RBI loans against securities: margins and lien", (
+        _r("in_pledge_rule", "Lien on units under a loan against securities", "Pledged units"),
+    ), (
+        Unread("RBI margin and advance-rate rules for loans against securities", "No margin or advance rate is held; a lender's terms are what a person recorded"),
     )),
 )
 

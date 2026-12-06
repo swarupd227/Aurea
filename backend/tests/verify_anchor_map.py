@@ -50,11 +50,12 @@ PASS, FAIL = [], []
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "backend" / "app"
 READ_ROLES = {R.COMPLIANCE, R.BRANCH_LEADER, R.ADMIN}
-ANCHOR_KEYS = ["investment_adviser", "mutual_funds", "portfolio_managers", "aif_sif", "income_tax", "platforms"]
+ANCHOR_KEYS = ["investment_adviser", "mutual_funds", "portfolio_managers", "aif_sif", "income_tax", "platforms",
+               "insurance", "bonds_deposits", "reit_invit", "loans_against_securities"]
 # The modules that read an Indian construction figure. One that starts reading a new figure fails here until the map names it.
 CONSTRUCTION_MODULES = ("adviser_fees", "consolidation", "distribution_separation", "fee_cap", "frictions", "gain_budget",
                         "illiquidity", "india_after_tax", "lrs", "manager_diligence", "mf_orders", "pms", "product_gates",
-                        "program_costs", "program_selection", "tax_india", "transition")
+                        "program_costs", "program_selection", "tax_india", "transition", "pledges", "policy_values")
 ADDED = ("in_ia_risk_profile_rule", "in_ia_suitability_rule", "in_ia_trade_consent_rule", "in_ia_direct_plan_rule",
          "in_pms_direct_plan_rule", "in_pms_segregation_rule", "in_pms_high_water_mark_rule", "in_pms_report_rule",
          "in_mf_categorisation_rule", "in_mf_overseas_securities_cap_usd", "in_mf_overseas_etf_cap_usd", "in_sif_framework_rule",
@@ -87,7 +88,7 @@ def rules_of(result: dict) -> dict:
 def map_checks() -> None:
     print("\n=== Every rule is a law figure with its source and day ===")
     today = datetime.now(timezone.utc).date() + timedelta(days=1)
-    check("the six anchors, in the document's order", [a.key for a in am.ANCHORS], ANCHOR_KEYS)
+    check("the anchors, in the document's order", [a.key for a in am.ANCHORS], ANCHOR_KEYS)
     check("no rule twice", sorted(k for k in set(am.KEYS) if am.KEYS.count(k) > 1), [])
     check("every key exists and is Indian", [k for k in am.KEYS if k not in law_figures.VERSIONS or not k.startswith("in_")], [])
     figures = [law_figures.get(k, today) for k in am.KEYS if k in law_figures.VERSIONS]
@@ -119,6 +120,21 @@ def map_checks() -> None:
     check("a rule said to be applied nowhere is read nowhere", [k for k in idle if any(k in t for t in texts)], [])
     check("the categorisation, overseas limits and SIF structure are applied nowhere", sorted(idle), sorted([
         "in_mf_categorisation_rule", "in_mf_overseas_securities_cap_usd", "in_mf_overseas_etf_cap_usd", "in_sif_framework_rule"]))
+
+    print("\n=== The L200-6 anchors: IRDAI, OBPP, DICGC, REIT and LAS ===")
+    by = {a.key: a for a in am.ANCHORS}
+    check("each holds only figures already in law_figures",
+          [r.key for a in am.ANCHORS if a.key in ANCHOR_KEYS[6:] for r in a.rules if r.key not in law_figures.VERSIONS], [])
+    check("the document's ULIP, REIT and lien figures are rules there",
+          (sorted(r.key for r in by["insurance"].rules), [r.key for r in by["reit_invit"].rules],
+           [r.key for r in by["loans_against_securities"].rules]),
+          (["in_ulip_fmc_cap", "in_ulip_lock_in_years"], ["in_reit_invit_rule"], ["in_pledge_rule"]))
+    topics = " | ".join(u.topic for a in am.ANCHORS for u in a.unread)
+    check("what the document names and nothing holds is listed unread, not as a rule",
+          [t for t in ("Surrender-value", "2021 ULIP", "Online bond platform", "DICGC", "margin and advance-rate", "Distribution character") if t not in topics], [])
+    check("no DICGC, OBPP, 2021 ULIP or margin figure is invented",
+          [k for k in law_figures.VERSIONS if re.search(r"dicgc|obpp|ulip_(tax|threshold|premium)|las_margin|advance_rate", k)], [])
+    check("every L200-6 anchor says what stands in for what is unread", [a.key for a in by.values() if a.key in ANCHOR_KEYS[6:] and not all(u.instead for u in a.unread)], [])
 
     print("\n=== What has not been read is listed, never as a rule ===")
     check("each anchor lists what is not yet read", [a.key for a in am.ANCHORS if not a.unread], [])
@@ -232,7 +248,7 @@ async def reading_checks(s) -> None:
     one = await am.view(s, firm, role=R.BRANCH_LEADER, anchor="AIF-SIF")
     check("one anchor by its key", ([a["key"] for a in one["anchors"]], one["counts"]["rules"] == len(one["anchors"][0]["rules"])),
           (["aif_sif"], True))
-    await refused("an unknown anchor is refused with the six", am.view(s, firm, role=R.COMPLIANCE, anchor="insurance"), "platforms")
+    await refused("an unknown anchor is refused with the anchors", am.view(s, firm, role=R.COMPLIANCE, anchor="banking"), "platforms")
     for role in R:
         if role not in READ_ROLES:
             await refused(f"{role.value} does not read it", am.view(s, firm, role=role), "compliance")
