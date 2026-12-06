@@ -8708,6 +8708,19 @@ TOOLS: dict[str, Tool] = {
                         UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.RESEARCH_CIO},
     ),
 
+    "read_category_checks": Tool(
+        key="read_category_checks",
+        name="Read Category Checks",
+        speaking_agent="astra",
+        description="India: a scheme's recorded expense ratio against the cap for its assets, a 'large and mid cap' scheme's latest disclosed split against its category minimum, and the expense ratio holders pay (each fund's recorded ratio weighted by the value held at a real price) beside the lowest ratio recorded on the firm's shelf in the same category and plan. No expense cap is on file: the source states only that the cap declines as assets grow, so say 'no cap on file' and never state or suggest a cap, a slab or the B-30 allowance. A scheme with no recorded ratio is 'not assessed': give the reason and never estimate. The figures are assumed from a learning document and counsel has not reviewed them: never say a scheme or the firm complies. Give no recommendation to buy or sell. An adviser or paraplanner reads their own clients' weighted ratio on the construction scoreboard.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("symbol", "string", "One scheme's symbol, AMFI code or name. Leave out for the whole shelf", required=False)],
+        output=ToolOutput("object", "Each scheme's ratio against its cap and its category minimum, and the weighted ratio against the lowest on the shelf"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE,
+                        UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.RESEARCH_CIO, UserRole.ADMIN},
+    ),
+
     "record_scheme_portfolio": Tool(
         key="record_scheme_portfolio",
         name="Record Scheme Portfolio",

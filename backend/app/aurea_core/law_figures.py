@@ -805,6 +805,19 @@ ALL: tuple[LawFigure, ...] = (
     LawFigure("in_mf_overseas_etf_cap_usd", "ASSUMED: Industry-wide limit on Indian mutual funds' investment in overseas exchange traded funds", 1_000_000_000, "USD",
               "ASSUMED: research notes 'India market alignment for Astra', crossborder_estate_protection_retirement.md section 1, from secondary sources only (Value "
               "Research; VMint, 25 Jul 2026); no SEBI or RBI primary document was read, and the headroom left is not on file", date(2026, 10, 31)),
+    # -- India: scheme category checks and the expense ratio slab (B-544, `category_checks.py`). The L200-6 India edition states one category minimum
+    # in a number (a "large and mid cap" scheme holds at least 35 percent in each) and states the expense slab only as a shape, a cap that declines as
+    # a scheme's assets grow, with the B-30 allowance "revised, verify current status". No slab figure is held here, so a scheme is read against no cap.
+    LawFigure("in_mf_large_mid_min_share", "ASSUMED: A 'large and mid cap' scheme holds at least this share of its assets in large caps and at least this share in mid caps", 0.35, "rate",
+              "ASSUMED: L200-6 India edition (Dec 2026) section 2, a learning document, which reads a mandate from the SEBI category definition; the categorisation "
+              "circular's own text was not read, and counsel has not reviewed it", date(2026, 12, 6)),
+    LawFigure("in_mf_expense_slab_rule", "A scheme's total expense ratio is capped on a scale that declines as its assets grow; no cap for any asset size is held here, "
+              "so a scheme's recorded ratio is read against no cap", None, "rule",
+              "ASSUMED: L200-6 India edition (Dec 2026) section 2, a learning document, which states the shape of the slab and no figure; the SEBI Mutual Fund "
+              "Regulations' slab was not read. A cap row, once counsel or research records one from the regulation, is read by `category_checks`", date(2026, 12, 6)),
+    LawFigure("in_mf_b30_status_rule", "An additional expense allowance for assets from beyond the top thirty cities has been revised more than once; whether it stands is "
+              "unconfirmed and no allowance is applied", None, "rule",
+              "ASSUMED: L200-6 India edition (Dec 2026) section 2, which says to verify current status; needs counsel before any allowance is read", date(2026, 12, 6)),
     LawFigure("in_sif_framework_rule", "A Specialised Investment Fund is a strategy inside a mutual fund, in equity, debt or hybrid categories, open, close or "
               "interval ended, so a subscription or redemption need not be daily", None, "rule",
               "ASSUMED: research notes 'India market alignment for Astra', market_infrastructure_products.md section 3, which reports the SEBI circular of 27 Feb 2025 "

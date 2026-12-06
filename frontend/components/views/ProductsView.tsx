@@ -11,6 +11,7 @@ import { ProductFitCard, TargetMarketCard } from "@/app/workspace/components/art
 import { ProductApprovalCard } from "@/app/workspace/components/artifacts/ProductApprovalCard";
 import { SchemeCard } from "@/app/workspace/components/artifacts/SchemeCard";
 import { SchemeScreenCard } from "@/app/workspace/components/artifacts/SchemeScreenCard";
+import { CategoryChecksCard } from "@/app/workspace/components/artifacts/CategoryChecksCard";
 import { ResearchFileCard } from "@/app/workspace/components/artifacts/ResearchFileCard";
 import { ExitProtocolCard } from "@/app/workspace/components/artifacts/ExitProtocolCard";
 import { ManagerDiligenceCard } from "@/app/workspace/components/artifacts/ManagerDiligenceCard";
@@ -30,6 +31,13 @@ function SchemeScreenFocus({ symbol }: { symbol: string }) {
   const { data } = useApi<any>(`/api/shelf/schemes/${encodeURIComponent(symbol)}/screen`, [symbol]);
   if (!data?.scheme) return null;
   return <div className="mb-3"><SchemeScreenCard result={data.view} /></div>;
+}
+
+/** India (B-544): each scheme's ratio against its cap and category minimum, and what holders pay. Hidden elsewhere. */
+function CategoryChecksSection() {
+  const { data } = useApi<any>("/api/shelf/category-checks");
+  if (!data?.applies || !data.schemes?.length) return null;
+  return <div className="mb-4" data-testid="shelf-category-checks"><CategoryChecksCard result={data} /></div>;
 }
 
 /** An Indian mutual fund scheme's research file (B-446). Nothing for any other product. */
@@ -180,6 +188,8 @@ export function ProductsView({ symbol = null }: { symbol?: string | null } = {})
       <IndiaAcceptanceSection />
       {/* India (B-446): the research watch and the exits. Hidden where there is nothing to show. */}
       <ResearchWatchSection />
+      {/* India (B-544): category checks and the expense ratio slab. Hidden elsewhere. */}
+      <CategoryChecksSection />
       {/* India (B-447): PMS and AIF manager diligence. Hidden elsewhere. */}
       <DiligenceSection />
 

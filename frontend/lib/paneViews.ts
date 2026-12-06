@@ -633,6 +633,7 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "add_scheme":
     case "record_scheme_facts":
     case "read_scheme_screen":
+    case "read_category_checks":
     case "record_scheme_portfolio":
     case "record_scheme_basis":
     // The research file, its watch and the exit protocol (B-446).

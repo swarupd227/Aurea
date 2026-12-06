@@ -201,6 +201,7 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
     "read_scheme": lambda i, r: [("read_product_shelf", "Show me the product shelf.")],
     "read_scheme_screen": lambda i, r: ([("read_scheme", f"What do the documents of {r['symbol']} state?")] if r.get("symbol")
                                         else [("read_product_shelf", "Show me the product shelf.")]),
+    "read_category_checks": lambda i, r: [("read_scheme_screen", "Show the scheme screen for a scheme."), ("read_anchor_map", "Show the construction anchor map.")],
     "read_research_file": lambda i, r: ([("read_scheme_screen", f"Show the scheme screen for {r['symbol']}."),
                                           ("read_exit_protocol", f"Who holds {r['symbol']}?")] if r.get("symbol")
                                          else [("read_exit_protocol", "Which products are being exited, and who holds them?")]),
