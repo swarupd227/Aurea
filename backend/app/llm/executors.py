@@ -68,6 +68,7 @@ from app.llm.category_check_executors import CategoryCheckExecutors
 from app.llm.pms_tax_drag_executors import PmsTaxDragExecutors
 from app.llm.securities_loan_executors import SecuritiesLoanExecutors
 from app.llm.debt_facts_executors import DebtFactsExecutors
+from app.llm.international_routes_executors import InternationalRoutesExecutors
 from app.llm.product_approval_executors import ProductApprovalExecutors
 from app.llm.wrapper_comparison_executors import WrapperComparisonExecutors
 from app.llm.unbundling_executors import UnbundlingExecutors
@@ -154,7 +155,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors, CategoryCheckExecutors, SecuritiesLoanExecutors, DebtFactsExecutors, PmsTaxDragExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors, CategoryCheckExecutors, SecuritiesLoanExecutors, DebtFactsExecutors, PmsTaxDragExecutors, InternationalRoutesExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -556,6 +557,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._securities_loan_map(),
             # India, a debt scheme's maturity, duration and yield, and the target-maturity ladder (B-545): app/llm/debt_facts_executors.py.
             **self._debt_facts_map(),
+            # India, the three international routes (B-548): app/llm/international_routes_executors.py.
+            **self._international_routes_map(),
             # A product's approval memo (B-536): app/llm/product_approval_executors.py.
             **self._product_approval_map(),
             # The wrapper comparison for hedged and alternative strategies (B-534): app/llm/wrapper_comparison_executors.py.
@@ -6131,6 +6134,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._securities_loan_preview(tool_key, inputs))
         if tool_key == "record_debt_facts":
             return rows(*await self._debt_facts_preview(tool_key, inputs))
+        if tool_key in ("record_overseas_fund_headroom", "record_gift_city_fund", "record_foreign_holding"):
+            return rows(*await self._international_routes_preview(tool_key, inputs))
         if tool_key in ("record_health_policy", "end_health_policy", "set_health_cover_figure", "record_policy_values"):
             return rows(*await self._health_preview(tool_key, inputs))
         if tool_key in ("record_claim_ratio", "record_commercial_annuity"):

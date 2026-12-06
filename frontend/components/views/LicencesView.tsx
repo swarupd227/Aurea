@@ -19,6 +19,7 @@ import { EstateHousehold, FamilyChips } from "@/app/workspace/components/artifac
 import { SavingsChecks } from "@/app/workspace/components/artifacts/SavingsChecksCard";
 import { BondsReits } from "@/app/workspace/components/artifacts/BondsReitsCard";
 import { LoanRows } from "@/app/workspace/components/artifacts/SecuritiesLoansCard";
+import { RoutesRows } from "@/app/workspace/components/artifacts/InternationalRoutesCard";
 import { ReminderRows } from "@/app/workspace/components/artifacts/PolishCard";
 import { CounselRows, LicenceMapTable, PolicyForm, PolicyRows } from "@/app/workspace/components/artifacts/GovernanceCard";
 import { IndiaDateItems } from "@/app/workspace/components/artifacts/RegulatoryCountdownCard";
@@ -672,6 +673,16 @@ export function LicencesView() {
             <span className="chip text-ink-muted" title="The advance rate and the call level are the lender's, from its letter; a fall to a call is arithmetic at today's prices">As recorded</span>
           </div>
           <div className="-mx-3"><LoanRows loans={data.securities_loans.loans} staff /></div>
+        </Card>
+      )}
+
+      {data.international_routes?.applies && ((data.international_routes.headroom ?? []).length > 0 || (data.international_routes.gift_city_funds ?? []).length > 0) && (
+        <Card className="mb-4" data-testid="international-routes-section">
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            <span className="tile-label mr-auto">International routes</span>
+            <span className="chip text-ink-muted" title="A headroom is what the fund house's notice states; a GIFT City fund's terms are its document's. Nothing is blocked.">As recorded</span>
+          </div>
+          <div className="-mx-3"><RoutesRows result={data.international_routes} /></div>
         </Card>
       )}
 

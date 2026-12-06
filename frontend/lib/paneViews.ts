@@ -767,6 +767,12 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "compare_borrow_or_sell":
     case "record_securities_loan":
     case "close_securities_loan":
+    case "read_international_routes":
+    case "check_foreign_asset_items":
+    case "compare_international_routes":
+    case "record_overseas_fund_headroom":
+    case "record_gift_city_fund":
+    case "record_foreign_holding":
     case "read_pledges":
     case "record_pledge":
     case "read_tax_habits":

@@ -85,8 +85,10 @@ ANCHORS: tuple[Anchor, ...] = (
     )),
     Anchor("mutual_funds", "Mutual fund rules: scheme types, expense ratios, exit loads, overseas limits", (
         _r("in_mf_categorisation_rule", "Scheme categories"),
-        _r("in_mf_overseas_securities_cap_usd", "Industry overseas limit, securities"),
-        _r("in_mf_overseas_etf_cap_usd", "Industry overseas limit, exchange traded funds"),
+        _r("in_mf_overseas_securities_cap_usd", "Industry overseas limit, securities", "International routes"),
+        _r("in_mf_overseas_etf_cap_usd", "Industry overseas limit, exchange traded funds", "International routes"),
+        _r("in_foreign_asset_disclosure_rule", "Foreign-asset disclosure in the return (items to confirm, no form held)", "International routes"),
+        _r("in_gift_city_fund_rule", "GIFT City funds (terms recorded from each fund's document)", "International routes"),
         _r("in_mf_large_mid_min_share", "Large and mid cap scheme: minimum in each", "Category checks"),
         _r("in_mf_expense_slab_rule", "Expense ratio cap declines with assets (no figure held)", "Category checks"),
         _r("in_mf_b30_status_rule", "B-30 expense allowance (status unconfirmed, not applied)", "Category checks"),
@@ -97,7 +99,7 @@ ANCHORS: tuple[Anchor, ...] = (
         Unread("Expense ratio caps", "No cap figure is held, so a recorded ratio reads 'no cap on file' (left with B-331; B-544 reads it when one is recorded)"),
         Unread("Exit-load norms", "Each scheme's load is read from what a person recorded"),
         Unread("Category minimum holdings, other than large and mid cap", "Only the large and mid cap share is held (B-544); otherwise a limit a person recorded from the scheme document is checked"),
-        Unread("Overseas headroom of a scheme", "No headroom figure is held"),
+        Unread("Overseas headroom of a scheme", "The industry figures are held; a scheme's headroom is what a person recorded from its fund house's notice, else not assessed (B-548)"),
     )),
     Anchor("portfolio_managers", "Portfolio Managers Regulations", (
         _r("in_pms_min_ticket", "Minimum investment", _GATES, _PMS, _DILIGENCE),

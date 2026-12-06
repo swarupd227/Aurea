@@ -1556,3 +1556,95 @@ async def record_pms_realised(body: PmsRealisedIn, user: User = ReaderDep, firm:
         raise HTTPException(status_code=422, detail=str(exc))
     await db.commit()
     return result
+
+
+# ── International routes (B-548). The tools record_overseas_fund_headroom, record_gift_city_fund and record_foreign_holding behind their Confirm cards are the same actions. ──
+
+class OverseasHeadroomIn(BaseModel):
+    symbol: str
+    limit_kind: str
+    headroom_usd: float
+    notice_on: date
+    document: str
+    subscriptions: str | None = None
+
+
+class GiftCityFundIn(BaseModel):
+    symbol: str
+    structure: str
+    fund_house: str
+    notice_on: date
+    document: str
+    fund_currency: str | None = None
+    minimum_usd: float | None = None
+    expense_ratio_pct: float | None = None
+    redemption_terms: str | None = None
+    lock_in_months: int | None = None
+    lrs_applies: str | None = None
+    tax_note: str | None = None
+
+
+class ForeignHoldingIn(BaseModel):
+    person_id: uuid.UUID
+    symbol: str
+    broker: str
+    country: str
+    statement_on: date
+    document: str
+    first_acquired_on: date | None = None
+
+
+@router.get("/international-routes")
+async def international_routes_view(user: User = ReaderDep, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+    from app.aurea_core import international_routes as ir
+
+    try:
+        return {**await ir.overview(db, firm, user.role), "can_record_funds": user.role in ir.FUND_RECORDERS, "can_record_holdings": user.role in ir.HOLDING_RECORDERS}
+    except ValueError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+
+
+@router.get("/international-routes/foreign-assets")
+async def foreign_asset_items(person_id: uuid.UUID, user: User = ReaderDep, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+    from app.aurea_core import international_routes as ir
+
+    try:
+        return await ir.disclosure_checklist(db, firm, user.role, person_id=person_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@router.post("/international-routes/headroom")
+async def record_overseas_headroom(body: OverseasHeadroomIn, user: User = ReaderDep, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+    from app.aurea_core import international_routes as ir
+
+    try:
+        result = await ir.record_headroom(db, firm, user.role, by=user.email, **body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    await db.commit()
+    return result
+
+
+@router.post("/international-routes/gift-city-fund")
+async def record_gift_city_fund(body: GiftCityFundIn, user: User = ReaderDep, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+    from app.aurea_core import international_routes as ir
+
+    try:
+        result = await ir.record_gift_fund(db, firm, user.role, by=user.email, **body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    await db.commit()
+    return result
+
+
+@router.post("/international-routes/foreign-holding")
+async def record_foreign_holding(body: ForeignHoldingIn, user: User = ReaderDep, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+    from app.aurea_core import international_routes as ir
+
+    try:
+        result = await ir.record_foreign_holding(db, firm, user.role, by=user.email, **body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    await db.commit()
+    return result
