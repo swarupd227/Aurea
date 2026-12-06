@@ -11,6 +11,7 @@ import { ProductFitCard, TargetMarketCard } from "@/app/workspace/components/art
 import { ProductApprovalCard } from "@/app/workspace/components/artifacts/ProductApprovalCard";
 import { SchemeCard } from "@/app/workspace/components/artifacts/SchemeCard";
 import { SchemeScreenCard } from "@/app/workspace/components/artifacts/SchemeScreenCard";
+import { DebtFactsCard } from "@/app/workspace/components/artifacts/DebtFactsCard";
 import { CategoryChecksCard } from "@/app/workspace/components/artifacts/CategoryChecksCard";
 import { ResearchFileCard } from "@/app/workspace/components/artifacts/ResearchFileCard";
 import { ExitProtocolCard } from "@/app/workspace/components/artifacts/ExitProtocolCard";
@@ -31,6 +32,13 @@ function SchemeScreenFocus({ symbol }: { symbol: string }) {
   const { data } = useApi<any>(`/api/shelf/schemes/${encodeURIComponent(symbol)}/screen`, [symbol]);
   if (!data?.scheme) return null;
   return <div className="mb-3"><SchemeScreenCard result={data.view} /></div>;
+}
+
+/** India (B-545): a debt scheme's recorded maturity, modified duration and yield. Nothing for a scheme with none on file. */
+function DebtFactsFocus({ symbol }: { symbol: string }) {
+  const { data } = useApi<any>(`/api/shelf/debt-facts?symbol=${encodeURIComponent(symbol)}`, [symbol]);
+  if (!data?.applies || !data.schemes?.length) return null;
+  return <div className="mb-3" data-testid="shelf-debt-facts"><DebtFactsCard result={data} /></div>;
 }
 
 /** India (B-544): each scheme's ratio against its cap and category minimum, and what holders pay. Hidden elsewhere. */
@@ -159,6 +167,7 @@ export function ProductsView({ symbol = null }: { symbol?: string | null } = {})
       {msg && <div className="mb-4 font-mono text-xs text-ink-muted" role="status" data-testid="shelf-status">{msg}</div>}
       {focus && <SchemeFocus symbol={focus} />}
       {focus && <SchemeScreenFocus symbol={focus} />}
+      {focus && <DebtFactsFocus symbol={focus} />}
       {focus && <ResearchFocus symbol={focus} />}
       {focus && <ExitFocus symbol={focus} />}
       {focus && <DiligenceSection symbol={focus} />}

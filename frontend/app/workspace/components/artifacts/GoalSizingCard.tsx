@@ -7,6 +7,7 @@ import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Too
 import { TierChip } from "@/components/GoalTiers";
 import { money, moneyShort } from "@/lib/format";
 import { returnsLabel } from "@/lib/planBasis";
+import { TargetMaturityRows } from "./DebtFactsCard";
 
 const pct = (v: number | null | undefined, d = 0) => (v == null ? "—" : `${(v * 100).toFixed(d)}%`);
 const words = (v: string) => v.replace(/_/g, " ");
@@ -170,6 +171,15 @@ export function VehiclesTable({ goal }: { goal: any }) {
           </tbody>
         </table>
       </div>
+      {v.target_maturity && (
+        <div className="border-t border-border-soft" data-testid="goal-target-maturity">
+          <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2">
+            <span className="tile-label mr-auto">Funds maturing near the date</span>
+            <span className="chip text-ink-muted" title={v.target_maturity.note}>As recorded · not advice</span>
+          </div>
+          <TargetMaturityRows ladder={v.target_maturity} />
+        </div>
+      )}
     </div>
   );
 }

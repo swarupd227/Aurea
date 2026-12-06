@@ -9679,6 +9679,55 @@ TOOLS: dict[str, Tool] = {
         output=ToolOutput("object", "The loans after closing"),
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS},
     ),
+    # ─── A debt scheme's maturity, duration and yield, and a goal's date laid against them, India (B-545, aurea_core/debt_facts.py). ───
+    "read_debt_facts": Tool(
+        key="read_debt_facts",
+        name="Read Debt Scheme Facts",
+        speaking_agent="astra",
+        description="India: the maturity day, modified duration and stated yield a person recorded from a debt scheme's factsheet, each with its document and date. With a symbol, one scheme; without, every scheme with a debt fact or a target-maturity kind on file. A fact not recorded reads 'not assessed': a maturity, a duration or a yield is never read from a name, worked out or fetched, and no yield to maturity is worked here.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("symbol", "string", "The scheme's symbol, AMFI code or name. Leave out to list every scheme with debt facts", required=False)],
+        output=ToolOutput("object", "The schemes and their recorded debt facts"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE,
+                        UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.RESEARCH_CIO},
+    ),
+
+    "record_debt_facts": Tool(
+        key="record_debt_facts",
+        name="Record Debt Scheme Facts",
+        speaking_agent="astra",
+        description="India: records what a debt scheme's factsheet states, for one plan of one scheme: symbol, document, as_of (the document's date) and any of maturity_on (YYYY-MM-DD), modified_duration (years) and stated_yield (percent a year) with yield_basis (the document's own name for the yield). Added and never edited: a later document stands over an earlier one, fact by fact. Record only what the person gives from the named document and never fill one in from knowledge, a name or a category. It buys and sells nothing.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record these debt facts from the document?",
+        inputs=[
+            ToolInput("symbol", "string", "The scheme's symbol, AMFI code or name", required=True),
+            ToolInput("document", "string", "The factsheet or scheme document these come from", required=True),
+            ToolInput("as_of", "string", "The document's date, YYYY-MM-DD", required=True),
+            ToolInput("maturity_on", "string", "The maturity day the document states, YYYY-MM-DD", required=False),
+            ToolInput("modified_duration", "number", "The modified duration in years, as the document states it", required=False),
+            ToolInput("stated_yield", "number", "The yield the document states, percent a year", required=False),
+            ToolInput("yield_basis", "string", "What the document calls that yield, e.g. 'yield to maturity'. Required with the yield", required=False),
+        ],
+        output=ToolOutput("object", "The scheme's debt facts after recording"),
+        roles_required={UserRole.RESEARCH_CIO, UserRole.PORTFOLIO_TEAM},
+    ),
+
+    "read_target_maturity_ladder": Tool(
+        key="read_target_maturity_ladder",
+        name="Read Target-Maturity Ladder",
+        speaking_agent="astra",
+        description="India: each of a household's goals with a recorded date, laid against the schemes whose recorded maturity is nearest to it: the days between, whether it matures before or after the goal, whether the household holds it, and its recorded modified duration and stated yield. Laid out, not advised on: nothing is picked or ranked by return, no likelihood is given (read_goal_sizing has it), a goal with no date is not assessed, and a scheme with no maturity recorded is not on the ladder.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[
+            ToolInput("household_id", "uuid", "The household (from search_households)", required=True),
+            ToolInput("goal_id", "uuid", "One goal. Leave out for every goal", required=False),
+        ],
+        output=ToolOutput("object", "Each goal's date and the schemes maturing near it"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE,
+                        UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.RESEARCH_CIO},
+    ),
 }
 
 # Every tool a client holds. Each reads their own household only and none changes anything:

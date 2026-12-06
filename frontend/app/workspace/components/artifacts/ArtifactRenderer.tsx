@@ -84,6 +84,7 @@ import { IndiaChannelsCard } from "./IndiaChannelsCard";
 import { IndiaBatchACard } from "./IndiaBatchACard";
 import { SavingsChecksCard } from "./SavingsChecksCard";
 import { BondsReitsCard } from "./BondsReitsCard";
+import { DebtFactsCard } from "./DebtFactsCard";
 import { MyLoansCard, SecuritiesLoansCard, isMyLoans } from "./SecuritiesLoansCard";
 import { IndiaMoneyCard } from "./IndiaMoneyCard";
 import { IndiaBatchCCard } from "./IndiaBatchCCard";
@@ -914,6 +915,11 @@ export function artifactCard(artifact: Artifact) {
         return <SecuritiesLoansCard result={artifact.result as any} />;
       case "read_my_securities_loans":
         return isMyLoans(artifact.result) ? <MyLoansCard result={artifact.result as any} /> : null;
+      case "read_debt_facts":
+      case "record_debt_facts":
+      case "read_target_maturity_ladder":
+        if (!Array.isArray(artifact.result?.schemes) && !Array.isArray(artifact.result?.goals) && artifact.result?.applies !== false) return null;
+        return <DebtFactsCard result={artifact.result as any} />;
       case "read_mf_orders":
       case "record_mf_order":
       case "read_distribution_separation":

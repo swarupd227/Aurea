@@ -189,4 +189,13 @@ async def for_household(session, household_id: uuid.UUID, *, firm_id: uuid.UUID,
     plan = await retirement.for_household(session, household_id, firm_id=firm_id)
     out = lay_out(brain, firm_time.today(firm), plan, market=markets.of_household(firm, brain["household"].get("values")),
                   goal_id=goal_id, step_up_percent=step_up_percent)
+    # The schemes whose recorded maturity is nearest a goal's date, beside its categories (B-545). Laid out: no likelihood.
+    if any(r["vehicles"] for r in out["goals"]):
+        from app.aurea_core import debt_facts
+
+        held = {p["instrument"] for a in brain.get("accounts", []) for p in a.get("positions", [])}
+        near = {g["goal_id"]: g for g in (await debt_facts.ladder(session, firm, [g for g in brain.get("goals", []) if str(g["id"]) in {r["goal_id"] for r in out["goals"]}], held))["goals"]}
+        for r in out["goals"]:
+            if r["vehicles"] and r["goal_id"] in near:
+                r["vehicles"] = {**r["vehicles"], "target_maturity": near[r["goal_id"]]}
     return {"household_id": str(household_id), "household": brain["household"]["name"], **out}
