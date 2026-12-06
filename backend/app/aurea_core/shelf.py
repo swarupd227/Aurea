@@ -213,7 +213,7 @@ async def record_decision(session: AsyncSession, firm_id: uuid.UUID, *, by: str,
     row = ProductDecision(firm_id=firm_id, instrument_id=ready["instrument"].id, status=ready["status"], rationale=ready["rationale"],
                           document=ready["document"], reviewed_on=ready["day"], next_review_on=ready["next"], minimum_class=ready["minimum"],
                           family=ready["family"], share_class=ready["share_class"], expense_ratio=ready["expense"], diversified=ready["diversified"],
-                          category=ready["category"], decided_by=by, decided_by_role=str(role))
+                          category=ready["category"], tier=ready["was"].tier if ready["was"] else None, decided_by=by, decided_by_role=str(role))
     session.add(row)
     await session.flush()
     await ledger.append_entry(session, firm_id=firm_id, event_type="product_decision_recorded", actor=by, content={
@@ -291,6 +291,9 @@ async def for_firm(session: AsyncSession, firm_id: uuid.UUID) -> dict:
     held = await _held(session, firm_id)
     from app.aurea_core import scheme_facts
 
+    from app.aurea_core import product_tiers
+
+    tiers = await product_tiers.tiers_for_firm(session, firm_id)
     suspended = set(await scheme_facts.bars(session, firm_id=firm_id))   # listed whether or not held or decided on (B-426)
     ids = set(decided) | set(held) | suspended
     instruments = {i.id: i for i in (await session.execute(select(Instrument).where(Instrument.id.in_(list(ids))))).scalars().all()} if ids else {}
@@ -312,6 +315,11 @@ async def for_firm(session: AsyncSession, firm_id: uuid.UUID) -> dict:
             "dearer_class": bool(row and row.family and expense is not None and expense > cheapest[row.family]),
             "rationale": row.rationale if row else None, "document": row.document if row else None, "decided_by": row.decided_by if row else None,
             "inflows_suspended": instrument_id in suspended,
+            # B-535: the research team's tier, with compliance's sign-off for tiers 3 and 4. None is "not tiered", never a default.
+            "tier": tiers[instrument_id]["tier"] if instrument_id in tiers else None,
+            "tier_label": tiers[instrument_id]["label"] if instrument_id in tiers else product_tiers.NOT_TIERED,
+            "tier_signed_by": tiers[instrument_id]["signed_by"] if instrument_id in tiers else None,
+            "tier_awaits_signoff": bool(instrument_id in tiers and tiers[instrument_id]["needs_signoff"] and not tiers[instrument_id]["signed"]),
         })
     order = {"closed": 0, "watch": 1, "not_reviewed": 2, "approved": 3}
     rows.sort(key=lambda r: (order[r["status"]], -r["value_held"], r["symbol"]))
@@ -319,4 +327,6 @@ async def for_firm(session: AsyncSession, firm_id: uuid.UUID) -> dict:
     return {"products": rows, "approved_products_only": enforced(firm), "as_of": today.isoformat(), "summary": {
         "approved": count("approved"), "watch": count("watch"), "closed": count("closed"), "not_reviewed": count("not_reviewed"),
         "held_while_closed": sum(1 for r in rows if r["status"] == "closed" and r["mandates"]),
-        "reviews_overdue": sum(1 for r in rows if r["review_overdue"]), "dearer_class": sum(1 for r in rows if r["dearer_class"] and r["mandates"])}}
+        "reviews_overdue": sum(1 for r in rows if r["review_overdue"]),
+        "tiers": {str(t): sum(1 for r in rows if r["tier"] == t) for t in (1, 2, 3, 4)}, "not_tiered": sum(1 for r in rows if r["tier"] is None and r["status"] != "not_reviewed"),
+        "tiers_awaiting_signoff": sum(1 for r in rows if r["tier_awaits_signoff"]), "dearer_class": sum(1 for r in rows if r["dearer_class"] and r["mandates"])}}

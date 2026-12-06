@@ -18,7 +18,7 @@ from datetime import date, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, licences, markets, shelf
+from app.aurea_core import firm_time, licences, markets, product_tiers, shelf
 from app.aurea_core.risk_profile import CAPACITIES, PROFILES
 from app.models.enums import AssetClass, MandateType, UserRole
 from app.models.graph import Household
@@ -115,6 +115,7 @@ async def offerable(session: AsyncSession, firm: Firm, inst: Instrument) -> dict
     tm = await target_market(session, firm.id, inst.id)
     decision = (await shelf.decisions(session, firm.id)).get(inst.id)
     signed = await signoff(session, tm) if tm else None
+    tier = await product_tiers.current_tier(session, firm_id=firm.id, instrument_id=inst.id)
     why = None
     if markets.for_firm(firm) is None:
         why = "the firm has no market's rules here, so nothing is offered"
@@ -126,9 +127,11 @@ async def offerable(session: AsyncSession, firm: Firm, inst: Instrument) -> dict
         why = "no target market is on file for it"
     elif needs_signoff(tm) and signed is None:
         why = "compliance has not signed off its distribution"
+    elif tier["needs_signoff"] and not tier["signed"]:
+        why = f"compliance has not signed off its {tier['label'].lower()}"
     elif tm.conflict == "third_party_payment" and fee_only(firm):
         why = "the firm is a fee-only adviser, and offers no product it is paid to distribute"
-    return {"offerable": why is None, "why_not": why, "target_market": tm, "decision": decision, "signoff": signed}
+    return {"offerable": why is None, "why_not": why, "target_market": tm, "decision": decision, "signoff": signed, "tier": tier}
 
 
 def tm_view(tm: ProductTargetMarket | None) -> dict | None:
@@ -511,7 +514,7 @@ async def report(session: AsyncSession, firm: Firm, inst: Instrument) -> dict:
         assessed = await product_fit.for_book(session, firm, inst, household_ids=set(bought_households.values()), ignore_pitches=True)
         outside = [r for r in assessed["not_for"]]
     return {"symbol": inst.symbol, "product": inst.name, "offerable": state["offerable"], "why_not": state["why_not"],
-            "target_market": tm_view(state["target_market"]),
+            "target_market": tm_view(state["target_market"]), "tier": state["tier"]["tier"], "tier_label": state["tier"]["label"],
             "lists": {str(s): n for s, n in lists}, "offered": len(pitches), "by_status": by_status, "by_adviser": by_adviser,
             "bought": len(set(bought_households.values())),
             "bought_outside_target_market": [{"household": r["household"], "why": [l["said"] for l in r["lines"] if l["result"] == "gate"]}

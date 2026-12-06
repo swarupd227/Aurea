@@ -618,6 +618,8 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
       return onClient("/studio/equity-comp");
     case "read_product_shelf":
     case "record_product_decision":
+    case "record_product_tier":
+    case "sign_off_product_tier":
     case "set_approved_products_only":
       return "/studio/products";
     // A product's target market and who it fits open the shelf on that product, and so does a scheme (B-426).

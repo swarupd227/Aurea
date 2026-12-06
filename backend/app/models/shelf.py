@@ -6,7 +6,7 @@ from __future__ import annotations
 import uuid
 from datetime import date
 
-from sqlalchemy import Boolean, Date, ForeignKey, Numeric, String, Text
+from sqlalchemy import Boolean, Date, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -14,6 +14,7 @@ from app.core.db import Base
 STATUSES = ("approved", "watch", "closed")
 # Least to most: what a client must be certified as to buy a gated product.
 INVESTOR_CLASSES = ("retail", "accredited", "qualified_purchaser")
+TIERS = (1, 2, 3, 4)
 
 
 class ProductDecision(Base):
@@ -35,6 +36,23 @@ class ProductDecision(Base):
     diversified: Mapped[bool] = mapped_column(Boolean, default=False)   # a fund of many issuers, so a position limit is not read against it
     # India (B-290): the ticket-size category the product sits in (sif, pms, aif_1, aif_2, aif_3), as the research team says; none is not gated.
     category: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    # The research team's risk tier, 1 to 4 (B-535): a label the existing controls read, never a control of its own. None is "not tiered".
+    tier: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    decided_by: Mapped[str] = mapped_column(String(200))
+    decided_by_role: Mapped[str] = mapped_column(String(32))
+
+
+class ProductTierSignoff(Base):
+    """Compliance's sign-off of a tier 3 or 4 on the decision that set it, from someone other than who recorded the tier."""
+
+    __tablename__ = "product_tier_signoff"
+
+    firm_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("firm.id", ondelete="CASCADE"), index=True)
+    instrument_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("instrument.id", ondelete="CASCADE"), index=True)
+    decision_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("product_decision.id", ondelete="CASCADE"), index=True)
+    tier: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(Text)
+    decided_on: Mapped[date] = mapped_column(Date)
     decided_by: Mapped[str] = mapped_column(String(200))
     decided_by_role: Mapped[str] = mapped_column(String(32))
 

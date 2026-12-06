@@ -2293,6 +2293,38 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.COMPLIANCE},
     ),
 
+    "record_product_tier": Tool(
+        key="record_product_tier",
+        name="Record Product Tier",
+        speaking_agent="astra",
+        description="Record the research team's risk tier for a product, 1 to 4, from its paper. A tier is a label the shelf's existing controls read, not a control of its own: it works nothing out and blocks nothing by itself, but a tier 3 or 4 is not offered until compliance signs it off. A new tier is a new shelf decision that keeps every other term. A product with no tier is not tiered.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this tier? Tier 3 and 4 products are not offered until compliance signs the tier off.",
+        inputs=[
+            ToolInput("symbol", "string", "The product's symbol", required=True),
+            ToolInput("tier", "number", "1, 2, 3 or 4, as the research team says", required=True),
+            ToolInput("reason", "string", "The research team's reason", required=True),
+            ToolInput("document", "string", "The paper the tier comes from", required=True),
+        ],
+        output=ToolOutput("object", "The shelf"),
+        roles_required={UserRole.RESEARCH_CIO, UserRole.PORTFOLIO_TEAM},
+    ),
+
+    "sign_off_product_tier": Tool(
+        key="sign_off_product_tier",
+        name="Sign Off Product Tier",
+        speaking_agent="astra",
+        description="Compliance signs off a product's tier 3 or 4, so it may be offered. The person who recorded the tier may not sign it off. A tier of 1 or 2 needs no sign-off.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Sign off this tier? The product may then be offered to clients in its target market.",
+        inputs=[
+            ToolInput("symbol", "string", "The product's symbol", required=True),
+            ToolInput("reason", "string", "Compliance's reason, in their words", required=True),
+        ],
+        output=ToolOutput("object", "The shelf"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+
     "read_target_market": Tool(
         key="read_target_market",
         name="Read Target Market",

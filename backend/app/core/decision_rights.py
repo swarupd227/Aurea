@@ -42,6 +42,12 @@ BOOK_MOVING_AGENTS: frozenset[str] = frozenset({AgentKey.DRIFT_REBALANCING.value
 TRADE_APPROVERS: frozenset[UserRole] = frozenset({UserRole.ADVISER, UserRole.PORTFOLIO_TEAM})
 TRADE_VETO: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE})
 
+# A product's risk tier (aurea_core/product_tiers.py, B-535) is a label the shelf's own controls read. Research and the
+# portfolio team record it; compliance signs off tier 3 and 4, and never the person who recorded the tier.
+PRODUCT_TIER_RECORDERS: frozenset[UserRole] = frozenset({UserRole.RESEARCH_CIO, UserRole.PORTFOLIO_TEAM})
+PRODUCT_TIER_SIGNERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE})
+PRODUCT_TIERS_NEEDING_SIGNOFF: tuple[int, ...] = (3, 4)
+
 # Who records a new version of the firm's planning assumptions (aurea_core/assumptions.py, B-174): research and the
 # portfolio team, as with the house view and the model portfolios. The administrator's capital market table writes a
 # version through the same record.

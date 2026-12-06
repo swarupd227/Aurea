@@ -663,6 +663,8 @@ export function artifactCard(artifact: Artifact) {
         return <EquityCompCard result={artifact.result as any} />;
       case "read_product_shelf":
       case "record_product_decision":
+      case "record_product_tier":
+      case "sign_off_product_tier":
       case "set_approved_products_only":
         if (!Array.isArray(artifact.result?.products)) return null;
         return <ShelfCard result={artifact.result as any} />;

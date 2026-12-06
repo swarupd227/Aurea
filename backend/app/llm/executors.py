@@ -271,6 +271,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             "add_product": self.add_product,
             "record_target_market": self.record_target_market,
             "approve_distribution": self.approve_distribution,
+            "record_product_tier": self.record_product_tier,
+            "sign_off_product_tier": self.sign_off_product_tier,
             "read_target_market": self.read_target_market,
             "read_product_fit": self.read_product_fit,
             "read_distribution": self.read_distribution,
@@ -1873,6 +1875,34 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         result["message"] = f"Recorded {inputs.get('symbol')} as {row.status}."
         return result
 
+    async def record_product_tier(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import product_tiers, shelf
+
+        try:
+            row = await product_tiers.record_tier(self.session, self.firm_id, by=await self._shelf_user(), role=str(self.role), **self._tier_args(inputs))
+            result = await shelf.for_firm(self.session, self.firm_id)
+        except product_tiers.TierError as exc:
+            raise ExecutorError(str(exc))
+        result["message"] = f"Recorded {inputs.get('symbol')} as {product_tiers.label(row.tier)}." + (
+            " It is not offered until compliance signs the tier off." if product_tiers.needs_signoff(row.tier) else "")
+        return result
+
+    async def sign_off_product_tier(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import product_tiers, shelf
+
+        try:
+            row = await product_tiers.record_signoff(self.session, self.firm_id, by=await self._shelf_user(), role=str(self.role),
+                                                     symbol=inputs.get("symbol"), reason=inputs.get("reason"))
+            result = await shelf.for_firm(self.session, self.firm_id)
+        except product_tiers.TierError as exc:
+            raise ExecutorError(str(exc))
+        result["message"] = f"Signed off {inputs.get('symbol')} as {product_tiers.label(row.tier)}."
+        return result
+
+    @staticmethod
+    def _tier_args(inputs: dict[str, Any]) -> dict[str, Any]:
+        return {"symbol": inputs.get("symbol"), "tier": inputs.get("tier"), "reason": inputs.get("reason"), "document": inputs.get("document")}
+
     async def record_investor_status(self, inputs: dict[str, Any]) -> dict[str, Any]:
         from app.aurea_core import shelf
 
@@ -2110,6 +2140,23 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                         ("Ticket-size category", r["category"].replace("_", " ").upper() if r["category"] else None),
                         ("Reason", r["rationale"]), ("Document", r["document"]),
                         ("Next review", firm_time.spoken(r["next"]) if r["next"] else None)]
+            if tool_key in ("record_product_tier", "sign_off_product_tier"):
+                from app.aurea_core import product_tiers
+
+                try:
+                    if tool_key == "record_product_tier":
+                        r = await product_tiers.prepare_tier(self.session, self.firm_id, **self._tier_args(inputs))
+                        return [("Product", f"{r['instrument'].symbol} · {r['instrument'].name}"),
+                                ("Tier", f"{r['was']['label']} becomes {product_tiers.label(r['tier'])}"),
+                                ("Effect", "Not offered until compliance signs the tier off" if r["needs_signoff"] else "A label the shelf's controls read; nothing else changes"),
+                                ("Reason", r["reason"]), ("Document", r["document"])]
+                    r = await product_tiers.prepare_signoff(self.session, self.firm_id, symbol=inputs.get("symbol"), reason=inputs.get("reason"),
+                                                            by=await self._shelf_user())
+                except product_tiers.TierError as exc:
+                    raise ExecutorError(str(exc))
+                return [("Product", f"{r['instrument'].symbol} · {r['instrument'].name}"), ("Tier", r["now"]["label"]),
+                        ("Recorded by", r["now"]["recorded_by"]), ("Paper", r["now"]["document"]), ("Reason", r["reason"]),
+                        ("Effect", "It may be offered to clients in its target market")]
             if tool_key == "record_investor_status":
                 r = await shelf.prepare_certification(self.session, _parse_uuid(inputs.get("person_id") or "", "person_id"), firm_id=self.firm_id, **self._investor_args(inputs))
                 return [("Person", r["person"].full_name), ("Class", r["investor_class"].replace("_", " ").capitalize()),
@@ -6196,7 +6243,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._plan_preview(tool_key, inputs))
         if tool_key in ("record_equity_grant", "end_equity_grant", "record_concentration_plan"):
             return rows(*await self._equity_preview(tool_key, inputs))
-        if tool_key in ("record_product_decision", "record_investor_status", "set_approved_products_only"):
+        if tool_key in ("record_product_decision", "record_investor_status", "set_approved_products_only", "record_product_tier", "sign_off_product_tier"):
             return rows(*await self._shelf_preview(tool_key, inputs))
         if tool_key in ("add_product", "record_target_market", "approve_distribution", "record_pitch_outcome"):
             return rows(*await self._distribution_preview(tool_key, inputs))
