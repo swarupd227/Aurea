@@ -55,8 +55,11 @@ ROOT = Path(__file__).resolve().parents[2]
 KEYS = ("read_construction_scoreboard", "record_plan_exception")
 EIGHT = ["model_coverage", "consent_execution", "drift_compliance", "direct_plan_share", "gain_budget", "exit_load", "program_files",
          "research_currency"]
+SHELF = ["wrapper_coverage", "tier_exposure", "legacy_workdown", "eligibility_logged", "review_by_tier"]     # B-550
+THIRTEEN = EIGHT + SHELF
 LABELS = ["Model coverage", "Consent-to-execution rate", "Drift compliance", "Direct-plan share", "Realised-gain budget usage",
-          "Exit-load leakage", "Program-suitability files", "Research currency"]
+          "Exit-load leakage", "Program-suitability files", "Research currency", "Wrapper-comparison coverage", "Tier exposure",
+          "Legacy-product workdown", "Eligibility checks logged", "Review currency by tier"]
 
 
 def check(label: str, got, want) -> None:
@@ -94,9 +97,10 @@ def catalogue() -> None:
           {R.ADVISER, R.PARAPLANNER, R.PORTFOLIO_TEAM, R.RESEARCH_CIO, R.COMPLIANCE, R.BRANCH_LEADER})
     check("recorded by an adviser or paraplanner", record.roles_required, {R.ADVISER, R.PARAPLANNER})
     check("a client holds neither", [k for k in KEYS if k in CLIENT_TOOLS or k in tools_for_role(R.CLIENT)], [])
-    check("the catalogue is the document's, in its order", [(s.key, s.label) for s in cs.METRICS], list(zip(EIGHT, LABELS)))
+    check("the catalogue is the document's, in its order", [(s.key, s.label) for s in cs.METRICS], list(zip(THIRTEEN, LABELS)))
     check("research reads no client advice, consent, tax or selection file",
-          [s.key for s in cs.METRICS if R.RESEARCH_CIO in s.readers], ["model_coverage", "direct_plan_share", "research_currency"])
+          [s.key for s in cs.METRICS if R.RESEARCH_CIO in s.readers],
+          ["model_coverage", "direct_plan_share", "research_currency", "tier_exposure", "legacy_workdown", "review_by_tier"])
     for key, tool in (("consent_execution", "read_licences"), ("drift_compliance", "read_ips_monitoring"), ("gain_budget", "read_gain_budget"),
                       ("program_files", "read_program_selection")):
         spec = next(s for s in cs.METRICS if s.key == key)
@@ -247,7 +251,7 @@ async def scenario(s) -> None:
 
     print("\n=== An empty book: nothing is a zero or a pass ===")
     empty = await cs.view(s, bare, role=R.ADVISER, user_id=nina.id)
-    check("all eight are listed", [m["key"] for m in empty["metrics"]], EIGHT)
+    check("all thirteen are listed", [m["key"] for m in empty["metrics"]], THIRTEEN)
     check("none is assessed", [m["key"] for m in empty["metrics"] if m["assessed"]], [])
     check("each says not assessed and what is missing",
           [m["key"] for m in empty["metrics"] if m["count"] != "not assessed" or not m["missing"]], [])
@@ -343,17 +347,19 @@ async def scenario(s) -> None:
 
     print("\n=== Scope and entitlement ===")
     check("compliance reads the firm's five households, not the one that left", (everyone["scope"], everyone["households"]), ("firm", 5))
-    check("and all eight", ([x["key"] for x in everyone["metrics"]], everyone["left_out"]), (EIGHT, []))
+    check("and all thirteen", ([x["key"] for x in everyone["metrics"]], everyone["left_out"]), (THIRTEEN, []))
     check("a measure links only to a page the reader's menu has",
           (m["gain_budget"]["view"], by_key(await read(ann))["gain_budget"]["view"], m["drift_compliance"]["view"]),
           (None, "/studio/tax", "/studio/ips"))
     for who in (pat, pm, bran):
         got = await read(who)
-        check(f"{who.full_name} reads the firm's eight", (got["scope"], len(got["metrics"])), ("firm", 8))
+        check(f"{who.full_name} reads the firm's thirteen", (got["scope"], len(got["metrics"])), ("firm", 13))
     seen = await read(rita)
-    check("research reads three", [x["key"] for x in seen["metrics"]], ["model_coverage", "direct_plan_share", "research_currency"])
-    check("and is told which five it does not", seen["left_out"],
-          ["Consent-to-execution rate", "Drift compliance", "Realised-gain budget usage", "Exit-load leakage", "Program-suitability files"])
+    check("research reads six", [x["key"] for x in seen["metrics"]],
+          ["model_coverage", "direct_plan_share", "research_currency", "tier_exposure", "legacy_workdown", "review_by_tier"])
+    check("and is told which seven it does not", seen["left_out"],
+          ["Consent-to-execution rate", "Drift compliance", "Realised-gain budget usage", "Exit-load leakage", "Program-suitability files",
+           "Wrapper-comparison coverage", "Eligibility checks logged"])
 
     print("\n=== 1. Model coverage is worked from approved versions, and names what is outside (B-431, B-455) ===")
     mc = m["model_coverage"]

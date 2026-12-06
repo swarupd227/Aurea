@@ -29,6 +29,16 @@ budget with a sale nobody could work out is not "within".
     (`research_file`, B-446), watch items by age, and watch triggers against their clocks: open, past the clock, and
     those first decided within it. Manager reviews (B-447) are not recorded.
 
+**The shelf five (B-550, L200-6 R45 to R49).** Beside the eight, each read from what the shelf, the tiers and the files already say:
+  * Wrapper-comparison coverage: households holding a product the research team placed in a SIF or Category III AIF category, with a
+    comparison kept (`wrapper_comparison`). A client's own hedge is not counted: nothing says a holding is hedged.
+  * Tier exposure: the managed book at real prices by product tier (`product_tiers`); a product with no tier is "Not tiered", never given one.
+  * Legacy-product workdown: positions in a product that is closed, barred for the mandate holding it (`shelf.barred`, which carries the target
+    market) or past its shelf review date. Progress over time is not measured: nothing records an exit decision.
+  * Eligibility checks logged: households holding a SIF, PMS or AIF whose program-selection file carries that program's gate as recorded.
+    The gate is read as stored with the file, never read again.
+  * Review currency by tier: held products in date against the next review date research set, and how long since each tier was reviewed.
+
 **Who reads what.** An adviser reads their own households (`advisers.of_households`); the other roles the firm's. A
 metric whose source a role may not read is left out of its reading and named as left out, never shown blank.
 
@@ -963,6 +973,254 @@ async def research_currency(book: Book) -> dict:
         view="/studio/products")
 
 
+# ── 9 to 13. The shelf: what is held, by tier, on what footing (B-550, L200-6 R45 to R49) ─────────────────
+
+WRAPPER_CATEGORIES = ("sif", "aif_3")
+TIER_ROWS = (1, 2, 3, 4, None)
+NOT_TIERED_LABEL = "Not tiered"
+PROGRAM_OF = {"sif": "sif", "pms": "pms", "aif_1": "aif_1_2", "aif_2": "aif_1_2", "aif_3": "aif_3"}
+SHELF_VIEW = "/studio/products"
+PROGRAM_VIEW = "/studio/advice-file?tab=programs"
+
+
+@dataclass
+class Shelf:
+    decided: dict       # instrument -> the shelf decision in force
+    tiers: dict         # instrument -> product_tiers.current_tier (only products with a decision)
+    held: list          # the managed book's positions
+
+
+async def _shelf(book: Book) -> Shelf:
+    """What the research team has decided and tiered, beside what the book holds. Read once per reading."""
+    if "shelf" not in book.cache:
+        from app.aurea_core import product_tiers, shelf
+
+        book.cache["shelf"] = Shelf(await shelf.decisions(book.session, book.firm.id),
+                                    await product_tiers.tiers_for_firm(book.session, book.firm.id), await _holdings(book))
+    return book.cache["shelf"]
+
+
+def _tier_of(sh: Shelf, instrument_id: uuid.UUID) -> int | None:
+    """A product's tier as research recorded it. A product with no tier on file is None, never a default."""
+    row = sh.tiers.get(instrument_id)
+    return row["tier"] if row else None
+
+
+def _tier_label(tier: int | None) -> str:
+    return f"Tier {tier}" if tier else NOT_TIERED_LABEL
+
+
+async def wrapper_coverage(book: Book) -> dict:
+    """Households holding a product the research team put in a wrapper the comparison lays out (a SIF or a Category III AIF), and
+    whether a comparison is kept for them (`wrapper_comparison`, B-534). Whether it was made before the product was bought is not
+    read; nothing says a client's own hedge exists, so that wrapper is not counted."""
+    from app.models.wrapper_comparison import WrapperComparison
+
+    sh = await _shelf(book)
+    holders: dict[uuid.UUID, set[str]] = {}
+    for h in sh.held:
+        row = sh.decided.get(h.instrument.id)
+        household_id = book.home.get(h.mandate.id)
+        if row is not None and row.category in WRAPPER_CATEGORIES and household_id in book.households:
+            holders.setdefault(household_id, set()).add(h.instrument.symbol)
+    kept: dict[uuid.UUID, WrapperComparison] = {}
+    if holders:
+        for r in (await book.session.execute(select(WrapperComparison).where(
+                WrapperComparison.firm_id == book.firm.id, WrapperComparison.household_id.in_(list(holders)))
+                .order_by(WrapperComparison.version))).scalars().all():
+            kept[r.household_id] = r            # the latest version stands
+    items = [{"household_id": str(hid), "client": book.client(hid), "products": sorted(syms), "state": "kept" if hid in kept else "none",
+              "version": kept[hid].version if hid in kept else None, "recorded_on": kept[hid].recorded_on.isoformat() if hid in kept else None,
+              "adviser": book.adviser(hid)} for hid, syms in holders.items()]
+    items.sort(key=lambda i: (i["state"] == "kept", i["client"]))
+    rows = [[i["client"], ", ".join(i["products"]), f"Kept, v{i['version']}, {i['recorded_on']}" if i["version"] else "None kept", i["adviser"]]
+            for i in items]
+    have = sum(1 for i in items if i["state"] == "kept")
+    chips = [f"Kept: {have}", f"None kept: {len(items) - have}",
+             "A comparison counts whenever it was recorded; its age and its stated return are not judged",
+             "An advisory hedge in a client's own account is not counted: nothing here says a holding is hedged"]
+    missing = [] if items else ["No household holds a product the research team placed in a SIF or Category III AIF category on the shelf"]
+    return _metric(
+        numerator=_side("Households with a comparison kept", have), denominator=_side("Households holding a SIF or Category III AIF", len(items)),
+        count=f"{have} of {len(items)} with a comparison kept", columns=["Client", "Held", "Comparison", "Adviser"], rows=rows, chips=chips,
+        missing=missing, data={"kept": have, "holders": len(items), "items": items}, view=PROGRAM_VIEW)
+
+
+async def tier_exposure(book: Book) -> dict:
+    """The managed book by the research team's product tier, on real prices. A product with no tier on file is its own row and is
+    never given one; a tier 3 or 4 still awaiting compliance's sign-off is counted and said."""
+    sh = await _shelf(book)
+    buckets: dict[int | None, dict] = {t: {"value": 0.0, "products": set(), "households": set(), "awaiting": set()} for t in TIER_ROWS}
+    unpriced = set()
+    for h in sh.held:
+        if not h.real:
+            unpriced.add(h.instrument.id)
+            continue
+        b = buckets[_tier_of(sh, h.instrument.id)]
+        b["value"] += h.value
+        b["products"].add(h.instrument.symbol)
+        household_id = book.home.get(h.mandate.id)
+        if household_id is not None:
+            b["households"].add(household_id)
+        info = sh.tiers.get(h.instrument.id)
+        if info and info["needs_signoff"] and not info["signed"]:
+            b["awaiting"].add(h.instrument.symbol)
+    total = sum(b["value"] for b in buckets.values())
+    tiered = sum(b["value"] for t, b in buckets.items() if t is not None)
+    items = [{"tier": t, "label": _tier_label(t), "value": round(b["value"], 2), "share_pct": round(100 * b["value"] / total, 1) if total else None,
+              "products": sorted(b["products"]), "households": len(b["households"]), "awaiting_signoff": sorted(b["awaiting"])}
+             for t, b in buckets.items()]
+    rows = [[i["label"], book.say(i["value"]), f"{i['share_pct']:g}%" if i["share_pct"] is not None else "", str(len(i["products"])),
+             str(i["households"]), ", ".join(i["awaiting_signoff"])] for i in items]
+    awaiting = sorted({s for i in items for s in i["awaiting_signoff"]})
+    chips = [f"{i['label']}: {book.say(i['value'])}" for i in items if i["products"]]
+    if awaiting:
+        chips.append(f"Tier 3 or 4 awaiting compliance's sign-off: {len(awaiting)}")
+    if unpriced:
+        chips.append(f"Left out, no real price: {len(unpriced)} product(s)")
+    chips.append("Held in the managed book")
+    missing = ["Tier 4 against a liquidity budget: the AIF budget is shown and blocks nothing, and is not read here"]
+    if not total:
+        missing.insert(0, "No managed holding is valued on a real price")
+    return _metric(
+        numerator=_side("Value in a tiered product", tiered, book.say(tiered)), denominator=_side("Managed value at a real price", total, book.say(total)),
+        count=f"{book.say(tiered)} of {book.say(total)} in a tiered product", columns=["Tier", "Value", "Share", "Products", "Households", "Awaiting sign-off"],
+        rows=rows, chips=chips, missing=missing, data={"tiered": round(tiered, 2), "total": round(total, 2), "unpriced": len(unpriced), "items": items},
+        view=SHELF_VIEW)
+
+
+async def legacy_workdown(book: Book) -> dict:
+    """Positions in a product that is closed, barred for the mandate that holds it, or past its shelf review date: what the shelf already
+    says about what is held. No record says a decision to exit was taken or carried out, so how far the book has been worked down is not
+    measured: this is the book as it stands today."""
+    from app.aurea_core import shelf
+
+    sh = await _shelf(book)
+    barred = {m.id: await shelf.barred(book.session, book.firm, m) for m in book.mandates}
+    items = []
+    total = 0.0
+    for h in sh.held:
+        if h.real:
+            total += h.value
+        row = sh.decided.get(h.instrument.id)
+        why = []
+        if row is not None and row.status == "closed":
+            why.append("closed to new money")
+        elif h.instrument.id in barred[h.mandate.id]:
+            why.append(f"barred: {barred[h.mandate.id][h.instrument.id]}")
+        if row is not None and row.next_review_on is not None and row.next_review_on < book.today:
+            why.append(f"review {(book.today - row.next_review_on).days} d past due")
+        if why:
+            household_id = book.home.get(h.mandate.id)
+            items.append({"client": book.client(household_id), "mandate": h.mandate.name, "symbol": h.instrument.symbol,
+                          "value": round(h.value, 2) if h.real else None, "real": h.real, "why": why, "adviser": book.adviser(household_id)})
+    items.sort(key=lambda i: (-(i["value"] or 0), i["client"], i["symbol"]))
+    legacy = sum(i["value"] or 0 for i in items)
+    rows = [[i["client"], i["mandate"], i["symbol"], book.say(i["value"]) if i["real"] else "No real price", "; ".join(i["why"])] for i in items]
+    chips = [f"Positions: {len(items)}"]
+    unpriced = sum(1 for i in items if not i["real"])
+    if unpriced:
+        chips.append(f"No real price, not in the value: {unpriced}")
+    chips.append("Held in the managed book")
+    missing = ["No record says a decision to exit was taken or carried out, so progress over time is not measured",
+               "Insurance and ULIP policies a client holds are recorded as held and are not in this count"]
+    if not total:
+        missing.insert(0, "No managed holding is valued on a real price")
+    return _metric(
+        numerator=_side("Value in closed, barred or past-review products", legacy, book.say(legacy)),
+        denominator=_side("Managed value at a real price", total, book.say(total)),
+        count=f"{len(items)} position(s), {book.say(legacy)} of {book.say(total)}", columns=["Client", "Mandate", "Product", "Value", "Why"],
+        rows=rows, chips=chips, missing=missing, data={"positions": len(items), "legacy": round(legacy, 2), "total": round(total, 2), "items": items},
+        view=SHELF_VIEW)
+
+
+async def eligibility_logged(book: Book) -> dict:
+    """For each household holding a ticket-size product (a SIF, PMS or AIF, on the shelf's own category), whether the program-selection
+    file in force carries that program's gate as it was read when the file was recorded (`program_selection`). What is counted is what
+    is recorded: no gate is read again and none is worked out here."""
+    from app.aurea_core import program_selection as ps
+
+    sh = await _shelf(book)
+    pairs: dict[tuple[uuid.UUID, str], set[str]] = {}
+    for h in sh.held:
+        row = sh.decided.get(h.instrument.id)
+        household_id = book.home.get(h.mandate.id)
+        if row is not None and row.category in PROGRAM_OF and household_id in book.households:
+            pairs.setdefault((household_id, PROGRAM_OF[row.category]), set()).add(h.instrument.symbol)
+    files = {hid: await ps.current(book.session, hid, firm_id=book.firm.id) for hid in {hid for hid, _ in pairs}}
+    items = []
+    for (hid, program), symbols in pairs.items():
+        file = files[hid]
+        gate = ((file or {}).get("gates") or {}).get(program)
+        items.append({"household_id": str(hid), "client": book.client(hid), "program": program, "label": ps.PROGRAMS[program]["label"],
+                      "products": sorted(symbols), "state": "logged" if gate else "no_file" if file is None else "no_gate",
+                      "gate": gate.get("state") if gate else None, "gate_text": (gate.get("state_text") or gate.get("state")) if gate else None,
+                      "version": file["version"] if file else None, "decided_on": file["decided_on"] if file else None,
+                      "adviser": book.adviser(hid)})
+    items.sort(key=lambda i: (i["state"] == "logged", i["client"], i["label"]))
+    shown = {"logged": "Gate on file", "no_file": "No selection file", "no_gate": "File carries no gate"}
+    rows = [[i["client"], i["label"], ", ".join(i["products"]),
+             f"{shown[i['state']]}: {i['gate_text']}, v{i['version']} {i['decided_on']}" if i["state"] == "logged" else shown[i["state"]], i["adviser"]]
+            for i in items]
+    done = sum(1 for i in items if i["state"] == "logged")
+    below = sum(1 for i in items if i["gate"] == "below")
+    chips = [f"Gate on file: {done}", f"Nothing on file: {len(items) - done}"]
+    if below:
+        chips.append(f"Held while the recorded gate read below the minimum: {below}")
+    chips.append("The gate as recorded with the file, not read again")
+    missing = ["A check is not tied to a recommendation: the file in force today is read, whenever the product was bought",
+               "No selection file does not mean no check was made"]
+    if not items:
+        missing.insert(0, "No household holds a product the research team placed in a SIF, PMS or AIF category")
+    return _metric(
+        numerator=_side("Household and program with a gate on file", done), denominator=_side("Household and program held", len(items)),
+        count=f"{done} of {len(items)} with a gate on file", columns=["Client", "Program", "Held", "Gate", "Adviser"], rows=rows, chips=chips,
+        missing=missing, data={"logged": done, "held": len(items), "below": below, "items": items}, view=PROGRAM_VIEW)
+
+
+REVIEW_TIER_STATES = {"past_due": "Past due", "no_date": "No next review date", "in_date": "In date", "never": "No decision on file"}
+
+
+async def review_by_tier(book: Book) -> dict:
+    """Held products against the next review date research set, by tier: how many are in date, and how long ago each tier's products were
+    last reviewed (the decision in force). A product with no tier is its own row. No cadence is set per tier here, so none is assumed."""
+    sh = await _shelf(book)
+    products: dict[uuid.UUID, Instrument] = {h.instrument.id: h.instrument for h in sh.held}
+    items = []
+    for instrument_id, inst in products.items():
+        row = sh.decided.get(instrument_id)
+        if row is None:
+            state, since = "never", None
+        else:
+            since = (book.today - row.reviewed_on).days
+            state = "no_date" if row.next_review_on is None else "past_due" if row.next_review_on < book.today else "in_date"
+        tier = _tier_of(sh, instrument_id)
+        items.append({"symbol": inst.symbol, "tier": tier, "label": _tier_label(tier), "state": state, "days_since_review": since,
+                      "next_review_on": row.next_review_on.isoformat() if row and row.next_review_on else None})
+    items.sort(key=lambda i: (i["tier"] is None, -(i["tier"] or 0), i["state"] != "past_due", -(i["days_since_review"] or 0), i["symbol"]))
+    rows = []
+    for t in TIER_ROWS:
+        mine = [i for i in items if i["tier"] == t]
+        ages = [i["days_since_review"] for i in mine if i["days_since_review"] is not None]
+        rows.append([_tier_label(t), str(len(mine))] + [str(sum(1 for i in mine if i["state"] == s)) for s in REVIEW_TIER_STATES]
+                    + [f"{max(ages)} d" if ages else "", f"{median(ages):g} d" if ages else ""])
+    counts = {s: sum(1 for i in items if i["state"] == s) for s in REVIEW_TIER_STATES}
+    dated = counts["in_date"] + counts["past_due"]
+    senior = [i["symbol"] for i in items if i["tier"] in (3, 4) and i["state"] == "past_due"]
+    chips = [f"{REVIEW_TIER_STATES[s]}: {n}" for s, n in counts.items() if n]
+    if senior:
+        chips.append(f"Tier 3 or 4 past due: {', '.join(sorted(senior))}")
+    chips.append("Held in the managed book")
+    missing = ["No review cadence is set per tier, so how long since a review is shown and judged against nothing"]
+    if not dated:
+        missing.insert(0, "No held product has a next review date on file")
+    return _metric(
+        numerator=_side("Held products in date", counts["in_date"]), denominator=_side("Held products with a next review date", dated),
+        count=f"{counts['in_date']} of {dated} in date; {counts['past_due']} past due",
+        columns=["Tier", "Held", *REVIEW_TIER_STATES.values(), "Longest since review", "Median since review"], rows=rows, chips=chips,
+        missing=missing, data={**counts, "held": len(items), "items": items}, view=SHELF_VIEW)
+
+
 # ── The catalogue ───────────────────────────────────────────────────────────
 
 @dataclass(frozen=True)
@@ -992,6 +1250,17 @@ METRICS: tuple[Spec, ...] = (
     Spec("research_currency", "Research currency",
          "Held products within their review dates; watch items by age, and watch triggers against their clocks", READERS,
          research_currency),
+    Spec("wrapper_coverage", "Wrapper-comparison coverage",
+         "Households holding a SIF or Category III AIF that have a wrapper comparison kept", CLIENT_FILES, wrapper_coverage),
+    Spec("tier_exposure", "Tier exposure", "The managed book by the research team's product tier; a product with no tier is its own row", READERS,
+         tier_exposure),
+    Spec("legacy_workdown", "Legacy-product workdown", "Positions in products that are closed, barred for the mandate or past their review date",
+         READERS, legacy_workdown),
+    Spec("eligibility_logged", "Eligibility checks logged",
+         "Households holding a SIF, PMS or AIF whose program-selection file carries that program's gate as recorded", CLIENT_FILES,
+         eligibility_logged),
+    Spec("review_by_tier", "Review currency by tier", "Held products in date against their next review, and the time since each tier was last reviewed",
+         READERS, review_by_tier),
 )
 
 
