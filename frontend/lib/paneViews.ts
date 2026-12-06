@@ -655,6 +655,7 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "approve_distribution":
     case "read_target_market":
     case "read_product_approval":
+    case "read_product_file":
     case "record_product_approval_part":
     case "read_product_fit":
     case "read_distribution":

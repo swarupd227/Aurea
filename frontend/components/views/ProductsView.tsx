@@ -8,6 +8,7 @@ import { useApi } from "@/lib/hooks";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 import { ProductChips, type Product } from "@/app/workspace/components/artifacts/ShelfCard";
 import { ProductFitCard, TargetMarketCard } from "@/app/workspace/components/artifacts/ProductFitCard";
+import { ProductFileCard } from "@/app/workspace/components/artifacts/ProductFileCard";
 import { ProductApprovalCard } from "@/app/workspace/components/artifacts/ProductApprovalCard";
 import { SchemeCard } from "@/app/workspace/components/artifacts/SchemeCard";
 import { SchemeScreenCard } from "@/app/workspace/components/artifacts/SchemeScreenCard";
@@ -109,7 +110,8 @@ function ProductFocus({ symbol }: { symbol: string }) {
     <div className="mb-4 grid gap-3 cq-lg:grid-cols-2" data-testid="product-focus">
       <TargetMarketCard result={data.target} />
       <ProductFitCard result={{ ...data.fit, symbol: data.target.symbol }} />
-      {data.approval && <ProductApprovalCard result={data.approval} />}
+      {data.file && <ProductFileCard result={data.file} />}
+      {data.approval && !data.file && <ProductApprovalCard result={data.approval} />}
     </div>
   );
 }
