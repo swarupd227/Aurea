@@ -570,6 +570,9 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     // So is the cost comparison by program, and a cost document recorded for it (B-441).
     case "compare_program_costs":
     case "record_program_quote":
+    // The wrapper comparison for a hedged strategy sits in it too (B-534).
+    case "read_wrapper_comparison":
+    case "record_wrapper_comparison":
       return typeof r.household_id === "string" ? `/studio/advice-file?tab=programs&household=${r.household_id}` : "/studio/advice-file?tab=programs";
     // The operating model and the sample audit are the firm's (B-399).
     case "read_advice_audit":

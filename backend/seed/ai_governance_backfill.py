@@ -225,6 +225,8 @@ _TOOLS = [
      "Records the research team's risk tier, 1 to 4, on the shelf decision. A label the shelf's controls read; nothing is worked out. Confirm-gated (B-535)."),
     ("record_product_approval_part", "Record Product Approval Part (tool)", "tool", "Head of Research", "medium",
      "Records one part of a product's approval memo (five lenses, readiness, counterparty review, training, sales limits) from a document. Shown on the memo and holds nothing back. Confirm-gated (B-536)."),
+    ("record_wrapper_comparison", "Record Wrapper Comparison (tool)", "tool", "Head of Advice", "medium",
+     "Keeps a SIF, Category III AIF and advisory hedge comparison on the adviser's stated return, with the program-selection version. Staff only; the return is stated by the adviser, not a forecast. Confirm-gated (B-534)."),
     ("sign_off_product_tier", "Sign Off Product Tier (tool)", "tool", "Chief Compliance Officer", "high",
      "Compliance signs off a tier 3 or 4 so the product may be offered, never the person who recorded it. Confirm-gated (B-535)."),
     ("record_segment_choice", "Record Active or Passive Choice (tool)", "tool", "Head of Research", "medium",

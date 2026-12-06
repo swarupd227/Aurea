@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_firm
-from app.aurea_core import counsel_review, program_costs, program_selection
+from app.aurea_core import counsel_review, program_costs, program_selection, wrapper_comparison
 from app.core.db import get_db
 from app.core.security import UserRole, require_roles
 from app.models.identity import User
@@ -41,3 +41,21 @@ async def costs(household: uuid.UUID, amount: float | None = None, model: str | 
         raise HTTPException(status_code=400, detail=str(exc))
     result["can_record"] = str(user.role) in program_costs.RECORDERS
     return await counsel_review.annotate(session, firm, result)
+
+
+@router.get("/wrappers")
+async def wrappers(household: uuid.UUID, rate_percent: float | None = None, document: str | None = None, amount: float | None = None,
+                   months: int | None = None, sif_symbol: str | None = None, sif_tax_class: str | None = None,
+                   aif_fund_tax_percent: float | None = None, hedge_derivative_share_percent: float | None = None,
+                   user: User = ReaderDep, firm: Firm = Depends(current_firm), session: AsyncSession = Depends(get_db)) -> dict:
+    """The wrapper comparison for one household (B-534), on a return the adviser states. Reads only: the tool read_wrapper_comparison is
+    the same, and keeping one goes through record_wrapper_comparison behind a Confirm card. Staff only; no client route reads it."""
+    try:
+        result = await wrapper_comparison.comparison(
+            session, firm.id, household_id=household, rate_percent=rate_percent, document=document, amount=amount, months=months,
+            sif_symbol=sif_symbol, sif_tax_class=sif_tax_class, aif_fund_tax_percent=aif_fund_tax_percent,
+            hedge_derivative_share_percent=hedge_derivative_share_percent)
+    except wrapper_comparison.WrapperError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    result["can_record"] = str(user.role) in wrapper_comparison.RECORDERS
+    return result
