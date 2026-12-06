@@ -265,6 +265,7 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "read_my_wealth":
     case "read_my_net_worth":
     case "read_my_ips":
+    case "read_my_securities_loans":
     case "read_my_fees":
     case "read_my_report":
     case "read_my_kyc_status":
@@ -756,6 +757,10 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "read_bonds_reits":
     case "record_bond_facts":
     case "record_reit_distribution":
+    case "read_securities_loans":
+    case "compare_borrow_or_sell":
+    case "record_securities_loan":
+    case "close_securities_loan":
     case "read_pledges":
     case "record_pledge":
     case "read_tax_habits":

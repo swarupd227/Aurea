@@ -159,6 +159,7 @@ async def _india_pack(session: AsyncSession, firm) -> dict:
     from app.aurea_core import accredited, adviser_fees, india_stack, product_gates, rate_card, whatsapp
     from app.aurea_core import india_savings, lrs, pledges, sip_mandates
     from app.aurea_core import ad_approval, adviser_certification, distribution_separation, manager_staff, mf_orders, platform_admin, tax_habits
+    from app.aurea_core import securities_loans
 
     caps: dict[str, dict] = {}
     for e in (await billing.preview(session, firm.id))["arrangements"]:
@@ -191,7 +192,9 @@ async def _india_pack(session: AsyncSession, firm) -> dict:
             "manager_staff": await manager_staff.overview(session, firm), "pms_ledger": await _pms_ledger(session, firm),
             "guardian_papers": await guardianship.papers(session, firm), "kyc_review": platform_admin.kyc_review_table(firm),
             # B-312: each taxpayer's gain-harvesting room.
-            "gain_harvest": await tax_habits.for_firm(session, firm)}
+            "gain_harvest": await tax_habits.for_firm(session, firm),
+            # B-547: loans against securities, with their headroom and the fall to a call.
+            "securities_loans": await securities_loans.overview(session, firm)}
 
 
 async def _pms_ledger(session: AsyncSession, firm) -> dict:

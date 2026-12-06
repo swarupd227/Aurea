@@ -17,6 +17,7 @@ import { KycCounts, KycParties } from "@/app/workspace/components/artifacts/Indi
 import { EstateHousehold, FamilyChips } from "@/app/workspace/components/artifacts/FamilyEstateCard";
 import { SavingsChecks } from "@/app/workspace/components/artifacts/SavingsChecksCard";
 import { BondsReits } from "@/app/workspace/components/artifacts/BondsReitsCard";
+import { LoanRows } from "@/app/workspace/components/artifacts/SecuritiesLoansCard";
 import { ReminderRows } from "@/app/workspace/components/artifacts/PolishCard";
 import { CounselRows, LicenceMapTable, PolicyForm, PolicyRows } from "@/app/workspace/components/artifacts/GovernanceCard";
 import { IndiaDateItems } from "@/app/workspace/components/artifacts/RegulatoryCountdownCard";
@@ -646,6 +647,18 @@ export function LicencesView() {
             {data.ad_approvals.pending > 0 && <span className="chip text-warn">{data.ad_approvals.pending} waiting for compliance</span>}
           </div>
           <div className="-mx-3"><AdApprovalRows data={data.ad_approvals} /></div>
+        </Card>
+      )}
+
+      {data.securities_loans?.applies && (data.securities_loans.loans ?? []).length > 0 && (
+        <Card className="mb-4" data-testid="securities-loans-section">
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            <span className="tile-label mr-auto">Loans against securities</span>
+            {data.securities_loans.earning > 0 && <span className="chip text-warn" title="Recorded from a document: the platform earns on these loans">{data.securities_loans.earning} the platform earns on</span>}
+            {data.securities_loans.earning_not_recorded > 0 && <span className="chip text-warn" title="Whether the platform earns is not recorded for these">{data.securities_loans.earning_not_recorded} earnings not recorded</span>}
+            <span className="chip text-ink-muted" title="The advance rate and the call level are the lender's, from its letter; a fall to a call is arithmetic at today's prices">As recorded</span>
+          </div>
+          <div className="-mx-3"><LoanRows loans={data.securities_loans.loans} staff /></div>
         </Card>
       )}
 
