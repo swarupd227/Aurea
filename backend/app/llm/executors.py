@@ -66,6 +66,8 @@ from app.llm.savings_checks_executors import SavingsChecksExecutors
 from app.llm.bonds_executors import BondsExecutors
 from app.llm.product_approval_executors import ProductApprovalExecutors
 from app.llm.wrapper_comparison_executors import WrapperComparisonExecutors
+from app.llm.unbundling_executors import UnbundlingExecutors
+from app.llm.unbundling_executors import UnbundlingExecutors
 from app.llm.india_tax_planning_executors import IndiaTaxPlanningExecutors
 from app.llm.india_money_executors import IndiaMoneyExecutors
 from app.llm.sip_failure_executors import SipFailureExecutors
@@ -149,7 +151,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -547,6 +549,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._product_approval_map(),
             # The wrapper comparison for hedged and alternative strategies (B-534): app/llm/wrapper_comparison_executors.py.
             **self._wrapper_comparison_map(),
+            # The unbundling comparison, a policy against a term policy plus a fund (B-539): app/llm/unbundling_executors.py.
+            **self._unbundling_map(),
             # India, health cover and a savings policy's values (B-397): app/llm/health_cover_executors.py.
             **self._health_map(),
             # Insurance product facts (B-538): app/llm/insurance_facts_executors.py.
@@ -6167,6 +6171,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._program_quote_preview(inputs))
         if tool_key == "record_wrapper_comparison":
             return rows(*await self._wrapper_comparison_preview(inputs))
+        if tool_key == "record_unbundling_comparison":
+            return rows(*await self._unbundling_preview(inputs))
         if tool_key == "record_plan_exception":
             return rows(*await self._plan_exception_preview(inputs))
         if tool_key == "record_gain_budget":

@@ -98,6 +98,10 @@ api_router.include_router(health_cover_api.router)
 from app.api import insurance_facts as insurance_facts_api  # noqa: E402
 
 api_router.include_router(insurance_facts_api.router)
+# The unbundling comparison, India (B-539).
+from app.api import unbundling as unbundling_api  # noqa: E402
+
+api_router.include_router(unbundling_api.router)
 # India: the KYC registry status (B-386).
 from app.api import kyc_registry as kyc_registry_api  # noqa: E402
 

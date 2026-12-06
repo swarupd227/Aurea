@@ -2865,6 +2865,47 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER},
     ),
 
+    # B-539: a unit-linked or endowment policy against a term policy plus a fund, on the adviser's stated figures. Staff only.
+    "read_unbundling_comparison": Tool(
+        key="read_unbundling_comparison",
+        name="Read Unbundling Comparison",
+        speaking_agent="astra",
+        description="India: a unit-linked or endowment policy against a term policy plus a fund, in rupees, on figures the adviser states (use it for 'unbundle this ULIP' or 'what if they surrendered it and bought term plus a fund'). The policy side is the insurer's statement on file: premium, surrender value, maturity benefit (guaranteed or illustrated), and a unit-linked policy's charge lines in rupees where the statement gives what each percentage is of (a line not recorded is not recorded, never nil; an endowment states none). The term premium, the cover it quotes and the yearly fund return are the adviser's own assumptions, labelled stated by the adviser, not a forecast: take them from the user's quote or note and never suggest one. The result is the fund path's value at the maturity date against the policy's benefit, the gap, the yearly return the policy implies and the fund return at which they end level; a missing fact reads not assessed. Tax, bonuses not yet declared and the cost of the term policy are not modelled: say so. It recommends nothing and a client holds no tool for it. Leave policy_id out to list the household's unit-linked and endowment policies and the comparisons kept; name a sip_id (from read_sips) to show how many instalments the surrender value would cover and the goal that SIP saves towards, which moves no money and changes no SIP. To show it beside the conversation call open_view with view protection.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[
+            ToolInput("household_id", "uuid", "The household, from search_households or read_policy_values", required=True),
+            ToolInput("policy_id", "uuid", "The life policy with a statement of values, from read_policy_values. Leave out to list candidates", required=False),
+            ToolInput("term_premium", "number", "The term policy's yearly premium in rupees, from the adviser's quote", required=False),
+            ToolInput("term_cover", "number", "The cover that quote is for, in rupees", required=False),
+            ToolInput("fund_return_percent", "number", "The yearly fund return, percent, the adviser states (an assumption, not a forecast)", required=False),
+            ToolInput("document", "string", "The quote or note the term premium and the return come from", required=False),
+            ToolInput("sip_id", "uuid", "A running SIP of the household the surrender proceeds are meant for, from read_sips", required=False),
+        ],
+        output=ToolOutput("object", "The policy's charges and implied return, the term-plus-fund path, the proceeds link and the comparisons kept"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE, UserRole.BRANCH_LEADER},
+    ),
+
+    "record_unbundling_comparison": Tool(
+        key="record_unbundling_comparison",
+        name="Record Unbundling Comparison",
+        speaking_agent="astra",
+        description="India: keep an unbundling comparison (a unit-linked or endowment policy against a term policy plus a fund) in the household's file with its inputs and the statement it read. Take the term premium, the cover it quotes and the fund return from the user or the document they give: they are the adviser's own assumptions, never suggest them. Added and never edited; an earlier comparison stays on file. It surrenders nothing, moves no money, changes no SIP (a SIP is linked to a goal with link_sip_goal) and sends nothing, and it is not shown to the client.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Keep this unbundling comparison in the household's file? It is added and cannot be edited.",
+        inputs=[
+            ToolInput("household_id", "uuid", "The household", required=True),
+            ToolInput("policy_id", "uuid", "The life policy with a statement of values, from read_policy_values", required=True),
+            ToolInput("term_premium", "number", "The term policy's yearly premium in rupees, from the adviser's quote", required=True),
+            ToolInput("term_cover", "number", "The cover that quote is for, in rupees", required=True),
+            ToolInput("fund_return_percent", "number", "The yearly fund return, percent, as the adviser states it", required=True),
+            ToolInput("document", "string", "The quote or note the term premium and the return come from", required=True),
+            ToolInput("sip_id", "uuid", "A running SIP of the household the surrender proceeds are meant for", required=False),
+        ],
+        output=ToolOutput("object", "The kept comparison"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER},
+    ),
+
     # B-448: India's construction scoreboard, the portfolio construction metric catalogue. Staff only.
     "read_construction_scoreboard": Tool(
         key="read_construction_scoreboard",
