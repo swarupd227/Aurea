@@ -65,6 +65,7 @@ import { PlanRecordCard } from "./PlanRecordCard";
 import { LicenceCard } from "./LicenceCard";
 import { ComplianceCalendarCard, PreAdviceCard } from "./SebiCard";
 import { PmsCard, PmsReportCard, ResidencyCard } from "./IndiaCard";
+import { PmsTaxDragCard } from "./PmsTaxDragCard";
 import { AggregatorCard, EcasCard } from "./AggregatorCard";
 import { ConsolidationCard } from "./ConsolidationCard";
 import { TransitionCard } from "./TransitionCard";
@@ -981,6 +982,11 @@ export function artifactCard(artifact: Artifact) {
       case "record_grandfather_value":
         if (!Array.isArray(artifact.result?.taxpayers) && artifact.result?.applies !== false) return null;
         return <TaxRecordsCard result={artifact.result as any} />;
+      case "read_pms_tax_drag":
+      case "record_pms_realised":
+        // India, a PMS manager's tax drag (B-546).
+        if (!Array.isArray(artifact.result?.taxpayers) && artifact.result?.applies !== false) return null;
+        return <PmsTaxDragCard result={artifact.result as any} />;
       case "read_pms_report":
         if (typeof artifact.result?.quarter !== "string") return null;
         return <PmsReportCard result={artifact.result as any} />;

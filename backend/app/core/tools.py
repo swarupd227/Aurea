@@ -5151,6 +5151,42 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.COMPLIANCE, UserRole.PORTFOLIO_TEAM, UserRole.OPERATIONS},
     ),
 
+    "read_pms_tax_drag": Tool(
+        key="read_pms_tax_drag",
+        name="Read PMS Tax Drag",
+        speaking_agent="astra",
+        description="India, a Portfolio Manager: what a manager's own trading cost each client in tax, in rupees beside the return the manager reports. A person recorded each client's realised gains and losses for a completed tax year, and the strategy's turnover, from the manager's statement or the demat; the tax is an estimate worked per taxpayer (first in first out, a loss never crossing between a husband, a wife and an HUF) on the rates held in law_figures, and the list of what is not modelled travels with it. A client with no statement is 'not assessed': say so and never estimate a gain, a turnover or a tax. Laid out, not advised on: do not recommend a manager or a change of strategy, and do not say what turnover is high. The book's sales this year are listed beside it and added to nothing.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("mandate_id", "uuid", "One PMS client's mandate (from read_pms)", required=False)],
+        output=ToolOutput("object", "Each taxpayer's recorded years with the tax estimate, and each client's statements on file"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE, UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.ADMIN},
+    ),
+
+    "record_pms_realised": Tool(
+        key="record_pms_realised",
+        name="Record PMS Realised Gains",
+        speaking_agent="astra",
+        description="India, a Portfolio Manager: records a PMS client's realised gains and losses for a completed tax year and the strategy's turnover, exactly as the manager's capital gains statement or the demat states them: mandate_id, tax_year (2025-26), document, and the buckets it states in rupees, a loss negative (st_equity, lt_equity, st_slab, lt_other). Give turnover_ratio (times a year), reported_return_pct and opening_value only where the statement states them. A bucket not stated is left out, never zero. Added and never edited. Nothing is worked out from a guess and a tax year still running is refused.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record these realised gains?",
+        inputs=[
+            ToolInput("mandate_id", "uuid", "The PMS client's mandate (from read_pms)", required=True),
+            ToolInput("tax_year", "string", "The completed tax year, for example 2025-26", required=True),
+            ToolInput("document", "string", "The statement, and where it is filed", required=True),
+            ToolInput("source", "string", "statement (the manager's, default) or demat", required=False),
+            ToolInput("st_equity", "number", "Short-term gain on listed equity and equity funds, rupees, a loss negative", required=False),
+            ToolInput("lt_equity", "number", "Long-term gain on listed equity and equity funds, rupees, a loss negative", required=False),
+            ToolInput("st_slab", "number", "Short-term gain taxed at the slab (debt and other), rupees, a loss negative", required=False),
+            ToolInput("lt_other", "number", "Long-term gain on other assets, rupees, a loss negative", required=False),
+            ToolInput("turnover_ratio", "number", "The portfolio turnover the statement states, in times a year", required=False),
+            ToolInput("reported_return_pct", "number", "The return the manager reports for the year, in percent", required=False),
+            ToolInput("opening_value", "number", "The portfolio's value at the start of the year, rupees", required=False),
+        ],
+        output=ToolOutput("object", "The client's tax drag after recording"),
+        roles_required={UserRole.PORTFOLIO_TEAM, UserRole.OPERATIONS},
+    ),
+
     "debit_pms_fee_line": Tool(
         key="debit_pms_fee_line",
         name="Debit PMS Fee Line",

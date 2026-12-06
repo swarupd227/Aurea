@@ -65,6 +65,7 @@ from app.llm.india_batch_a_executors import IndiaBatchAExecutors
 from app.llm.savings_checks_executors import SavingsChecksExecutors
 from app.llm.bonds_executors import BondsExecutors
 from app.llm.category_check_executors import CategoryCheckExecutors
+from app.llm.pms_tax_drag_executors import PmsTaxDragExecutors
 from app.llm.securities_loan_executors import SecuritiesLoanExecutors
 from app.llm.product_approval_executors import ProductApprovalExecutors
 from app.llm.wrapper_comparison_executors import WrapperComparisonExecutors
@@ -152,7 +153,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors, CategoryCheckExecutors, SecuritiesLoanExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors, CategoryCheckExecutors, SecuritiesLoanExecutors, PmsTaxDragExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -548,6 +549,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._bonds_map(),
             # India, category checks and the expense ratio slab (B-544): app/llm/category_check_executors.py.
             **self._category_check_map(),
+            # India, a PMS manager's tax drag (B-546): app/llm/pms_tax_drag_executors.py.
+            **self._pms_tax_drag_map(),
             # India, a loan against securities (B-547): app/llm/securities_loan_executors.py.
             **self._securities_loan_map(),
             # A product's approval memo (B-536): app/llm/product_approval_executors.py.
@@ -6357,6 +6360,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._admin_preview(tool_key, inputs))
         if tool_key in ("set_foundation_owner", "sync_foundation_source", "set_kyc_review"):   # the Foundation (B-161 to B-163); the KYC period (B-283)
             return rows(*await self._admin_preview(tool_key, inputs))
+        if tool_key == "record_pms_realised":
+            return rows(*await self._pms_tax_drag_preview(tool_key, inputs))
         if tool_key in ("record_manager_affiliation", "record_pms_unit_value", "record_pms_verification", "debit_pms_fee_line"):
             return rows(*await self._india_rem_d_preview(tool_key, inputs))
         if tool_key == "record_gst_registration":

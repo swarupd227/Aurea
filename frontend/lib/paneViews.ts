@@ -788,6 +788,8 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "read_manager_staff":
     case "record_manager_affiliation":
     case "read_pms_ledger":
+    case "read_pms_tax_drag":
+    case "record_pms_realised":
     case "record_pms_unit_value":
     case "record_pms_verification":
     case "debit_pms_fee_line":

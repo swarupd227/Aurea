@@ -655,7 +655,7 @@ async def client_report(session: AsyncSession, firm: Firm, mandate_id) -> dict:
 
     taken = sum(p["amount"] for p in await fees_taken.performance_fees(session, firm, mandate_id=mandate.id, ending=(start, end)))
     agreement = s["agreement"]
-    from app.aurea_core import pms_ledger
+    from app.aurea_core import pms_ledger, pms_tax_drag
 
     # The quarter's return from the unit-value ledger, and a verifier's letter for it (B-283): both on file, and it may be stated.
     values = await pms_ledger.series(session, firm.id, mandate.id)
@@ -683,4 +683,5 @@ async def client_report(session: AsyncSession, firm: Firm, mandate_id) -> dict:
             "publishable": stateable,
             "not_publishable_because": None if stateable else (NOT_PUBLISHABLE if unit_twrr.get("return") is None else pms_ledger.NOT_VERIFIED),
             "disclosures": perf["disclosures"],
+            "tax_drag": await pms_tax_drag.brief(session, firm, mandate),
             "not_assessed": [] if twr is not None else [why]}

@@ -185,3 +185,5 @@ from app.models import bonds  # noqa: F401,E402
 from app.models import unbundling  # noqa: F401,E402
 # A loan against securities, from its sanction letter (B-547).
 from app.models import securities_loan  # noqa: F401,E402
+# PMS tax drag: realised gains by tax year and the manager's turnover, from a statement (B-546).
+from app.models import pms_tax_drag  # noqa: F401,E402

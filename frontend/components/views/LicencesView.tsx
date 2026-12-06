@@ -10,6 +10,7 @@ import { money, titleCase } from "@/lib/format";
 import { withRef } from "@/lib/refs";
 import { LicenceChips } from "@/app/workspace/components/artifacts/LicenceCard";
 import { FeeCapChips, PreAdviceChecks } from "@/app/workspace/components/artifacts/SebiCard";
+import { PmsTaxDragRows } from "@/app/workspace/components/artifacts/PmsTaxDragCard";
 import { GuardianChips, PmsClients, ResidencyPeople } from "@/app/workspace/components/artifacts/IndiaCard";
 import { AggregatorConsents, StatementChips } from "@/app/workspace/components/artifacts/AggregatorCard";
 import { AdvertisingChecker, AnnexureTable, ComplaintRows } from "@/app/workspace/components/artifacts/ComplaintsCard";
@@ -228,6 +229,7 @@ export function LicencesView() {
   const complaints = useApi<any>(canReadComplaints ? "/api/licences/complaints" : null);
   // India's dates for the firm sit in the same countdown the client pages read.
   const dates = useApi<any>("/api/licences/dates");
+  const taxDrag = useApi<any>("/api/licences/pms-tax-drag");
   const canRecordPolicy = getUser()?.role === "compliance";
   if (!data) return <div className="view-container"><Spinner /></div>;
   if (!data.applies) {
@@ -356,6 +358,17 @@ export function LicencesView() {
             <span className={`chip ${data.pms_ledger.counts.not_verified ? "text-warn" : "text-ok"}`} title="A return is stated to a client only when a verifier's letter covers the quarter">{data.pms_ledger.counts.not_verified} not verified</span>
           </div>
           <div className="-mx-3"><PmsLedgerRows data={data.pms_ledger} /></div>
+        </Card>
+      )}
+
+      {taxDrag.data?.applies && ((taxDrag.data.taxpayers ?? []).length > 0 || (taxDrag.data.clients ?? []).length > 0) && (
+        <Card className="mb-4" data-testid="pms-tax-drag-section">
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            <span className="tile-label mr-auto">PMS tax drag</span>
+            <span className="chip text-ink-muted" title={(taxDrag.data.not_modelled ?? []).join("; ")}>Estimate: for a qualified person to check</span>
+            <span className={`chip ${taxDrag.data.counts?.not_assessed ? "text-warn" : "text-ok"}`}>{taxDrag.data.counts?.not_assessed ?? 0} not assessed</span>
+          </div>
+          <div className="-mx-3"><PmsTaxDragRows data={taxDrag.data} /></div>
         </Card>
       )}
 
