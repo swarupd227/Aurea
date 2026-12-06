@@ -238,7 +238,7 @@ async def ladder(session: AsyncSession, firm: Firm, goals: list[dict], held: set
             "not_modelled": NOT_MODELLED, "note": NOTE}
 
 
-async def for_household(session: AsyncSession, firm: Firm, household_id: uuid.UUID, goal_id: str | None = None) -> dict | None:
+async def ladder_of_household(session: AsyncSession, firm: Firm, household_id: uuid.UUID, goal_id: str | None = None) -> dict | None:
     from app.aurea_core.graph import household_brain
 
     brain = await household_brain(session, household_id, firm_id=firm.id)

@@ -60,7 +60,7 @@ class DebtFactsExecutors:
         from app.llm.executors import ExecutorError, _parse_uuid
 
         try:
-            result = await debt_facts.for_household(self.session, await self._firm(), _parse_uuid(inputs.get("household_id") or "", "household_id"),
+            result = await debt_facts.ladder_of_household(self.session, await self._firm(), _parse_uuid(inputs.get("household_id") or "", "household_id"),
                                                     str(_parse_uuid(inputs["goal_id"], "goal_id")) if inputs.get("goal_id") else None)
         except debt_facts.DebtError as exc:
             raise ExecutorError(str(exc))
