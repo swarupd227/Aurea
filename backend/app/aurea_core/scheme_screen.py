@@ -482,8 +482,9 @@ def _frame(firm: Firm | None) -> dict:
 
 
 async def view(session: AsyncSession, firm: Firm, inst: Instrument) -> dict:
+    from app.aurea_core import etf_facts      # B-542: an exchange-traded product's recorded screen, beside the measures
     screen = await screen_of(session, firm_id=firm.id, instrument_id=inst.id)
-    return {**_frame(firm), **screen}
+    return {**_frame(firm), **screen, "etf": await etf_facts.of_instrument(session, firm, inst)}
 
 
 async def overview(session: AsyncSession, firm: Firm) -> dict:

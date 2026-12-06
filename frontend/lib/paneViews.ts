@@ -638,6 +638,8 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "record_scheme_facts":
     case "read_debt_facts":
     case "record_debt_facts":
+    case "read_etf_facts":
+    case "record_etf_facts":
     case "read_scheme_screen":
     case "read_category_checks":
     case "record_scheme_portfolio":
