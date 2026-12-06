@@ -85,6 +85,7 @@ import { IndiaBatchACard } from "./IndiaBatchACard";
 import { SavingsChecksCard } from "./SavingsChecksCard";
 import { BondsReitsCard } from "./BondsReitsCard";
 import { MyLoansCard, SecuritiesLoansCard, isMyLoans } from "./SecuritiesLoansCard";
+import { InternationalRoutesCard } from "./InternationalRoutesCard";
 import { IndiaMoneyCard } from "./IndiaMoneyCard";
 import { IndiaBatchCCard } from "./IndiaBatchCCard";
 import { IndiaRemECard } from "./IndiaRemECard";
@@ -912,6 +913,14 @@ export function artifactCard(artifact: Artifact) {
       case "close_securities_loan":
         if (!Array.isArray(artifact.result?.loans) && artifact.result?.sell_now === undefined && artifact.result?.units_held === undefined && artifact.result?.applies !== false) return null;
         return <SecuritiesLoansCard result={artifact.result as any} />;
+      case "read_international_routes":
+      case "check_foreign_asset_items":
+      case "compare_international_routes":
+      case "record_overseas_fund_headroom":
+      case "record_gift_city_fund":
+      case "record_foreign_holding":
+        if (!Array.isArray(artifact.result?.headroom) && !Array.isArray(artifact.result?.holdings) && !Array.isArray(artifact.result?.rows) && artifact.result?.applies !== false) return null;
+        return <InternationalRoutesCard result={artifact.result as any} />;
       case "read_my_securities_loans":
         return isMyLoans(artifact.result) ? <MyLoansCard result={artifact.result as any} /> : null;
       case "read_mf_orders":

@@ -38,7 +38,8 @@ RECORDERS = frozenset({UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIO
 PURPOSES = {"investment": "Investment abroad", "education": "Education", "education_loan": "Education, financed by a loan", "medical": "Medical treatment",
             "travel": "Travel", "gift": "Gift", "family_maintenance": "Family maintenance", "other": "Other"}
 FIGURES = ("in_lrs_limit_usd", "in_lrs_tcs_threshold", "in_lrs_tcs_rate_other")
-NOT_MODELLED = ["GIFT City IFSC funds", "overseas mutual fund schemes' industry-level limits (an Indian fund bought in rupees is not a remittance)",
+NOT_MODELLED = ["GIFT City IFSC funds (a fund's terms are recorded in international_routes; whether a remittance counts is read only from its document)",
+                "overseas mutual fund schemes' industry-level limits (an Indian fund bought in rupees is not a remittance; a scheme's headroom is recorded in international_routes)",
                 "an entity's overseas direct investment", "the tax collected claimed back in the return", "the Budget of February 2026's changes to the rate"]
 ESTIMATE = "An estimate for a qualified person to check: the rate is assumed from the Finance Act 2025 and not reviewed by counsel."
 

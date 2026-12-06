@@ -805,6 +805,15 @@ ALL: tuple[LawFigure, ...] = (
     LawFigure("in_mf_overseas_etf_cap_usd", "ASSUMED: Industry-wide limit on Indian mutual funds' investment in overseas exchange traded funds", 1_000_000_000, "USD",
               "ASSUMED: research notes 'India market alignment for Astra', crossborder_estate_protection_retirement.md section 1, from secondary sources only (Value "
               "Research; VMint, 25 Jul 2026); no SEBI or RBI primary document was read, and the headroom left is not on file", date(2026, 10, 31)),
+    # -- India: international routes (B-548, `international_routes.py`). The L200-6 India edition names a foreign-asset disclosure in the ITR and GIFT City
+    # IFSC funds, and states no form, schedule, threshold, penalty or fund term for either: both are rules with no value, assumed and unreviewed.
+    LawFigure("in_foreign_asset_disclosure_rule", "ASSUMED: A resident's foreign assets are disclosed in the income tax return; what, how and from when is for counsel", None, "rule",
+              "ASSUMED: L200-6 India edition (Dec 2026) section 7, a learning document, which names 'foreign-asset disclosure in the ITR' as part of the compliance tail of "
+              "investing under the Liberalised Remittance Scheme and states no form, schedule, threshold or penalty; none was read, so the checklist lays out items to confirm "
+              "and never says what the law requires", date(2026, 12, 6)),
+    LawFigure("in_gift_city_fund_rule", "ASSUMED: GIFT City IFSC funds offer offshore exposure to residents; each fund's terms are what its document states", None, "rule",
+              "ASSUMED: L200-6 India edition (Dec 2026) section 7, a learning document, which calls GIFT City a fast-evolving route and states no regulation, tax treatment or "
+              "remittance rule for it; none was read, so a fund's terms are recorded from its own document and nothing is assumed", date(2026, 12, 6)),
     # -- India: scheme category checks and the expense ratio slab (B-544, `category_checks.py`). The L200-6 India edition states one category minimum
     # in a number (a "large and mid cap" scheme holds at least 35 percent in each) and states the expense slab only as a shape, a cap that declines as
     # a scheme's assets grow, with the B-30 allowance "revised, verify current status". No slab figure is held here, so a scheme is read against no cap.

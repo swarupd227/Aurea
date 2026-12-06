@@ -185,3 +185,5 @@ from app.models import bonds  # noqa: F401,E402
 from app.models import unbundling  # noqa: F401,E402
 # A loan against securities, from its sanction letter (B-547).
 from app.models import securities_loan  # noqa: F401,E402
+# Overseas fund headroom, GIFT City funds and a direct foreign holding's particulars, as recorded (B-548).
+from app.models import international_routes  # noqa: F401,E402
