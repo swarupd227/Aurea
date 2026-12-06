@@ -829,6 +829,15 @@ ALL: tuple[LawFigure, ...] = (
     LawFigure("in_aif_cat3_tax_rule", "A Category III fund is generally taxed at the fund level, not passed through to its unit holders", None, "rule",
               "ASSUMED: research notes 'India market alignment for Astra', indian_investor_tax.md section 8, from a secondary source (Corporate Professionals); the "
               "fund-level character rules and tax deduction were seen at secondary level only", date(2026, 10, 31)),
+    LawFigure("in_sif_tax_rule", "A Specialised Investment Fund is taxed as a mutual fund by its orientation: an equity-oriented strategy at the equity capital gains "
+              "rates, any other at slab on its gain", None, "rule",
+              "ASSUMED: L200-6 India edition (Dec 2026) section 4, a learning document; the strategy's own orientation is what a person records from its document, and no "
+              "Income-tax text or circular on a SIF's treatment was read", date(2026, 12, 6)),
+    LawFigure("in_derivative_income_rule", "Income and loss on specified derivatives, such as an index hedge, is non-speculative business income of the person who "
+              "trades them, taxed at slab, and a loss does not join the capital loss buckets", None, "rule",
+              "ASSUMED: research notes 'India market alignment for Astra', indian_investor_tax.md section 4, which cites Income-tax Act 2025 s.66(31),(33) for the "
+              "speculative definition and states the F&O loss treatment as an inference; the Act's own text was not read here", date(2026, 12, 6),
+              applies_from=date(2026, 4, 1)),
     LawFigure("in_fifo_rule", "Cost and holding period of securities held through a depository are worked first in, first out, account by account", None, "rule",
               "ASSUMED: research notes 'India market alignment for Astra', indian_investor_tax.md section 3, which cites Income-tax Act 2025 s.67(7)(c); the account by "
               "account reading rests on a tribunal summary, and no primary source was found for mutual fund units held outside a demat", date(2026, 10, 31),

@@ -2820,6 +2820,51 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER},
     ),
 
+    # B-534: SIF, Category III AIF and an advisory-implemented hedge on one stated return, after each wrapper's tax rule. Staff only.
+    "read_wrapper_comparison": Tool(
+        key="read_wrapper_comparison",
+        name="Read Wrapper Comparison",
+        speaking_agent="astra",
+        description="India: a hedged or alternative strategy held as a Specialised Investment Fund, a Category III AIF or an advisory-implemented hedge, laid out on one yearly return the adviser states, after the tax each wrapper's own rule gives, with the rule and its source beside each (use it for 'SIF against Cat III against a hedge after tax'). The return is the adviser's own assumption, labelled stated by the adviser, not a forecast: never suggest one, take it from the user. A SIF is taxed by its recorded tax class, a Category III fund at the fund's rate the adviser states from its document, a hedge by the derivative share the adviser states; a wrapper with a fact missing reads not assessed, and the investor's own tax on a Category III redemption is never assessed. Costs from the cost comparison stand beside, not taken off. Leave rate_percent out to see the comparisons already kept. It ranks nothing, and a client holds no tool for it. To show it beside the conversation call open_view with view advice-file.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[
+            ToolInput("household_id", "uuid", "The household, from search_households or read_program_selection", required=True),
+            ToolInput("rate_percent", "number", "The yearly return before tax the adviser states, in percent. Leave out to read what is kept", required=False),
+            ToolInput("document", "string", "The note, factsheet or memorandum the stated return and terms come from", required=False),
+            ToolInput("amount", "number", "The amount in rupees. Leave out for Rs 10 lakh, named as assumed", required=False),
+            ToolInput("months", "integer", "The months held. Leave out for 36, named as assumed", required=False),
+            ToolInput("sif_symbol", "string", "The SIF strategy's symbol on the firm's shelf, whose recorded tax class says how it is taxed", required=False),
+            ToolInput("sif_tax_class", "string", "equity_fund or specified_fund, only as the strategy's own document states it, when none is recorded on its product", required=False),
+            ToolInput("aif_fund_tax_percent", "number", "The rate the Category III fund pays, percent, from its tax statement or memorandum", required=False),
+            ToolInput("hedge_derivative_share_percent", "number", "The share of the return that comes from the hedge's derivative leg, percent, as the adviser states", required=False),
+        ],
+        output=ToolOutput("object", "The wrappers by taxpayer, their rules, the costs beside them and the comparisons kept"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE, UserRole.BRANCH_LEADER},
+    ),
+
+    "record_wrapper_comparison": Tool(
+        key="record_wrapper_comparison",
+        name="Record Wrapper Comparison",
+        speaking_agent="astra",
+        description="India: keep a wrapper comparison (SIF, Category III AIF, advisory-implemented hedge on one stated return) in the household's file, with the program-selection version in force. Take every figure from the user or the document they give: the return is the adviser's own assumption, never suggest one. Added and never edited; an earlier comparison stays on file. It places nothing, sends nothing and changes no selection, and it is not shown to the client.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Keep this wrapper comparison in the household's file? It is added and cannot be edited.",
+        inputs=[
+            ToolInput("household_id", "uuid", "The household", required=True),
+            ToolInput("rate_percent", "number", "The yearly return before tax the adviser states, in percent", required=True),
+            ToolInput("document", "string", "The note, factsheet or memorandum the stated return and terms come from", required=True),
+            ToolInput("amount", "number", "The amount in rupees. Leave out for Rs 10 lakh", required=False),
+            ToolInput("months", "integer", "The months held. Leave out for 36", required=False),
+            ToolInput("sif_symbol", "string", "The SIF strategy's symbol on the firm's shelf", required=False),
+            ToolInput("sif_tax_class", "string", "equity_fund or specified_fund, as the strategy's document states it", required=False),
+            ToolInput("aif_fund_tax_percent", "number", "The rate the Category III fund pays, percent, from its document", required=False),
+            ToolInput("hedge_derivative_share_percent", "number", "The share of the return from the hedge's derivative leg, percent", required=False),
+        ],
+        output=ToolOutput("object", "The kept comparison"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER},
+    ),
+
     # B-448: India's construction scoreboard, the portfolio construction metric catalogue. Staff only.
     "read_construction_scoreboard": Tool(
         key="read_construction_scoreboard",

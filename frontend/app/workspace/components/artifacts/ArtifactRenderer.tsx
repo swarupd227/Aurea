@@ -45,6 +45,7 @@ import { HealthCoverCard, PolicyValuesCard } from "./HealthCoverCard";
 import { AdviceFileCard } from "./AdviceFileCard";
 import { ProgramSelectionCard } from "./ProgramSelectionCard";
 import { ProgramCostsCard } from "./ProgramCostsCard";
+import { WrapperComparisonCard } from "./WrapperComparisonCard";
 import { GainBudgetCard } from "./GainBudgetCard";
 import { SaleFrictionsCard } from "./SaleFrictionsCard";
 import { NewMoneyCard } from "./NewMoneyCard";
@@ -569,6 +570,11 @@ export function artifactCard(artifact: Artifact) {
         // What each program costs a year, side by side for one household, or one cost document recorded (B-441).
         if (typeof artifact.result?.applies !== "boolean") return null;
         return <ProgramCostsCard result={artifact.result as any} />;
+      case "read_wrapper_comparison":
+      case "record_wrapper_comparison":
+        // A hedged strategy in three wrappers on the adviser's stated return, after each wrapper's tax rule (B-534).
+        if (typeof artifact.result?.applies !== "boolean") return null;
+        return <WrapperComparisonCard result={artifact.result as any} />;
       case "read_model_campaign":
       case "open_model_campaign":
       case "preview_campaign_impact":

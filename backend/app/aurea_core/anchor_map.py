@@ -129,7 +129,9 @@ ANCHORS: tuple[Anchor, ...] = (
         _r("in_accredited_criteria", "Accredited investor", "Accredited investor record"),
         _r("in_aif_documents", "AIF documents", _AGREE, _DILIGENCE),
         _r("in_aif_pass_through_rule", "Category I and II tax pass-through", _FUND_TAX),
-        _r("in_aif_cat3_tax_rule", "Category III tax at fund level", _FUND_TAX),
+        _r("in_aif_cat3_tax_rule", "Category III tax at fund level", _FUND_TAX, "Wrapper comparison"),
+        _r("in_sif_tax_rule", "SIF taxed as a mutual fund by orientation", "Wrapper comparison"),
+        _r("in_derivative_income_rule", "Derivative income as business income", "Wrapper comparison"),
     ), (
         Unread("Placement memorandum: drawdown, gate and valuation terms", "Each fund's terms are what a person recorded from its memorandum; no rule on them is read"),
         Unread("SIF derivative limits and redemption frequency", "Neither is modelled"),

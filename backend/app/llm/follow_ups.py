@@ -231,6 +231,11 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
     "compare_program_costs": lambda i, r: ([("read_program_selection", f"Show the program selection on file for {_the(r['household'])}.")]
                                            if r.get("household") else []),
     "record_program_quote": lambda i, r: [("read_program_selection", "Which households need a program-selection refresh?")],
+    # India's wrapper comparison (B-534).
+    "read_wrapper_comparison": lambda i, r: ([("compare_program_costs", f"Compare the yearly cost of each program for {_the(r['household'])}.")]
+                                              if r.get("household") else []),
+    "record_wrapper_comparison": lambda i, r: [("read_program_selection", f"Show the program selection on file for {_the(r['household'])}.")]
+                                               if r.get("household") else [],
     "read_model": lambda i, r: [("read_assumption_set", "Show me the planning assumptions and their vintage.")],
     # Model-change campaigns (B-437).
     "read_model_campaign": lambda i, r: ([("read_construction_scoreboard", "Show the consent-to-execution measure.")]

@@ -7,6 +7,7 @@ import { withRef } from "@/lib/refs";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 import { PROGRAM_STATUS, ProgramFileChips, ProgramHouseholds, ProgramLadder } from "@/app/workspace/components/artifacts/ProgramSelectionCard";
 import { ProgramCostTable } from "@/app/workspace/components/artifacts/ProgramCostsCard";
+import { WrapperComparisonTable } from "@/app/workspace/components/artifacts/WrapperComparisonCard";
 import { ViewLink, useViewNav } from "./ViewNav";
 import { AllClients, ViewHeader } from "./ViewHeader";
 
@@ -62,6 +63,7 @@ export function ProgramSelectionView({ household = null, tabs }: { household?: s
             <ProgramLadder view={data} />
           </Card>
           <Costs household={household} kept={data.current?.cost_comparison} version={data.current?.version} />
+          <Wrappers household={household} />
           {data.history.length > 1 && (
             <Card className="mb-4">
               <div className="space-y-1.5" data-testid="program-history">
@@ -120,5 +122,50 @@ function Costs({ household, kept, version }: { household: string; kept?: any; ve
         </Card>
       )}
     </>
+  );
+}
+
+/** The wrapper comparison for a hedged strategy (B-534), inside the selection file: the comparisons kept with each version. The
+ * return is the adviser's own, stated in the conversation, so the pane lists what was kept and hands the conversation a sentence. */
+function Wrappers({ household }: { household: string }) {
+  const nav = useViewNav();
+  const { data, loading, error, refetch } = useApi<any>(`/api/program-selection/wrappers?household=${household}`, [household]);
+  const kept: any[] = data?.recorded ?? [];
+  return (
+    <Card className="mb-4">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="text-sm font-medium text-ink">Hedged strategy by wrapper</div>
+        {!!nav.say && data?.household_id === household && (
+          <div className="flex flex-wrap gap-1.5">
+            <button className="btn-outline text-xs" data-testid="program-compare-wrappers"
+              onClick={() => nav.say?.(withRef(`Compare a SIF, a Category III AIF and an advisory hedge after tax for ${data.household}.`, "household", household))}>
+              Compare wrappers
+            </button>
+            {data.can_record && (
+              <button className="btn-outline text-xs" data-testid="program-record-wrappers"
+                onClick={() => nav.say?.(withRef(`Keep a wrapper comparison for ${data.household}.`, "household", household))}>
+                Keep comparison
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {error ? <ErrorState what="the wrapper comparisons" message={error} onRetry={refetch} />
+        : loading || !data || data.household_id !== household ? <SkeletonList count={1} />
+        : !data.applies ? <Empty>Not kept for this market.</Empty>
+        : kept.length === 0 ? <div className="flex flex-wrap gap-1.5"><span className="chip text-ink-muted" data-testid="wrapper-none">none kept</span></div>
+        : (
+          <div className="space-y-2">
+            {kept.map((k) => (
+              <details key={k.id} data-testid="wrapper-kept">
+                <summary className="cursor-pointer text-xs text-ink">
+                  Version {k.version} · {reviewDay(k.recorded_on)} · {k.rate}% stated{k.selection_version ? ` · selection version ${k.selection_version}` : " · no selection"}
+                </summary>
+                <div className="mt-2"><WrapperComparisonTable view={k.comparison} /></div>
+              </details>
+            ))}
+          </div>
+        )}
+    </Card>
   );
 }
