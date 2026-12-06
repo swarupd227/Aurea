@@ -102,6 +102,10 @@ What the quarter close needs (B-516, `seed/india_reporting.py`) is added once: s
 none, depository statements and certificates for the last finished quarter, a return band, disclosure blocks, a fee terms
 change left waiting for a second person, and the close opened and planned. It bills, releases and delivers nothing.
 
+The products shelf (B-553, `seed/india_products.py`): tiers, an approval memo, a SIF's terms, a wrapper comparison, insurance, savings, bond,
+loan and scheme facts for the L200-6 features, every one an invented demonstration record, added only where nothing is on file.
+It writes no holding, cash, lot, price or NAV.
+
 Run: python -m seed.india_demo_backfill
 """
 from __future__ import annotations
@@ -386,6 +390,12 @@ async def main() -> None:
         close_skipped: list[str] = []
         close_rows = await india_reporting.add(s, firm, close_skipped)
         await s.commit()
+        # B-553, after the statement file and the operations story: the L200-6 products shelf, invented facts through each feature.
+        from seed import india_products
+
+        products_skipped: list[str] = []
+        products_rows = await india_products.add(s, firm, products_skipped)
+        await s.commit()
         # B-448, on today's prices: the first sighting of each mandate outside a band, which the worker then keeps. A second run
         # the same day opens nothing.
         from app.aurea_core import construction_scoreboard
@@ -415,6 +425,9 @@ async def main() -> None:
         print(f"SKIPPED. {line}")
     print(f"Operations story: {story_rows} demonstration record(s) added.")
     for line in story_skipped:
+        print(f"SKIPPED. {line}")
+    print(f"Products shelf demonstration: {products_rows} demonstration record(s) added.")
+    for line in products_skipped:
         print(f"SKIPPED. {line}")
     print(f"Fee-debit authority: {fee_authorities} demonstration record(s) added.")
     print("Quarter close demonstration: " + ", ".join(f"{n} {k}" for k, n in close_rows.items()) + " record(s) added.")
