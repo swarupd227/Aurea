@@ -319,6 +319,9 @@ async def bootstrap() -> None:
         await conn.execute(text("ALTER TABLE model_portfolio ADD COLUMN IF NOT EXISTS retired_on DATE"))
         # B-438: the scheme an equity savings fund's stated return belongs to. Empty on every return before: not needed.
         await conn.execute(text("ALTER TABLE india_stated_return ADD COLUMN IF NOT EXISTS instrument_id UUID REFERENCES instrument(id) ON DELETE SET NULL"))
+        # B-537: a SIF line's structured suitability items. Empty on every line before: not recorded.
+        await conn.execute(text("ALTER TABLE program_option ADD COLUMN IF NOT EXISTS shorting_understood BOOLEAN"))
+        await conn.execute(text("ALTER TABLE program_option ADD COLUMN IF NOT EXISTS interval_liquidity_understood BOOLEAN"))
         # B-441: the cost comparison a program-selection version keeps. Empty on every version recorded before: not kept.
         await conn.execute(text("ALTER TABLE program_selection ADD COLUMN IF NOT EXISTS cost_comparison JSON"))
         # B-434: the exit load a redemption's confirmation shows.

@@ -9,7 +9,10 @@ stands over an earlier one term by term, and each term shows the document it cam
 terms are read against the caps on file, each a `law_figures` row with its source: the minimum investment, no upfront
 fee, operating expenses and exit loads (`pms.py`'s own readings), a performance fee on the client's high-water mark and
 direct onboarding. For an Alternative Investment Fund the minimum commitment is read against its row; no fee cap for a
-fund is on file, and the screen says so. The private placement memorandum's drawdown, gate, valuation and tenure terms
+fund is on file, and the screen says so. A Specialised Investment Fund (`sif`, B-537) is one strategy: its category, structure
+(open ended, interval or close ended), subscription and redemption windows, short exposure limit and exit load are shown as
+its document states them, and only its minimum is read against a row (`in_sif_min_ticket`, per PAN across a manager's
+strategies); no limit on short exposure or exit load is on file, so none is read. The private placement memorandum's drawdown, gate, valuation and tenure terms
 are shown as facts; nothing says what a memorandum ought to state.
 
 **Returns.** Each period's figure as the document states it, with the basis it names. Only a Portfolio Manager's
@@ -52,9 +55,9 @@ VERIFIERS = frozenset({UserRole.RESEARCH_CIO, UserRole.PORTFOLIO_TEAM, UserRole.
 READERS = frozenset({UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.RESEARCH_CIO, UserRole.COMPLIANCE,
                      UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.ADMIN})
 REFUSED_READ = "Manager diligence is read by the firm's staff."
-NOT_INDIA = "PMS and AIF manager diligence is kept for an Indian firm."
+NOT_INDIA = "PMS, SIF and AIF manager diligence is kept for an Indian firm."
 
-KINDS = {"pms": "Portfolio Management Service", "aif": "Alternative Investment Fund"}
+KINDS = {"pms": "Portfolio Management Service", "aif": "Alternative Investment Fund", "sif": "Specialised Investment Fund"}
 CATEGORIES = {"aif_1": "Category I", "aif_2": "Category II", "aif_3": "Category III"}
 BASES = {"twrr": "SEBI-format TWRR, as stated", "model": "Model portfolio", "aggregate": "Aggregate across accounts", "irr": "IRR",
          "other": "Another basis"}
@@ -63,7 +66,8 @@ PERIODS = {"1m": "1 month", "3m": "3 months", "6m": "6 months", "1y": "1 year", 
            "10y": "10 years", "since_inception": "Since inception"}
 VERIFICATION_STATES = {"verified": "Verified", "withdrawn": "Withdrawn"}
 RETURN_STATES = {"verified": "Verified", "unverified": "Unverified", "not_regulator_format": "Not SEBI-format TWRR"}
-STRUCTURES = {"open_ended": "Open ended", "close_ended": "Close ended"}
+STRUCTURES = {"open_ended": "Open ended", "interval": "Interval", "close_ended": "Close ended"}
+NOT_AIF_STRUCTURES = ("interval",)       # an interval structure is a SIF's: an AIF is open ended or close ended
 FREQUENCIES = {"monthly": "Monthly", "quarterly": "Quarterly", "half_yearly": "Half yearly", "yearly": "Yearly"}
 NONE_STATED = "none_stated"
 PASS, FAIL, NA, NO_CAP = pms.PASS, pms.FAIL, pms.NA, "no_cap"
@@ -71,8 +75,9 @@ CHECK_LABELS = {PASS: "Within", FAIL: "Flagged", NA: "Not assessed", NO_CAP: "No
 
 # term -> (label, the kinds it belongs to, how it is read, the group it is shown in)
 BOTH = ("pms", "aif")
+MINIMUM = ("pms", "aif", "sif")
 TERMS: dict[str, tuple[str, tuple[str, ...], str, str]] = {
-    "minimum_amount": ("Minimum investment", BOTH, "money", "fees"),
+    "minimum_amount": ("Minimum investment", MINIMUM, "money", "fees"),
     "upfront_fee_pct": ("Upfront fee", BOTH, "pct_fee", "fees"),
     "management_fee_pct": ("Management fee a year", BOTH, "pct_fee", "fees"),
     "performance_fee_pct": ("Performance fee", BOTH, "pct", "fees"),
@@ -84,7 +89,7 @@ TERMS: dict[str, tuple[str, tuple[str, ...], str, str]] = {
     "commitment_period_months": ("Commitment period, months", ("aif",), "whole", "drawdown"),
     "drawdown_notice_days": ("Drawdown notice, days", ("aif",), "whole", "drawdown"),
     "drawdown_terms": ("Drawdown and default", ("aif",), "words", "drawdown"),
-    "structure": ("Structure", ("aif",), "structure", "gate"),
+    "structure": ("Structure", ("aif", "sif"), "structure", "gate"),
     "lock_in_months": ("Lock-in, months", ("aif",), "whole", "gate"),
     "gate_terms": ("Redemption gate", ("aif",), "gate", "gate"),
     "valuation_frequency": ("Valuation frequency", ("aif",), "frequency", "valuation"),
@@ -92,12 +97,21 @@ TERMS: dict[str, tuple[str, tuple[str, ...], str, str]] = {
     "valuation_terms": ("Valuation method", ("aif",), "words", "valuation"),
     "tenure_months": ("Tenure, months", ("aif",), "whole", "tenure"),
     "extension_months": ("Extension, months", ("aif",), "whole", "tenure"),
+    # A SIF strategy (B-537): each as the strategy's own document states it; none is read against a limit here.
+    "strategy_category": ("Strategy category", ("sif",), "short", "sif"),
+    "subscription_terms": ("Subscription window", ("sif",), "words", "sif"),
+    "redemption_terms": ("Redemption window", ("sif",), "words", "sif"),
+    "short_exposure_pct": ("Short exposure limit, percent of net assets", ("sif",), "pct", "sif"),
+    "sif_exit_load_terms": ("Exit load", ("sif",), "words", "fees"),
 }
-GROUPS = {"fees": "Fees and minimum", "drawdown": "Drawdown", "gate": "Gates and exit", "valuation": "Valuation", "tenure": "Tenure"}
+GROUPS = {"fees": "Fees and minimum", "drawdown": "Drawdown", "gate": "Gates and exit", "valuation": "Valuation", "tenure": "Tenure",
+          "sif": "Strategy and liquidity"}
 AIF_GROUPS = ("drawdown", "gate", "valuation", "tenure")
+GROUPS_OF = {"pms": ("fees",), "aif": ("fees", *AIF_GROUPS), "sif": ("fees", "gate", "sif")}
 PMS_LAW = ["in_pms_min_ticket", "in_pms_no_upfront_fee", "in_pms_opex_cap", "in_pms_exit_load_y1", "in_pms_exit_load_y2",
            "in_pms_exit_load_y3", "in_pms_high_water_mark_rule", "in_pms_direct_onboarding", "in_pms_twrr_rule"]
 AIF_LAW = ["in_aif_min_ticket", "in_aif_documents"]
+SIF_LAW = ["in_sif_min_ticket", "in_sif_framework_rule", "in_sif_strategy_terms_rule", "in_sif_derivative_statement_rule"]
 NOT_FOR_CLIENT = "Not stated to a client: a return is stated only where verified."
 NOTE = ("What a person recorded from each manager's document. Not on file is not assessed. A check within a cap does not mean the "
         "manager or the firm is compliant, and nothing here recommends a manager.")
@@ -106,6 +120,7 @@ NOT_MODELLED = [
     "The SEBI performance reporting format's own text: a person checks a return against the source they name",
     "A benchmark's own return: only a figure the manager's document states",
     "A fee cap for an Alternative Investment Fund: none is on file",
+    "A Specialised Investment Fund's derivative, short-exposure and exit-load limits: none is on file, so each is shown as its document states it",
     "An accredited investor's lower minimum, and a fund manager's own employees",
     "Investment and operational diligence beyond these terms: team, process, custody and audit",
 ]
@@ -160,7 +175,8 @@ def _pick(value, choices: dict, what: str, aliases: dict | None = None) -> str:
 
 
 def kind_of(value) -> str:
-    return _pick(value, KINDS, "kind", {"portfolio_management_service": "pms", "alternative_investment_fund": "aif"})
+    return _pick(value, KINDS, "kind", {"portfolio_management_service": "pms", "alternative_investment_fund": "aif",
+                                        "specialised_investment_fund": "sif", "specialized_investment_fund": "sif"})
 
 
 def category_of(value) -> str:
@@ -224,10 +240,10 @@ def _parse_term(term: str, value):
     if how == "words":
         return _words(value, 5, 600, label.lower())
     if how == "short":
-        return _words(value, 3, 160, "the valuer, as the memorandum names them")
+        return _words(value, 3, 160, "the valuer or the strategy category, as the document names them")
     if how == "structure":
         return _pick(value, STRUCTURES, "structure", {"open": "open_ended", "closed": "close_ended", "closed_ended": "close_ended",
-                                                      "close": "close_ended"})
+                                                      "close": "close_ended", "interval_fund": "interval", "interval_ended": "interval"})
     if how == "frequency":
         return _pick(value, FREQUENCIES, "valuation frequency", {"halfyearly": "half_yearly", "semi_annual": "half_yearly",
                                                                  "annual": "yearly", "annually": "yearly"})
@@ -386,23 +402,51 @@ def _pct_said(value: float) -> str:
     return f"{value:.4f}".rstrip("0").rstrip(".") + "%"
 
 
+def _sif_checks(terms: dict) -> list[dict]:
+    """A SIF strategy's own terms as its document states them. No limit for short exposure or an exit load is on file, so
+    none is read against one: a stated figure is shown ("no cap on file"), an unstated one is not assessed."""
+    out: list[dict] = []
+    t = terms.get("short_exposure_pct")
+    if t is None:
+        out.append(_not_stated("short_exposure", "Short exposure limit", "in_sif_strategy_terms_rule"))
+    else:
+        out.append(_check("short_exposure", "Short exposure limit", NO_CAP,
+                          f"States {_pct_said(float(t['value']))} of net assets. No limit on file is read against it", "in_sif_strategy_terms_rule", t))
+    t = terms.get("sif_exit_load_terms")
+    if t is None:
+        out.append(_not_stated("exit_load", "Exit load", "in_sif_strategy_terms_rule"))
+    else:
+        out.append(_check("exit_load", "Exit load", NO_CAP, f"States: {t['value']}. No cap on file is read against it", "in_sif_strategy_terms_rule", t))
+    s = terms.get("structure")
+    if s is None:
+        out.append(_not_stated("structure", "Structure", "in_sif_framework_rule"))
+    else:
+        out.append(_check("structure", "Structure", NO_CAP, STRUCTURES[s["value"]] + (
+            ": units are redeemed only in the windows stated" if s["value"] != "open_ended" else ""), "in_sif_framework_rule", s))
+    return out
+
+
 def checks(kind: str, terms: dict, today: date) -> list[dict]:
     """The standing terms against the caps on file. A term no document states is not assessed, never a pass."""
     out: list[dict] = []
     get = terms.get
     money = lambda x: markets.money(float(x), "INR")  # noqa: E731
-    floor_key = "in_pms_min_ticket" if kind == "pms" else "in_aif_min_ticket"
-    floor_label = "Minimum investment" if kind == "pms" else "Minimum commitment"
+    floor_key = {"pms": "in_pms_min_ticket", "aif": "in_aif_min_ticket", "sif": "in_sif_min_ticket"}[kind]
+    floor_label = "Minimum commitment" if kind == "aif" else "Minimum investment"
     t = get("minimum_amount")
     if t is None:
         out.append(_not_stated("minimum", floor_label, floor_key))
     else:
         floor = law_figures.value(floor_key, today)
         ok = float(t["value"]) >= floor
-        aside = "" if ok else (" (an accredited investor's lower figure is not read)" if kind == "pms"
+        aside = "" if ok else (" (an accredited investor's lower figure is not read)" if kind in ("pms", "sif")
                                else " (a manager's own employee's lower figure is not read)")
+        if kind == "sif":
+            aside += "; the floor is across all of a manager's strategies, per PAN"
         out.append(_check("minimum", floor_label, PASS if ok else FAIL, f"States {money(t['value'])}; the floor on file is {money(floor)}{aside}",
                           floor_key, t))
+    if kind == "sif":
+        return out + _sif_checks(terms)
     if kind == "aif":
         stated = [f"{TERMS[k][0].lower()} {_pct_said(float(terms[k]['value']))}"
                   for k in ("upfront_fee_pct", "management_fee_pct", "performance_fee_pct", "hurdle_pct", "operating_expense_pct") if k in terms]
@@ -486,11 +530,11 @@ def groups_view(kind: str, terms: dict) -> list[dict]:
     """The standing terms in their groups. A memorandum group with nothing on file is listed, not assessed."""
     out = []
     for group, label in GROUPS.items():
-        if kind == "pms" and group in AIF_GROUPS:
+        if group not in GROUPS_OF[kind]:
             continue
         rows = [{"term": k, "label": term_label(k, kind), "said": term_said(k, terms[k]["value"]), "value": terms[k]["value"],
                  "document": terms[k]["document"], "as_of": terms[k]["as_of"]}
-                for k, spec in TERMS.items() if spec[3] == group and k in terms]
+                for k, spec in TERMS.items() if spec[3] == group and k in terms and kind in spec[1]]
         out.append({"group": group, "label": label, "state": "on_file" if rows else "not_on_file", "terms": rows})
     return out
 
@@ -590,7 +634,7 @@ async def view(session: AsyncSession, firm: Firm, *, role, product: str | None =
     products.sort(key=lambda v: (-len(v["flags"]), v["returns"] is not None and v["returns"]["state"] == "verified", v["kind"],
                                  v["manager"].casefold(), v["product"].casefold()))
     kinds = {v["kind"] for v in products} or ({wanted} if wanted else set(KINDS))
-    keys = (PMS_LAW if "pms" in kinds else []) + (AIF_LAW if "aif" in kinds else [])
+    keys = (PMS_LAW if "pms" in kinds else []) + (AIF_LAW if "aif" in kinds else []) + (SIF_LAW if "sif" in kinds else [])
     return {
         **frame, "query": product or None, "products": products,
         "counts": {"products": len(products), "flagged": sum(1 for v in products if v["flags"]),
@@ -615,6 +659,21 @@ async def aif_terms(session: AsyncSession, *, firm_id: uuid.UUID, fund_name: str
                 "groups": groups_view("aif", {})[1:]}
     p = found[0]
     return {"state": "on_file", "manager": p.manager, "category": p.category, "groups": groups_view("aif", p.terms)[1:]}
+
+
+async def sif_terms(session: AsyncSession, *, firm_id: uuid.UUID, instrument_id: uuid.UUID | None = None, product: str | None = None) -> dict:
+    """A SIF strategy's terms for the program-selection line that names it: by its shelf product, else by the strategy's name
+    exactly (ignoring case and spacing), never a likeness. Two of one name are ambiguous and neither is read."""
+    book = await standing(session, firm_id=firm_id)
+    mine = [p for p in book.values() if p.kind == "sif" and p.records]
+    found = [p for p in mine if instrument_id is not None and p.instrument_id == instrument_id]
+    if not found and product:
+        found = [p for p in mine if p.key[2] == key_of(product)]
+    if len(found) != 1:
+        return {"state": "ambiguous" if found else "not_on_file", "manager": None, "product": product, "groups": []}
+    p = found[0]
+    return {"state": "on_file", "manager": p.manager, "product": p.product, "groups": groups_view("sif", p.terms),
+            "structure": (p.terms.get("structure") or {}).get("value")}
 
 
 # -- Recording the terms ----------------------------------------------------------------------------------------------
@@ -652,7 +711,10 @@ async def prepare_terms(session: AsyncSession, firm: Firm, role, *, kind=None, m
         if before is not None and before.category and cat != before.category:
             raise DiligenceError(f"{what} is on file as {CATEGORIES[before.category]}. Check the memorandum.")
     elif category not in (None, ""):
-        raise DiligenceError("A category is a fund's: a Portfolio Management Service has none.")
+        raise DiligenceError("A category is an AIF's. A Portfolio Management Service has none, and a Specialised Investment Fund's "
+                             "strategy category is the strategy_category term.")
+    if "structure" in stated and kind == "aif" and stated["structure"] in NOT_AIF_STRUCTURES:
+        raise DiligenceError("An interval structure is a Specialised Investment Fund's: an AIF is open ended or close ended.")
     inst = None
     if symbol not in (None, ""):
         try:
@@ -660,7 +722,7 @@ async def prepare_terms(session: AsyncSession, firm: Firm, role, *, kind=None, m
         except product_distribution.DistributionError as exc:
             raise DiligenceError(str(exc))
         shelf_category = await product_gates.category_of(session, firm, inst.id)
-        if shelf_category and shelf_category != (cat or "pms"):
+        if shelf_category and shelf_category != (cat or kind):
             raise DiligenceError(f"{inst.symbol} is on the shelf as {product_gates.CATEGORIES[shelf_category]['label']}, "
                                  f"not {CATEGORIES.get(cat or '', KINDS[kind])}.")
     if before is not None and any(r.document == shown and r.as_of == day and r.terms == stated and r.category == cat for r in before.records):

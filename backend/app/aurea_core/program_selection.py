@@ -71,6 +71,10 @@ ALIASES = {"mf_models": "mf_model", "mutual_fund_model": "mf_model", "ria": "ria
 STATUS_TEXT = {"chosen": "Chosen", "shortlisted": "Shortlisted", "deferred": "Deferred", "declined": "Declined"}
 # A SIF line that keeps the strategy in play says, in the file, what it does with derivatives.
 STATEMENT_NEEDED = ("chosen", "shortlisted")
+# B-537: and a SIF line that is chosen carries two structured items beside the statement: the client understood shorting, and
+# understood that an interval or closed structure redeems only in its windows. The adviser records each from the client's file;
+# nothing here works either out. A shortlisted line may carry them, and one that says no is the work still to do.
+SUITABILITY_ITEMS = {"shorting_understood": "that the strategy goes short", "interval_liquidity_understood": "the strategy's redemption windows"}
 GATE_NOW = {product_gates.OPEN: "now opens", product_gates.BELOW: "is now below its minimum"}
 GATE_WAS = {product_gates.OPEN: "it opened", product_gates.BELOW: "it was below its minimum", product_gates.NEEDS: "no asset figure was on file"}
 TASK_SOURCE = "program_refresh"
@@ -152,6 +156,20 @@ def _words(value: Any, most: int, label: str) -> str | None:
     return text or None
 
 
+def _yes_no(value: Any, key: str) -> bool | None:
+    """One structured suitability item as given: yes, no, or not recorded (None)."""
+    if value in (None, ""):
+        return None
+    if isinstance(value, bool):
+        return value
+    said = str(value).strip().lower()
+    if said in ("true", "yes", "y", "1"):
+        return True
+    if said in ("false", "no", "n", "0"):
+        return False
+    raise ProgramError(f"{key} is yes or no, as the client's file shows it.")
+
+
 def _lines(raw: Any) -> list[dict]:
     """The lines as given, checked for shape: each a program, a status and why, and every program present."""
     if not isinstance(raw, list) or not raw:
@@ -180,6 +198,7 @@ def _lines(raw: Any) -> list[dict]:
         seen.add(mark)
         out.append({"program": program, "status": status, "reason": reason, "product": product, "symbol": symbol,
                     "derivative_statement": _words(item.get("derivative_statement"), 2000, "The derivative statement"),
+                    **{k: _yes_no(item.get(k), k) for k in SUITABILITY_ITEMS},
                     "quote_reference": _words(item.get("quote_reference"), 200, "A quote reference")})
     missing = [spec["label"] for key, spec in PROGRAMS.items() if key not in {l["program"] for l in out}]
     if missing:
@@ -207,6 +226,18 @@ async def _check_line(session: AsyncSession, firm: Firm, household_id: uuid.UUID
     if program == "sif" and line["status"] in STATEMENT_NEEDED and len(line["derivative_statement"] or "") < 10:
         raise ProgramError(f"A {label} that is {line['status']} needs the derivative statement for the suitability file, "
                            "in the adviser's words: SIF strategies use derivatives.")
+    if program != "sif" and any(line.get(k) is not None for k in SUITABILITY_ITEMS):
+        raise ProgramError(f"{label} takes no SIF suitability items: shorting and interval liquidity are a SIF's.")
+    if program == "sif" and line["status"] == "chosen":
+        missing = [k for k in SUITABILITY_ITEMS if line.get(k) is None]
+        if missing:
+            raise ProgramError(f"A {label} that is chosen needs the suitability items from the client's file, yes or no: "
+                               "shorting_understood and interval_liquidity_understood (not recorded: "
+                               + ", ".join(missing) + ").")
+        no = [said for k, said in SUITABILITY_ITEMS.items() if line.get(k) is False]
+        if no:
+            raise ProgramError(f"{label} cannot be chosen while the file says the client has not understood {' or '.join(no)}. "
+                               "Record it as shortlisted or deferred, with the reason.")
     if line["status"] != "chosen":
         return
     placing = execution(firm, program)
@@ -304,11 +335,14 @@ async def record(session: AsyncSession, firm_id: uuid.UUID, *, recorded_by: str,
     for position, line in enumerate(ready["lines"]):
         session.add(ProgramOption(firm_id=firm_id, selection_id=row.id, position=position, program=line["program"], status=line["status"],
                                   reason=line["reason"], product=line["product"], instrument_id=line["instrument_id"],
-                                  derivative_statement=line["derivative_statement"], quote_reference=line["quote_reference"]))
+                                  derivative_statement=line["derivative_statement"], quote_reference=line["quote_reference"],
+                                  shorting_understood=line["shorting_understood"],
+                                  interval_liquidity_understood=line["interval_liquidity_understood"]))
     await session.flush()
     await ledger.append_entry(session, firm_id=firm_id, event_type="program_selection_recorded", actor=recorded_by, content={
         "selection_id": str(row.id), "household_id": str(row.household_id), "version": row.version,
-        "programs": [{"program": l["program"], "status": l["status"]} for l in ready["lines"]]})
+        "programs": [{"program": l["program"], "status": l["status"]} for l in ready["lines"]],
+        "sif_suitability": [{"product": l["product"], **{k: l[k] for k in SUITABILITY_ITEMS}} for l in ready["lines"] if l["program"] == "sif"]})
     return await one(session, row.id, firm_id=firm_id)
 
 
@@ -332,6 +366,7 @@ async def _view(session: AsyncSession, row: ProgramSelection) -> dict:
     options = [{"id": str(o.id), "program": o.program, "program_label": PROGRAMS[o.program]["label"], "status": o.status, "reason": o.reason,
                 "product": o.product, "instrument_id": str(o.instrument_id) if o.instrument_id else None,
                 "symbol": symbols.get(o.instrument_id), "derivative_statement": o.derivative_statement,
+                "shorting_understood": o.shorting_understood, "interval_liquidity_understood": o.interval_liquidity_understood,
                 "quote_reference": o.quote_reference} for o in rows]
     return {"id": str(row.id), "household_id": str(row.household_id), "version": row.version, "decided_on": row.decided_on.isoformat(),
             "document": row.document, "assets": row.assets, "gates": row.gates, "standing": standing(options), "options": options,
@@ -371,12 +406,22 @@ async def for_household(session: AsyncSession, household_id: uuid.UUID, *, firm_
     assets, gates = await gates_today(session, firm, household.id)
     crossed = crossings(now["gates"], gates) if now and household.left_on is None else []
     programs = []
+    from app.aurea_core import manager_diligence
+
     for key, spec in PROGRAMS.items():
+        options = [dict(o) for o in now["options"] if o["program"] == key] if now else []
+        if key == "sif":
+            # B-537: the strategy's terms as its document states them, beside the suitability items. Today's reading, not the version's,
+            # so it sits on a copy and never on the version.
+            for o in options:
+                o["sif_terms"] = await manager_diligence.sif_terms(session, firm_id=firm.id,
+                                                                   instrument_id=uuid.UUID(o["instrument_id"]) if o["instrument_id"] else None,
+                                                                   product=o["product"])
         programs.append({
             "program": key, "label": spec["label"], "gate": gates.get(key),
             "gate_recorded": ((now or {}).get("gates") or {}).get(key, {}).get("state") if now else None,
             "execution": execution(firm, key), "standing": now["standing"].get(key) if now else None,
-            "options": [o for o in now["options"] if o["program"] == key] if now else [],
+            "options": options,
             "crossed": any(c["program"] == key for c in crossed)})
     return {**base, "applies": True, "assets": assets, "programs": programs, "current": now,
             "history": [{k: v[k] for k in ("id", "version", "decided_on", "standing", "recorded_by", "recorded_by_role")} for v in views],

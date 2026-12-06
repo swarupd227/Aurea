@@ -805,6 +805,12 @@ ALL: tuple[LawFigure, ...] = (
               "ASSUMED: research notes 'India market alignment for Astra', market_infrastructure_products.md section 3, which reports the SEBI circular of 27 Feb 2025 "
               "through secondary sources (TaxGuru, Groww), and sebi_intermediary_rules.md section 1; the circular's own text was not read", date(2026, 10, 31),
               applies_from=date(2025, 4, 1)),
+    LawFigure("in_sif_strategy_terms_rule", "A Specialised Investment Fund strategy states its category, its structure (open, interval or close ended), "
+              "when units are subscribed and redeemed, how far it may be short and its exit load: each is read from the strategy's own document, and no "
+              "limit for short exposure or exit load is held here", None, "rule",
+              "ASSUMED: research notes 'India market alignment for Astra', market_infrastructure_products.md section 3 (secondary sources only; it records "
+              "that the derivative limits and per-strategy redemption frequency were not confirmed) and L200-6 India edition (Dec 2026) section 4, a learning "
+              "document; no SEBI text on a strategy's limits was read", date(2026, 12, 6)),
     LawFigure("in_sif_derivative_statement_rule", "Specialised Investment Fund strategies use derivatives, and the client's suitability file says so", None, "rule",
               "ASSUMED: L200-3 India edition (Nov 2026) section 4, a learning document; no official text on the funds' derivative use was read", date(2026, 11, 28)),
     LawFigure("in_pms_twrr_rule", "A Portfolio Manager's performance is verified as a time-weighted rate of return in the format SEBI prescribes, not as "

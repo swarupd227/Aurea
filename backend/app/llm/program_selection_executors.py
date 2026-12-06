@@ -19,6 +19,10 @@ def _error(exc):
     return ExecutorError(str(exc))
 
 
+def _yn(value) -> str:
+    return "not recorded" if value is None else ("yes" if value else "no")
+
+
 def _said(view: dict) -> str:
     """One household's file in a sentence: where each program stands, and what has been crossed since."""
     from app.aurea_core import markets, program_selection as ps
@@ -112,6 +116,8 @@ class ProgramSelectionExecutors:
             for line in (l for l in r["lines"] if l["program"] == key):
                 parts.append(f"{ps.STATUS_TEXT[line['status']]}" + (f" ({line['product']})" if line["product"] else "") + f": {line['reason']}"
                              + (f". Derivative statement: {line['derivative_statement']}" if line["derivative_statement"] else "")
+                             + (f". Client understood shorting: {_yn(line['shorting_understood'])}; interval liquidity: "
+                                f"{_yn(line['interval_liquidity_understood'])}" if line["program"] == "sif" else "")
                              + (f". Quote: {line['quote_reference']}" if line["quote_reference"] else ""))
             gate = r["gates"].get(key)
             if gate:

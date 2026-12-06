@@ -73,6 +73,21 @@ export function ProgramLadder({ view }: { view: any }) {
                         <span className="chip text-warn">derivatives</span><span className="text-ink-muted">{o.derivative_statement}</span>
                       </div>
                     )}
+                    {p.program === "sif" && (
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5" data-testid="program-sif-suitability">
+                        {[["shorting_understood", "shorting understood"], ["interval_liquidity_understood", "interval liquidity understood"]].map(([k, label]) => (
+                          <span key={k} className={`chip ${o[k] === true ? "text-ok" : o[k] === false ? "text-crit" : "text-warn"}`} data-testid={`program-sif-${k}`}>
+                            {label}: {o[k] === true ? "yes" : o[k] === false ? "no" : "not recorded"}
+                          </span>
+                        ))}
+                        {o.sif_terms?.state === "on_file" ? (
+                          <span className="chip text-ink-muted" data-testid="program-sif-terms"
+                            title={o.sif_terms.groups.flatMap((g: any) => g.terms.map((t: any) => `${t.label}: ${t.said}`)).join("; ")}>
+                            {o.sif_terms.manager}: terms on file{o.sif_terms.structure ? `, ${o.sif_terms.structure.replace(/_/g, " ")}` : ""}
+                          </span>
+                        ) : <span className="chip text-warn" data-testid="program-sif-terms">SIF terms not on file</span>}
+                      </div>
+                    )}
                   </div>
                 ))}
               </td>

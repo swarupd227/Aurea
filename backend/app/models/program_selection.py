@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 from datetime import date
 
-from sqlalchemy import JSON, Date, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -58,5 +58,9 @@ class ProgramOption(Base):
     instrument_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("instrument.id", ondelete="SET NULL"), nullable=True)
     # SIF strategies use derivatives, and the suitability file says so, in the adviser's words.
     derivative_statement: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # A SIF line's structured suitability items (B-537), as the adviser records them from the client's file: the client understood
+    # that the strategy goes short, and that an interval or closed structure redeems only in its windows. None is not recorded.
+    shorting_understood: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    interval_liquidity_understood: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     # Where the provider's cost quote is, if one is on file. Nothing is read from it here.
     quote_reference: Mapped[str | None] = mapped_column(String(200), nullable=True)

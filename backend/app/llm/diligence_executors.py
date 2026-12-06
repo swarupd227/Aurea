@@ -75,7 +75,7 @@ def product_summary(v: dict) -> str:
         said.append("No terms on file: not assessed.")
     else:
         said.append("Checks: " + "; ".join(f"{c['label']}: {c['state_label'].lower()} ({c['detail']})" for c in v["checks"]) + ".")
-        if v["kind"] == "aif":
+        if v["kind"] in ("aif", "sif"):
             said.append("Memorandum terms: " + " ".join(
                 f"{g['label']}: " + (", ".join(f"{t['label'].lower()} {t['said']}" for t in g["terms"]) if g["terms"] else "not on file")
                 + "." for g in v["groups"] if g["group"] != "fees"))
