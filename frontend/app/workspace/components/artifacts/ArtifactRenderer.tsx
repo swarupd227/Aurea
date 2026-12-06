@@ -43,6 +43,7 @@ import { MarketHolidaysCard } from "./MarketHolidaysCard";
 import { CareFundingChips, ProtectionCard } from "./ProtectionCard";
 import { HealthCoverCard, PolicyValuesCard } from "./HealthCoverCard";
 import { InsuranceFactsCard } from "./InsuranceFactsCard";
+import { UnbundlingCard } from "./UnbundlingCard";
 import { AdviceFileCard } from "./AdviceFileCard";
 import { ProgramSelectionCard } from "./ProgramSelectionCard";
 import { ProgramCostsCard } from "./ProgramCostsCard";
@@ -380,6 +381,11 @@ export function artifactCard(artifact: Artifact) {
       case "record_commercial_annuity":
         if (artifact.result?.quoted_rate == null) return null;
         return <InsuranceFactsCard result={artifact.result as any} />;
+      case "read_unbundling_comparison":
+      case "record_unbundling_comparison":
+        // A policy against a term policy plus a fund, on the adviser's stated figures (B-539).
+        if (typeof artifact.result?.applies !== "boolean") return null;
+        return <UnbundlingCard result={artifact.result as any} />;
       case "read_risk_profiles":
         if (!Array.isArray(artifact.result?.households) && !Array.isArray(artifact.result?.mandates)) return null;
         return <RiskProfileCard result={artifact.result as any} />;

@@ -379,6 +379,8 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "read_insurance_facts":
     case "record_claim_ratio":
     case "record_commercial_annuity":
+    case "read_unbundling_comparison":
+    case "record_unbundling_comparison":
       return onClient("/studio/protection");
     case "read_risk_profiles":
     case "decide_risk_profile":

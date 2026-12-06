@@ -181,3 +181,5 @@ from app.models import savings_checks  # noqa: F401,E402
 from app.models import wrapper_comparison  # noqa: F401,E402
 # A REIT or InvIT distribution split into its components (B-541).
 from app.models import bonds  # noqa: F401,E402
+# A ULIP or endowment against a term policy plus a fund, on the adviser's stated figures (B-539).
+from app.models import unbundling  # noqa: F401,E402

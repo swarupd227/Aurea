@@ -236,6 +236,10 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
                                               if r.get("household") else []),
     "record_wrapper_comparison": lambda i, r: [("read_program_selection", f"Show the program selection on file for {_the(r['household'])}.")]
                                                if r.get("household") else [],
+    # India's unbundling comparison (B-539).
+    "read_unbundling_comparison": lambda i, r: ([("read_sips", f"Show the SIPs running for {_the(r['household'])}.")] if r.get("household") else []),
+    "record_unbundling_comparison": lambda i, r: ([("read_policy_values", f"Show the policy values on file for {_the(r['household'])}.")]
+                                                  if r.get("household") else []),
     "read_model": lambda i, r: [("read_assumption_set", "Show me the planning assumptions and their vintage.")],
     # Model-change campaigns (B-437).
     "read_model_campaign": lambda i, r: ([("read_construction_scoreboard", "Show the consent-to-execution measure.")]
