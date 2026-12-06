@@ -86,6 +86,8 @@ export function SavingsRows({ data }: { data: any }) {
           {h.exit_split && <span className="chip tabular-nums text-ink-muted" title={h.exit_split.basis}>60% {money(h.exit_split.lump_sum, h.currency)} · 40% annuity</span>}
           {h.fmc && <span className={`chip tabular-nums ${h.fmc.over_cap ? "text-crit" : "text-ink-muted"}`} title="Fund management charge against the cap">FMC {h.fmc.stated}% / cap {h.fmc.cap}%</span>}
           {h.redeems_exempt && <span className="chip text-ok" title="A gain on redemption at maturity is exempt for an individual">Exempt at maturity</span>}
+          {h.outside_securities_regulation && <span className="chip text-warn" data-testid="gold-outside-securities" title="Not a security: no regulator's investor protection of a fund or a bond. The statement's value; grams are not priced here">Outside securities regulation</span>}
+          {h.details?.grams != null && (h.kind === "digital_gold" || h.kind === "physical_gold") && <span className="chip tabular-nums text-ink-muted" title="As the document shows it">{h.details.grams} g</span>}
           {h.new_issues && <span className="chip text-warn" title={h.new_issues}>New issues discontinued</span>}
         </div>
       ))}

@@ -539,6 +539,10 @@ ALL: tuple[LawFigure, ...] = (
               "new issuance has been discontinued", None, "rule",
               "ASSUMED: the Sovereign Gold Bond Scheme and the Income-tax Act's exemption on redemption, as understood; the L100 India edition (section 7) says fresh issuance "
               "has been discontinued and to verify current status; neither was re-read", date(2026, 11, 25)),
+    LawFigure("in_gold_outside_securities", "Digital gold and physical gold are not securities: they sit outside securities regulation, with no regulator's investor protection of a fund or a bond",
+              None, "rule",
+              "ASSUMED, unreviewed until counsel records an opinion: SEBI's statement that digital gold is not a security it regulates, as understood, and the L100 India edition "
+              "(Nov 2026) section 7; not re-read. A gold ETF, a gold fund and a Sovereign Gold Bond are securities and are not covered by this", date(2026, 12, 6)),
     LawFigure("in_ulip_lock_in_years", "A unit-linked insurance policy is locked in for this many years", 5, "count",
               "IRDAI regulations on linked insurance products, as understood and as named in the L100 India edition section 7 (insurance products); not re-read", date(2026, 11, 25)),
     LawFigure("in_ulip_fmc_cap", "A unit-linked insurance policy: the fund management charge is at most this share of the fund a year", 0.0135, "rate",

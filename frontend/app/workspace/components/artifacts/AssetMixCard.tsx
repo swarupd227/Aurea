@@ -22,6 +22,7 @@ export interface AssetMix {
   as_of: string;
   totals: { assets: number; financial: number; not_financial: number; unclassified: number };
   classes: (Amounts & { key: string; label: string; subs: (Amounts & { key: string | null; label: string })[] })[];
+  outside_securities?: { amount: number; share_of_assets: number | null; parts: { key: string; label: string; amount: number }[] };
   debt_credit: { key: string; label: string; amount: number; share_of_debt: number }[];
   unclassified: { key: string; name: string; symbol: string | null; owner: string | null; amount: number; why: string; why_label: string; financial: boolean }[];
   not_converted: { name: string; amount: number; currency: string }[];
@@ -77,6 +78,15 @@ export function AssetMixBody({ mix }: { mix: AssetMix }) {
           </tbody>
         </table>
       </div>
+      {(mix.outside_securities?.parts.length ?? 0) > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-border-soft px-3 py-2" data-testid="asset-mix-outside-securities">
+          <span className="tile-label">Outside securities regulation</span>
+          {mix.outside_securities!.parts.map((p) => (
+            <span key={p.key} className="chip tabular-nums text-warn" title="Not a security: no regulator's investor protection of a fund or a bond">{p.label} {money(p.amount, ccy)}</span>
+          ))}
+          <span className="chip tabular-nums text-ink-muted">{pct(mix.outside_securities!.share_of_assets)} of all</span>
+        </div>
+      )}
       {mix.debt_credit.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 border-t border-border-soft px-3 py-2" data-testid="asset-mix-credit">
           <span className="tile-label">Debt by rating</span>

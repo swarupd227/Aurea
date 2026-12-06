@@ -48,9 +48,14 @@ KINDS: dict[str, dict] = {
     "mld": {"label": "Market-linked debenture", "asset_class": "fixed_income", "rules": ["in_mld_rule"], "administered": False, "details": ["issuer"]},
     "reit_invit": {"label": "REIT or InvIT units", "asset_class": "property", "rules": ["in_reit_invit_rule"], "administered": False, "details": []},
     "sgb": {"label": "Sovereign Gold Bond", "asset_class": "commodity", "rules": ["in_sgb_rule"], "administered": False, "details": ["grams", "series"]},
+    "digital_gold": {"label": "Digital gold", "asset_class": "commodity", "rules": ["in_gold_outside_securities"], "administered": False,
+                     "details": ["grams", "platform"]},
+    "physical_gold": {"label": "Physical gold", "asset_class": "commodity", "rules": ["in_gold_outside_securities"], "administered": False,
+                      "details": ["grams", "form", "custody"]},
     "ulip": {"label": "Unit-linked insurance policy", "asset_class": "multi_asset", "rules": ["in_ulip_lock_in_years", "in_ulip_fmc_cap"], "administered": False,
              "details": ["started_on", "annual_premium", "fund_management_charge", "charges_note"]},
 }
+OUTSIDE_SECURITIES = frozenset({"digital_gold", "physical_gold"})
 LISTED_TAX = {"listed_bond": "Other listed: short-term at slab, long-term at 12.5% without the exemption (tax_india_full)",
               "g_sec": "Interest at slab; a gain on a sale is other listed (tax_india_full)",
               "sgb": "Sold on the exchange: other listed (tax_india_full); redeemed at maturity: exempt for an individual (in_sgb_rule)",
@@ -127,6 +132,13 @@ async def prepare(session: AsyncSession, firm: Firm, role, *, household_id, kind
             raise SavingsError("The rate is a percentage a year, between 0 and 30, as the statement states it.")
     matures = _day(maturity_on, "the maturity day")
     extra = {key: v for key, v in (details or {}).items() if key in KINDS[k]["details"] and v not in (None, "")}
+    if "grams" in extra and k in OUTSIDE_SECURITIES:
+        try:
+            extra["grams"] = float(str(extra["grams"]).replace("g", "").strip())
+        except ValueError:
+            raise SavingsError("The grams are a number, as the statement or receipt shows them.")
+        if extra["grams"] <= 0:
+            raise SavingsError("The grams are more than nothing, as the statement or receipt shows them.")
     if k == "ulip" and "started_on" in extra:
         extra["started_on"] = _day(extra["started_on"], "the policy's start day").isoformat()
     if k == "ulip" and "fund_management_charge" in extra:
@@ -191,6 +203,10 @@ def _extras(kind: str, row: HeldAwayHolding, person: Person | None, today: date)
             out["lock_in_note"] = "Not assessed: the person's date of birth is not on file, so the day they reach 60 is not known."
         out["exit_split"] = {"lump_sum": round(value * NPS_LUMP, 2), "annuity": round(value * (1 - NPS_LUMP), 2), "share": NPS_LUMP,
                              "basis": "The rule's split of the corpus as the statement states it, before any growth to the day of exit."}
+    if kind in OUTSIDE_SECURITIES:
+        out["outside_securities_regulation"] = True
+        out["regulation_figure"] = "in_gold_outside_securities"
+        out["priced"] = False     # the value is the statement's; nothing here prices grams
     if kind == "sgb":
         out["new_issues"] = "discontinued: verify"
         if a.get("maturity_on"):
