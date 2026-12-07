@@ -120,6 +120,7 @@ export const VIEWS: View[] = [
 
   // Govern the agents
   { href: "/provenance", label: "Provenance", icon: ShieldCheck, roles: [C, B], intent: "govern", keywords: ["ledger", "audit", "decision record"] },
+  { href: "/studio/regulatory-changes", label: "Regulatory changes", icon: FileText, roles: [C, O, B], intent: "govern", market: "IN", keywords: ["circular", "sebi circular", "change tracking", "regulatory change", "unread", "procedure update", "amfi"] },
   { href: "/studio/incidents", label: "Incidents", icon: Siren, roles: [C, O, B], intent: "govern", market: "IN", keywords: ["outage", "cyber", "cert-in", "playbook", "drill", "change freeze", "six hour"] },
   { href: "/studio/anchor-map", label: "Anchor map", icon: Scale, roles: [C, B], intent: "govern", market: "IN", keywords: ["regulatory anchors", "construction rules", "law figures", "counsel status", "source"] },
   { href: "/studio/regulatory-countdown", label: "Regulatory countdown", icon: Timer, roles: [A, P, PT], intent: "govern", keywords: ["deadlines", "rules", "advance tax", "itr", "kyc review"] },
@@ -181,7 +182,7 @@ export const SECTIONS: Section[] = [
   { key: "insights", label: "Insights", icon: BarChart3, intent: "operate", members: [
     "/studio/analytics", "/studio/composites", "/studio/capacity", "/studio/construction", "/studio/models"] },
   { key: "compliance", label: "Compliance", icon: ShieldCheck, intent: "govern", members: [
-    "/provenance", "/studio/monitoring", "/studio/repapering", "/admin/regulatory", "/studio/anchor-map", "/studio/incidents"] },
+    "/provenance", "/studio/monitoring", "/studio/repapering", "/admin/regulatory", "/studio/anchor-map", "/studio/incidents", "/studio/regulatory-changes"] },
   { key: "agents", label: "Agents", icon: Workflow, intent: "govern", members: [
     "/studio/workforce", "/studio/agent-history", "/studio/skills"] },
   { key: "settings", label: "Settings", icon: Settings, intent: "configure", members: [

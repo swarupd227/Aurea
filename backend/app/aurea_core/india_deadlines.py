@@ -108,6 +108,11 @@ async def firm_items(session: AsyncSession, firm: Firm) -> dict:
     for d in await incidents.deadline_items(session, firm):
         items.append(_item(d["kind"], d["label"], d["due"], today, source=d["source"], assumed=d["assumed"], detail=d["detail"],
                            state=d["state"]))
+    # Open regulatory changes (B-560). Their tasks were raised when they were recorded, so the daily job raises none.
+    from app.aurea_core import regulatory_changes
+
+    for d in await regulatory_changes.deadline_items(session, firm):
+        items.append(_item("regulatory_change", d["label"], d["due"], today, source=d["source"], detail=d["detail"], state=d["state"]))
     held = {l.key for l in licences.held(firm)}
     for key, label, only in RULE_CHANGES:
         fig = law_figures.get(key, today)

@@ -144,6 +144,12 @@ async def _churning(s, firm):
     return await _latest(s, firm, AgentRun, AgentRun.created_at, "Reverse-churning run", AgentRun.agent_key == "reverse_churning")
 
 
+async def _regulatory_change(s, firm):
+    from app.models.regulatory_changes import RegulatoryChangeStep as R
+
+    return await _latest(s, firm, R, R.happened_on, "Change read, assessed or acted on", R.kind.in_(("read", "impact", "procedure")))
+
+
 SCREENING = Reader("Screening", _screening)
 LEDGER = Reader("Audit ledger", _decision)
 
@@ -165,6 +171,7 @@ READERS: dict[str, Reader] = {
     "in.pmla.screening": SCREENING,
     "in.pmla.monitoring": Reader("Transaction monitoring", _monitoring, roles=frozenset({UserRole.COMPLIANCE})),
     "in.records.decision_ledger": LEDGER,
+    "in.change.register": Reader("Regulatory change register", _regulatory_change),
     # The rows seeded for other markets that a module does evidence.
     "suitability.recommendation_review": Reader("Compliance checks", _check),
     "wash_sale.loss_harvest": Reader("Compliance checks", _check),

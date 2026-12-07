@@ -193,6 +193,11 @@ from app.api import incidents as incidents_api  # noqa: E402
 
 api_router.include_router(incidents_api.router)
 
+# The regulatory change register (B-560).
+from app.api import regulatory_changes as regulatory_changes_api  # noqa: E402
+
+api_router.include_router(regulatory_changes_api.router)
+
 # The transaction register (B-466).
 from app.api import txn_register as txn_register_api  # noqa: E402
 

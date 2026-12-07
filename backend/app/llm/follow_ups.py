@@ -182,6 +182,8 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
     "read_transaction_register": lambda i, r: [("read_trades", "Show me the trades and any settlement breaks."), ("read_sip_failures", "Which SIP instalments or debits have failed?")],
     "read_statement_files": lambda i, r: [("read_reconciliation", "What reconciliation breaks are open?"), ("read_trades", "Show me the trades and any settlement breaks.")],
     "read_market_holidays": lambda i, r: [("read_trades", "Show me the trades and when they settle."), ("read_mf_orders", "Which day's NAV would a fund order get if sent now?")],
+    "read_regulatory_changes": lambda i, r: [("read_governance", "Show counsel's review of each law figure."),
+                                             ("read_compliance_program", "Show me the compliance program and any open conflicts.")],
     "read_incidents": lambda i, r: [("read_errors", "What errors are on the register?"), ("read_governance", "Which governance policies are due for review?")],
     "read_errors": lambda i, r: [("read_reconciliation", "What reconciliation breaks are open?"), ("read_trades", "Show me the trades and any settlement breaks.")],
     "read_break_queue": lambda i, r: [("read_recon_certificate", "Show me the latest reconciliation certificate."), ("read_errors", "What errors are on the register?")],

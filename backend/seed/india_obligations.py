@@ -57,6 +57,8 @@ ROWS = [
      "Compliance closes or escalates each alert.", "per_event", "Alert decisions and report references."),
     ("in.records.decision_ledger", ANY, "Books and records of each advice decision (SEBI record keeping)", "Compliance Officer",
      "Each decision is written to a hash-chained ledger.", "per_event", "The ledger entry."),
+    ("in.change.register", ANY, "Regulatory changes read and turned into dated procedure updates", "Compliance Officer",
+     "Compliance records each change, who read it, its impact and the procedure updated.", "not_stated", "The change register."),
     ("in.channel.off_channel", ANY, "Advice given by phone or personal chat is recorded and kept", "Compliance Officer",
      "A person checks that advice given outside Astra is on record.", "not_stated", "The check, filed by the person."),
 ]
