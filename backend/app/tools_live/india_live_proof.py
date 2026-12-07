@@ -690,9 +690,18 @@ async def g_batch_b(P: Proof):
 
 @group
 async def g_batch_c(P: Proof):
+    from app.models.statement_files import StatementFile
+    from seed import india_statement_files
+
     async with P.section("Mutual fund orders: rail and NAV day", "operations"):
         r = await P.tool("operations", "read_mf_orders")
-        P.ok("Four fund orders carry a rail (nine where the statement files' five demonstration purchases are on the firm too), one NAV day differs from the rule and one is not assessed", "operations", (len(r["orders"]) in (4, 9), r["breaks"], r["not_assessed"]) == (True, 1, 1), (len(r["orders"]), r["breaks"], r["not_assessed"]))
+        # The statement files' five purchases are booked only where their three funds have a real NAV and ISIN (B-533), so
+        # whether the demonstration file is on the firm says how many orders carry a rail: never either number.
+        filed = (await P.session.execute(select(StatementFile.id).where(
+            StatementFile.firm_id == P.firm.id, StatementFile.imported_by == india_statement_files.BY).limit(1))).first() is not None
+        want = 4 + (len(india_statement_files.PURCHASES) if filed else 0)
+        P.ok(f"{want} fund orders carry a rail ({'with' if filed else 'without'} the demonstration statement file), one NAV day differs from the rule and one is not assessed",
+             "operations", (len(r["orders"]), r["breaks"], r["not_assessed"]) == (want, 1, 1), (len(r["orders"]), r["breaks"], r["not_assessed"]))
         d = pick(r["orders"], state="differs")
         # The seed has the registrar one business day late: three days on the calendar where the rule's day is a Friday, else one.
         # Which it is depends on the day the firm was seeded, so it is read from the order.
