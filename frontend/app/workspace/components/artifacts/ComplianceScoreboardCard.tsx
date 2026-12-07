@@ -6,7 +6,7 @@ const NONE = "not assessed";
 const SHOWN = 8;
 
 const tone = (cell: string) =>
-  cell === "Miss" ? "text-crit" : cell === "Pass" ? "text-ok" : cell === "Open" ? "text-warn" : cell === NONE ? "text-ink-muted" : "text-ink";
+  cell === "Miss" ? "text-crit" : cell === "Pass" ? "text-ok" : cell === "Open" ? "text-warn" : cell.toLowerCase() === NONE ? "text-warn" : "text-ink";
 
 const slug = (key: string) => key.replace(/_/g, "-");
 
@@ -23,7 +23,7 @@ function Figure({ f }: { f: any }) {
           <span className="ml-1.5 text-ink">{f.rate}%</span>
         </span>
       ) : (
-        <span className="chip text-ink-muted" title={f.missing} data-testid="compliance-score-not-assessed">{NONE}</span>
+        <span className="chip text-warn" title={f.missing} data-testid="compliance-score-not-assessed">{NONE}</span>
       )}
     </span>
   );
@@ -75,7 +75,7 @@ function Chips({ m }: { m: any }) {
 /** One measure in full, for the page. */
 export function ComplianceMetric({ m, link, limit = 100 }: { m: any; link?: React.ReactNode; limit?: number }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-surface" data-testid={`compliance-score-metric-${slug(m.key)}`}>
+    <div id={`compliance-${slug(m.key)}`} className="overflow-hidden rounded-lg border border-border bg-surface" data-testid={`compliance-score-metric-${slug(m.key)}`}>
       <div className="flex flex-wrap items-center gap-1.5 border-b border-border-soft px-3 py-2">
         <span className="mr-auto text-sm font-medium text-ink" title={m.definition}>{m.label}</span>
         {m.misses > 0 && <span className="chip tabular-nums text-crit">{m.misses} missed</span>}
@@ -92,7 +92,7 @@ export function ComplianceHead({ result }: { result: any }) {
   return (
     <>
       <span className="chip text-ink-muted">as of {result.as_of}</span>
-      <span className="chip tabular-nums text-ink-muted">{result.assessed} of {result.metrics.length} assessed</span>
+      <span className={`chip tabular-nums ${result.assessed < result.metrics.length ? "text-warn" : "text-ink-muted"}`}>{result.assessed} of {result.metrics.length} assessed</span>
       <span className="chip text-ink-muted" data-testid="compliance-score-no-target">no target recorded</span>
       {result.left_out?.length > 0 && (
         <span className="chip text-ink-muted" title={result.left_out.join(", ")} data-testid="compliance-score-left-out">

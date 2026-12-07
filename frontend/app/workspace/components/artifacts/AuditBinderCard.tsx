@@ -1,15 +1,18 @@
 "use client";
 
-const TONE: Record<string, string> = { gaps: "text-warn", none_listed: "text-ink", not_assessed: "text-ink-muted", not_applicable: "text-ink-muted" };
+import { who } from "@/lib/format";
+
+const gaps = (n: number) => `${n} ${n === 1 ? "gap" : "gaps"}`;
+const TONE: Record<string, string> = { gaps: "text-warn", none_listed: "text-ink", not_assessed: "text-warn", not_applicable: "text-ink-muted" };
 
 export function BinderHead({ b }: { b: any }) {
   return (
     <>
-      {b.frozen && <span className="chip tabular-nums text-info" title={`${b.frozen.frozen_by} · ${b.frozen.fingerprint}`}>{b.frozen.reference} · frozen {b.frozen.frozen_on}</span>}
+      {b.frozen && <span className="chip tabular-nums text-info" title={`${who(b.frozen.frozen_by)} · ${b.frozen.fingerprint}`}>{b.frozen.reference} · frozen {b.frozen.frozen_on}</span>}
       <span className="chip tabular-nums text-ink-muted">{b.period_from} to {b.period_to}</span>
       {b.audit && <span className="chip tabular-nums text-ink-muted">{b.audit}</span>}
-      <span className={`chip tabular-nums ${b.totals.gaps ? "text-warn" : "text-ink-muted"}`} data-testid="binder-gap-total">{b.totals.gaps} gaps</span>
-      {b.totals.not_assessed > 0 && <span className="chip tabular-nums text-ink-muted">{b.totals.not_assessed} not assessed</span>}
+      <span className={`chip tabular-nums ${b.totals.gaps ? "text-warn" : "text-ink-muted"}`} data-testid="binder-gap-total">{gaps(b.totals.gaps)}</span>
+      {b.totals.not_assessed > 0 && <span className="chip tabular-nums text-warn">{b.totals.not_assessed} not assessed</span>}
     </>
   );
 }
@@ -25,7 +28,7 @@ export function BinderSection({ s, readOn }: { s: any; readOn: string }) {
         {s.compliance_only && <span className="chip text-ink-muted">compliance only</span>}
         {s.figures.map((f: any) => <span key={f.label} className="chip tabular-nums text-ink-muted">{f.label} {f.value}</span>)}
         <span className="chip text-ink-muted">{s.basis === "period" ? "period" : `as of ${readOn}`}</span>
-        <span className={`chip tabular-nums ${TONE[s.state]}`} data-testid="binder-state">{s.gap_count ? `${s.gap_count} gaps` : s.state_label}</span>
+        <span className={`chip tabular-nums ${TONE[s.state]}`} data-testid="binder-state">{s.gap_count ? gaps(s.gap_count) : s.state_label}</span>
       </summary>
       {s.gaps.length > 0 && (
         <table className="mt-2 w-full text-xs">
@@ -61,8 +64,11 @@ export function BinderSections({ b }: { b: any }) {
 export function AuditBinderCard({ result }: { result: any }) {
   if (!result.applies) return null;
   return (
-    <div className="overflow-hidden rounded-xl border border-border-soft" data-testid="audit-binder-card">
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-border-soft px-3 py-2"><BinderHead b={result} /></div>
+    <div className="overflow-hidden rounded-lg border border-border bg-surface" data-testid="audit-binder-card">
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-border-soft px-3 py-2">
+        <span className="mr-auto text-sm font-medium text-ink">Audit binder</span>
+        <BinderHead b={result} />
+      </div>
       <BinderSections b={result} />
     </div>
   );
