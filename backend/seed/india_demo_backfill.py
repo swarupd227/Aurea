@@ -106,6 +106,10 @@ The products shelf (B-553, `seed/india_products.py`): tiers, an approval memo, a
 loan and scheme facts for the L200-6 features, every one an invented demonstration record, added only where nothing is on file.
 It writes no holding, cash, lot, price or NAV.
 
+The mock audit (B-576, `seed/india_compliance.py`): a risk profile past its refresh date, a recommendation with an uncited
+product, a second page with the old disclosure block, a day-19 SCORES response, an internal review with its findings and
+frozen binder, each invented and labelled, added once.
+
 Run: python -m seed.india_demo_backfill
 """
 from __future__ import annotations
@@ -435,6 +439,12 @@ async def main() -> None:
         products_skipped: list[str] = []
         products_rows = await india_products.add(s, firm, products_skipped)
         await s.commit()
+        # B-576, after every register above and the price sync: the mock audit, which reads them. It writes no holding, cash or lot.
+        from seed import india_compliance
+
+        audit_skipped: list[str] = []
+        audit_rows = await india_compliance.add(s, firm, audit_skipped)
+        await s.commit()
         # B-448, on today's prices: the first sighting of each mandate outside a band, which the worker then keeps. A second run
         # the same day opens nothing.
         from app.aurea_core import construction_scoreboard
@@ -467,6 +477,9 @@ async def main() -> None:
         print(f"SKIPPED. {line}")
     print(f"Products shelf demonstration: {products_rows} demonstration record(s) added.")
     for line in products_skipped:
+        print(f"SKIPPED. {line}")
+    print(f"Mock audit demonstration: {audit_rows} invented demonstration record(s) added.")
+    for line in audit_skipped:
         print(f"SKIPPED. {line}")
     print(f"Obligations grid and conflicts inventory: {obligation_rows} row(s) added or marked inactive.")
     print(f"Risk profile refresh cycle: {refresh_rows} demonstration record(s) added.")
