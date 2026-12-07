@@ -25,7 +25,7 @@ from typing import Any
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import consents, firm_time, law_figures, licences, markets, pre_advice, profile_refresh
+from app.aurea_core import advice_citations, consents, firm_time, law_figures, licences, markets, pre_advice, profile_refresh
 from app.models.advice_audit import AdviceAudit, AdviceAuditResult
 from app.models.advice_file import AdviceOutcome, AdviceRecommendation
 from app.models.billing import Invoice
@@ -40,7 +40,8 @@ ADVISER = pre_advice.ADVISER
 RECORDERS = ("compliance",)
 READERS = ("adviser", "paraplanner", "portfolio_team", "compliance", "branch_leader")
 ITEMS = {"risk_profile": "Risk profile", "suitability": "Suitability", "alternatives": "Alternatives",
-         "client_decision": "Client's decision", "paperwork": "Paperwork before advice", "disclosure": "Disclosure",
+         "product_facts": "Product facts", "client_decision": "Client's decision", "paperwork": "Paperwork before advice",
+         "disclosure": "Disclosure",
          "other": "Other"}
 OUTCOMES = ("met", "finding")
 DEFAULT_SAMPLE = 5
@@ -287,6 +288,7 @@ async def _checks(session: AsyncSession, firm: Firm, rec: AdviceRecommendation, 
             "risk_profile": ("not_kept" if not basis else "not_on_file" if basis["status"] != "on_file" else basis["indicated"]),
             "consented_when_advised": bool(basis and basis.get("consent")),
             "alternatives": len(rec.alternatives or []),
+            "product_facts": advice_citations.state(rec.product_citations),
             "decision": last.status if last else None, "evidence_kind": last.evidence_kind if last else None,
             "paperwork_today": "not_applicable" if gate is None else "complete" if gate["met"] else "incomplete"}
 

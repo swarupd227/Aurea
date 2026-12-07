@@ -16,7 +16,8 @@ ADVICE_RECORDERS = frozenset({UserRole.ADVISER, UserRole.PARAPLANNER})
 ADVICE_READERS = frozenset({UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE, UserRole.BRANCH_LEADER})
 ADVICE_TOOLS = ("read_advice_file", "record_recommendation", "record_advice_outcome")
 _RECOMMENDATION_TERMS = ("household_id", "category", "recommendation", "facts", "alternatives", "decision", "evidence_kind", "evidence",
-                         "decided_on", "owner", "due_on", "revisit_on", "person_id", "recommended_on", "data_as_of")
+                         "decided_on", "owner", "due_on", "revisit_on", "person_id", "recommended_on", "data_as_of",
+                         "product_records")
 _OUTCOME_TERMS = ("recommendation_id", "status", "evidence_kind", "evidence", "happened_on", "revisit_on")
 
 
@@ -41,6 +42,12 @@ def _rests_on(row: dict) -> str:
     from app.aurea_core import advice_practice
 
     return f" Risk profile it rests on: {advice_practice.basis_text(row.get('risk_basis'))}."
+
+
+def _cites(row: dict) -> str:
+    from app.aurea_core import advice_citations
+
+    return f" Product records cited: {advice_citations.text(row.get('product_citations'))}."
 
 
 class AdviceFileExecutors:
@@ -99,7 +106,7 @@ class AdviceFileExecutors:
             raise _error(exc)
         row["message"] = (f"{row['household']}: {advice_file.CATEGORY_TEXT[row['category']].lower()} recommendation on file, "
                           f"{row['status']}, owned by {row['owner'] or 'nobody yet'}, against assumption version {row['assumption_version']}. "
-                          f"{_rests_on(row)} Nothing was sent to the client.")
+                          f"{_rests_on(row)}{_cites(row)} Nothing was sent to the client.")
         return row
 
     async def record_advice_outcome(self, inputs: dict[str, Any]) -> dict[str, Any]:
@@ -118,7 +125,7 @@ class AdviceFileExecutors:
 
     async def _advice_preview(self, tool_key: str, inputs: dict[str, Any]) -> list[tuple[str, Any]]:
         """What the Confirm card names, refused for the reasons recording it would be refused."""
-        from app.aurea_core import advice_file, advice_practice, firm_time
+        from app.aurea_core import advice_citations, advice_file, advice_practice, firm_time
 
         self._advice_may(ADVICE_RECORDERS, advice_file.REFUSED_ROLE)
         spoken = lambda d: firm_time.spoken(d) if d else None  # noqa: E731
@@ -129,6 +136,7 @@ class AdviceFileExecutors:
                 return [("Client", r["household"].name + (f" · {r['person'].full_name}" if r["person"] else "")),
                         ("Type", advice_file.CATEGORY_TEXT[r["category"]]), ("Recommended", r["recommendation"]),
                         ("Rested on", f"{r['facts']} (as of {spoken(r['data_as_of'])})"),
+                        ("Product records cited", advice_citations.text(r["product_citations"])),
                         ("Assumption version", r["assumption_version"]),
                         ("Risk profile it rests on", advice_practice.basis_text(r["risk_basis"])),
                         ("Kept", f"At least {r['retention']['years']} years (assumed, not reviewed)" if r["retention"] else None),

@@ -17,6 +17,8 @@ not on file here is not counted, which does not mean no advice was given.
 On India's adviser track (B-399) a new recommendation is refused while the client's pre-advice paperwork is incomplete,
 with the reason a book-moving approval gives (pre_advice.py); what became of one already on file is a fact and is always
 recordable. Each record keeps the risk profile it rested on, and shows how long it is kept (advice_practice.py).
+
+It also keeps the research and product records the adviser says it relies on, frozen as read (B-564, advice_citations.py).
 """
 from __future__ import annotations
 
@@ -27,7 +29,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import advice_practice, firm_time, pre_advice
+from app.aurea_core import advice_citations, advice_practice, firm_time, pre_advice
 from app.models.advice_file import ADVICE_CATEGORIES, ADVICE_STATUSES, EVIDENCE_KINDS, AdviceOutcome, AdviceRecommendation
 from app.models.graph import Household, Person
 from app.models.identity import User
@@ -160,7 +162,7 @@ async def prepare_recommendation(
     session: AsyncSession, firm_id: uuid.UUID, *, role: str | None, household_id: Any, category: Any, recommendation: Any,
     facts: Any, alternatives: Any, decision: Any = None, evidence_kind: Any = None, evidence: Any = None, decided_on: Any = None,
     owner: Any = None, due_on: Any = None, revisit_on: Any = None, person_id: Any = None, recommended_on: Any = None,
-    data_as_of: Any = None, by_user: uuid.UUID | None = None,
+    data_as_of: Any = None, by_user: uuid.UUID | None = None, product_records: Any = None,
 ) -> dict:
     """Everything recording would refuse, refused without writing, and what would be recorded."""
     _may_record(role)
@@ -202,6 +204,10 @@ async def prepare_recommendation(
         decided = made_on
     elif decided < made_on or decided > today:
         raise AdviceError("The client decided on or after the day it was made, and not after today.")
+    try:
+        citations = await advice_citations.prepare(session, firm_id, product_records, on=made_on)
+    except advice_citations.CitationError as exc:
+        raise AdviceError(str(exc))
     return {
         "household": household, "person": person, "category": kind,
         "recommendation": _text(recommendation, "what was recommended", 10),
@@ -211,7 +217,7 @@ async def prepare_recommendation(
         "owner": await _owner(session, firm_id, owner, household.id, by_user),
         "assumption_version": await assumption_version_of(session, firm_id), "today": today,
         "risk_basis": await advice_practice.risk_basis(session, firm, household.id, person.id if person else None, made_on),
-        "retention": advice_practice.retention(firm),
+        "retention": advice_practice.retention(firm), "product_citations": citations,
     }
 
 
@@ -225,7 +231,7 @@ async def record_recommendation(session: AsyncSession, firm_id: uuid.UUID, *, re
         data_as_of=ready["data_as_of"], assumption_version=ready["assumption_version"], alternatives=ready["alternatives"],
         recommended_on=ready["recommended_on"], owner_id=ready["owner"].id if ready["owner"] else None,
         due_on=ready["due_on"], revisit_on=ready["revisit_on"], recorded_by=recorded_by, recorded_by_role=str(role),
-        risk_basis=ready["risk_basis"])
+        risk_basis=ready["risk_basis"], product_citations=ready["product_citations"])
     session.add(row)
     await session.flush()
     session.add(AdviceOutcome(firm_id=firm_id, recommendation_id=row.id, seq=1, status=ready["status"],
@@ -234,7 +240,10 @@ async def record_recommendation(session: AsyncSession, firm_id: uuid.UUID, *, re
     await session.flush()
     await ledger.append_entry(session, firm_id=firm_id, event_type="advice_recommended", actor=recorded_by, content={
         "recommendation_id": str(row.id), "household_id": str(row.household_id), "category": row.category,
-        "status": ready["status"], "assumption_version": row.assumption_version})
+        "status": ready["status"], "assumption_version": row.assumption_version,
+        "product_facts": advice_citations.state(row.product_citations),
+        "cited": [{"symbol": p["symbol"], "records": [{"kind": r["kind"], "record_ids": r["record_ids"]} for r in p["records"]]}
+                  for p in row.product_citations or []]})
     return await one(session, row.id, firm_id=firm_id)
 
 
@@ -308,6 +317,7 @@ def _view(rec: AdviceRecommendation, history: list[AdviceOutcome], names: dict, 
         "revisit_due": now.status in ("open", "declined") and revisit is not None and revisit <= today,
         "recorded_by": rec.recorded_by, "recorded_by_role": rec.recorded_by_role,
         "risk_basis": rec.risk_basis,
+        "product_citations": rec.product_citations, "product_facts": advice_citations.state(rec.product_citations),
         # Kept at least until then, counted from the record's latest entry, where a retention period applies. Nothing is deleted after it.
         "keep_until": advice_practice.keep_until(max(rec.recommended_on, now.happened_on), years).isoformat() if years else None,
         "history": [{"seq": o.seq, "status": o.status, "happened_on": o.happened_on.isoformat(), "evidence_kind": o.evidence_kind,
