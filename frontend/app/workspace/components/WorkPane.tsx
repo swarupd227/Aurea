@@ -37,6 +37,7 @@ import { TaxDocumentsView, TradesView } from "@/components/views/TradesView";
 import { ErrorRegisterView } from "@/components/views/ErrorRegisterView";
 import { IncidentsView } from "@/components/views/IncidentsView";
 import { AuditFindingsView } from "@/components/views/AuditFindingsView";
+import { RegulatoryChangesView } from "@/components/views/RegulatoryChangesView";
 import { AmlReviewsView } from "@/components/views/AmlReviewsView";
 import { ConsentsView } from "@/components/views/ConsentsView";
 import { DocumentMatrixView } from "@/components/views/DocumentMatrixView";
@@ -199,6 +200,8 @@ function ViewBody({ pane }: { pane: PaneMatch }) {
       return <TradesView household={pane.query.household ?? null} />;
     case "errors":
       return <ErrorRegisterView />;
+    case "regulatory_changes":
+      return <RegulatoryChangesView />;
     case "incidents":
       return <IncidentsView />;
     case "audits":

@@ -375,6 +375,10 @@ async def main() -> None:
         from seed import india_risk_refresh
 
         refresh_rows = await india_risk_refresh.add(s, firm)
+        # B-560: invented, labelled regulatory changes where the register is empty.
+        from seed import india_regulatory_changes
+
+        change_rows = await india_regulatory_changes.add(s, firm)
         await s.commit()
         from app.conduit.service import sync_market_data
         priced = await sync_market_data(s, firm.id)
@@ -439,6 +443,7 @@ async def main() -> None:
         print(f"SKIPPED. {line}")
     print(f"Obligations grid and conflicts inventory: {obligation_rows} row(s) added or marked inactive.")
     print(f"Risk profile refresh cycle: {refresh_rows} demonstration record(s) added.")
+    print(f"Regulatory change register: {change_rows} invented demonstration entr(ies) added.")
     print(f"Fee-debit authority: {fee_authorities} demonstration record(s) added.")
     print("Quarter close demonstration: " + ", ".join(f"{n} {k}" for k, n in close_rows.items()) + " record(s) added.")
     for line in close_skipped:
