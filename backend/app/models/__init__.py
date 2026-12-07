@@ -208,3 +208,5 @@ from app.models import pmla_supervision  # noqa: F401,E402
 from app.models import segregation_control  # noqa: F401,E402
 # A frozen audit binder (B-562).
 from app.models import audit_binder  # noqa: F401,E402
+# A distributor's ARN and each person's EUIN (B-569).
+from app.models import distributor_numbers  # noqa: F401,E402

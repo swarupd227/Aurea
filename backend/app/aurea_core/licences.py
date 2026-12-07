@@ -173,7 +173,10 @@ async def _india_pack(session: AsyncSession, firm) -> dict:
         # A household's capped bill reads over an accredited investor's exempt one (B-291): the cap is what the page is about.
         if e.get("fee_cap") and not e["fee_cap"].get("earlier_year") and (e["household_id"] not in caps or (caps[e["household_id"]].get("exempt") and not e["fee_cap"].get("exempt"))):
             caps[e["household_id"]] = {"household_id": e["household_id"], "household": e["household_name"], **e["fee_cap"]}
-    return {"pre_advice": await pre_advice.for_firm(session, firm),
+    from app.aurea_core import distributor_numbers
+
+    return {"distributor_numbers": await distributor_numbers.overview(session, firm),   # B-569
+            "pre_advice": await pre_advice.for_firm(session, firm),
             "fee_caps": sorted(caps.values(), key=lambda c: c["household"] or ""),
             "calendar": await compliance_calendar.overview(session, firm),
             "residency": await residency.overview(session, firm), "guardians": await guardianship.overview(session, firm),

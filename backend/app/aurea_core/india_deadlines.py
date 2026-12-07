@@ -102,6 +102,12 @@ async def firm_items(session: AsyncSession, firm: Firm) -> dict:
         items.append(_item("certification", label, due, today, source=adviser_certification.CITATION, detail=detail,
                            state="overdue" if cstate == "expired" else "due_soon" if cstate == "due_soon" else "not_dated",
                            extra={"remind_within": adviser_certification.DUE_WITHIN}))
+    # The distributor's ARN and each person's EUIN due, run out or stopped (B-569).
+    from app.aurea_core import distributor_numbers
+
+    for d in await distributor_numbers.deadline_items(session, firm):
+        items.append(_item("distributor_number", d["label"], d["due"], today, source=d["source"], state=d["state"],
+                           extra={"remind_within": distributor_numbers.DUE_WITHIN}))
     # Incidents, playbooks, drills and freeze windows (B-477).
     from app.aurea_core import incidents
 

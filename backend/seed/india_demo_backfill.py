@@ -217,6 +217,9 @@ async def main() -> None:
         from seed import india_rem_e
 
         rem_e = await india_rem_e.add(s, firm)
+        from seed import india_distributor_numbers
+
+        distributor_rows = await india_distributor_numbers.add(s, firm)      # B-569, after the group entities
 
         from seed import india_rem_d
 
@@ -470,6 +473,7 @@ async def main() -> None:
     print(f"Regulatory change register: {change_rows} invented demonstration entr(ies) added.")
     print(f"Capacity register: {capacity_rows} demonstration record(s) added.")
     print(f"Association register: {association_rows} invented demonstration entr(ies) added.")
+    print(f"Distributor numbers: {distributor_rows} invented demonstration record(s) added.")
     print(f"Advertisement library: {ad_rows} invented demonstration record(s) added.")
     print(f"AML supervision: {supervision_rows} invented demonstration record(s) added.")
     print(f"Segregation control: {control.get('exceptions', 0)} exception(s), {control['raised']} task(s) raised.")

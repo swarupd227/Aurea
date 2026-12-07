@@ -1150,6 +1150,19 @@ class CertificationIn(BaseModel):
     status: str = "valid"
 
 
+class DistributorNumberIn(BaseModel):
+    kind: str
+    number: str
+    valid_from: date
+    valid_to: date
+    document: str
+    holder: str | None = None
+    user_id: uuid.UUID | None = None
+    arn: str | None = None
+    status: str = "valid"
+    status_on: date | None = None
+
+
 class AdSubmitIn(BaseModel):
     title: str
     text: str
@@ -1248,6 +1261,26 @@ async def record_certification(body: CertificationIn, user: User = ReaderDep, fi
     try:
         result = await ac.record(db, firm, user.role, by=user.email, **body.model_dump())
     except ac.CertificationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    await db.commit()
+    return result
+
+
+@router.get("/distributor-numbers")
+async def distributor_numbers_view(user: User = ReaderDep, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+    from app.aurea_core import distributor_numbers as dn
+
+    return {**await dn.overview(db, firm), "can_record": user.role in dn.RECORDERS}
+
+
+@router.post("/distributor-numbers")
+async def record_distributor_number(body: DistributorNumberIn, user: User = ReaderDep, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+    """The tool record_distributor_number behind its Confirm card is the same action."""
+    from app.aurea_core import distributor_numbers as dn
+
+    try:
+        result = await dn.record(db, firm, user.role, by=user.email, **body.model_dump())
+    except dn.NumberError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     await db.commit()
     return result

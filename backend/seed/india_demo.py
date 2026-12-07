@@ -431,6 +431,9 @@ async def build(s, *, quotes: dict | None = None) -> Firm:
     from seed import india_rem_e
 
     await india_rem_e.add(s, firm)
+    from seed import india_distributor_numbers
+
+    await india_distributor_numbers.add(s, firm)      # B-569
 
     from seed import india_rem_d
 

@@ -21,8 +21,8 @@ Whether a group company earns trail from an advised household is a fact a statem
                    price, as arithmetic and not a projection. A ratio not on file for either plan is "not assessed"; none is estimated, and
                    an indicative figure from a guide is not used. It recommends no plan: whether service is worth the difference is the client's.
 
-The distributor's own back office (ARN and EUIN registration, trail reconciliation, commission statements) stays out of scope: Astra is not a
-distributor's system, and a client who is a distributor is a separate piece of work.
+The ARN's validity and each person's EUIN are recorded in `distributor_numbers` (B-569). The distributor's own back office (registering with
+AMFI, trail reconciliation, commission statements) stays out of scope: Astra is not a distributor's system.
 """
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ TER_RECORDERS = frozenset({UserRole.RESEARCH_CIO, UserRole.PORTFOLIO_TEAM, UserR
 RELATIONSHIPS = {"parent": "Parent company", "subsidiary": "Subsidiary", "associate": "Associate", "sister": "Sister company", "other": "Other group company"}
 PLANS = ("direct", "regular")
 RULE_KEY = "in_ia_group_commission_rule"
-OUT_OF_SCOPE = "The distributor's own back office (ARN and EUIN registration, trail reconciliation) is not built here."
+OUT_OF_SCOPE = "The distributor's own back office (registering with AMFI, trail reconciliation) is not built here."
 
 
 class SeparationError(ValueError):
