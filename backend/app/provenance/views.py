@@ -51,8 +51,12 @@ async def surveillance_flags(db: AsyncSession, firm_id: uuid.UUID, limit: int = 
             .order_by(SurveillanceFlag.created_at.desc()).limit(limit)
         )
     ).scalars().all()
+    from app.aurea_core import surveillance_cases
+
+    outcomes = await surveillance_cases.outcomes(db, firm_id, "flag")
     return [
         {
+            "outcome": (outcomes.get(str(f.id)) or {}).get("outcome"),
             "id": str(f.id), "severity": f.severity, "category": f.category, "finding": f.finding,
             "target_agent_key": f.target_agent_key, "resolved": f.resolved,
             "auto_paused_agent": f.auto_paused_agent,

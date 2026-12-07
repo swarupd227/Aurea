@@ -1445,6 +1445,88 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.COMPLIANCE},
     ),
 
+    # Surveillance cases and the scenario book (B-568): aurea_core/surveillance_cases.py, scenario_book.py.
+    "read_surveillance_cases": Tool(
+        key="read_surveillance_cases",
+        name="Read Surveillance Cases",
+        speaking_agent="astra",
+        description="Surveillance cases: every transaction monitoring alert and conduct-surveillance flag with where it stands, whether it was substantiated (recorded by a person, else not recorded), and the quality check on that outcome; the substantiation rate by scenario (substantiated over recorded outcomes, no target; none recorded is not assessed) and the checks waiting. Compliance reads both kinds, operations the alerts, a branch leader the flags. Never tell a client any of it. To show it beside the conversation call open_view with view surveillance.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[],
+        output=ToolOutput("object", "Cases, outcomes, checks and substantiation figures"),
+        roles_required={UserRole.COMPLIANCE, UserRole.OPERATIONS, UserRole.BRANCH_LEADER},
+    ),
+
+    "record_case_outcome": Tool(
+        key="record_case_outcome",
+        name="Record Case Outcome",
+        speaking_agent="astra",
+        description="Records whether a decided monitoring alert or a resolved conduct flag was substantiated, with the person's own reason. case is the alert's key or the flag's id, from read_surveillance_cases. An escalated alert takes one once its investigation is reported or closed. Added once and never edited. Never choose the outcome for the person.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this outcome?",
+        inputs=[ToolInput("case", "string", "The alert's key or the flag's id", required=True),
+                ToolInput("outcome", "string", "substantiated or not_substantiated", required=True),
+                ToolInput("reason", "string", "What shows it, or what does not, in the person's words", required=True)],
+        output=ToolOutput("object", "The cases"),
+        roles_required={UserRole.COMPLIANCE, UserRole.OPERATIONS, UserRole.BRANCH_LEADER},
+    ),
+
+    "record_case_check": Tool(
+        key="record_case_check",
+        name="Record Case Quality Check",
+        speaking_agent="astra",
+        description="Records a quality check on a case's outcome: upheld or overturned, with what was checked. Done by someone who neither recorded the outcome nor closed the case (alerts: compliance; flags: compliance or a branch leader). Overturning voids the outcome and raises a task; a closed alert is open again to be decided.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this quality check?",
+        inputs=[ToolInput("case", "string", "The alert's key or the flag's id", required=True),
+                ToolInput("result", "string", "upheld or overturned", required=True),
+                ToolInput("reason", "string", "What was checked, in the person's words", required=True)],
+        output=ToolOutput("object", "The cases"),
+        roles_required={UserRole.COMPLIANCE, UserRole.BRANCH_LEADER},
+    ),
+
+    "read_surveillance_scenarios": Tool(
+        key="read_surveillance_scenarios",
+        name="Read Surveillance Scenarios",
+        speaking_agent="astra",
+        description="The surveillance scenario book: each scenario's values in force (the product's own, not calibrated, until new ones are approved), who approved them, any change waiting, and the history. Give scenario and values (name=number, comma separated) to test them without saving: what the scenario raises now and what it would raise on the movements held. Use it to try above and below the line. To show it beside the conversation call open_view with view surveillance.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("scenario", "string", "To test: under_threshold, in_and_out, above_baseline or another key the book lists", required=False),
+                ToolInput("values", "string", "To test: name=number, comma separated, such as window_days=10", required=False)],
+        output=ToolOutput("object", "Values in force, changes and any preview"),
+        roles_required={UserRole.COMPLIANCE, UserRole.OPERATIONS, UserRole.BRANCH_LEADER},
+    ),
+
+    "propose_scenario_values": Tool(
+        key="propose_scenario_values",
+        name="Propose Scenario Values",
+        speaking_agent="astra",
+        description="Compliance proposes new values for a surveillance scenario (or qa_sampling, one_in), with the reason. The card shows what the change would raise and stop raising. Nothing changes until a second person approves it (decide_scenario_values). The values and the reason are the person's; do not suggest a figure as correct.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Propose these values? They apply only once a second person approves them.",
+        inputs=[ToolInput("scenario", "string", "The scenario's key, from read_surveillance_scenarios", required=True),
+                ToolInput("values", "string", "name=number, comma separated", required=True),
+                ToolInput("reason", "string", "Why, and what it was tested on", required=True)],
+        output=ToolOutput("object", "The scenario book"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+
+    "decide_scenario_values": Tool(
+        key="decide_scenario_values",
+        name="Decide Scenario Values",
+        speaking_agent="astra",
+        description="Approves or rejects the change waiting on a surveillance scenario: compliance or a branch leader who did not propose it. Approving closes no alert: one still open that the new values would not raise stays open until a person decides it.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Decide this change of values?",
+        inputs=[ToolInput("scenario", "string", "The scenario's key", required=True),
+                ToolInput("decision", "string", "approve or reject", required=True),
+                ToolInput("reason", "string", "Why", required=True)],
+        output=ToolOutput("object", "The scenario book"),
+        roles_required={UserRole.COMPLIANCE, UserRole.BRANCH_LEADER},
+    ),
+
     # The association and referral register (B-566): aurea_core/associations.py.
     "read_associations": Tool(
         key="read_associations",
@@ -4146,7 +4228,8 @@ TOOLS: dict[str, Tool] = {
         inputs=[ToolInput("alert_key", "string", "The alert's key", required=True),
                 ToolInput("decision", "string", "closed or escalated", required=True),
                 ToolInput("reason", "string", "Why, as you would tell an examiner", required=True),
-                ToolInput("subject_known", "boolean", "For an escalation: is the subject identified. Defaults to yes", required=False)],
+                ToolInput("subject_known", "boolean", "For an escalation: is the subject identified. Defaults to yes", required=False),
+                ToolInput("outcome", "string", "For a close: substantiated or not_substantiated, only if the person says which", required=False)],
         output=ToolOutput("object", "The monitoring queue"),
         roles_required={UserRole.COMPLIANCE, UserRole.OPERATIONS},
     ),
@@ -7033,7 +7116,7 @@ TOOLS: dict[str, Tool] = {
             "messages; give household_id), ips (each mandate against its accepted IPS), reviews (when each client was last "
             "reviewed and is next due), protection (each household's protection gaps and policies), risk_profiles "
             "(questionnaire results beside what is on file), reconciliation (the book against custodian statements, and "
-            "its breaks), errors (the error register and error account), incidents (the incident register, playbooks, drills and change freezes), audits (audits, inspections, findings and a regulator's actions), regulatory_changes (circulars and changes, read and acted on), associations (referrers and content creators on record, and their reviews), net_worth (what each household owns, owes and spends, and on one client its asset mix) exits (clients leaving and estates being "
+            "its breaks), errors (the error register and error account), incidents (the incident register, playbooks, drills and change freezes), audits (audits, inspections, findings and a regulator's actions), regulatory_changes (circulars and changes, read and acted on), associations (referrers and content creators on record, and their reviews), surveillance (alerts and flags with their outcomes, and the scenario values), net_worth (what each household owns, owes and spends, and on one client its asset mix) exits (clients leaving and estates being "
             "settled), products (the approved product list, and for India PMS and AIF manager diligence) equity_comp (grants and concentrated stock) plan (one client's financial plan; with household_id give tab allocation for the allocation policy against actual) client_file (trusted contacts, estate documents, life events) advice_file (the recommendations advisers made, what became of each, and the implementation rate; for India give tab programs for the program-selection file, or tab illiquid for AIF commitments against the illiquidity budget) plans (the firm's plans of record: coverage, freshness, QC pass rate, scenario depth and each household's state) cash (payments out, RMDs, phasing), trades (the blotter; for India also the transaction register), tax_documents (what a tax year should produce), aml (screening hits and EDD files waiting on a person), consolidation (India: holdings held elsewhere being brought together), consents (the consent registry and disclosures due again; tab requests for the requests for a client's consent to trades), document_matrix (documents and detail each registration needs, by state and custodian), transfers (transfers into the firm and their files), monitoring (transaction monitoring alerts and investigations), money_in (bank links, deposits, holds, returns, standing instructions and the SIP failure queue), account_features (margin, options, checkwriting and senior holds), onboarding_scoreboard (onboarding measured: days to invest, stalls, NPS, rejects, capacity), repapering (bulk repapering campaigns and consent), onboarding_queues (the state of each account, the exception queues and the three clocks), kyc_registry (India: the KYC registry status mix, the re-KYC backlog, on-hold remediation and the identity and bank check queue), analytics (the firm's headline figures), models (the model portfolios: versions, reviews and coverage; tab campaigns for the model-change campaigns), capacity (runs, decisions and hours reclaimed), construction (India: the portfolio construction scoreboard), operations (India: the operations scoreboard), quarter_close (the quarter-end close and its measures), anchor_map (India: each construction rule's source, date and counsel status), agent_history (past agent runs), provenance (the ledger, surveillance flags and agent quality), composites (performance composites), prices (how fresh each price is, price history loaded from files, and for India the exchange, settlement and fund holiday lists), beneficiary_audit (accounts missing beneficiaries), licences (the firm's SEBI licences and consents awaited), corporate_actions (dividends, bonus, rights, buybacks, elections and entitlements), pipeline (prospects and opportunities), tax (the book's tax position, or one client's tax intelligence and wash-sale calendar), estate (one client's estate and succession), family (a family across households), behavioural (one client's behavioural profile), regulatory_countdown (deadlines in law that change what a client should do), workforce (the firm's agents), skills (the firm's own skills), rulebook (the regime's rules as the firm runs them, and the agent controls), book_integration (acquired books), book_batch (one acquired book; give batch_id), canvas (a client's home page as they see it), canvas_retirement (their retirement page), canvas_goals (their goals page), canvas_next_gen (a next-gen member's journey), canvas_questionnaire (their risk questionnaire, to record answers), admin (the firm's settings, users and agents; give tab to open one tab: firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage) or connectors (the firm's connectors and feeds). ips, reviews, protection, risk_profiles, net_worth and "
             "exits, equity_comp, plan, client_file, advice_file, cash, trades, tax_documents, consents, consolidation, kyc_registry, tax, estate, family, behavioural, regulatory_countdown and the canvas views show every client unless given household_id: when the conversation is about one client, look them up "
             "this turn and give it, so the view opens on that client alone. It returns no data and states nothing - answer "
@@ -7046,7 +7129,7 @@ TOOLS: dict[str, Tool] = {
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[
-            ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, errors, incidents, audits, regulatory_changes, associations, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, models, capacity, construction, operations, quarter_close, anchor_map, agent_history, provenance, composites, prices, beneficiary_audit, licences, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
+            ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, errors, incidents, audits, regulatory_changes, associations, surveillance, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, models, capacity, construction, operations, quarter_close, anchor_map, agent_history, provenance, composites, prices, beneficiary_audit, licences, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
             ToolInput("tab", "string", "For admin: the tab to open on - firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage. For advice_file: programs, the program-selection file, or illiquid, AIF commitments against the illiquidity budget (India)", required=False),
             ToolInput("household_id", "uuid", "For client or message_thread, and for kyc_registry, ips, reviews, protection, risk_profiles, net_worth, exits, equity_comp, plan, client_file, advice_file, cash, trades, tax_documents, consents, consolidation, tax, estate, family, behavioural, regulatory_countdown, canvas, canvas_retirement, canvas_goals, canvas_next_gen or canvas_questionnaire to open on one client: the household, as a tool returned it this turn", required=False),
             ToolInput("recommendation_id", "uuid", "For recommendations: the proposal to bring to the top, as read_recommendations returned it this turn", required=False),
@@ -7618,6 +7701,7 @@ TOOLS: dict[str, Tool] = {
         inputs=[
             ToolInput("flag_id", "uuid", "The flag, from read_provenance", required=True),
             ToolInput("note", "string", "Why it is resolved, in the person's own words", required=True),
+            ToolInput("outcome", "string", "substantiated or not_substantiated, only if the person says which", required=False),
         ],
         output=ToolOutput("object", "The flag as it now stands"),
         roles_required={UserRole.COMPLIANCE, UserRole.BRANCH_LEADER},
@@ -10312,6 +10396,7 @@ OPEN_VIEWS: dict[str, tuple[str, str, set[UserRole]]] = {
     "audits": ("/studio/audits", "Audits and findings", {_C, _O, _B}),
     "regulatory_changes": ("/studio/regulatory-changes", "Regulatory changes", {_C, _O, _B}),
     "associations": ("/studio/associations", "Associations and referrals", {_C, _O, _B}),
+    "surveillance": ("/studio/surveillance", "Surveillance cases", {_C, _O, _B}),
     "net_worth": ("/studio/net-worth", "Net worth", {_A, _P, _PT, _C, _O, _B}),
     "exits": ("/studio/exits", "Departures and estates", {_A, _P, _PT, _C, _O, _B}),
     "products": ("/studio/products", "Product shelf", {_A, _P, _PT, _C, _O, _B, _R}),

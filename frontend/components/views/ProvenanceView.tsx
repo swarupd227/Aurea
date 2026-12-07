@@ -45,6 +45,7 @@ export function ProvenanceView() {
   const [evaluating, setEvaluating] = useState(false);
   const [resolving, setResolving] = useState<string | null>(null);
   const [resolveNote, setResolveNote] = useState("");
+  const [resolveOutcome, setResolveOutcome] = useState("");
   const [escalating, setEscalating] = useState<string | null>(null);
   const [escalateTo, setEscalateTo] = useState("");
   const [escalateNote, setEscalateNote] = useState("");
@@ -73,16 +74,17 @@ export function ProvenanceView() {
   async function resolveFlag(f: any) {
     if (nav.say) {
       const note = resolveNote.trim();
-      nav.say(withRef(`Resolve ${flagWords(f)}.${note ? ` Note: ${note}` : ""}`, "surveillance_flag", f.id));
-      setResolving(null); setResolveNote("");
+      const outcome = resolveOutcome ? ` Outcome: ${resolveOutcome.replace(/_/g, " ")}.` : "";
+      nav.say(withRef(`Resolve ${flagWords(f)}.${outcome}${note ? ` Note: ${note}` : ""}`, "surveillance_flag", f.id));
+      setResolving(null); setResolveNote(""); setResolveOutcome("");
       return;
     }
     setFlagBusy(true);
     try {
       await api(`/api/provenance/surveillance/${f.id}/resolve`, {
-        method: "PATCH", body: { resolution_note: resolveNote || null, resolved: true },
+        method: "PATCH", body: { resolution_note: resolveNote || null, resolved: true, outcome: resolveOutcome || null },
       });
-      setResolving(null); setResolveNote("");
+      setResolving(null); setResolveNote(""); setResolveOutcome("");
       refetchFlags();
       nav.changed();
     } finally { setFlagBusy(false); }
@@ -389,6 +391,7 @@ export function ProvenanceView() {
                           <ArrowUpRight size={10} /> Escalated → {f.escalated_to}
                         </span>
                       )}
+                      {f.outcome && <span className="chip text-ink-muted text-[11px]">{f.outcome.replace(/_/g, " ")}</span>}
                       {f.resolved && (
                         <span className="chip bg-ok-bg text-ok text-[11px]">
                           <CheckCircle2 size={10} /> Resolved by {f.resolved_by}
@@ -416,8 +419,13 @@ export function ProvenanceView() {
                             value={resolveNote}
                             onChange={(e) => setResolveNote(e.target.value)}
                           />
+                          <select className="input text-xs" data-testid="surveillance-outcome" value={resolveOutcome} onChange={(e) => setResolveOutcome(e.target.value)}>
+                            <option value="">Outcome not recorded</option>
+                            <option value="substantiated">Substantiated</option>
+                            <option value="not_substantiated">Not substantiated</option>
+                          </select>
                           <div className="flex gap-2">
-                            <button className="btn-primary text-xs py-1 px-2" disabled={flagBusy || resolveNote.trim().length < 3} onClick={() => resolveFlag(f)}>
+                            <button className="btn-primary text-xs py-1 px-2" disabled={flagBusy || resolveNote.trim().length < (resolveOutcome ? 15 : 3)} onClick={() => resolveFlag(f)}>
                               {flagBusy ? "…" : nav.say ? "Ask Astra" : "Mark resolved"}
                             </button>
                             <button className="btn-ghost text-xs py-1 px-2" onClick={() => { setResolving(null); setResolveNote(""); }}>Cancel</button>

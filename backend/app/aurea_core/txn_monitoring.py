@@ -13,6 +13,10 @@ says so. Whether to report is compliance's decision, and the reference is the fi
 report steps carry the firm's recorded Principal Officer, and are refused while none is recorded (B-390). Deciding to exit a
 client goes through a forum of at least two people, recorded with its minutes.
 
+Each scenario's values are the scenario book's (`scenario_book`, B-568): the product's own until a second person approves
+new ones, and approving them closes no open alert. Whether a decided alert was substantiated, and the quality check on
+that, are `surveillance_cases`'.
+
 None of it reaches a client: no client route or tool reads it, and a message to a client under investigation is
 refused if it speaks of monitoring, an investigation or a report. A baseline nobody recorded is not a baseline: the
 scenarios that need one are not run for that household, and the reason is shown.
@@ -27,7 +31,7 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, law_figures, markets
+from app.aurea_core import firm_time, law_figures, markets, scenario_book, surveillance_cases
 from app.aurea_core.billing import _mandate_households
 from app.models.aml_monitoring import AlertDecision, AmlInvestigation
 from app.models.cash_movement import CashRequest
@@ -64,54 +68,98 @@ def _key(scenario: str, household_id, ids: list[str]) -> str:
     return f"{scenario}:{str(household_id)[:8]}:" + hashlib.sha1("|".join(sorted(ids)).encode()).hexdigest()[:16]
 
 
-def scenarios(moves: list[dict], baseline: dict | None, *, threshold: float, today: date) -> tuple[list[dict], list[str]]:
-    """Run every scenario over one household's movements. Returns the alerts and the scenarios not run, with why."""
-    alerts, skipped = [], []
-    ins = sorted([m for m in moves if m["direction"] == "in"], key=lambda m: m["on"])
-    outs = sorted([m for m in moves if m["direction"] == "out"], key=lambda m: m["on"])
+def _alert(scenario: str, moves: list[dict], figures: dict) -> dict:
+    return {"scenario": scenario, "moves": moves, "figures": figures}
 
-    # Two or more deposits between 80% and 100% of the line within seven days, together over it.
-    near = [m for m in ins if threshold * 0.8 <= m["amount"] < threshold]
-    used: set[str] = set()
+
+def _split(data: scenario_book.Data, direction: str) -> list[dict]:
+    return sorted([m for m in data.moves if m["direction"] == direction], key=lambda m: m["on"])
+
+
+def _under_threshold(data: scenario_book.Data, v: dict) -> tuple[list[dict], list[str]]:
+    """Enough deposits close under the line within the window, together over it."""
+    threshold = data.threshold
+    near = [m for m in _split(data, "in") if threshold * v["near_pct"] / 100 <= m["amount"] < threshold]
+    alerts, used = [], set()
     for i, m in enumerate(near):
         if m["id"] in used:
             continue
-        group = [x for x in near[i:] if (x["on"] - m["on"]).days <= 7 and x["id"] not in used]
-        if len(group) >= 2 and sum(x["amount"] for x in group) >= threshold:
+        group = [x for x in near[i:] if (x["on"] - m["on"]).days <= v["window_days"] and x["id"] not in used]
+        if len(group) >= v["min_count"] and sum(x["amount"] for x in group) >= threshold:
             used |= {x["id"] for x in group}
-            alerts.append({"scenario": "under_threshold", "moves": group, "figures": {"total": round(sum(x["amount"] for x in group), 2),
-                                                                                       "count": len(group), "threshold": threshold}})
+            alerts.append(_alert("under_threshold", group, {"total": round(sum(x["amount"] for x in group), 2),
+                                                            "count": len(group), "threshold": threshold}))
+    return alerts, []
 
-    # 80% or more of a deposit paid out within fourteen days of it.
-    for m in ins:
-        after = [o for o in outs if 0 <= (o["on"] - m["on"]).days <= 14]
-        if after and sum(o["amount"] for o in after) >= 0.8 * m["amount"]:
-            alerts.append({"scenario": "in_and_out", "moves": [m, *after],
-                           "figures": {"in": m["amount"], "out": round(sum(o["amount"] for o in after), 2), "days": max((o["on"] - m["on"]).days for o in after)}})
 
-    if baseline is None:
-        skipped.append("above_baseline: no expected activity on file")
-        skipped.append("undeclared_third_party: no expected activity on file")
-        return alerts, skipped
+def _in_and_out(data: scenario_book.Data, v: dict) -> tuple[list[dict], list[str]]:
+    """Most of a deposit paid out soon after it."""
+    outs, alerts = _split(data, "out"), []
+    for m in _split(data, "in"):
+        after = [o for o in outs if 0 <= (o["on"] - m["on"]).days <= v["window_days"]]
+        if after and sum(o["amount"] for o in after) * 100 >= v["paid_out_pct"] * m["amount"]:
+            alerts.append(_alert("in_and_out", [m, *after], {"in": m["amount"], "out": round(sum(o["amount"] for o in after), 2),
+                                                             "days": max((o["on"] - m["on"]).days for o in after)}))
+    return alerts, []
 
-    wires = baseline.get("wires_per_year")
-    recent = [o for o in outs if (today - o["on"]).days <= LOOKBACK_DAYS]
+
+def _above_baseline(data: scenario_book.Data, v: dict) -> tuple[list[dict], list[str]]:
+    if data.baseline is None:
+        return [], ["above_baseline: no expected activity on file"]
+    wires = data.baseline.get("wires_per_year")
     if wires in (None, ""):
-        skipped.append("above_baseline: no expected payments per year on file")
-    else:
-        expected = float(wires) * LOOKBACK_DAYS / 365
-        if len(recent) > max(2 * expected, expected + 2):
-            alerts.append({"scenario": "above_baseline", "moves": recent,
-                           "figures": {"payments": len(recent), "expected": round(expected, 1), "days": LOOKBACK_DAYS}})
-    if baseline.get("third_party_payments") is True:
-        pass
-    elif baseline.get("third_party_payments") is None:
-        skipped.append("undeclared_third_party: third-party payments not declared either way")
-    else:
-        third = [o for o in outs if o.get("third_party")]
-        for o in third:
-            alerts.append({"scenario": "undeclared_third_party", "moves": [o], "figures": {"amount": o["amount"], "payee": o.get("payee")}})
-    return alerts, skipped
+        return [], ["above_baseline: no expected payments per year on file"]
+    days = v["lookback_days"]
+    recent = [o for o in _split(data, "out") if (data.today - o["on"]).days <= days]
+    expected = float(wires) * days / 365
+    if len(recent) > max(v["times_expected"] * expected, expected + v["extra_payments"]):
+        return [_alert("above_baseline", recent, {"payments": len(recent), "expected": round(expected, 1), "days": days})], []
+    return [], []
+
+
+def _third_party(data: scenario_book.Data, v: dict) -> tuple[list[dict], list[str]]:
+    if data.baseline is None:
+        return [], ["undeclared_third_party: no expected activity on file"]
+    declared = data.baseline.get("third_party_payments")
+    if declared is True:
+        return [], []
+    if declared is None:
+        return [], ["undeclared_third_party: third-party payments not declared either way"]
+    return [_alert("undeclared_third_party", [o], {"amount": o["amount"], "payee": o.get("payee")})
+            for o in _split(data, "out") if o.get("third_party")], []
+
+
+for _s in (
+    scenario_book.Scenario("under_threshold", SCENARIOS["under_threshold"], (
+        scenario_book.Value("near_pct", "A deposit counts from this share of the reporting line", 80, 50, 99, "percent"),
+        scenario_book.Value("window_days", "Deposits this many days apart count together", 7, 1, 30, "days"),
+        scenario_book.Value("min_count", "Deposits needed", 2, 2, 20, "count")), _under_threshold),
+    scenario_book.Scenario("in_and_out", SCENARIOS["in_and_out"], (
+        scenario_book.Value("paid_out_pct", "Share of the deposit paid out", 80, 50, 100, "percent"),
+        scenario_book.Value("window_days", "Paid out within this many days", 14, 1, 30, "days")), _in_and_out),
+    scenario_book.Scenario("above_baseline", SCENARIOS["above_baseline"], (
+        scenario_book.Value("times_expected", "More than this many times the payments expected", 2, 1, 10, "times"),
+        scenario_book.Value("extra_payments", "And more than the expected plus this many", 2, 0, 50, "count"),
+        scenario_book.Value("lookback_days", "Counted over this many days", LOOKBACK_DAYS, 30, 120, "days")), _above_baseline),
+    scenario_book.Scenario("undeclared_third_party", SCENARIOS["undeclared_third_party"], (), _third_party),
+):
+    scenario_book.register(_s)
+
+
+def scenarios(moves: list[dict], baseline: dict | None, *, threshold: float, today: date,
+              values: dict | None = None) -> tuple[list[dict], list[str]]:
+    """Run every scenario over one household's movements. Returns the alerts and the scenarios not run, with why."""
+    return scenario_book.run_all(scenario_book.Data(moves, baseline, threshold, today), values)
+
+
+def alert_view(found: dict, household_id, household: str | None, values: dict) -> dict:
+    """One raised alert as the queue, a preview and a carried alert show it, with the values it was raised on."""
+    moves = found["moves"]
+    return {"key": _key(found["scenario"], household_id, [m["id"] for m in moves]), "household_id": str(household_id),
+            "household": household, "scenario": found["scenario"], "label": scenario_book.label(found["scenario"]),
+            "figures": found["figures"], "first_on": min(m["on"] for m in moves).isoformat(),
+            "last_on": max(m["on"] for m in moves).isoformat(), "moves": [{**m, "on": m["on"].isoformat()} for m in moves],
+            "values": dict(values)}
 
 
 def _add_working_days(start: date, n: int) -> date:
@@ -191,41 +239,74 @@ def _view_inv(inv: AmlInvestigation, name: str | None, code: str, today: date) -
             "exit": next((s for s in reversed(inv.steps or []) if s.get("step") == "exit_decision"), None)}
 
 
+async def inputs(session: AsyncSession, firm_id: uuid.UUID) -> tuple[dict, dict, date]:
+    """What the scenarios read: household id -> `scenario_book.Data`, household names, and the first day read."""
+    firm = await session.get(Firm, firm_id)
+    today = firm_time.today(firm)
+    threshold = _cash_line(firm)
+    account_household, names = await _households(session, firm_id)
+    baselines = await _baselines(session, firm_id)
+    since = today - timedelta(days=LOOKBACK_DAYS + 30)
+    moves = await _moves(session, firm_id, account_household, since)
+    return {hid: scenario_book.Data(rows, baselines.get(hid), threshold, today) for hid, rows in moves.items()}, names, since
+
+
+def _cash_line(firm: Firm) -> float:
+    return float((firm.settings or {}).get("cash_reporting_threshold") or THRESHOLD.get(markets.code(firm.jurisdiction), 10000))
+
+
 async def for_firm(session: AsyncSession, firm_id: uuid.UUID, *, household_id: uuid.UUID | None = None) -> dict:
     firm = await session.get(Firm, firm_id)
     today = firm_time.today(firm)
     code = markets.code(firm.jurisdiction)
-    threshold = float((firm.settings or {}).get("cash_reporting_threshold") or THRESHOLD.get(code, 10000))
-    account_household, names = await _households(session, firm_id)
-    baselines = await _baselines(session, firm_id)
-    moves = await _moves(session, firm_id, account_household, today - timedelta(days=LOOKBACK_DAYS + 30))
-    decided = {d.alert_key: d for d in (await session.execute(select(AlertDecision).where(AlertDecision.firm_id == firm_id))).scalars().all()}
-    alerts, not_run = [], {}
-    for hid, rows in moves.items():
+    threshold = _cash_line(firm)
+    data, names, _since = await inputs(session, firm_id)
+    values = {k: v["values"] for k, v in (await scenario_book.in_force(session, firm_id)).items()}
+    decided = await surveillance_cases.standing_decisions(session, firm_id)
+    outcomes = await surveillance_cases.outcomes(session, firm_id, "alert")
+    raised: dict[str, dict] = {}
+    not_run = {}
+    for hid, d in data.items():
         if household_id is not None and hid != household_id:
             continue
-        found, skipped = scenarios(rows, baselines.get(hid), threshold=threshold, today=today)
+        found, skipped = scenario_book.run_all(d, values)
         if skipped:
             not_run[str(hid)] = skipped
         for a in found:
-            key = _key(a["scenario"], hid, [m["id"] for m in a["moves"]])
-            d = decided.get(key)
-            alerts.append({"key": key, "household_id": str(hid), "household": names.get(hid), "scenario": a["scenario"], "label": SCENARIOS[a["scenario"]],
-                           "figures": a["figures"], "first_on": min(m["on"] for m in a["moves"]).isoformat(), "last_on": max(m["on"] for m in a["moves"]).isoformat(),
-                           "moves": [{**m, "on": m["on"].isoformat()} for m in a["moves"]],
-                           "decision": {"decision": d.decision, "reason": d.reason, "by": d.decided_by} if d else None})
+            row = alert_view(a, hid, names.get(hid), values.get(a["scenario"], {}))
+            raised[row["key"]] = row
+    alerted = {a["household_id"] for a in raised.values()}
+    # Still to be decided though today's values or window no longer raise them: carried through a change of values, or
+    # closed once and reopened by a quality check.
+    kept = [{**a, "carried": True} for a in await scenario_book.carried(session, firm_id)]
+    void = await surveillance_cases.reopened_decisions(session, firm_id)
+    if void:
+        for d in (await session.execute(select(AlertDecision).where(AlertDecision.firm_id == firm_id, AlertDecision.id.in_(void)))).scalars().all():
+            kept.append({"key": d.alert_key, "household_id": str(d.household_id), "household": names.get(d.household_id),
+                         "scenario": d.scenario, "label": scenario_book.label(d.scenario), **(d.facts or {}), "reopened": True})
+    for a in kept:
+        if a["key"] in raised:
+            if a.get("reopened"):
+                raised[a["key"]]["reopened"] = True
+        elif a["key"] not in decided and (household_id is None or a["household_id"] == str(household_id)):
+            raised[a["key"]] = a
+    alerts = []
+    for key, a in raised.items():
+        d = decided.get(key)
+        alerts.append({**a, "decision": {"decision": d.decision, "reason": d.reason, "by": d.decided_by,
+                                         "outcome": (outcomes.get(key) or {}).get("outcome")} if d else None})
     q = select(AmlInvestigation).where(AmlInvestigation.firm_id == firm_id)
     if household_id is not None:
         q = q.where(AmlInvestigation.household_id == household_id)
     investigations = [_view_inv(i, names.get(i.household_id), code, today) for i in (await session.execute(q)).scalars().all()]
     open_alerts = [a for a in alerts if a["decision"] is None]
-    scanned = len([h for h in moves if household_id is None or h == household_id])
+    scanned = len([h for h in data if household_id is None or h == household_id])
     from app.aurea_core import fiu_reports
 
     return {"fiu": await fiu_reports.overview(session, firm), "alerts": sorted(alerts, key=lambda a: (a["decision"] is not None, a["last_on"]), reverse=False),
             "investigations": sorted(investigations, key=lambda i: (i["status"] != "open", i["clock"].get("due") or "9999")),
             "summary": {"open_alerts": len(open_alerts), "households_scanned": scanned,
-                        "alert_rate_pct": round(100 * len({a["household_id"] for a in alerts}) / scanned, 1) if scanned else None,
+                        "alert_rate_pct": round(100 * len(alerted) / scanned, 1) if scanned else None,
                         "open_investigations": sum(1 for i in investigations if i["status"] == "open"),
                         "reports_due_7_days": sum(1 for i in investigations if i["clock"].get("days_left") is not None and i["clock"]["days_left"] <= 7)},
             "not_run": not_run, "threshold": threshold, "regime": REGIMES.get(code), "market": code, "as_of": today.isoformat(),
@@ -235,7 +316,7 @@ async def for_firm(session: AsyncSession, firm_id: uuid.UUID, *, household_id: u
 # ── Decisions ────────────────────────────────────────────────────────────────
 
 async def prepare_alert(session: AsyncSession, firm_id: uuid.UUID, *, alert_key: str | None, decision: str | None, reason: str | None,
-                        subject_known: bool | None = None) -> dict:
+                        subject_known: bool | None = None, outcome: str | None = None) -> dict:
     view = await for_firm(session, firm_id)
     alert = next((a for a in view["alerts"] if a["key"] == (alert_key or "").strip()), None)
     if alert is None:
@@ -248,10 +329,18 @@ async def prepare_alert(session: AsyncSession, firm_id: uuid.UUID, *, alert_key:
     why = (reason or "").strip()
     if len(why) < 15:
         raise MonitoringError("Give the reason, as you would to an examiner: what explains it, or what does not.")
+    said = None
+    if (outcome or "").strip():
+        if decision != "closed":
+            raise MonitoringError("An escalated alert's outcome is recorded once its investigation is reported or closed.")
+        try:
+            said = surveillance_cases.outcome_of(outcome)
+        except surveillance_cases.CaseError as exc:
+            raise MonitoringError(str(exc))
     hid = uuid.UUID(alert["household_id"])
     existing = (await session.execute(select(AmlInvestigation).where(AmlInvestigation.household_id == hid,
                                                                       AmlInvestigation.status == "open"))).scalars().first()
-    return {"alert": alert, "decision": decision, "reason": why, "household_id": hid, "joins": existing,
+    return {"alert": alert, "decision": decision, "outcome": said, "reason": why, "household_id": hid, "joins": existing,
             "subject_known": True if subject_known is None else bool(subject_known)}
 
 
@@ -268,12 +357,17 @@ async def decide_alert(session: AsyncSession, firm_id: uuid.UUID, *, by: str, **
             await session.flush()
         inv.steps = [*(inv.steps or []), {"step": "alert_added", "alert": a["key"], "scenario": a["scenario"], "by": by,
                                           "on": firm_time.today(await session.get(Firm, firm_id)).isoformat(), "note": r["reason"]}]
-    session.add(AlertDecision(firm_id=firm_id, household_id=r["household_id"], alert_key=a["key"], scenario=a["scenario"], decision=r["decision"],
-                              reason=r["reason"], facts={k: a[k] for k in ("figures", "moves", "first_on", "last_on")}, investigation_id=inv.id if inv else None,
-                              decided_by=by))
+    row = AlertDecision(firm_id=firm_id, household_id=r["household_id"], alert_key=a["key"], scenario=a["scenario"], decision=r["decision"],
+                        reason=r["reason"], facts={k: a.get(k) for k in ("figures", "moves", "first_on", "last_on", "values")},
+                        investigation_id=inv.id if inv else None, decided_by=by)
+    session.add(row)
     await session.flush()
     await ledger.append_entry(session, firm_id=firm_id, event_type="aml_alert_decided", actor=by,
                               content={"alert": a["key"], "decision": r["decision"], "investigation": str(inv.id) if inv else None})
+    if r["outcome"]:
+        await surveillance_cases.add_outcome(session, await session.get(Firm, firm_id), subject_kind="alert", subject_ref=a["key"],
+                                             scenario=a["scenario"], household_id=r["household_id"], decision_id=row.id,
+                                             result=r["outcome"], reason=r["reason"], by=by)
     return await for_firm(session, firm_id)
 
 

@@ -63,7 +63,10 @@ export function MonitoringView() {
                   <td className="px-4 py-2 text-xs text-ink">{a.label}</td>
                   <td className="px-4 py-2"><div className="flex flex-wrap gap-1">{Object.entries(a.figures).filter(([, v]) => v != null).map(([k, v]) => <span key={k} className="chip font-mono text-[11px]">{k.replace(/_/g, " ")} {MONEY.has(k) ? money(v as number) : String(v)}</span>)}</div></td>
                   <td className="px-4 py-2 font-mono text-xs text-ink-muted">{reviewDay(a.last_on)}</td>
-                  <td className="px-4 py-2">{a.decision ? <span className={`chip ${a.decision.decision === "escalated" ? "text-warn" : "text-ink-muted"}`}>{a.decision.decision}</span> : <span className="chip text-crit">open</span>}</td>
+                  <td className="px-4 py-2">{a.decision ? <span className={`chip ${a.decision.decision === "escalated" ? "text-warn" : "text-ink-muted"}`}>{a.decision.decision}</span> : <span className="chip text-crit">open</span>}
+                    {a.decision?.outcome && <span className="chip ml-1 text-ink-muted">{a.decision.outcome.replace(/_/g, " ")}</span>}
+                    {a.carried && !a.decision && <span className="chip ml-1 text-ink-muted">earlier values</span>}
+                    {a.reopened && !a.decision && <span className="chip ml-1 text-warn">reopened</span>}</td>
                 </tr>
               ))}
             </tbody>
