@@ -132,7 +132,7 @@ class MeetingPrepAgent(BaseAgent):
         """What is on file that a meeting should cover, each from its own module: every mandate against its IPS or
         model, the review record, the tax report's headline, and the proposals still open. A read that fails is left
         out rather than guessed."""
-        from app.aurea_core import ips, reviews, tax_intelligence
+        from app.aurea_core import complaints, ips, reviews, tax_intelligence
         from app.models.enums import RecommendationStatus
         from app.models.governance import Recommendation
 
@@ -168,6 +168,7 @@ class MeetingPrepAgent(BaseAgent):
             | ((Recommendation.subject_type == "mandate") & (Recommendation.subject_id.in_(mandate_ids)))))).scalars().all()
         out["open_proposals"] = [{"id": str(r.id), "title": r.title, "agent_key": str(r.agent_key)} for r in recs]
         out["history"] = await self._history(ctx, hid)
+        out = await complaints.for_brief(ctx.session, ctx.firm, out, household_id=hid)
         held = await self._held_away(ctx, hid)
         if held:
             out["held_away"] = held
@@ -194,8 +195,9 @@ class MeetingPrepAgent(BaseAgent):
     async def _history(self, ctx: AgentContext, hid: uuid.UUID) -> dict:
         """What has happened with the client, each item dated and named by where it is recorded (B-199): the last
         touches logged in the CRM against the client's contacts, the messages exchanged, the meetings held and what
-        they agreed, the decisions taken on proposals with their reasons, and what is still open. There is no
-        complaints register here, and the brief says so rather than reading its absence as none."""
+        they agreed, the decisions taken on proposals with their reasons, and what is still open. Where the firm keeps
+        no complaints register the brief says so rather than reading its absence as none; where it keeps one, the stored
+        brief says only that, and `complaints.for_brief` gives its readers the counts."""
         from datetime import datetime, timezone
 
         from app.core.db import utcnow

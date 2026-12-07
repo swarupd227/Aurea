@@ -575,6 +575,24 @@ async def product_figures(session: AsyncSession, firm: Firm, *, instrument_id: u
     return {"on_register": len(rows), "naming_product": len(naming), "from_buyers": len(bought), "open": still_open}
 
 
+async def for_brief(session: AsyncSession, firm: Firm, brief: dict | None, *, household_id: uuid.UUID, role: UserRole | None = None) -> dict | None:
+    """A meeting brief's history as one reader may see it. A stored brief is read by many roles, so it says only that the register
+    is kept (role None); a register reader is given the household's counts as it is read. Counts alone: never a complainant's
+    words. A firm with no register is left as it was, and a brief written before this one is corrected as it is read."""
+    history = (brief or {}).get("history")
+    if not history or not applies(firm):
+        return brief
+    said: dict = {"register": True}
+    if role in READERS:
+        rows = (await session.execute(select(Complaint.id).where(Complaint.firm_id == firm.id,
+                                                                 Complaint.household_id == household_id))).scalars().all()
+        events = await _events(session, firm.id)
+        said["on_file"] = len(rows)
+        said["open"] = sum(1 for i in rows if not any(e.kind in CLOSING for e in events.get(i, [])))
+    return {**brief, "history": {**history, "complaints": said,
+                                 "not_kept_here": [x for x in history.get("not_kept_here") or [] if x != "Complaints"]}}
+
+
 async def staff_view(session: AsyncSession, firm: Firm, role: UserRole) -> dict:
     """What a role may see: the register for a reader, and for anyone else only that they may record."""
     if UserRole(role) in READERS:
