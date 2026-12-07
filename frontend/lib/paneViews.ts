@@ -812,6 +812,10 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "read_ad_approvals":
     case "submit_ad_copy":
     case "decide_ad_copy":
+    case "record_ad_approval_step":
+    case "set_ad_approval_period":
+    case "record_ad_placement":
+    case "record_ad_disclosure_block":
     case "read_mf_figures":
     case "record_mf_figure":
     case "read_agreement_contents":

@@ -13,9 +13,10 @@ check: a firm's marketing is approved by someone accountable before it is used. 
             and the text's hash is the approved one. Changed wording reads "the text changed since it was approved". Nothing here sends, publishes
             or withdraws: the person who uses the text is accountable for citing it, and an approval is not a statement that the firm is compliant.
 
-The findings are the patterns of `advertising.py`, which are not exhaustive. Compliance may approve a text that carries a finding, with its reason
-on the record, because a person decides; the card shows the findings first. The Code is operative from 8 April 2027 and the firm's own control
-applies before that. An approval carries no expiry here, because none was read from the Code: compliance rejects or resubmits what has aged.
+The findings are the patterns of `advertising.py`, which are not exhaustive. Compliance may not approve copy the check reads as promising a return
+or safety (B-565); every other finding is the person's to weigh, with their reason on the record, and the card shows them first. The Code is operative
+from 8 April 2027 and the firm's own control applies before that. How long an approval stands, its withdrawal, where a piece is live and the
+disclosure blocks are `ad_library.py`: no period is read from the Code, so none applies until the firm sets one.
 """
 from __future__ import annotations
 
@@ -50,6 +51,12 @@ def applies(firm: Firm | None) -> bool:
     return market is not None and market.code == "IN" and bool(licences.held(firm))
 
 
+def promises(firm: Firm, text: str | None) -> list[str]:
+    """The words in a text that promise a return or safety, as the advertising check reads them."""
+    found = advertising.check(text, "marketing", today=firm_time.today(firm))["findings"]
+    return sorted({f["matched"] for f in found if f["rule"] == "promise_of_return"})
+
+
 def text_hash(text: str | None) -> str:
     return hashlib.sha256((text or "").strip().encode("utf-8")).hexdigest()
 
@@ -79,11 +86,20 @@ async def prepare_submit(session: AsyncSession, firm: Firm, role, *, title: str 
     ch = (channel or "").strip().lower()
     if ch not in CHANNELS:
         raise AdApprovalError(f"The channel is one of {', '.join(CHANNELS)}.")
+    from app.aurea_core import ad_library
+
     h = text_hash(body)
     subs, decisions = await _subs(session, firm.id), await _decisions(session, firm.id)
+    library = await ad_library.load(session, firm)
+    again = None          # the same wording whose approval is ending or has ended: it comes back to compliance
     for s in subs:
-        if s.text_hash == h and (s.id not in decisions or decisions[s.id].decision == "approved"):
-            raise AdApprovalError("This wording is already " + ("approved" if s.id in decisions else "waiting for compliance") + f" ({s.title}): cite it and do not submit it again.")
+        if s.text_hash != h:
+            continue
+        d = decisions.get(s.id)
+        if d is None or (d.decision == "approved" and library.validity(d)["state"] in ("current", "no_end")):
+            raise AdApprovalError("This wording is already " + ("approved" if d else "waiting for compliance") + f" ({s.title}): cite it and do not submit it again.")
+        if d.decision == "approved":
+            again = s
     prior = None
     if supersedes_id not in (None, ""):
         try:
@@ -92,8 +108,9 @@ async def prepare_submit(session: AsyncSession, firm: Firm, role, *, title: str 
             prior = None
         if prior is None:
             raise AdApprovalError("The submission this follows is not on file.")
+    prior = prior or again
     findings = advertising.check(body, "marketing", today=firm_time.today(firm))
-    return {"title": t, "text": body, "channel": ch, "hash": h, "findings": findings, "prior": prior}
+    return {"title": t, "text": body, "channel": ch, "hash": h, "findings": findings, "prior": prior, "disclosure": library.read_blocks(body)}
 
 
 async def submit(session: AsyncSession, firm: Firm, user: User, *, by: str | None = None, **terms) -> dict:
@@ -110,7 +127,8 @@ async def submit(session: AsyncSession, firm: Firm, user: User, *, by: str | Non
     return await overview(session, firm, focus=row.id)
 
 
-async def prepare_decision(session: AsyncSession, firm: Firm, user: User, *, submission_id=None, decision: str | None = None, reason: str | None = None) -> dict:
+async def prepare_decision(session: AsyncSession, firm: Firm, user: User, *, submission_id=None, decision: str | None = None, reason: str | None = None,
+                           expires_on=None, external_reference: str | None = None) -> dict:
     if not applies(firm):
         raise AdApprovalError("Advertisement pre-approval is for a firm that holds an Indian licence.")
     if UserRole(user.role) not in DECIDERS:
@@ -132,7 +150,19 @@ async def prepare_decision(session: AsyncSession, firm: Firm, user: User, *, sub
     if sid in await _decisions(session, firm.id):
         raise AdApprovalError("This submission is already decided: a changed text is a new submission.")
     findings = advertising.check(sub.body, "marketing", today=firm_time.today(firm))
-    return {"submission": sub, "decision": d, "reason": reason.strip(), "findings": findings}
+    from app.aurea_core import ad_library
+
+    if d == "approved" and (words := promises(firm, sub.body)):
+        raise AdApprovalError(f"This copy promises a return or safety ({', '.join(words)}), so compliance may not approve it: reject it, or have reworded copy submitted.")
+    ref = " ".join((external_reference or "").split()) or None
+    if d != "approved" and (ref or expires_on not in (None, "")):
+        raise AdApprovalError("A day to stand to and an outside reference are recorded with an approval, not a rejection.")
+    if ref and len(ref) > 120:
+        raise AdApprovalError("The reference is at most 120 characters.")
+    library = await ad_library.load(session, firm)
+    ends = ad_library.check_end(library.today, expires_on)
+    return {"submission": sub, "decision": d, "reason": reason.strip(), "findings": findings, "expires_on": ends, "external_reference": ref,
+            "period_days": library.period, "disclosure": library.read_blocks(sub.body)}
 
 
 async def decide(session: AsyncSession, firm: Firm, user: User, *, by: str | None = None, **terms) -> dict:
@@ -144,11 +174,18 @@ async def decide(session: AsyncSession, firm: Firm, user: User, *, by: str | Non
     await session.flush()
     await ledger.append_entry(session, firm_id=firm.id, event_type="ad_decided", actor=row.decided_by, content={
         "approval_id": str(row.id), "submission_id": str(sub.id), "decision": row.decision, "reason": row.reason, "text_hash": row.text_hash, "title": sub.title})
+    from app.aurea_core import ad_library
+
+    if p["expires_on"]:
+        await ad_library._event(session, firm, by=row.decided_by, kind="review_by", approval_id=row.id, expires_on=p["expires_on"], reason=p["reason"])
+    if p["external_reference"]:
+        await ad_library._event(session, firm, by=row.decided_by, kind="external_ref", approval_id=row.id, reference=p["external_reference"])
     return await overview(session, firm, focus=sub.id)
 
 
 async def verify_citation(session: AsyncSession, firm: Firm, approval_id, text: str | None = None) -> dict:
-    """Whether an approval id, cited for a text, stands: it exists, is an approval, and the text is the approved wording (when a text is given)."""
+    """Whether an approval id, cited for a text, stands: it exists, is an approval, is neither withdrawn nor past its day, and the text is the approved
+    wording (when a text is given)."""
     if not applies(firm):
         return {"applies": False, "state": "not_applicable"}
     try:
@@ -162,11 +199,20 @@ async def verify_citation(session: AsyncSession, firm: Firm, approval_id, text: 
     if d.decision != "approved":
         return {"applies": True, "state": "rejected", "approval_id": str(d.id), "title": sub.title if sub else None,
                 "said": f"That decision is a rejection: {d.reason}"}
+    from app.aurea_core import ad_library
+
+    validity = (await ad_library.load(session, firm)).validity(d)
+    if validity["state"] == "withdrawn":
+        return {"applies": True, "state": "withdrawn", "approval_id": str(d.id), "title": sub.title if sub else None,
+                "said": f"That approval was withdrawn: {validity['withdrawn_reason']}"}
+    if validity["state"] == "expired":
+        return {"applies": True, "state": "expired", "approval_id": str(d.id), "title": sub.title if sub else None,
+                "said": f"That approval stood to {validity['expires_on']} and has expired: the wording is submitted again."}
     if text is not None and text_hash(text) != d.text_hash:
         return {"applies": True, "state": "text_changed", "approval_id": str(d.id), "title": sub.title if sub else None,
                 "said": "The text differs from the wording that was approved: a changed text needs a new submission."}
     return {"applies": True, "state": "approved", "approval_id": str(d.id), "title": sub.title if sub else None, "approved_by": d.decided_by,
-            "approved_on": firm_time.today(firm, d.created_at).isoformat(), "text_hash": d.text_hash,
+            "approved_on": firm_time.today(firm, d.created_at).isoformat(), "text_hash": d.text_hash, "stands_to": validity["expires_on"],
             "said": "This is the wording compliance approved." if text is not None else "An approval is on file for this id; give the text to check it is the approved wording."}
 
 
@@ -174,7 +220,10 @@ async def overview(session: AsyncSession, firm: Firm, *, focus: uuid.UUID | None
     today = firm_time.today(firm)
     if not applies(firm):
         return {"applies": False, "as_of": today.isoformat(), "submissions": []}
+    from app.aurea_core import ad_library
+
     subs, decisions = await _subs(session, firm.id), await _decisions(session, firm.id)
+    library = await ad_library.load(session, firm)
     rows = []
     for s in reversed(subs):
         d = decisions.get(s.id)
@@ -184,8 +233,10 @@ async def overview(session: AsyncSession, firm: Firm, *, focus: uuid.UUID | None
                      "submitted_by": s.submitted_by, "submitted_on": firm_time.today(firm, s.created_at).isoformat(), "blocks": s.findings_blocks, "flags": s.findings_flags,
                      "text_hash": s.text_hash[:12], "approval_id": str(d.id) if d and d.decision == "approved" else None,
                      "decided_by": d.decided_by if d else None, "reason": d.reason if d else None, "follows": str(s.supersedes_id) if s.supersedes_id else None,
-                     "text": s.body if (focus == s.id or d is None) else None})
-    return {"applies": True, "as_of": today.isoformat(), "submissions": rows[:limit], "pending": sum(1 for r in rows if r["state"] == "pending"),
+                     "text": s.body if (focus == s.id or d is None) else None,
+                     "validity": library.validity(d) if d and d.decision == "approved" else None, "promises_return": bool(promises(firm, s.body)),
+                     "disclosure": library.read_blocks(s.body)})
+    return {"applies": True, "as_of": today.isoformat(), "submissions": rows[:limit], "library": ad_library.summary(library), "pending": sum(1 for r in rows if r["state"] == "pending"),
             "approved": sum(1 for r in rows if r["state"] == "approved"), "rejected": sum(1 for r in rows if r["state"] == "rejected"),
             "rule": law_figures.cited([RULE_KEY], today)[0], "channels": CHANNELS, "cited": await citations(session, firm, limit=10), "promotion_rule": PROMOTION_SAID,
             "said": "An approval is for exactly the wording submitted and carries its id; a changed text is a new submission. It does not say the firm is compliant."}
@@ -235,6 +286,7 @@ async def gate(session: AsyncSession, firm: Firm | None, text: str | None, *, pr
         approval = await verify_citation(session, firm, approval_id, text)
         said = {"not_found": "No approval with that id is on file here.", "rejected": approval.get("said"),
                 "text_changed": "The text differs from the wording that was approved: a changed text needs a new submission.",
+                "withdrawn": approval.get("said"), "expired": approval.get("said"),
                 "not_applicable": "Advertisement approvals are kept for a firm that holds an Indian licence, so none can stand behind this text."}
         if approval["state"] != "approved":
             refusal = (f"This text is promotional ({kind['why']}), and the approval cited does not cover it: "

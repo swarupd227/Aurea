@@ -108,6 +108,12 @@ async def firm_items(session: AsyncSession, firm: Firm) -> dict:
     for d in await incidents.deadline_items(session, firm):
         items.append(_item(d["kind"], d["label"], d["due"], today, source=d["source"], assumed=d["assumed"], detail=d["detail"],
                            state=d["state"]))
+    # Advertisement re-reviews and live material needing action (B-565).
+    from app.aurea_core import ad_library
+
+    for d in await ad_library.deadline_items(session, firm):
+        items.append(_item("ad_review", d["label"], d["due"], today, source=d["source"], detail=d["detail"]))
+
     # Open regulatory changes (B-560). Their tasks were raised when they were recorded, so the daily job raises none.
     from app.aurea_core import regulatory_changes
 

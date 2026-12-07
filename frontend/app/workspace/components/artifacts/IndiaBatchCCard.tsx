@@ -1,6 +1,7 @@
 "use client";
 
 import { money } from "@/lib/format";
+import { AdLibraryRows, AdStandingChips } from "./AdLibraryRows";
 
 // India batch C: a mutual fund order's rail and NAV day, advice kept apart from distribution with the direct-against-regular comparison, each
 // adviser's NISM certificate, and advertisement pre-approval. Figures and chips only: the agent's message carries the sentences, and every
@@ -168,6 +169,7 @@ export function AdApprovalRows({ data }: { data: any }) {
           <span className="chip tabular-nums text-ink-muted" title="The first twelve characters of the SHA-256 of the text as submitted">{a.text_hash}</span>
           {a.approval_id && <span className="chip tabular-nums text-ink-muted" title={a.approval_id}>Approval {a.approval_id.slice(0, 8)}</span>}
           <span className={`chip ${AD_TONE[a.state]}`} data-testid="ad-approval-state">{a.state_label}</span>
+          <AdStandingChips row={a} />
         </div>
       ))}
       {(data.cited ?? []).map((c: any) => (
@@ -177,6 +179,7 @@ export function AdApprovalRows({ data }: { data: any }) {
           <span className="chip tabular-nums text-ink-muted" title="The first twelve characters of the SHA-256 of the text that went">{c.text_hash}</span>
         </div>
       ))}
+      <AdLibraryRows library={data.library} />
     </div>
   );
 }

@@ -1160,6 +1160,8 @@ class AdSubmitIn(BaseModel):
 class AdDecideIn(BaseModel):
     decision: str
     reason: str
+    expires_on: date | None = None
+    external_reference: str | None = None
 
 
 @router.get("/mf-orders")

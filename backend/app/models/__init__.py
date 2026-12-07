@@ -196,3 +196,4 @@ from app.models import international_routes  # noqa: F401,E402
 from app.models import etf_facts  # noqa: F401,E402
 # Audits, inspections, findings and a regulator's actions (B-561).
 from app.models import audit_findings  # noqa: F401,E402
+from app.models import ad_library  # noqa: F401,E402
