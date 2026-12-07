@@ -14,7 +14,7 @@ export type PaneViewKey =
   | "reviews" | "protection" | "risk_profiles" | "reconciliation" | "net_worth" | "exits" | "products" | "equity_comp" | "plan" | "client_file" | "advice_file" | "plans" | "cash" | "trades" | "tax_documents" | "aml" | "consents" | "document_matrix" | "transfers" | "monitoring" | "money_in" | "account_features" | "onboarding_scoreboard" | "repapering" | "onboarding_queues" | "kyc_registry"
   | "consolidation" | "construction" | "anchor_map"
   | "analytics" | "capacity" | "agent_history" | "provenance" | "composites" | "prices" | "beneficiary_audit" | "licences"
-  | "models" | "errors" | "incidents" | "audits" | "pmla_supervision" | "regulatory_changes" | "associations" | "surveillance" | "operations" | "quarter_close"
+  | "models" | "errors" | "incidents" | "audits" | "pmla_supervision" | "regulatory_changes" | "associations" | "surveillance" | "communications" | "operations" | "quarter_close"
   | "corporate_actions" | "pipeline" | "tax" | "estate" | "family" | "behavioural" | "regulatory_countdown" | "workforce"
   | "skills" | "book_integration" | "book_batch" | "rulebook"
   | "canvas" | "canvas_retirement" | "canvas_goals" | "canvas_next_gen" | "canvas_questionnaire"
@@ -55,6 +55,7 @@ export const PANE_VIEWS: PaneViewDef[] = [
   { key: "regulatory_changes", pattern: /^\/studio\/regulatory-changes\/?$/, base: "/studio/regulatory-changes", label: "Regulatory changes" },
   { key: "associations", pattern: /^\/studio\/associations\/?$/, base: "/studio/associations", label: "Associations and referrals" },
   { key: "surveillance", pattern: /^\/studio\/surveillance\/?$/, base: "/studio/surveillance", label: "Surveillance cases" },
+  { key: "communications", pattern: /^\/studio\/communications\/?$/, base: "/studio/communications", label: "Communications record" },
   { key: "incidents", pattern: /^\/studio\/incidents\/?$/, base: "/studio/incidents", label: "Incidents" },
   { key: "audits", pattern: /^\/studio\/audits\/?$/, base: "/studio/audits", label: "Audits and findings" },
   { key: "pmla_supervision", pattern: /^\/studio\/pmla-supervision\/?$/, base: "/studio/pmla-supervision", label: "AML supervision" },
@@ -411,6 +412,12 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "record_regulatory_change":
     case "record_regulatory_change_step":
       return "/studio/regulatory-changes";
+    case "read_communications":
+    case "record_off_channel_advice":
+    case "attest_communications":
+    case "set_aside_communication":
+    case "set_communication_attestation_cycle":
+      return onClient("/studio/communications");
     case "read_associations":
     case "record_association":
     case "record_association_step":

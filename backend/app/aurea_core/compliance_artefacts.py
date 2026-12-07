@@ -178,6 +178,13 @@ async def _rehearsal(s, firm):
     return await _latest(s, firm, R, R.held_on, "Escalation rehearsed")
 
 
+async def _off_channel(s, firm):
+    from app.models.communications import CommsAttestation as A, CommsRecord as C
+
+    return _newest(await _latest(s, firm, C, C.recorded_on, "Advice outside Astra recorded"),
+                   await _latest(s, firm, A, A.attested_on, "Period attested"))
+
+
 SCREENING = Reader("Screening", _screening)
 LEDGER = Reader("Audit ledger", _decision)
 
@@ -204,6 +211,7 @@ READERS: dict[str, Reader] = {
     "in.records.decision_ledger": LEDGER,
     "in.change.register": Reader("Regulatory change register", _regulatory_change),
     "in.associations.register": Reader("Association register", _association),
+    "in.channel.off_channel": Reader("Communications record", _off_channel),
     # The rows seeded for other markets that a module does evidence.
     "suitability.recommendation_review": Reader("Compliance checks", _check),
     "wash_sale.loss_harvest": Reader("Compliance checks", _check),

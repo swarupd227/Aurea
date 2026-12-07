@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { withRef } from "@/lib/refs";
 import { ViewLink, useViewNav } from "./ViewNav";
 import { ViewHeader, chip } from "./ViewHeader";
+import { RetentionChip } from "@/app/workspace/components/artifacts/AdvicePracticeCard";
 
 /** One client's secure messages. Opening it clears its unread for those who reply. In the work pane
  * a reply is the conversation's tool, behind a Confirm card that shows the words; on a page it sends. */
@@ -31,6 +32,7 @@ export function MessageThreadView({ householdId }: { householdId: string }) {
         meta={
           <>
             <span className={`${chip} tabular-nums`}>{data.messages.length} messages</span>
+            <RetentionChip retention={data.retention} />
             <ViewLink href={`/studio/clients/${householdId}`} className={`${chip} hover:text-ink`}>Open client</ViewLink>
           </>
         }

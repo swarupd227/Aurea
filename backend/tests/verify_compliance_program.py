@@ -122,7 +122,7 @@ async def main() -> int:
         check("module named", (by["in.ia.annual_audit"]["module"], by["in.records.decision_ledger"]["module"]),
               ("Filing calendar", "Audit ledger"))
         check("nothing on file is not a pass", (by["in.ia.annual_audit"]["artefact"], by["in.ia.annual_audit"]["state"]), (None, "none"))
-        check("a row no module evidences says so", (by["in.channel.off_channel"]["module"], by["in.channel.off_channel"]["evidence_automated"]),
+        check("a row no module evidences says so", (by["marketing.advertising_review"]["module"], by["marketing.advertising_review"]["evidence_automated"]),
               (None, False))
         today = firm_time.today(firm)
         s.add(ComplianceFiling(firm_id=firm.id, obligation="compliance_audit", period="2025-26", due_on=today, filed_on=today,

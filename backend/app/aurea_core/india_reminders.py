@@ -12,6 +12,8 @@ The compliance calendar and the countdown only showed dates. This reads the same
                 a risk profile due on the firm's stated refresh cycle (B-563), a periodic KYC and risk review coming up or past, a KYC the KRA holds or has rejected or that has run out, and a
                 minor who is now an adult go to the household's recorded adviser (`advisers.adviser_of`), never someone
                 worked out; a household with none gets an unassigned task that says so
+  a person's    an adviser's or paraplanner's attestation of advice given outside Astra, on the firm's stated cycle, is theirs;
+                an attestation saying not all of it is on record is compliance's (B-572)
   capacity      a recorded mandate that changed (type, accounts, ended), and one opened since the capacity register was
                 started with none recorded, is compliance's (B-557)
 
@@ -185,6 +187,12 @@ async def plan(session: AsyncSession, firm: Firm) -> dict:
                 out.append({"item": item, "household": h, "owner": adviser, "scope": "household", "note": note})
         for item in await _batch_items(session, firm, h.id, today):
             out.append({"item": item, "household": h, "owner": adviser, "scope": "household", "note": note})
+    # B-572: a person's attestation past or near its day is theirs; a "not all on record" is compliance's.
+    from app.aurea_core import communications
+
+    for person, item in await communications.reminder_items(session, firm):
+        out.append({"item": item, "household": None, "owner": person or owner, "scope": "firm",
+                    "note": "No active compliance user is recorded, so nobody is named."})
     # B-557: a capacity due for review, or a new mandate with none recorded, is compliance's.
     for household, item in await capacity_register.review_items(session, firm):
         out.append({"item": item, "household": household, "owner": owner, "scope": "household" if household else "firm",

@@ -93,6 +93,7 @@ from app.llm.regulatory_change_executors import RegulatoryChangeExecutors
 from app.llm.capacity_register_executors import CapacityRegisterExecutors
 from app.llm.association_executors import AssociationExecutors
 from app.llm.surveillance_case_executors import SurveillanceCaseExecutors
+from app.llm.communications_executors import CommunicationsExecutors
 from app.llm.recon_queue_executors import ReconQueueExecutors
 from app.llm.market_holiday_executors import MarketHolidayExecutors
 from app.llm.holder_action_executors import POST_FIGURES, HolderActionExecutors
@@ -165,7 +166,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors, CategoryCheckExecutors, SecuritiesLoanExecutors, DebtFactsExecutors, PmsTaxDragExecutors, InternationalRoutesExecutors, EtfFactsExecutors, ProductFileExecutors, ComplianceProgramExecutors, AuditFindingExecutors, PmlaSupervisionExecutors, RegulatoryChangeExecutors, CapacityRegisterExecutors, AssociationExecutors, AdLibraryExecutors, SurveillanceCaseExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors, CategoryCheckExecutors, SecuritiesLoanExecutors, DebtFactsExecutors, PmsTaxDragExecutors, InternationalRoutesExecutors, EtfFactsExecutors, ProductFileExecutors, ComplianceProgramExecutors, AuditFindingExecutors, PmlaSupervisionExecutors, RegulatoryChangeExecutors, CapacityRegisterExecutors, AssociationExecutors, AdLibraryExecutors, SurveillanceCaseExecutors, CommunicationsExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -394,6 +395,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._capacity_map(),  # B-557: app/llm/capacity_register_executors.py
             **self._association_map(),   # B-566: app/llm/association_executors.py
             **self._surveillance_case_map(),   # B-568: app/llm/surveillance_case_executors.py
+            **self._communications_map(),   # B-572: app/llm/communications_executors.py
             "read_crm_pipeline": self.read_crm_pipeline,
             "prepare_prospect_meeting": self.prepare_prospect_meeting,
             "find_introductions": self.find_introductions,
@@ -5784,12 +5786,15 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         if inputs.get("household_id"):
             household = await self._own_household(inputs["household_id"])
             rows = await messages.thread(self.session, self.firm_id, household.id, withdrawn=True)    # marked, for staff
+            from app.aurea_core import communications
+
+            firm = await self._firm()
             shown = rows[-limit:]
             waiting = messages.unread(rows)
             return {
                 "scope": "household", "household_id": str(household.id), "household_name": household.name,
-                "messages": [messages.view(m) for m in shown], "shown": len(shown), "total": len(rows), "unread": waiting,
-                "needs_reply": messages.reply_owed(rows),
+                "messages": [messages.view(m, firm) for m in shown], "shown": len(shown), "total": len(rows), "unread": waiting,
+                "needs_reply": messages.reply_owed(rows), "retention": communications.retention(firm),
                 "message": (f"{len(rows)} message(s) with {household.name}"
                             + (f"; showing the latest {len(shown)}" if len(shown) < len(rows) else "")
                             + f". {waiting} unread."),
@@ -6472,6 +6477,9 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._association_preview(tool_key, inputs))
         if tool_key in ("record_case_outcome", "record_case_check", "propose_scenario_values", "decide_scenario_values"):   # B-568
             return rows(*await self._surveillance_case_preview(tool_key, inputs))
+        if tool_key in ("record_off_channel_advice", "attest_communications", "set_aside_communication",
+                        "set_communication_attestation_cycle"):   # B-572
+            return rows(*await self._communications_preview(tool_key, inputs))
         if tool_key in named:
             return rows(*await named[tool_key](inputs))
         if tool_key in ("import_custody_statement", "resolve_recon_break"):

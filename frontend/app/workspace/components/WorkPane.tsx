@@ -41,6 +41,7 @@ import { PmlaSupervisionView } from "@/components/views/PmlaSupervisionView";
 import { RegulatoryChangesView } from "@/components/views/RegulatoryChangesView";
 import { AssociationsView } from "@/components/views/AssociationsView";
 import { SurveillanceCasesView } from "@/components/views/SurveillanceCasesView";
+import { CommunicationsView } from "@/components/views/CommunicationsView";
 import { AmlReviewsView } from "@/components/views/AmlReviewsView";
 import { ConsentsView } from "@/components/views/ConsentsView";
 import { DocumentMatrixView } from "@/components/views/DocumentMatrixView";
@@ -205,6 +206,8 @@ function ViewBody({ pane }: { pane: PaneMatch }) {
       return <ErrorRegisterView />;
     case "regulatory_changes":
       return <RegulatoryChangesView />;
+    case "communications":
+      return <CommunicationsView household={pane.query.household ?? null} />;
     case "associations":
       return <AssociationsView />;
     case "surveillance":

@@ -197,7 +197,12 @@ async def message_thread(household_id: uuid.UUID, user: User = Depends(get_curre
         raise HTTPException(status_code=404, detail="Household not found")
     rows = await message_core.thread(db, firm.id, hh.id, withdrawn=True)
     message_core.mark_read_by_adviser(rows, user.role)
-    return {"household_id": str(hh.id), "household_name": hh.name, "messages": [message_core.view(m) for m in rows]}
+    from app.aurea_core import communications
+    from app.core.security import UserRole
+
+    staff = None if user.role == UserRole.CLIENT else firm          # how long a message is kept is the firm's record (B-572)
+    return {"household_id": str(hh.id), "household_name": hh.name, "messages": [message_core.view(m, staff) for m in rows],
+            "retention": communications.retention(staff) if staff else None}
 
 
 # ── Client reports ────────────────────────────────────────────────────────────

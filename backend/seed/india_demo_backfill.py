@@ -399,6 +399,10 @@ async def main() -> None:
         from app.aurea_core import segregation_control
 
         control = await segregation_control.run(s, firm)
+        # B-572: invented, labelled advice given outside Astra, where none is on record.
+        from seed import india_communications
+
+        comms_rows = await india_communications.add(s, firm)
         await s.commit()
         from app.conduit.service import sync_market_data
         priced = await sync_market_data(s, firm.id)
@@ -469,6 +473,7 @@ async def main() -> None:
     print(f"Advertisement library: {ad_rows} invented demonstration record(s) added.")
     print(f"AML supervision: {supervision_rows} invented demonstration record(s) added.")
     print(f"Segregation control: {control.get('exceptions', 0)} exception(s), {control['raised']} task(s) raised.")
+    print(f"Communications record: {comms_rows} invented demonstration entr(ies) added.")
     print(f"Fee-debit authority: {fee_authorities} demonstration record(s) added.")
     print("Quarter close demonstration: " + ", ".join(f"{n} {k}" for k, n in close_rows.items()) + " record(s) added.")
     for line in close_skipped:

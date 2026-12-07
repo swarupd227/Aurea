@@ -78,6 +78,7 @@ import { IncidentsCard } from "./IncidentsCard";
 import { RegulatoryChangesCard } from "./RegulatoryChangesCard";
 import { AssociationsCard } from "./AssociationsCard";
 import { ScenarioValuesCard, SurveillanceCasesCard } from "./SurveillanceCasesCard";
+import { CommunicationsCard } from "./CommunicationsCard";
 import { TransactionRegisterCard } from "./TransactionRegisterCard";
 import { KycCard, TaxRecordsCard } from "./IndiaKycCard";
 import { KycRegistryCard, MyKycCard } from "./IndiaKycRegistryCard";
@@ -1045,6 +1046,13 @@ export function artifactCard(artifact: Artifact) {
       case "record_regulatory_change_step":
         if (!Array.isArray(artifact.result?.changes) || !artifact.result?.currency) return null;
         return <RegulatoryChangesCard result={artifact.result as any} />;
+      case "read_communications":
+      case "record_off_channel_advice":
+      case "attest_communications":
+      case "set_aside_communication":
+      case "set_communication_attestation_cycle":
+        if (!Array.isArray(artifact.result?.records) || !artifact.result?.counts) return null;
+        return <CommunicationsCard result={artifact.result as any} />;
       case "read_associations":
       case "record_association":
       case "record_association_step":

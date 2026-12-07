@@ -72,8 +72,15 @@ async def promotion(session: AsyncSession, firm, text: str, *, promotional=None,
         raise MessageError(str(exc))
 
 
-def view(m: Message) -> dict:
-    return {"id": str(m.id), "author_role": m.author_role, "author_name": m.author_name,
+def view(m: Message, firm=None) -> dict:
+    """`firm` is given on a staff read only: each message then says how long it is kept (B-572). Nothing is deleted."""
+    kept = {}
+    if firm is not None and m.created_at:
+        from app.aurea_core import communications, firm_time
+
+        until = communications.keep_until(firm, firm_time.today(firm, m.withdrawn_at or m.created_at))
+        kept = {"keep_until": until} if until else {}
+    return {**kept, "id": str(m.id), "author_role": m.author_role, "author_name": m.author_name,
             "body": m.body, "from_agent": m.source_recommendation_id is not None,
             "created_at": m.created_at.isoformat() if m.created_at else None,
             **({"withdrawn_at": m.withdrawn_at.isoformat(), "withdrawn_by": m.withdrawn_by} if m.withdrawn_at else {})}
