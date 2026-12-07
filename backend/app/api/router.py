@@ -195,6 +195,9 @@ api_router.include_router(incidents_api.router)
 from app.api import audit_findings as audit_findings_api  # noqa: E402
 
 api_router.include_router(audit_findings_api.router)
+from app.api import audit_binder as audit_binder_api  # noqa: E402
+
+api_router.include_router(audit_binder_api.router)
 from app.api import pmla_supervision as pmla_supervision_api  # noqa: E402
 
 api_router.include_router(pmla_supervision_api.router)
