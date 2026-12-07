@@ -19,9 +19,9 @@ sentence in a manual nobody re-reads.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -74,3 +74,20 @@ class WSPRule(Base):
     last_evidence_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     change_log: Mapped[list] = mapped_column(JSON, default=list)    # [{at, by, change}, ...] — §3.1's version history
+
+
+class ComplianceProgramEvent(Base):
+    """What a person did to a conflict or a grid row, added and never edited (B-559): evidence or a review with the document
+    it rests on, and every change to the row's words with its reason and what it said before."""
+
+    __tablename__ = "compliance_program_event"
+
+    firm_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("firm.id", ondelete="CASCADE"), index=True)
+    subject: Mapped[str] = mapped_column(String(8))                  # rule | conflict
+    subject_key: Mapped[str] = mapped_column(String(64), index=True)
+    kind: Mapped[str] = mapped_column(String(12))                    # evidence | review | added | changed
+    happened_on: Mapped[date] = mapped_column(Date)
+    document: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    changes: Mapped[dict] = mapped_column(JSON, default=dict)        # {field: [before, after]}
+    recorded_by: Mapped[str] = mapped_column(String(200))

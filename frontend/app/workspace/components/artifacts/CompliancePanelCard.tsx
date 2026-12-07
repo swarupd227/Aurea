@@ -1,73 +1,140 @@
-import { AlertTriangle } from "lucide-react";
+// The conflicts inventory and obligations grid (B-559): figures, tables and chips, shared by the
+// read_compliance_program card and the Regulatory page, which adds its record buttons as `action`.
+import type { ReactNode } from "react";
 
-interface ConflictRow {
+export interface ConflictRow {
+  id: string;
   conflict_key: string;
   title: string;
   status: string;
+  owner: string | null;
+  fact: string | null;
   last_reviewed_at: string | null;
+  review_document: string | null;
+  days_overdue: number;
 }
 
-interface WspRow {
+export interface ObligationRow {
+  id: string;
   rule_key: string;
   obligation: string;
+  designated_role: string;
   frequency: string;
-  evidence_automated: boolean;
-  last_evidence_at: string | null;
+  is_active: boolean;
+  module: string | null;
+  artefact: { on: string; said: string } | null;
+  evidence: { on: string; document: string; by: string } | null;
+  undocumented_stamp: string | null;
+  state: "current" | "overdue" | "none" | "restricted";
+  stale: boolean;
 }
 
-interface CompliancePayload {
-  conflicts: ConflictRow[];
-  wsp_rules: WspRow[];
-  summary: {
-    conflicts: { overdue_review: { conflict_key: string }[] };
-    evidence_coverage: { coverage_pct: number; stale_evidence: { rule_key: string }[] };
+export interface ProgramSummary {
+  conflicts: { state: string; active: number; retired: number; overdue_review: unknown[] };
+  evidence_coverage: {
+    state: string; coverage_pct: number | null; total_rules: number; inactive_rules: number;
+    manual_attestation: number; nothing_on_file: number; stale_evidence: unknown[];
   };
 }
 
-export function CompliancePanelCard({ result }: { result: CompliancePayload }) {
-  const overdueKeys = new Set(result.summary.conflicts.overdue_review.map((r) => r.conflict_key));
-  const staleKeys = new Set(result.summary.evidence_coverage.stale_evidence.map((r) => r.rule_key));
+const STATE: Record<ObligationRow["state"], [string, string]> = {
+  current: ["On file", "bg-ok-bg text-ok"],
+  overdue: ["Overdue", "bg-crit-bg text-crit"],
+  none: ["Nothing on file", "bg-warn-bg text-warn"],
+  restricted: ["Compliance only", "bg-border-soft text-ink-muted"],
+};
 
+function Chip({ tone, children }: { tone: string; children: ReactNode }) {
+  return <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] ${tone}`}>{children}</span>;
+}
+
+export function coverageText(s: ProgramSummary) {
+  const e = s.evidence_coverage;
+  return e.coverage_pct === null ? "Not assessed" : `${e.coverage_pct}%`;
+}
+
+export function ConflictsTable({ rows, action }: { rows: ConflictRow[]; action?: (row: ConflictRow) => ReactNode }) {
+  const live = rows.filter((c) => c.status === "active");
+  if (!live.length) return <div className="px-3 py-2 text-sm text-ink-muted" data-testid="conflicts-empty">Not assessed</div>;
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-surface">
+    <table className="w-full text-sm" data-testid="conflicts-table">
+      <thead>
+        <tr className="text-left text-[11px] text-ink-faint">
+          <th className="px-3 py-1.5 font-normal">Conflict</th>
+          <th className="px-3 py-1.5 font-normal">On file</th>
+          <th className="px-3 py-1.5 font-normal">Last review</th>
+          {action && <th />}
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-border-soft">
+        {live.map((c) => (
+          <tr key={c.conflict_key} className="align-top">
+            <td className="px-3 py-1.5 text-ink">
+              {c.title}
+              {c.owner && <div className="text-[11px] text-ink-faint">{c.owner}</div>}
+            </td>
+            <td className="px-3 py-1.5 text-xs text-ink-muted">{c.fact ?? ""}</td>
+            <td className="px-3 py-1.5 text-xs text-ink-muted">
+              <span className="font-mono tabular-nums">{c.last_reviewed_at ? c.last_reviewed_at.slice(0, 10) : "Never"}</span>
+              {c.days_overdue > 0 && <span className="ml-1.5"><Chip tone="bg-warn-bg text-warn">{c.days_overdue}d overdue</Chip></span>}
+              {c.review_document && <div className="text-[11px] text-ink-faint">{c.review_document}</div>}
+            </td>
+            {action && <td className="px-3 py-1.5 text-right">{action(c)}</td>}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export function ObligationsTable({ rows, action }: { rows: ObligationRow[]; action?: (row: ObligationRow) => ReactNode }) {
+  const live = rows.filter((r) => r.is_active);
+  if (!live.length) return <div className="px-3 py-2 text-sm text-ink-muted" data-testid="obligations-empty">Not assessed</div>;
+  return (
+    <table className="w-full text-sm" data-testid="obligations-table">
+      <thead>
+        <tr className="text-left text-[11px] text-ink-faint">
+          <th className="px-3 py-1.5 font-normal">Obligation</th>
+          <th className="px-3 py-1.5 font-normal">Evidence from</th>
+          <th className="px-3 py-1.5 font-normal">Latest</th>
+          <th className="px-3 py-1.5 font-normal">State</th>
+          {action && <th />}
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-border-soft">
+        {live.map((r) => (
+          <tr key={r.rule_key} className="align-top">
+            <td className="px-3 py-1.5 text-ink">
+              {r.obligation}
+              <div className="text-[11px] text-ink-faint">{r.designated_role} · {r.frequency.replace(/_/g, " ")}</div>
+            </td>
+            <td className="px-3 py-1.5 text-xs text-ink-muted">{r.module ?? "A person"}</td>
+            <td className="px-3 py-1.5 text-xs text-ink-muted">
+              {r.artefact && <div><span className="font-mono tabular-nums">{r.artefact.on}</span> {r.artefact.said}</div>}
+              {r.evidence && <div><span className="font-mono tabular-nums">{r.evidence.on}</span> {r.evidence.document} · {r.evidence.by}</div>}
+              {r.undocumented_stamp && <div><span className="font-mono tabular-nums">{r.undocumented_stamp}</span> no document</div>}
+            </td>
+            <td className="px-3 py-1.5"><Chip tone={STATE[r.state][1]}>{STATE[r.state][0]}</Chip></td>
+            {action && <td className="px-3 py-1.5 text-right">{action(r)}</td>}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export function CompliancePanelCard({ result }: { result: { conflicts: ConflictRow[]; wsp_rules: ObligationRow[]; summary: ProgramSummary } }) {
+  const { summary } = result;
+  return (
+    <div className="overflow-x-auto rounded-lg border border-border bg-surface" data-testid="compliance-program-card">
       <div className="flex items-center justify-between border-b border-border-soft px-3 py-2">
         <div className="text-sm font-medium text-ink">Compliance program</div>
-        <div className="font-mono text-xs tabular-nums text-ink-muted">
-          {result.summary.evidence_coverage.coverage_pct}% evidence coverage
-        </div>
+        <div className="font-mono text-xs tabular-nums text-ink-muted">Module evidence {coverageText(summary)}</div>
       </div>
-      <table className="w-full text-sm">
-        <tbody className="divide-y divide-border-soft">
-          {result.conflicts.map((c) => (
-            <tr key={c.conflict_key}>
-              <td className="px-3 py-1.5">
-                {overdueKeys.has(c.conflict_key) && (
-                  <AlertTriangle className="h-3.5 w-3.5 text-warn" aria-label="Overdue for review" />
-                )}
-              </td>
-              <td className="px-3 py-1.5 text-ink">{c.title}</td>
-              <td className="px-3 py-1.5 text-right font-mono text-xs tabular-nums text-ink-muted whitespace-nowrap">
-                {c.last_reviewed_at ? `reviewed ${c.last_reviewed_at.slice(0, 10)}` : "never reviewed"}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {result.wsp_rules.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 border-t border-border-soft px-3 py-2">
-          {result.wsp_rules.map((r) => (
-            <span
-              key={r.rule_key}
-              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] ${
-                staleKeys.has(r.rule_key) ? "bg-warn-bg text-warn" : "bg-border-soft text-ink-muted"
-              }`}
-              title={r.obligation}
-            >
-              {r.rule_key.replace(/_/g, " ").replace(/\./g, " · ")}
-            </span>
-          ))}
-        </div>
-      )}
+      <ObligationsTable rows={result.wsp_rules} />
+      <div className="border-t border-border-soft">
+        <ConflictsTable rows={result.conflicts} />
+      </div>
     </div>
   );
 }

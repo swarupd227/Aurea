@@ -85,6 +85,7 @@ from app.llm.error_register_executors import ErrorRegisterExecutors
 from app.llm.txn_register_executors import TxnRegisterExecutors
 from app.llm.statement_file_executors import StatementFileExecutors
 from app.llm.incident_executors import IncidentExecutors
+from app.llm.compliance_program_executors import ComplianceProgramExecutors
 from app.llm.recon_queue_executors import ReconQueueExecutors
 from app.llm.market_holiday_executors import MarketHolidayExecutors
 from app.llm.holder_action_executors import POST_FIGURES, HolderActionExecutors
@@ -157,7 +158,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors, CategoryCheckExecutors, SecuritiesLoanExecutors, DebtFactsExecutors, PmsTaxDragExecutors, InternationalRoutesExecutors, EtfFactsExecutors, ProductFileExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors, CategoryCheckExecutors, SecuritiesLoanExecutors, DebtFactsExecutors, PmsTaxDragExecutors, InternationalRoutesExecutors, EtfFactsExecutors, ProductFileExecutors, ComplianceProgramExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -374,9 +375,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             "decide_recommendation": self.decide_recommendation,
             "execute_orders": self.execute_orders,
             "update_goal": self.update_goal,
-            "read_compliance_program": self.read_compliance_program,
-            "mark_conflict_reviewed": self.mark_conflict_reviewed,
-            "log_wsp_evidence": self.log_wsp_evidence,
+            **self._program_map(),   # B-559: app/llm/compliance_program_executors.py
             "read_crm_pipeline": self.read_crm_pipeline,
             "prepare_prospect_meeting": self.prepare_prospect_meeting,
             "find_introductions": self.find_introductions,
@@ -6401,8 +6400,9 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                  "record_residency": self._residency_preview, "record_guardian": self._guardian_preview, "record_pms_agreement": self._pms_preview,
                  "refresh_prices": self._refresh_preview, "run_billing": self._billing_preview,
                  "set_account_registration": self._registration_preview, "add_account_beneficiary": self._beneficiary_preview,
-                 "update_goal": self._goal_preview, "mark_conflict_reviewed": self._conflict_preview,
-                 "log_wsp_evidence": self._wsp_preview}
+                 "update_goal": self._goal_preview}
+        if tool_key in ("mark_conflict_reviewed", "log_wsp_evidence", "record_conflict", "record_obligation"):   # B-559
+            return rows(*await self._program_preview(tool_key, inputs))
         if tool_key in named:
             return rows(*await named[tool_key](inputs))
         if tool_key in ("import_custody_statement", "resolve_recon_break"):
@@ -7610,124 +7610,6 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                        + (f" It is now {row['success_probability']:.0%} likely, on a target of {say(row['target_amount'])} by its date"
                           + (f" ({say(row['target_today'])} in today's money, grown with {row['index']})" if row.get("target_basis") == "today" else "") + "."
                           if row and row.get("success_probability") is not None else ""),
-        }
-
-    # ─────────────────────────────────────────────────────────────────────
-    # Compliance program: conflicts inventory + WSP grid
-    # ─────────────────────────────────────────────────────────────────────
-
-    async def read_compliance_program(self, inputs: dict[str, Any]) -> dict[str, Any]:
-        from app.aurea_core import compliance_program as engine
-        from app.models.compliance_program import ConflictInventoryItem, WSPRule
-
-        conflicts = (await self.session.execute(
-            select(ConflictInventoryItem).where(ConflictInventoryItem.firm_id == self.firm_id)
-            .order_by(ConflictInventoryItem.title)
-        )).scalars().all()
-        wsp_rows = (await self.session.execute(
-            select(WSPRule).where(WSPRule.firm_id == self.firm_id).order_by(WSPRule.rule_key)
-        )).scalars().all()
-
-        summary = {
-            "conflicts": await engine.conflicts_summary(self.session, self.firm_id),
-            "evidence_coverage": await engine.evidence_coverage(self.session, self.firm_id),
-        }
-
-        return {
-            "conflicts": [{
-                "conflict_key": c.conflict_key, "title": c.title, "status": c.status,
-                "owner": c.owner, "last_reviewed_at": c.last_reviewed_at.isoformat() if c.last_reviewed_at else None,
-            } for c in conflicts],
-            "wsp_rules": [{
-                "rule_key": r.rule_key, "obligation": r.obligation, "frequency": r.frequency,
-                "evidence_automated": r.evidence_automated,
-                "last_evidence_at": r.last_evidence_at.isoformat() if r.last_evidence_at else None,
-            } for r in wsp_rows],
-            "summary": summary,
-            "message": (
-                f"{summary['conflicts']['active']} active conflict(s), "
-                f"{len(summary['conflicts']['overdue_review'])} overdue for review. "
-                f"WSP evidence coverage {summary['evidence_coverage']['coverage_pct']}%, "
-                f"{len(summary['evidence_coverage']['stale_evidence'])} rule(s) stale."
-            ),
-        }
-
-    async def _conflict(self, inputs: dict[str, Any]):
-        from app.models.compliance_program import ConflictInventoryItem
-
-        conflict_key = inputs.get("conflict_key")
-        if not conflict_key:
-            raise ExecutorError("conflict_key is required")
-        row = (await self.session.execute(
-            select(ConflictInventoryItem).where(
-                ConflictInventoryItem.firm_id == self.firm_id,
-                ConflictInventoryItem.conflict_key == conflict_key,
-            )
-        )).scalar_one_or_none()
-        if row is None:
-            raise ExecutorError(f"No conflict-inventory item with key '{conflict_key}'")
-        return row
-
-    async def _conflict_preview(self, inputs: dict[str, Any]) -> list[tuple[str, Any]]:
-        from app.aurea_core import firm_time
-
-        row = await self._conflict(inputs)
-        firm = await self._firm()
-        return [("Conflict", row.title), ("Owner", row.owner),
-                ("Last reviewed", firm_time.spoken(firm_time.today(firm, row.last_reviewed_at)) if row.last_reviewed_at else "Never"),
-                ("Reviewed", firm_time.spoken(firm_time.today(firm))), ("Notes", inputs.get("notes"))]
-
-    async def mark_conflict_reviewed(self, inputs: dict[str, Any]) -> dict[str, Any]:
-        from app.core.db import utcnow
-        from app.models.identity import User
-
-        row = await self._conflict(inputs)
-        user = await self.session.get(User, self.user_id)
-        row.last_reviewed_at = utcnow()
-        row.last_reviewed_by = user.email if user else str(self.role)
-        if inputs.get("notes"):
-            row.notes = inputs["notes"]
-        await self.session.flush()
-
-        return {
-            "conflict_key": row.conflict_key, "title": row.title,
-            "last_reviewed_at": row.last_reviewed_at.isoformat(),
-            "message": f"Marked '{row.title}' reviewed as of today.",
-        }
-
-    async def _wsp_rule(self, inputs: dict[str, Any]):
-        from app.models.compliance_program import WSPRule
-
-        rule_key = inputs.get("rule_key")
-        if not rule_key:
-            raise ExecutorError("rule_key is required")
-        row = (await self.session.execute(
-            select(WSPRule).where(WSPRule.firm_id == self.firm_id, WSPRule.rule_key == rule_key)
-        )).scalar_one_or_none()
-        if row is None:
-            raise ExecutorError(f"No WSP rule with key '{rule_key}'")
-        return row
-
-    async def _wsp_preview(self, inputs: dict[str, Any]) -> list[tuple[str, Any]]:
-        from app.aurea_core import firm_time
-
-        row = await self._wsp_rule(inputs)
-        firm = await self._firm()
-        return [("Obligation", row.obligation), ("Rule", row.rule_key), ("Frequency", row.frequency.replace("_", " ")),
-                ("Last evidence", firm_time.spoken(firm_time.today(firm, row.last_evidence_at)) if row.last_evidence_at else "Never"),
-                ("Logged for", firm_time.spoken(firm_time.today(firm)))]
-
-    async def log_wsp_evidence(self, inputs: dict[str, Any]) -> dict[str, Any]:
-        from app.core.db import utcnow
-
-        row = await self._wsp_rule(inputs)
-        row.last_evidence_at = utcnow()
-        await self.session.flush()
-
-        return {
-            "rule_key": row.rule_key, "obligation": row.obligation,
-            "last_evidence_at": row.last_evidence_at.isoformat(),
-            "message": f"Logged evidence for '{row.obligation}' as of today.",
         }
 
     # ─────────────────────────────────────────────────────────────────────

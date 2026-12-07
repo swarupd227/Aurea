@@ -6,6 +6,8 @@ service the same way every other *_backfill.py script does: idempotent, keyed on
 unique (firm, conflict_key) / (firm, rule_key) constraint, safe to re-run.
 
     python -m seed.conflicts_wsp_backfill
+
+An Indian firm is given `seed/india_obligations.py`'s rows instead.
 """
 from __future__ import annotations
 
@@ -13,6 +15,7 @@ import asyncio
 
 from sqlalchemy import select
 
+from app.aurea_core import markets
 from app.core.db import SessionLocal
 from app.core.logging import configure_logging, get_logger
 from app.models.compliance_program import ConflictInventoryItem, WSPRule
@@ -185,6 +188,12 @@ async def backfill() -> None:
         conflicts_created = wsp_created = 0
 
         for firm in firms:
+            # These rows are US rules. An Indian firm gets its own, and any of these already on it are marked inactive (B-559).
+            if markets.code(firm.jurisdiction) == "IN":
+                from seed import india_obligations
+
+                log.info("india_obligations", firm=firm.slug, changed=await india_obligations.add(s, firm))
+                continue
             existing_conflicts = {
                 c.conflict_key for c in (await s.execute(
                     select(ConflictInventoryItem).where(ConflictInventoryItem.firm_id == firm.id)

@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 import app.models  # noqa: F401  — registers every table on Base.metadata
 from app.aurea_core import compliance_program as engine
 from app.core.db import Base, utcnow
-from app.models.compliance_program import ConflictInventoryItem, WSPRule
+from app.models.compliance_program import ComplianceProgramEvent, ConflictInventoryItem, WSPRule
 from app.models.tenant import Firm
 
 PASS, FAIL = [], []
@@ -32,14 +32,12 @@ def check(label: str, got, want) -> None:
 
 async def main() -> int:
     db = create_async_engine("sqlite+aiosqlite:///:memory:")
-    wanted = ["firm", "conflict_inventory_item", "wsp_rule"]
-    tables = [Base.metadata.tables[n] for n in wanted]
     async with db.begin() as conn:
-        await conn.run_sync(lambda c: Base.metadata.create_all(c, tables=tables))
+        await conn.run_sync(lambda c: Base.metadata.create_all(c))
     Session = async_sessionmaker(db, expire_on_commit=False)
 
     async with Session() as s:
-        firm = Firm(id=uuid.uuid4(), name="Test", slug="test")
+        firm = Firm(id=uuid.uuid4(), name="Test", slug="test", jurisdiction="US", settings={})
         s.add(firm)
         await s.flush()
 
@@ -104,10 +102,15 @@ async def main() -> int:
                 last_evidence_at=None, is_active=False, change_log=[],
             ),
         ])
+        # Evidence is a record with its document (B-559); a bare date on the row counts for nothing.
+        s.add_all([ComplianceProgramEvent(firm_id=firm.id, subject="rule", subject_key=key, kind="evidence",
+                                          happened_on=(now - timedelta(days=days)).date(), document="Review note, compliance file",
+                                          recorded_by="c@x")
+                   for key, days in (("wash_sale.loss_harvest", 5), ("suitability.recommendation_review", 90))])
         await s.flush()
 
         print("\n=== conflicts_summary: status counts and overdue review ===")
-        cs = await engine.conflicts_summary(s, firm.id)
+        cs = await engine.conflicts_summary(s, firm_id=firm.id)
         check("total conflicts", cs["total"], 3)
         check("active conflicts", cs["active"], 2)
         check("retired conflicts", cs["retired"], 1)
@@ -117,7 +120,7 @@ async def main() -> int:
               "legacy_conflict" in overdue_keys, False)
 
         print("\n=== evidence_coverage: automated vs. manual, and staleness against frequency ===")
-        ec = await engine.evidence_coverage(s, firm.id)
+        ec = await engine.evidence_coverage(s, firm_id=firm.id)
         check("active WSP rows counted (inactive excluded)", ec["total_rules"], 4)
         check("automated evidence count", ec["automated_evidence"], 3)
         check("manual attestation count", ec["manual_attestation"], 1)

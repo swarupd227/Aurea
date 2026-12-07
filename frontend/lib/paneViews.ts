@@ -459,6 +459,12 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "read_compliance_rules":
     case "set_compliance_rule":
     case "set_agent_control":
+    // The obligations grid and conflicts inventory (B-559) are on the same page.
+    case "read_compliance_program":
+    case "mark_conflict_reviewed":
+    case "log_wsp_evidence":
+    case "record_conflict":
+    case "record_obligation":
       return "/admin/regulatory";
     case "read_advisers":
     case "assign_adviser":
