@@ -13,7 +13,7 @@ import { FeeCapChips, PreAdviceChecks } from "@/app/workspace/components/artifac
 import { PmsTaxDragRows, TaxDragCaveats } from "@/app/workspace/components/artifacts/PmsTaxDragCard";
 import { GuardianChips, PmsClients, ResidencyPeople } from "@/app/workspace/components/artifacts/IndiaCard";
 import { AggregatorConsents, StatementChips } from "@/app/workspace/components/artifacts/AggregatorCard";
-import { AdvertisingChecker, AnnexureTable, ComplaintRows } from "@/app/workspace/components/artifacts/ComplaintsCard";
+import { AdvertisingChecker, AnnexureTable, ComplaintDays, ComplaintRows } from "@/app/workspace/components/artifacts/ComplaintsCard";
 import { KycCounts, KycParties } from "@/app/workspace/components/artifacts/IndiaKycCard";
 import { EstateHousehold, FamilyChips } from "@/app/workspace/components/artifacts/FamilyEstateCard";
 import { SavingsChecks } from "@/app/workspace/components/artifacts/SavingsChecksCard";
@@ -435,6 +435,7 @@ export function LicencesView() {
             {complaints.data.counts.at_risk > 0 && <span className="chip text-warn">{complaints.data.counts.at_risk} at risk</span>}
             <span className="chip text-ink-muted">{complaints.data.counts.open} open</span>
             <span className="chip text-ok">{complaints.data.counts.resolved} resolved</span>
+            <ComplaintDays result={complaints.data} />
           </div>
           <div className="-mx-3" data-testid="licence-complaints">
             <ComplaintRows complaints={complaints.data.complaints} />

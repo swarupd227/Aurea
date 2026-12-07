@@ -37,9 +37,11 @@ class ComplaintEvent(Base):
 
     firm_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("firm.id", ondelete="CASCADE"), index=True)
     complaint_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("complaint.id", ondelete="CASCADE"), index=True)
-    kind: Mapped[str] = mapped_column(String(20))      # acknowledged | atr_filed | resolved | escalated_scores | escalated_odr | withdrawn
+    kind: Mapped[str] = mapped_column(String(20))      # complaints.EVENTS: acknowledged, atr_filed, resolved, escalations, stages, linked
     happened_on: Mapped[date] = mapped_column(Date)
     outcome: Mapped[str | None] = mapped_column(String(16), nullable=True)    # upheld | partly_upheld | not_upheld, on a resolution
     reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    link_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)  # on a "linked" step: advice, bill, error, order, ...
+    link_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     recorded_by: Mapped[str] = mapped_column(String(200))

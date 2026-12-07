@@ -39,6 +39,10 @@ export function ComplaintRows({ complaints }: { complaints: any[] }) {
             {c.atr_filed && <span className="chip text-ok">Report filed</span>}
             {c.escalated_scores && <span className="chip text-warn">SCORES</span>}
             {c.escalated_odr && <span className="chip text-warn">ODR</span>}
+            {(c.stages ?? []).map((x: any) => <span key={x.kind} className="chip text-warn" title={x.on} data-testid="complaint-stage">{x.label}</span>)}
+            {c.past_target && c.status !== "overdue" && <span className="chip text-warn" title={c.target_on} data-testid="complaint-past-target">Past internal target</span>}
+            {(c.links ?? []).map((x: any) => <span key={`${x.kind}-${x.id}`} className="chip text-ink-muted" title={x.kind_label} data-testid="complaint-link">{x.label}</span>)}
+            {c.record_missing && <span className="chip text-ink-muted">No {c.record_missing.toLowerCase()} linked</span>}
             {c.about_advice && <span className="chip text-warn">{c.told_compliance ? "About advice, told to compliance" : "About advice"}</span>}
             {c.long_pending && <span className="chip text-crit">Over three months</span>}
           </div>
@@ -49,10 +53,29 @@ export function ComplaintRows({ complaints }: { complaints: any[] }) {
   );
 }
 
+/** The firm's days and the share resolved before any outside forum. */
+export function ComplaintDays({ result }: { result: any }) {
+  const clock = result.clocks;
+  const inside = result.internal;
+  if (!clock) return null;
+  return (
+    <>
+      <span className="chip text-ink-muted tabular-nums" title="Resolution limit">{clock.resolve_days} days</span>
+      <span className="chip text-ink-muted tabular-nums" title={clock.ack_assumed ? "Assumed" : "The firm's own"}>
+        Ack {clock.ack_days} days{clock.ack_assumed ? ", assumed" : ""}</span>
+      <span className="chip text-ink-muted tabular-nums" data-testid="complaint-target">
+        {clock.target_days ? `Target ${clock.target_days} days` : "No internal target"}</span>
+      {result.counts?.past_target > 0 && <span className="chip text-warn">{result.counts.past_target} past target</span>}
+      {inside?.share != null && <span className="chip text-ink-muted tabular-nums" title={`Resolved since ${inside.since}, never in SCORES, an exchange or ODR`}
+        data-testid="complaint-internal-share">{inside.internally} of {inside.resolved} resolved internally</span>}
+    </>
+  );
+}
+
 /** The month's Annexure C table from the register. */
 export function AnnexureTable({ table }: { table: any }) {
   if (!table) return <div className="px-3 py-2"><span className="chip text-ink-muted">No register</span></div>;
-  const cols: [string, string][] = [["pending_at_start", "Pending at start"], ["received", "Received"], ["resolved", "Resolved"],
+  const cols: [string, string][] = [["pending_at_start", "Pending at start"], ["received", "Received"], ["resolved", "Resolved"], ["withdrawn", "Withdrawn"],
     ["pending_at_end", "Pending at end"], ["pending_over_months", `Over ${table.pending_months} months`]];
   return (
     <div className="overflow-x-auto px-3 py-2" data-testid="annexure-c">
@@ -93,8 +116,7 @@ export function ComplaintsCard({ result }: { result: any }) {
           {"open" in c && <span className="chip text-ink-muted">{c.open} open</span>}
           {"resolved" in c && <span className="chip text-ok">{c.resolved} resolved</span>}
           {c.about_advice_open > 0 && <span className="chip text-warn">{c.about_advice_open} about advice</span>}
-          {result.clocks && <span className="chip text-ink-muted" title={result.clocks.ack_assumed ? "The acknowledgement period is assumed" : "The firm's own"}>
-            {result.clocks.resolve_days} days{result.clocks.ack_assumed ? ", ack assumed" : ""}</span>}
+          <ComplaintDays result={result} />
         </div>
       </div>
       {Array.isArray(result.complaints) && result.complaints.length > 0 && <ComplaintRows complaints={result.complaints} />}

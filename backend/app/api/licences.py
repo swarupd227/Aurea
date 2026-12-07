@@ -386,6 +386,14 @@ class ComplaintStepIn(BaseModel):
     outcome: str | None = None
     reference: str | None = None
     note: str | None = None
+    link_kind: str | None = None
+    link: str | None = None
+
+
+class ComplaintDaysIn(BaseModel):
+    ack_days: int | None = None
+    target_days: int | None = None
+    reason: str
 
 
 class AdvertisingIn(BaseModel):
@@ -440,6 +448,19 @@ async def record_complaint_step(reference: str, body: ComplaintStepIn, user: Use
     await db.commit()
     if user.role not in complaints.READERS:
         return {"recorded": result["recorded"]}
+    return result
+
+
+@router.put("/complaints/days")
+async def set_complaint_days(body: ComplaintDaysIn, user: User = ReaderDep, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+    """The tool set_complaint_targets behind its Confirm card is the same action; compliance's alone."""
+    from app.aurea_core import complaints
+
+    try:
+        result = await complaints.set_targets(db, firm, actor=user, **body.model_dump())
+    except complaints.ComplaintError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    await db.commit()
     return result
 
 

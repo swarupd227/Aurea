@@ -12,19 +12,30 @@ from typing import Any
 from app.models.enums import UserRole
 
 INDIA_DATA_TOOLS = ("read_aggregator", "record_aggregator_consent", "revoke_aggregator_consent", "pull_aggregator", "record_ecas",
-                    "read_complaints", "record_complaint", "record_complaint_step", "check_advertising")
+                    "read_complaints", "record_complaint", "record_complaint_step", "check_advertising",
+                    "set_complaint_targets")
 CONSENT_TERMS = ("household_id", "person_id", "artefact_id", "aggregator", "purpose_code", "fi_types", "fetch_type", "data_from", "data_to",
                  "consent_start", "expires_on", "document")
 ECAS_TERMS = ("household_id", "person_id", "kind", "statement_date", "period_from", "document")
 COMPLAINT_TERMS = ("complainant", "source", "category", "summary", "received_on", "household_id", "scores_reference", "reference",
                    "document", "about_advice")
-STEP_TERMS = ("complaint", "kind", "happened_on", "outcome", "reference", "note")
+STEP_TERMS = ("complaint", "kind", "happened_on", "outcome", "reference", "note", "link_kind", "link")
+TARGET_TERMS = ("ack_days", "target_days", "reason")
 
 
 def _error(exc: Exception):
     from app.llm.executors import ExecutorError
 
     return ExecutorError(str(exc))
+
+
+def _target_words(result: dict) -> str:
+    target, inside = result["clocks"]["target_days"], result["internal"]
+    words = (f"the internal target is {target} days and {result['counts']['past_target']} open are past it" if target
+             else "no internal target is recorded")
+    if inside["resolved"]:
+        words += f"; {inside['internally']} of {inside['resolved']} resolved since {inside['since']} never reached an outside forum"
+    return words
 
 
 def _terms(inputs: dict, keys) -> dict:
@@ -130,7 +141,7 @@ class IndiaDataExecutors:
         ack = "assumed" if result["clocks"]["ack_assumed"] else "the firm's own"
         result["message"] = (f"{c['total']} complaint(s): {c['overdue']} overdue, {c['at_risk']} at risk, {c['open']} open, "
                              f"{c['resolved']} resolved, {c['withdrawn']} withdrawn; {c['about_advice_open']} about advice still open. "
-                             f"The acknowledgement period is {ack}.")
+                             f"The acknowledgement period is {ack}, {result['clocks']['ack_days']} days; {_target_words(result)}.")
         return result
 
     async def record_complaint(self, inputs: dict[str, Any]) -> dict[str, Any]:
@@ -158,6 +169,21 @@ class IndiaDataExecutors:
         if self.role not in complaints.READERS:
             return {"applies": True, "recorded": result["recorded"], "complaints": [], "counts": {}, "message": f"Recorded: {result['recorded']}."}
         result["message"] = f"Recorded: {result['recorded']}."
+        return result
+
+    async def set_complaint_targets(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import complaints
+        from app.models.identity import User
+
+        try:
+            result = await complaints.set_targets(self.session, await self._firm(), actor=await self.session.get(User, self.user_id),
+                                                  **_terms(inputs, TARGET_TERMS))
+        except complaints.ComplaintError as exc:
+            raise _error(exc)
+        clock = result["clocks"]
+        result["message"] = (f"Recorded: acknowledgement {clock['ack_days']} days{' (assumed)' if clock['ack_assumed'] else ''}, "
+                             f"internal target {str(clock['target_days']) + ' days' if clock['target_days'] else 'none'}. "
+                             f"The {clock['resolve_days']}-day limit is unchanged.")
         return result
 
     async def check_advertising(self, inputs: dict[str, Any]) -> dict[str, Any]:
@@ -226,7 +252,14 @@ class IndiaDataExecutors:
                 c = p["complaint"]
                 return [("Complaint", f"{c.reference}, {c.complainant}"), ("Step", complaints.EVENTS[p["kind"]]), ("On", spoken(p["happened_on"])),
                         ("Outcome", complaints.OUTCOMES.get(p["outcome"] or "")), ("Reference", p["reference"]),
+                        ("Links", complaints.LINKS.get(p["link_kind"] or "")),
                         ("Resolved after the limit", "Yes" if p["late"] else None), ("Note", p["note"])]
+            if tool_key == "set_complaint_targets":
+                p = complaints.prepare_targets(firm, self.role, **_terms(inputs, TARGET_TERMS))
+                days = lambda n, none: f"{n} days" if n else none  # noqa: E731
+                return [("Acknowledgement", f"{days(p['now']['ack_days'], 'Assumed')} to {days(p['after']['ack_days'], 'Assumed')}"),
+                        ("Internal target", f"{days(p['now']['target_days'], 'None')} to {days(p['after']['target_days'], 'None')}"),
+                        ("Resolution limit", f"{p['resolve_days']} days, unchanged"), ("Reason", p["reason"])]
         except (account_aggregator.AggregatorError, complaints.ComplaintError) as exc:
             raise _error(exc)
         return []

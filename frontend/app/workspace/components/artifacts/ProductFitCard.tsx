@@ -158,6 +158,12 @@ export function DistributionCard({ result }: { result: any }) {
             <span className={`chip tabular-nums ${result.bought_outside_target_market?.length ? "text-crit" : "text-ink-muted"}`}>
               {result.bought_outside_target_market?.length ?? 0} outside target market
             </span>
+            {result.complaint_figures && (
+              <span className={`chip tabular-nums ${result.complaint_figures.open ? "text-warn" : "text-ink-muted"}`}
+                title={result.complaints} data-testid="distribution-complaints">
+                {result.complaint_figures.naming_product} complaints naming it · {result.complaint_figures.from_buyers} from buyers
+              </span>
+            )}
           </>
         )}
       </Header>

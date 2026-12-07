@@ -810,6 +810,7 @@ export function artifactCard(artifact: Artifact) {
       case "read_complaints":
       case "record_complaint":
       case "record_complaint_step":
+      case "set_complaint_targets":
         if (!Array.isArray(artifact.result?.complaints) && artifact.result?.applies !== false) return null;
         return <ComplaintsCard result={artifact.result as any} />;
       case "read_india_reminders":

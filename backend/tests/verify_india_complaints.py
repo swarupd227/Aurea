@@ -203,8 +203,9 @@ async def main() -> int:
             prev = today.replace(day=1) - timedelta(days=1)
             t = await C.annexure_c(s, firm, f"{prev.year}-{prev.month:02d}")
             check("a table of three groups with the totals", ([r["group"] for r in t["rows"]], sorted(t["total"])),
-                  (["scores", "exchange", "direct"], ["pending_at_end", "pending_at_start", "pending_over_months", "received", "resolved"]))
-            check("the month's figures add up: start + received - resolved = end", t["total"]["pending_at_start"] + t["total"]["received"] - t["total"]["resolved"], t["total"]["pending_at_end"])
+                  (["scores", "exchange", "direct"], ["pending_at_end", "pending_at_start", "pending_over_months", "received", "resolved", "withdrawn"]))
+            check("the month's figures add up: start + received - resolved - withdrawn = end",
+                  t["total"]["pending_at_start"] + t["total"]["received"] - t["total"]["resolved"] - t["total"]["withdrawn"], t["total"]["pending_at_end"])
             check("a month before the register began shows none", (await C.annexure_c(s, firm, "2020-01"))["total"], {k: 0 for k in t["total"]})
             await refused("a period is YYYY-MM", C.annexure_c(s, firm, "last month"), "YYYY-MM")
             check("a firm with no complaint on file has no table, which is not none made", await C.annexure_c(s, nz, "2026-10"), None)
