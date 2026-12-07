@@ -192,7 +192,8 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
     "read_break_queue": lambda i, r: [("read_recon_certificate", "Show me the latest reconciliation certificate."), ("read_errors", "What errors are on the register?")],
     "read_recon_certificate": lambda i, r: [("read_break_queue", "Which breaks need a documented status, and who owns them?"), ("read_billing", "Which bills are held, and why?")],
     "read_tax_position": lambda i, r: [("read_licences", "Which proposals are waiting for a client's consent?"), WAITING],
-    "read_licences": lambda i, r: [WAITING],
+    "read_licences": lambda i, r: [("read_capacity_register", "Which mandates have no capacity on record?"), WAITING],
+    "read_capacity_register": lambda i, r: [("read_licences", "Which proposals are waiting for a client's consent?"), WAITING],
     # A client's own questions, one leading to the next.
     "read_my_wealth": lambda i, r: [MY_RETIREMENT, MY_WORTH, MY_IPS],
     "read_my_retirement": lambda i, r: [MY_GOALS, MY_WEALTH],

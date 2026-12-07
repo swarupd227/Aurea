@@ -794,6 +794,37 @@ TOOLS: dict[str, Tool] = {
                        UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.ADMIN},
     ),
 
+    "read_capacity_register": Tool(
+        key="read_capacity_register",
+        name="Read Capacity Register",
+        speaking_agent="astra",
+        description="India: the client-to-capacity register. Which capacity (licence) each mandate is in as a person recorded it from the client's signed agreement, with the agreement's day, the document and the history. A mandate with none reads 'Not recorded' even though a strict default is applied to its orders, so never call it advisory or discretionary on that default. Shows which are due for review because the mandate or its accounts changed. Give household_id for one client.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("household_id", "uuid", "One client; leave out for the whole firm", required=False)],
+        output=ToolOutput("object", "Mandates with their recorded capacity, what is applied, review state and history"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE,
+                       UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.ADMIN},
+    ),
+
+    "record_capacity": Tool(
+        key="record_capacity",
+        name="Record Mandate Capacity",
+        speaking_agent="astra",
+        description="India: record the capacity one mandate is in, from the client's signed agreement. It sets what that mandate's orders are held to, including whether the client consents to every trade. Added to the history; nothing is edited. Take every value from the person; never infer the capacity from the mandate's type or from what is applied now. Get mandate_id from read_capacity_register.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="This will record the mandate's capacity as shown. Continue?",
+        inputs=[
+            ToolInput("mandate_id", "uuid", "The mandate, from read_capacity_register", required=True),
+            ToolInput("capacity", "string", "A licence key the firm holds, e.g. investment_adviser or pms_discretionary", required=True),
+            ToolInput("agreement_signed_on", "string", "YYYY-MM-DD the client's agreement was signed", required=True),
+            ToolInput("document", "string", "The signed agreement and where it is filed, in the person's words", required=True),
+            ToolInput("reason", "string", "Why it is recorded again; needed when one is already on record", required=False),
+        ],
+        output=ToolOutput("object", "The capacity recorded and the client's register"),
+        roles_required={UserRole.COMPLIANCE, UserRole.BRANCH_LEADER},
+    ),
+
     "record_client_consent": Tool(
         key="record_client_consent",
         name="Record Client Consent",

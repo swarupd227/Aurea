@@ -9,6 +9,7 @@ import { useApi } from "@/lib/hooks";
 import { money, titleCase } from "@/lib/format";
 import { withRef } from "@/lib/refs";
 import { LicenceChips } from "@/app/workspace/components/artifacts/LicenceCard";
+import { CapacityChips, CapacityRows } from "@/app/workspace/components/artifacts/CapacityRegisterCard";
 import { FeeCapChips, PreAdviceChecks } from "@/app/workspace/components/artifacts/SebiCard";
 import { PmsTaxDragRows, TaxDragCaveats } from "@/app/workspace/components/artifacts/PmsTaxDragCard";
 import { GuardianChips, PmsClients, ResidencyPeople } from "@/app/workspace/components/artifacts/IndiaCard";
@@ -279,6 +280,16 @@ export function LicencesView() {
           ))}
         </div>
       </Card>
+
+      {(data.capacity_register?.rows ?? []).length > 0 && (
+        <Card className="mb-4" data-testid="capacity-register-section">
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            <span className="tile-label mr-auto">Capacity register</span>
+            <CapacityChips counts={data.capacity_register.counts} />
+          </div>
+          <div className="-mx-3"><CapacityRows rows={data.capacity_register.rows} /></div>
+        </Card>
+      )}
 
       {(data.pre_advice ?? []).length > 0 && (
         <Card className="mb-4">
