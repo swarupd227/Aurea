@@ -11,6 +11,9 @@ already on the register.
   resolved        one inside the limit (not upheld) and one after it (partly upheld)
   withdrawn       one the complainant withdrew
   unacknowledged  a complaint about someone impersonating the firm, newly received
+
+Compliance's internal target of 14 days (B-567) is recorded once, also on a firm that already has its register; a target a person
+recorded or cleared is left as it is.
 """
 from __future__ import annotations
 
@@ -23,11 +26,13 @@ from app.aurea_core import complaints, firm_time
 from app.core.security import UserRole
 from app.models.complaints import Complaint
 from app.models.graph import Household
+from app.models.identity import User
 from app.models.tenant import Firm
 from seed.india_row6 import COMPLIANCE_OFFICER
 
 SOURCE = "Demonstration record, invented for the demonstration firm"
 BY = COMPLIANCE_OFFICER
+TARGET_DAYS = 14     # the demonstration firm's own internal target (owner decision, 7 Dec)
 
 # (household or None, complainant, source, category, days ago received, summary, scores number, steps (kind, days after receipt, outcome, note))
 CASES = [
@@ -56,9 +61,22 @@ CASES = [
 ]
 
 
-async def add(s: AsyncSession, firm: Firm) -> int:
-    if (await s.execute(select(Complaint.id).where(Complaint.firm_id == firm.id).limit(1))).first():
+async def add_target(s: AsyncSession, firm: Firm) -> int:
+    if not complaints.applies(firm) or "target_days" in ((firm.settings or {}).get("complaints") or {}):
         return 0
+    officer = (await s.execute(select(User).where(User.firm_id == firm.id, User.role == UserRole.COMPLIANCE, User.is_active.is_(True))
+                               .order_by(User.email))).scalars().first()
+    if officer is None:
+        return 0
+    await complaints.set_targets(s, firm, actor=officer, target_days=TARGET_DAYS,
+                                 reason=f"Answer a week ahead of the 21-day limit ({SOURCE})")
+    return 1
+
+
+async def add(s: AsyncSession, firm: Firm) -> int:
+    target = await add_target(s, firm)
+    if (await s.execute(select(Complaint.id).where(Complaint.firm_id == firm.id).limit(1))).first():
+        return target
     today = firm_time.today(firm)
     homes = {h.name: h for h in (await s.execute(select(Household).where(Household.firm_id == firm.id))).scalars().all()}
     n = 0
@@ -76,4 +94,4 @@ async def add(s: AsyncSession, firm: Firm) -> int:
             await complaints.record_event(s, firm, UserRole.COMPLIANCE, by=BY, complaint=ref, kind=kind, happened_on=received + timedelta(days=after),
                                           outcome=outcome, note=note, reference=note if kind == "atr_filed" else None)
             n += 1
-    return n
+    return n + target

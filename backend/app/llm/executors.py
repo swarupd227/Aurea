@@ -2089,7 +2089,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             inst = await pd.instrument(self.session, self.firm_id, inputs.get("symbol"))
         except pd.DistributionError as exc:
             raise ExecutorError(str(exc))
-        result = await pd.report(self.session, await self._firm(), inst)
+        result = await pd.report(self.session, await self._firm(), inst, role=self.role)
         result["pitches"] = result["pitches"][:40]
         outside = len(result["bought_outside_target_market"])
         result["message"] = (f"{inst.symbol}: offered to {result['offered']}, bought by {result['bought']}, "
@@ -6258,7 +6258,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         if tool_key in ("record_holding_facts", "classify_holding", "open_consolidation_request", "record_consolidation_step"):
             return rows(*await self._consolidation_preview(tool_key, inputs))
         if tool_key in ("record_aggregator_consent", "revoke_aggregator_consent", "pull_aggregator", "record_ecas", "record_complaint",
-                        "record_complaint_step"):
+                        "record_complaint_step", "set_complaint_targets"):
             return rows(*await self._india_data_preview(tool_key, inputs))
         if tool_key in ("record_sebi_family", "record_asset_nomination", "record_will_status", "record_huf", "record_gratuity"):
             return rows(*await self._india_family_preview(tool_key, inputs))

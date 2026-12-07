@@ -400,6 +400,9 @@ async def bootstrap() -> None:
                        "ported_from VARCHAR(120)", "ported_credit_months INTEGER"):
             await conn.execute(text(f"ALTER TABLE health_policy ADD COLUMN IF NOT EXISTS {column}"))
         await conn.execute(text("ALTER TABLE policy_value_statement ADD COLUMN IF NOT EXISTS charge_lines JSON"))
+        # B-567: the record a complaint step links.
+        await conn.execute(text("ALTER TABLE complaint_event ADD COLUMN IF NOT EXISTS link_kind VARCHAR(16)"))
+        await conn.execute(text("ALTER TABLE complaint_event ADD COLUMN IF NOT EXISTS link_id VARCHAR(36)"))
 
     log.info("schema_bootstrapped", tables=len(Base.metadata.tables))
 

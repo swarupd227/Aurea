@@ -741,6 +741,7 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "read_complaints":
     case "record_complaint":
     case "record_complaint_step":
+    case "set_complaint_targets":
     case "read_kyc":
     case "record_kyc":
     case "read_sebi_family":

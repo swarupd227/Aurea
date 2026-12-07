@@ -489,10 +489,11 @@ async def with_disclosures(session: AsyncSession, firm_id: uuid.UUID, body: str)
 
 # ── The distribution report ────────────────────────────────────────────────────────────────────
 
-async def report(session: AsyncSession, firm: Firm, inst: Instrument) -> dict:
+async def report(session: AsyncSession, firm: Firm, inst: Instrument, *, role: str | None = None) -> dict:
     """What happened to a product once it could be offered: who was offered it, what came of it, who bought it,
-    and who bought it while outside its target market as assessed today. No complaints register is kept here."""
-    from app.aurea_core import product_fit
+    and who bought it while outside its target market as assessed today. Where the firm keeps a complaints register, its
+    counts go to the roles that read it."""
+    from app.aurea_core import complaints, product_fit
     from app.models.enums import AgentKey, OrderSide, SettlementStatus
     from app.models.governance import Recommendation
     from app.models.trading import Order
@@ -515,11 +516,20 @@ async def report(session: AsyncSession, firm: Firm, inst: Instrument) -> dict:
     if state["target_market"] is not None and bought_households:
         assessed = await product_fit.for_book(session, firm, inst, household_ids=set(bought_households.values()), ignore_pitches=True)
         outside = [r for r in assessed["not_for"]]
+    said, figures = "No complaints register is kept here.", None
+    if complaints.applies(firm):
+        if role not in complaints.READERS:
+            said = "A complaints register is kept; compliance, a branch leader and operations read it."
+        else:
+            figures = await complaints.product_figures(session, firm, instrument_id=inst.id, buyers=set(bought_households.values()))
+            said = ("No complaint is on the register, which does not mean none was made." if not figures["on_register"] else
+                    f"On the complaints register: {figures['naming_product']} naming this product, {figures['from_buyers']} from "
+                    f"households that bought it ({figures['open']} of these open). A complaint names a product only where one was linked.")
     return {"symbol": inst.symbol, "product": inst.name, "offerable": state["offerable"], "why_not": state["why_not"],
             "target_market": tm_view(state["target_market"]), "tier": state["tier"]["tier"], "tier_label": state["tier"]["label"],
             "lists": {str(s): n for s, n in lists}, "offered": len(pitches), "by_status": by_status, "by_adviser": by_adviser,
             "bought": len(set(bought_households.values())),
             "bought_outside_target_market": [{"household": r["household"], "why": [l["said"] for l in r["lines"] if l["result"] == "gate"]}
                                              for r in outside],
-            "complaints": "No complaints register is kept here.",
+            "complaints": said, "complaint_figures": figures,
             "pitches": views, "as_of": firm_time.today(firm).isoformat()}
