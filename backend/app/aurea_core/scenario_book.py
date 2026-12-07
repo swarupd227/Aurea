@@ -22,7 +22,7 @@ from typing import Any, Callable
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time
+from app.aurea_core import firm_time, markets
 from app.models.enums import UserRole
 from app.models.surveillance_cases import ScenarioChange, ScenarioDecision
 from app.models.tenant import Firm
@@ -65,6 +65,7 @@ class Scenario:
     label: str
     values: tuple[Value, ...] = ()
     run: Callable[[Data, dict], tuple[list[dict], list[str]]] | None = None     # None: values only, nothing is run
+    market: str | None = None      # None: every market; else the only market whose book lists it
 
 
 REGISTRY: dict[str, Scenario] = {}
@@ -83,6 +84,10 @@ def _book() -> dict[str, Scenario]:
     from app.aurea_core import txn_monitoring  # noqa: F401  - registers its scenarios
 
     return REGISTRY
+
+
+def _elsewhere(s: Scenario, firm: Firm) -> bool:
+    return s.market is not None and s.market != markets.code(firm.jurisdiction)
 
 
 def label(key: str) -> str:
@@ -188,6 +193,8 @@ async def preview(session: AsyncSession, firm_id: uuid.UUID, *, scenario: str, v
     from app.aurea_core import surveillance_cases, txn_monitoring
 
     given = parse(scenario, values)
+    if _elsewhere(_book()[scenario], await session.get(Firm, firm_id)):
+        raise ScenarioError(f"{label(scenario)} is not run in this firm's market.")
     now = await in_force(session, firm_id)
     before = now[scenario]["values"]
     after = {**before, **given}
@@ -300,7 +307,7 @@ async def for_firm(session: AsyncSession, firm: Firm, *, role, scenario: str | N
     rows = await _rows(session, firm.id)
     out = []
     for key, s in _book().items():
-        if not s.values:
+        if not s.values or _elsewhere(s, firm):
             continue
         got = now[key]
         history = [{"version": c.number, "values": c.values, "changed": (c.preview or {}).get("changed") or {}, "reason": c.reason,

@@ -432,10 +432,10 @@ async def bank_state(session: AsyncSession, firm: Firm, account: Account, link: 
         return {"change": False, "cooling_days": days, "payable_from": None, "payable": True, "said": "The account's first registered bank."}
     since = min(max(r.verified_on, firm_time.today(firm, r.created_at) if r.created_at else r.verified_on) for r in own if key(r) == key(link))
     if days is None:
-        return {"change": True, "cooling_days": None, "payable_from": None, "payable": True,
+        return {"change": True, "changed_on": since, "cooling_days": None, "payable_from": None, "payable": True,
                 "said": "A changed bank. The firm has set no cooling-off, so it is payable at once."}
     start = since + timedelta(days=days)
-    return {"change": True, "cooling_days": days, "payable_from": start, "payable": today >= start,
+    return {"change": True, "changed_on": since, "cooling_days": days, "payable_from": start, "payable": today >= start,
             "said": (f"A changed bank, registered on {since.isoformat()}: the firm's {days}-day cooling-off runs to {start.isoformat()}, so nothing is paid to it "
                      "before then.") if today < start else f"A changed bank, past the firm's {days}-day cooling-off."}
 

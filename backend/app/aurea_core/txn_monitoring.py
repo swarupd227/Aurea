@@ -1,9 +1,12 @@
 """Transaction monitoring, investigations and suspicious activity reports (L200-1 §5.5).
 
 Scenarios run over each household's money movements, against what the household said to expect when it was onboarded
-(the facts the risk rating recorded). An alert is worked out each time it is read, keyed by its scenario and the
-movements behind it, so the same movements raise it once; a person decides it, closed with a reason or escalated.
-Escalation opens an investigation, or joins the household's open one.
+(the facts the risk rating recorded). A movement is a book transaction, a paid cash request or a recorded deposit
+(B-570), and one that two of those show is counted once. An alert is worked out each time it is read, from everything
+held, keyed by its scenario and the movements behind it, so the same movements raise it once; a person decides it,
+closed with a reason or escalated, and until then it stays in the queue however old it is (B-579). A decided alert
+leaves the queue after a while and stays in the surveillance cases. Escalation opens an investigation, or joins the
+household's open one. India's conduct scenarios are `conduct_scenarios`'.
 
 The report's clock is the market's: in the US a SAR is due 30 days from detection, 60 when no subject is identified,
 and continuing activity is reviewed at 90 days and reported again within 120; in New Zealand a SAR is due 3 working
@@ -32,11 +35,13 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, law_figures, markets, scenario_book, surveillance_cases
+from app.aurea_core import conduct_scenarios, firm_time, law_figures, markets, scenario_book, surveillance_cases
 from app.aurea_core.billing import _mandate_households
 from app.models.aml_monitoring import AlertDecision, AmlInvestigation
 from app.models.cash_movement import CashRequest
 from app.models.graph import Account, Household, Mandate
+from app.models.india_money import IndiaCredit
+from app.models.money_in import IncomingDeposit
 from app.models.onboarding import OnboardingCase
 from app.models.portfolio import Transaction
 from app.models.tenant import Firm
@@ -49,10 +54,13 @@ SCENARIOS = {
     "in_and_out": "Money in and straight back out",
     "above_baseline": "Payments out above what was declared",
     "undeclared_third_party": "A third-party payment nobody declared",
+    **conduct_scenarios.LABELS,
 }
 # The cash reporting line, in the firm's currency.
 THRESHOLD = {"US": 10000, "NZ": 10000, "IN": int(law_figures.value("in_pml_cash_threshold"))}
 LOOKBACK_DAYS = 90
+DECIDED_SHOWN_DAYS = LOOKBACK_DAYS + 30   # how long a decided alert stays listed; an undecided one has no limit
+SAME_DEPOSIT_DAYS = 3                      # a recorded deposit and a book entry this close, same account and amount, are one
 REGIMES = {
     "US": {"report": "SAR", "to": "FinCEN", "from": "detection", "days": 30, "no_subject_days": 60, "review_days": 90, "again_days": 120},
     "NZ": {"report": "SAR", "to": "the NZ Police FIU", "from": "suspicion", "working_days": 3},
@@ -111,11 +119,18 @@ def _above_baseline(data: scenario_book.Data, v: dict) -> tuple[list[dict], list
     if wires in (None, ""):
         return [], ["above_baseline: no expected payments per year on file"]
     days = v["lookback_days"]
-    recent = [o for o in _split(data, "out") if (data.today - o["on"]).days <= days]
     expected = float(wires) * days / 365
-    if len(recent) > max(v["times_expected"] * expected, expected + v["extra_payments"]):
-        return [_alert("above_baseline", recent, {"payments": len(recent), "expected": round(expected, 1), "days": days})], []
-    return [], []
+    line = max(v["times_expected"] * expected, expected + v["extra_payments"])
+    # Every stretch of that many days held, not only the one ending today: an undecided alert does not age out (B-579).
+    outs, alerts, used = _split(data, "out"), [], set()
+    for i, m in enumerate(outs):
+        if m["id"] in used:
+            continue
+        group = [x for x in outs[i:] if (x["on"] - m["on"]).days <= days and x["id"] not in used]
+        if len(group) > line:
+            used |= {x["id"] for x in group}
+            alerts.append(_alert("above_baseline", group, {"payments": len(group), "expected": round(expected, 1), "days": days}))
+    return alerts, []
 
 
 def _third_party(data: scenario_book.Data, v: dict) -> tuple[list[dict], list[str]]:
@@ -156,7 +171,8 @@ def scenarios(moves: list[dict], baseline: dict | None, *, threshold: float, tod
 def alert_view(found: dict, household_id, household: str | None, values: dict) -> dict:
     """One raised alert as the queue, a preview and a carried alert show it, with the values it was raised on."""
     moves = found["moves"]
-    return {"key": _key(found["scenario"], household_id, [m["id"] for m in moves]), "household_id": str(household_id),
+    ids = [i for m in moves for i in (m["id"], *m.get("also", ()))]
+    return {"key": _key(found["scenario"], household_id, ids), "household_id": str(household_id),
             "household": household, "scenario": found["scenario"], "label": scenario_book.label(found["scenario"]),
             "figures": found["figures"], "first_on": min(m["on"] for m in moves).isoformat(),
             "last_on": max(m["on"] for m in moves).isoformat(), "moves": [{**m, "on": m["on"].isoformat()} for m in moves],
@@ -214,20 +230,50 @@ async def _baselines(session: AsyncSession, firm_id: uuid.UUID) -> dict:
     return out
 
 
-async def _moves(session: AsyncSession, firm_id: uuid.UUID, account_household: dict, since: date) -> dict:
+async def _moves(session: AsyncSession, firm_id: uuid.UUID, account_household: dict) -> dict:
+    """household id -> every money movement held, each once."""
+    paid = (await session.execute(select(CashRequest).where(CashRequest.firm_id == firm_id, CashRequest.status == "paid",
+                                                            CashRequest.paid_on.is_not(None))
+                                  .order_by(CashRequest.paid_on, CashRequest.id))).scalars().all()
+    requests = {str(r.id) for r in paid}
+    booked: dict[str, list[str]] = {}          # cash request id -> the book entry written when it was recorded paid
+    rows: list[tuple] = []                     # (account id, movement, when it was first recorded)
+    for t in (await session.execute(select(Transaction).where(Transaction.firm_id == firm_id, Transaction.txn_type.in_(IN_TYPES | OUT_TYPES))
+                                    .order_by(Transaction.trade_date, Transaction.id))).scalars().all():
+        request = str((t.lineage or {}).get("request_id"))
+        if request in requests:
+            booked.setdefault(request, []).append(f"t:{t.id}")
+            continue
+        rows.append((t.account_id, {"id": f"t:{t.id}", "on": t.trade_date, "amount": abs(float(t.amount)),
+                                    "direction": "in" if t.txn_type in IN_TYPES else "out", "kind": t.txn_type}, t.created_at))
+    for r in paid:
+        # Both ids stay in the alert's key, so an alert decided when the two were read apart stays decided.
+        also = booked.get(str(r.id))
+        rows.append((r.account_id, {"id": f"c:{r.id}", "on": r.paid_on, "amount": float(r.amount), "direction": "out", "kind": r.kind,
+                                    "third_party": r.third_party, "payee": r.payee, **({"also": also} if also else {})}, r.created_at))
+    details = {c.deposit_id: c for c in (await session.execute(select(IndiaCredit).where(IndiaCredit.firm_id == firm_id))).scalars().all()}
+    unmatched = [i for i, (_, m, _at) in enumerate(rows) if m["direction"] == "in"]
+    for d in (await session.execute(select(IncomingDeposit).where(IncomingDeposit.firm_id == firm_id)
+                                    .order_by(IncomingDeposit.received_on, IncomingDeposit.id))).scalars().all():
+        c = details.get(d.id)
+        # A returned deposit stays: what was paid out against it is still to be explained, and an open alert does not vanish.
+        move = {"id": f"d:{d.id}", "on": d.received_on, "amount": float(d.amount), "direction": "in", "kind": c.rail if c else d.method,
+                **({"payer": c.payer_name} if c else {}), **({"returned": True} if d.returned_on else {})}
+        same = [i for i in unmatched if rows[i][0] == d.account_id and abs(rows[i][1]["amount"] - move["amount"]) < 0.005
+                and abs((rows[i][1]["on"] - d.received_on).days) <= SAME_DEPOSIT_DAYS]
+        if not same:
+            rows.append((d.account_id, move, d.created_at))
+            continue
+        i = min(same, key=lambda i: abs((rows[i][1]["on"] - d.received_on).days))
+        unmatched.remove(i)
+        # Whichever was recorded first keeps its identity, so the later record does not raise a decided alert again.
+        if d.created_at and rows[i][2] and d.created_at < rows[i][2]:
+            rows[i] = (d.account_id, move, d.created_at)
     by: dict = {}
-    for t in (await session.execute(select(Transaction).where(Transaction.firm_id == firm_id, Transaction.trade_date >= since,
-                                                              Transaction.txn_type.in_(IN_TYPES | OUT_TYPES)))).scalars().all():
-        hid = account_household.get(t.account_id)
+    for account_id, move, _at in rows:
+        hid = account_household.get(account_id)
         if hid:
-            by.setdefault(hid, []).append({"id": f"t:{t.id}", "on": t.trade_date, "amount": abs(float(t.amount)),
-                                           "direction": "in" if t.txn_type in IN_TYPES else "out", "kind": t.txn_type})
-    for r in (await session.execute(select(CashRequest).where(CashRequest.firm_id == firm_id, CashRequest.status == "paid",
-                                                              CashRequest.paid_on >= since))).scalars().all():
-        hid = account_household.get(r.account_id)
-        if hid:
-            by.setdefault(hid, []).append({"id": f"c:{r.id}", "on": r.paid_on, "amount": float(r.amount), "direction": "out", "kind": r.kind,
-                                           "third_party": r.third_party, "payee": r.payee})
+            by.setdefault(hid, []).append(move)
     return by
 
 
@@ -242,15 +288,18 @@ def _view_inv(inv: AmlInvestigation, name: str | None, code: str, today: date) -
 
 
 async def inputs(session: AsyncSession, firm_id: uuid.UUID) -> tuple[dict, dict, date]:
-    """What the scenarios read: household id -> `scenario_book.Data`, household names, and the first day read."""
+    """What the scenarios read: household id -> `scenario_book.Data`, household names, and the first movement's day."""
     firm = await session.get(Firm, firm_id)
     today = firm_time.today(firm)
     threshold = _cash_line(firm)
     account_household, names = await _households(session, firm_id)
     baselines = await _baselines(session, firm_id)
-    since = today - timedelta(days=LOOKBACK_DAYS + 30)
-    moves = await _moves(session, firm_id, account_household, since)
-    return {hid: scenario_book.Data(rows, baselines.get(hid), threshold, today) for hid, rows in moves.items()}, names, since
+    moves = await _moves(session, firm_id, account_household)
+    extra = await conduct_scenarios.load(session, firm, account_household)
+    data = {hid: scenario_book.Data(moves.get(hid, []), baselines.get(hid), threshold, today, extra.get(hid, {}))
+            for hid in {**moves, **extra}}
+    since = min((m["on"] for rows in moves.values() for m in rows), default=today)
+    return data, names, since
 
 
 def _cash_line(firm: Firm) -> float:
@@ -266,6 +315,7 @@ async def for_firm(session: AsyncSession, firm_id: uuid.UUID, *, household_id: u
     values = {k: v["values"] for k, v in (await scenario_book.in_force(session, firm_id)).items()}
     decided = await surveillance_cases.standing_decisions(session, firm_id)
     outcomes = await surveillance_cases.outcomes(session, firm_id, "alert")
+    shown_from = today - timedelta(days=DECIDED_SHOWN_DAYS)
     raised: dict[str, dict] = {}
     not_run = {}
     for hid, d in data.items():
@@ -276,7 +326,8 @@ async def for_firm(session: AsyncSession, firm_id: uuid.UUID, *, household_id: u
             not_run[str(hid)] = skipped
         for a in found:
             row = alert_view(a, hid, names.get(hid), values.get(a["scenario"], {}))
-            raised[row["key"]] = row
+            if row["key"] not in decided or row["last_on"] >= shown_from.isoformat():
+                raised[row["key"]] = row
     alerted = {a["household_id"] for a in raised.values()}
     # Still to be decided though today's values or window no longer raise them: carried through a change of values, or
     # closed once and reopened by a quality check.
@@ -302,7 +353,9 @@ async def for_firm(session: AsyncSession, firm_id: uuid.UUID, *, household_id: u
         q = q.where(AmlInvestigation.household_id == household_id)
     investigations = [_view_inv(i, names.get(i.household_id), code, today) for i in (await session.execute(q)).scalars().all()]
     open_alerts = [a for a in alerts if a["decision"] is None]
-    scanned = len([h for h in data if household_id is None or h == household_id])
+    # Households with something recent to read, or with an alert still listed.
+    scanned = len([h for h, d in data.items() if (household_id is None or h == household_id)
+                   and (str(h) in alerted or any(x["on"] >= shown_from for x in [*d.moves, *d.extra.get("fund_trades", [])]))])
     from app.aurea_core import fiu_reports
 
     return {"fiu": await fiu_reports.overview(session, firm), "alerts": sorted(alerts, key=lambda a: (a["decision"] is not None, a["last_on"]), reverse=False),
