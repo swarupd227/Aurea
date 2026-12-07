@@ -14,7 +14,7 @@ export type PaneViewKey =
   | "reviews" | "protection" | "risk_profiles" | "reconciliation" | "net_worth" | "exits" | "products" | "equity_comp" | "plan" | "client_file" | "advice_file" | "plans" | "cash" | "trades" | "tax_documents" | "aml" | "consents" | "document_matrix" | "transfers" | "monitoring" | "money_in" | "account_features" | "onboarding_scoreboard" | "repapering" | "onboarding_queues" | "kyc_registry"
   | "consolidation" | "construction" | "anchor_map"
   | "analytics" | "capacity" | "agent_history" | "provenance" | "composites" | "prices" | "beneficiary_audit" | "licences"
-  | "models" | "errors" | "incidents" | "audits" | "audit_binder" | "pmla_supervision" | "regulatory_changes" | "associations" | "surveillance" | "communications" | "operations" | "quarter_close"
+  | "models" | "errors" | "incidents" | "audits" | "audit_binder" | "pmla_supervision" | "regulatory_changes" | "associations" | "surveillance" | "communications" | "operations" | "compliance_scoreboard" | "quarter_close"
   | "corporate_actions" | "pipeline" | "tax" | "estate" | "family" | "behavioural" | "regulatory_countdown" | "workforce"
   | "skills" | "book_integration" | "book_batch" | "rulebook"
   | "canvas" | "canvas_retirement" | "canvas_goals" | "canvas_next_gen" | "canvas_questionnaire"
@@ -85,6 +85,7 @@ export const PANE_VIEWS: PaneViewDef[] = [
   { key: "construction", pattern: /^\/studio\/construction\/?$/, base: "/studio/construction", label: "Construction scoreboard" },
   { key: "quarter_close", pattern: /^\/studio\/quarter-close\/?$/, base: "/studio/quarter-close", label: "Quarter close" },
   { key: "operations", pattern: /^\/studio\/operations\/?$/, base: "/studio/operations", label: "Operations scoreboard" },
+  { key: "compliance_scoreboard", pattern: /^\/studio\/compliance-scoreboard\/?$/, base: "/studio/compliance-scoreboard", label: "Compliance scoreboard" },
   { key: "anchor_map", pattern: /^\/studio\/anchor-map\/?$/, base: "/studio/anchor-map", label: "Anchor map" },
   { key: "models", pattern: /^\/studio\/models\/?$/, base: "/studio/models", label: "Models" },
   { key: "capacity", pattern: /^\/studio\/capacity\/?$/, base: "/studio/capacity", label: "Capacity & outcomes" },
@@ -735,6 +736,9 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     // India's operations scoreboard (B-481).
     case "read_operations_scoreboard":
       return "/studio/operations";
+    // India's compliance scoreboard (B-574).
+    case "read_compliance_scoreboard":
+      return "/studio/compliance-scoreboard";
     // India's construction anchor map (B-450).
     case "read_anchor_map":
       return "/studio/anchor-map";

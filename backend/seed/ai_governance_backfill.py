@@ -555,6 +555,9 @@ _TOOLS = [
     # The operations scoreboard (B-481).
     ("read_operations_scoreboard", "Read Operations Scoreboard (tool)", "tool", "Head of Operations", "low",
      "Reads the ten India operating measures with the records behind them, each role only what it may. Writes nothing. Staff only."),
+    # The compliance scoreboard (B-574).
+    ("read_compliance_scoreboard", "Read Compliance Scoreboard (tool)", "tool", "Head of Compliance", "low",
+     "Reads the nine India compliance measures from their registers, each role only what it may. Writes nothing. Compliance, branch leaders, operations and administrators."),
     # What a benchmark series is (B-503).
     ("read_benchmarks", "Read Benchmarks (tool)", "tool", "Head of Advice", "low",
      "Reads the instruments the models are compared with: currency, closes held and whether each is recorded as price only or total return. Staff only."),
