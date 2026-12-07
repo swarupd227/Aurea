@@ -7,7 +7,7 @@ import { ActionRow, EngagementRow, FindingCounts, FindingRow } from "@/app/works
 import { useViewNav } from "./ViewNav";
 import { ViewHeader } from "./ViewHeader";
 
-const SOURCE_TEXT: Record<string, string> = { advice_audit: "advice sample", fee_review: "fee recalculation", regulator_action: "regulator" };
+const SOURCE_TEXT: Record<string, string> = { advice_audit: "advice sample", fee_review: "fee recalculation", regulator_action: "regulator", segregation: "segregation check" };
 
 /** Audits and inspections, their findings with owner and due day, and what a regulator sent. In the pane each button is a
  * sentence handed to the conversation, so every write goes through its tool and Confirm card. */

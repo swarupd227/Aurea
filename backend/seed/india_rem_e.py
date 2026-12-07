@@ -22,6 +22,7 @@ from app.core.security import UserRole
 from app.models.identity import User
 from app.models.india_rem_e import AgreementContent
 from app.models.tenant import Firm
+from seed.india_batch_c import on_adviser_track
 
 SOURCE = "Demonstration record, invented for the demonstration firm"
 BY = "seed: India batch E (demonstration)"
@@ -56,7 +57,7 @@ async def add(s: AsyncSession, firm: Firm) -> int:
     await ds.record_determination(s, firm, UserRole.COMPLIANCE, by=BY, entity=ASSOCIATE, determination="outside", counsel_name="Demonstration Counsel (invented)",
                                   determined_on=today - timedelta(days=20), document=f"Counsel's opinion on the family of entities, filed ({SOURCE})")
     n += 2
-    advised = await ds._advised_households(s, firm)
+    advised = await on_adviser_track(s, firm)
     ordered = sorted(advised, key=lambda h: advised[h])
     if len(ordered) > 1:
         await ds.record_trail(s, firm, UserRole.COMPLIANCE, by=BY, household_id=ordered[1], entity=ASSOCIATE, statement_on=today - timedelta(days=35),

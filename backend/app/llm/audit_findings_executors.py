@@ -39,7 +39,7 @@ def findings_message(v: dict) -> str:
     if v["full"]:
         out += f" {len(v['audits'])} audit(s) or inspection(s) and {len(v['actions'])} regulator action(s) on file."
         if v["not_carried"]:
-            out += f" {len(v['not_carried'])} finding(s) in the advice sample, fee recalculation or regulator actions are not carried in."
+            out += f" {len(v['not_carried'])} finding(s) in the advice sample, fee recalculation, segregation check or regulator actions are not carried in."
     return out + " " + v["not_none"]
 
 

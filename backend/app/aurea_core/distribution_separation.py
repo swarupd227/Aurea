@@ -10,7 +10,9 @@ Whether a group company earns trail from an advised household is a fact a statem
   trail            compliance records, from a statement, that a group entity earns trail from a household, and later that it ceased. The
                    latest row for a household and entity stands. It is never worked out from what a household holds: a regular plan held
                    does not say who is paid.
-  the check        a household an Investment Adviser advises (a mandate on that track) where a recorded group entity that holds an ARN earns
+  the check        a household an Investment Adviser advises (a mandate whose capacity a person recorded as that, in
+                   `capacity_register`; the default applied to an unrecorded mandate says nothing, and such a household needs
+                   that fact first, B-558) where a recorded group entity that holds an ARN earns
                    trail from it is flagged for compliance. It is a flag and not a finding: whether the family-of-entities rule is breached,
                    who the family is and what to do are for compliance and counsel. An entity recorded as earning trail with no ARN recorded is
                    shown as needing a fact. With no group entity on file the check is "not assessed", which does not mean none exists.
@@ -30,11 +32,11 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, law_figures, licences, markets
-from app.aurea_core.billing import _mandate_households, account_owners
+from app.aurea_core import capacity_register, firm_time, law_figures, markets
+from app.aurea_core.billing import account_owners
 from app.core.db import utcnow
 from app.core.security import UserRole
-from app.models.graph import Household, Mandate
+from app.models.graph import Household
 from app.models.india_batch_c import GroupEntity, GroupTrail, SchemeTer
 from app.models.india_rem_e import FamilyDetermination
 from app.models.portfolio import Holding, Instrument
@@ -260,18 +262,19 @@ async def record_trail(session: AsyncSession, firm: Firm, role, *, by: str, **te
 
 # ── The check ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-async def _advised_households(session: AsyncSession, firm: Firm) -> dict[uuid.UUID, str]:
-    """Households with a mandate on the Investment Adviser's track, by name."""
-    mandates = (await session.execute(select(Mandate).where(Mandate.firm_id == firm.id, Mandate.is_active.is_(True)))).scalars().all()
-    owners = await _mandate_households(session, firm.id, list(mandates))
-    names = {h.id: h.name for h in (await session.execute(select(Household).where(Household.firm_id == firm.id))).scalars().all()}
-    out: dict[uuid.UUID, str] = {}
-    for m in mandates:
-        track = licences.track_for(firm, m)
-        home = owners.get(m.id)
-        if track is not None and track.key == "investment_adviser" and home in names:
-            out[home] = names[home]
-    return out
+async def _capacities(session: AsyncSession, firm: Firm) -> tuple[dict[uuid.UUID, list[dict]], dict[uuid.UUID, list[str]]]:
+    """By household: the active mandates recorded as the Investment Adviser's, and the names of those with nothing recorded."""
+    advised: dict[uuid.UUID, list[dict]] = {}
+    unrecorded: dict[uuid.UUID, list[str]] = {}
+    for r in (await capacity_register.register(session, firm))["rows"]:
+        if r["state"] == "ended" or r["household_id"] is None:
+            continue
+        home = uuid.UUID(r["household_id"])
+        if r["capacity"] == "investment_adviser":
+            advised.setdefault(home, []).append({"mandate_id": r["mandate_id"], "mandate": r["mandate"], "review_due": r["state"] == "review_due"})
+        elif r["capacity"] is None:
+            unrecorded.setdefault(home, []).append(r["mandate"])
+    return advised, unrecorded
 
 
 async def check(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID | None = None) -> dict:
@@ -279,18 +282,22 @@ async def check(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID | 
     if not applies(firm):
         return {"applies": False, "as_of": today.isoformat(), "flags": []}
     group = await entities(session, firm.id)
-    advised = await _advised_households(session, firm)
+    advised, unrecorded = await _capacities(session, firm)
     standing = _standing_trail(await _trail_rows(session, firm.id, household_id))
     names = {h.id: h.name for h in (await session.execute(select(Household).where(Household.firm_id == firm.id))).scalars().all()}
     decided = await determinations(session, firm.id)
     flags, facts_needed, outside = [], [], []
     for (hid, ent_key), t in standing.items():
-        if t.kind != "earns" or hid not in advised:
+        if t.kind != "earns" or (hid not in advised and hid not in unrecorded):
             continue
         ent = group.get(ent_key)
         base = {"household_id": str(hid), "household": names.get(hid), "entity": t.entity_name, "statement_on": t.statement_on.isoformat(),
                 "amount": float(t.amount_inr) if t.amount_inr is not None else None, "document": t.source_document, "recorded_by": t.recorded_by}
-        if ent is None:
+        if hid not in advised:
+            # Not read as advised, and not read as outside it either: the capacity comes first.
+            if ent is None or not ent.holds_arn or decided.get(ent_key) is None or decided[ent_key].determination != "outside":
+                facts_needed.append({**base, "needs": f"no capacity is recorded for {', '.join(unrecorded[hid])}: record it from the signed agreement"})
+        elif ent is None:
             facts_needed.append({**base, "needs": "the entity is no longer on file as a group entity: record whether it is still in the group"})
         elif ent.holds_arn and (decided.get(ent_key) is not None and decided[ent_key].determination == "outside"):
             d = decided[ent_key]
@@ -298,7 +305,7 @@ async def check(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID | 
                             "said": "Counsel determined this entity is outside the family of entities, so it is not flagged. The determination is counsel's and is on file."})
         elif ent.holds_arn:
             d = decided.get(ent_key)
-            flags.append({**base, "arn": ent.arn, "relationship": RELATIONSHIPS.get(ent.relationship_to_firm), "state": "flag",
+            flags.append({**base, "mandates": advised[hid], "arn": ent.arn, "relationship": RELATIONSHIPS.get(ent.relationship_to_firm), "state": "flag",
                           "determination": d.determination if d else "awaiting_counsel",
                           "determination_label": DETERMINATIONS[d.determination] if d else AWAITING,
                           "counsel": d.counsel_name if d else None, "determined_on": d.determined_on.isoformat() if d else None,
@@ -312,6 +319,7 @@ async def check(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID | 
     return {"applies": True, "as_of": today.isoformat(), "state": state, "flags": sorted(flags, key=lambda f: (f["household"] or "", f["entity"])),
             "facts_needed": facts_needed, "determined_outside": sorted(outside, key=lambda f: (f["household"] or "", f["entity"])),
             "advised_households": len(advised), "group_entities": len(group),
+            "households_not_recorded": len([h for h in unrecorded if h not in advised]),
             "rule": law_figures.cited([RULE_KEY], today)[0],
             "said": ("No group entity is on file, so this is not assessed, which does not mean the firm has none." if not group else
                      "Read from what compliance recorded. No trail on file does not mean none is earned."),
@@ -421,12 +429,14 @@ async def overview(session: AsyncSession, firm: Firm, *, household_id: uuid.UUID
     today = firm_time.today(firm)
     if not applies(firm):
         return {"applies": False, "as_of": today.isoformat(), "entities": []}
+    from app.aurea_core import segregation_control
+
     group = await entities(session, firm.id)
     return {"applies": True, "as_of": today.isoformat(),
             "entities": [{"name": e.name, "relationship": e.relationship_to_firm, "relationship_label": RELATIONSHIPS.get(e.relationship_to_firm), "holds_arn": e.holds_arn,
                           "arn": e.arn, "document": e.source_document, "recorded_by": e.recorded_by,
                           **(await _determination_view(session, firm.id, e.name))} for e in group.values()],
-            "check": await check(session, firm, household_id=household_id), "comparison": await comparison(session, firm, household_id=household_id),
+            "check": await segregation_control.view(session, firm, household_id=household_id), "comparison": await comparison(session, firm, household_id=household_id),
             "out_of_scope": OUT_OF_SCOPE}
 
 

@@ -198,3 +198,5 @@ from app.models import etf_facts  # noqa: F401,E402
 from app.models import audit_findings  # noqa: F401,E402
 # Which capacity each mandate is in, from the signed agreement (B-557).
 from app.models import capacity_register  # noqa: F401,E402
+# What the segregation control found, month by month (B-558).
+from app.models import segregation_control  # noqa: F401,E402

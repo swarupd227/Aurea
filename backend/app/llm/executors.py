@@ -1020,6 +1020,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
 
         if self.role not in governance.READERS:
             result.pop("governance", None)      # the register and the licence map are compliance's, a branch leader's, operations' and the admin's
+            result.pop("separation", None)      # the group and its flags are read by the same people
         if not result["applies"]:
             result["message"] = "This firm has no licences on file, so nothing here limits its agents by licence."
             return result

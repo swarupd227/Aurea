@@ -203,6 +203,22 @@ async def _raise_india_reminders() -> None:
                 log.warning("india_reminders_failed", firm=firm.slug, error=str(exc))
 
 
+async def _run_segregation_control() -> None:
+    """The capacity register joined to the trail recorded and the advisory invoices (B-558): a record a month, and compliance's tasks."""
+    from app.aurea_core import segregation_control
+
+    async with SessionLocal() as s:
+        for firm in (await s.execute(select(Firm))).scalars().all():
+            try:
+                done = await segregation_control.run(s, firm)
+                await s.commit()
+                if done.get("raised"):
+                    log.info("segregation_control", firm=firm.slug, raised=done["raised"], exceptions=done["exceptions"])
+            except Exception as exc:  # pragma: no cover
+                await s.rollback()
+                log.warning("segregation_control_failed", firm=firm.slug, error=str(exc))
+
+
 async def _raise_harvest_tasks() -> None:
     """From January to March on an Indian firm's calendar, one year-end gain-harvest task per taxpayer and tax year, for the household's
     recorded adviser (B-396). A second pass finds what is raised and does nothing; it trades nothing."""
@@ -593,6 +609,8 @@ async def main() -> None:
     # Systematic transfers from a liquid fund (B-439), hourly and once a month each, like a SIP.
     scheduler.add_job(_run_stps, "interval", hours=1, id="stp_transfers")
     scheduler.add_job(_raise_india_reminders, "interval", hours=6, id="india_reminders")
+    # The segregation control (B-558): keeps one record a month and gives compliance its tasks.
+    scheduler.add_job(_run_segregation_control, "interval", hours=6, id="segregation_control")
     # The February rate card for an Indian firm's compliance team: raised once for the year, in February, by this same check.
     scheduler.add_job(_run_rate_card, "interval", hours=6, id="rate_card")
     # India's year-end gain-harvest task (B-396): January to March, once per taxpayer and tax year.
