@@ -14,7 +14,7 @@ export type PaneViewKey =
   | "reviews" | "protection" | "risk_profiles" | "reconciliation" | "net_worth" | "exits" | "products" | "equity_comp" | "plan" | "client_file" | "advice_file" | "plans" | "cash" | "trades" | "tax_documents" | "aml" | "consents" | "document_matrix" | "transfers" | "monitoring" | "money_in" | "account_features" | "onboarding_scoreboard" | "repapering" | "onboarding_queues" | "kyc_registry"
   | "consolidation" | "construction" | "anchor_map"
   | "analytics" | "capacity" | "agent_history" | "provenance" | "composites" | "prices" | "beneficiary_audit" | "licences"
-  | "models" | "errors" | "incidents" | "audits" | "pmla_supervision" | "regulatory_changes" | "associations" | "surveillance" | "communications" | "operations" | "quarter_close"
+  | "models" | "errors" | "incidents" | "audits" | "audit_binder" | "pmla_supervision" | "regulatory_changes" | "associations" | "surveillance" | "communications" | "operations" | "quarter_close"
   | "corporate_actions" | "pipeline" | "tax" | "estate" | "family" | "behavioural" | "regulatory_countdown" | "workforce"
   | "skills" | "book_integration" | "book_batch" | "rulebook"
   | "canvas" | "canvas_retirement" | "canvas_goals" | "canvas_next_gen" | "canvas_questionnaire"
@@ -58,6 +58,7 @@ export const PANE_VIEWS: PaneViewDef[] = [
   { key: "communications", pattern: /^\/studio\/communications\/?$/, base: "/studio/communications", label: "Communications record" },
   { key: "incidents", pattern: /^\/studio\/incidents\/?$/, base: "/studio/incidents", label: "Incidents" },
   { key: "audits", pattern: /^\/studio\/audits\/?$/, base: "/studio/audits", label: "Audits and findings" },
+  { key: "audit_binder", pattern: /^\/studio\/audit-binder\/?$/, base: "/studio/audit-binder", label: "Audit binder" },
   { key: "pmla_supervision", pattern: /^\/studio\/pmla-supervision\/?$/, base: "/studio/pmla-supervision", label: "AML supervision" },
   { key: "net_worth", pattern: /^\/studio\/net-worth\/?$/, base: "/studio/net-worth", label: "Net worth" },
   { key: "exits", pattern: /^\/studio\/exits\/?$/, base: "/studio/exits", label: "Departures and estates" },
@@ -443,6 +444,9 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "record_finding_step":
     case "record_regulator_action":
       return "/studio/audits";
+    case "read_audit_binder":
+    case "freeze_audit_binder":
+      return "/studio/audit-binder";
     case "read_pmla_supervision":
     case "record_compliance_training":
     case "record_escalation_rehearsal":

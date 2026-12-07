@@ -73,6 +73,7 @@ import { TransitionCard } from "./TransitionCard";
 import { AdvertisingCard, ComplaintsCard } from "./ComplaintsCard";
 import { ErrorRegisterCard } from "./ErrorRegisterCard";
 import { AuditFindingsCard } from "./AuditFindingsCard";
+import { AuditBinderCard } from "./AuditBinderCard";
 import { PmlaSupervisionCard } from "./PmlaSupervisionCard";
 import { IncidentsCard } from "./IncidentsCard";
 import { RegulatoryChangesCard } from "./RegulatoryChangesCard";
@@ -1090,6 +1091,10 @@ export function artifactCard(artifact: Artifact) {
       case "record_regulator_action":
         if (!Array.isArray(artifact.result?.findings)) return null;
         return <AuditFindingsCard result={artifact.result as any} />;
+      case "read_audit_binder":
+      case "freeze_audit_binder":
+        if (!Array.isArray(artifact.result?.sections)) return null;
+        return <AuditBinderCard result={artifact.result as any} />;
       case "read_errors":
       case "record_error":
       case "record_error_step":
