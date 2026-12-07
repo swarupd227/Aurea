@@ -5284,12 +5284,12 @@ TOOLS: dict[str, Tool] = {
 
     "read_anchor_map": Tool(
         key="read_anchor_map",
-        name="Read Construction Anchor Map",
+        name="Read Anchor Map",
         speaking_agent="astra",
-        description="India's portfolio construction anchor map: each legal or regulatory construction rule the product reads, with its source, as-of date, where the product applies it (or that nothing does) and counsel's review of it, under six anchors, beside the anchor points not yet read. Anchors: investment_adviser, mutual_funds, portfolio_managers, aif_sif, income_tax, platforms. A rule counsel has not reviewed is not confirmed; nothing here says the firm is compliant. Compliance, branch leader or administrator.",
+        description="India's anchor map: each legal or regulatory construction, product and compliance rule the product reads, with its source, as-of date, where the product applies it (or that nothing does) and counsel's review of it, beside the anchor points not yet read. Anchors: investment_adviser, mutual_funds, portfolio_managers, aif_sif, income_tax, platforms, insurance, bonds_deposits, reit_invit, loans_against_securities, ia_program, advertising, complaints, pmla or enforcement (SEBI enforcement and insider trading; no rule held). A rule counsel has not reviewed is not confirmed; nothing here says the firm is compliant. Compliance, branch leader or administrator.",
         change_state=ToolChangeState.NO,
         confirmation=None,
-        inputs=[ToolInput("anchor", "string", "One anchor: investment_adviser, mutual_funds, portfolio_managers, aif_sif, income_tax or platforms (default all)", required=False)],
+        inputs=[ToolInput("anchor", "string", "One anchor: investment_adviser, mutual_funds, portfolio_managers, aif_sif, income_tax, platforms, insurance, bonds_deposits, reit_invit, loans_against_securities, ia_program, advertising, complaints, pmla or enforcement (default all)", required=False)],
         output=ToolOutput("object", "The anchors with their rules, sources, as-of dates, counsel status and what is not yet read"),
         roles_required={UserRole.COMPLIANCE, UserRole.BRANCH_LEADER, UserRole.ADMIN},
     ),

@@ -1,5 +1,6 @@
-"""India's construction anchor map (B-450, L200-3 India section 11): each construction rule the product reads, with its
-source, as-of date and counsel's review, beside the anchors nobody has read yet.
+"""India's anchor map (B-450, L200-3 India section 11; extended for L200-6 and, by B-575, for L200-7 section 11): each
+construction, product and compliance rule the product reads, with its source, as-of date and counsel's review, beside the
+anchors nobody has read yet.
 
 The map holds no figure of its own. A rule is a `law_figures` row, so its source and as-of day are the row's and counsel's
 state is the tracker's (`counsel_review`): "not reviewed" until compliance records an opinion. A row says only what its
@@ -7,7 +8,7 @@ source says was read; most are assumed, from the research notes or a learning do
 recorded nowhere, is listed under its anchor as "not yet read" with what stands in for it, never as a rule.
 
 `applied_in` names the parts of the product that work to a rule. Empty means the rule is recorded and nothing applies it.
-A module that starts reading an Indian construction figure adds it here (`tests.verify_anchor_map` fails until it does).
+A module that starts reading an Indian figure of these kinds adds it here (`tests.verify_anchor_map` fails until it does).
 
 Reads only. Nothing here says a rule is right, or that the firm is compliant.
 
@@ -26,7 +27,7 @@ from app.models.tenant import Firm
 
 READERS = frozenset({UserRole.COMPLIANCE, UserRole.BRANCH_LEADER, UserRole.ADMIN})
 REFUSED = "The anchor map is read by compliance, a branch leader or an administrator."
-NOT_INDIA = "The construction anchor map is kept for an Indian firm."
+NOT_INDIA = "The anchor map is kept for an Indian firm."
 NOTE = ("Each rule shows its own source and as-of day, and what counsel has said of it. A rule counsel has not reviewed is not confirmed, "
         "an anchor not yet read holds no rule, and nothing here says the firm is compliant.")
 
@@ -65,8 +66,10 @@ _PLAN, _FEE = "Shelf plan rule", "Adviser fee terms"
 _DILIGENCE, _FUND_TAX = "Manager diligence", "Fund tax statements"
 _TAX, _REBAL, _CONSOL, _GLIDE, _AFTER = "Tax position", "Rebalancer", "Consolidation", "Transition glidepath", "After-tax comparison"
 _GUARD, _CARDS, _NAV = "Harvest guard", "Order and proposal cards", "Fund order NAV day"
+_COMPLAINTS, _MONITOR, _FIU, _BO = "Complaints register", "Transaction monitoring", "FIU-IND reporting", "Beneficial owners"
 
-# The document's anchors, in its order: the L200-3 six, then the L200-6 insurance, bond and deposit, REIT and LAS anchors.
+# The documents' anchors, in their order: the L200-3 six, the L200-6 insurance, bond and deposit, REIT and LAS anchors, then the
+# L200-7 compliance anchors. Its distributor anchor (AMFI, ARN, EUIN, commission disclosure) is `platforms`: a rule is listed once.
 ANCHORS: tuple[Anchor, ...] = (
     Anchor("investment_adviser", "Investment Adviser Regulations: suitability, risk profile, fees", (
         _r("in_ia_risk_profile_rule", "Risk profile and consent before advice", "Before-advice gate", "Risk profile"),
@@ -189,6 +192,7 @@ ANCHORS: tuple[Anchor, ...] = (
         Unread("NSE NMF II order mechanics", "Orders are recorded after the fact"),
         Unread("Exchange netting of same-day trades", "A same-day sale and rebuy is blocked as a caution"),
         Unread("AMFI registration and code of conduct", "Numbers are recorded as given"),
+        Unread("Fund houses' due-diligence requirements for distributors", "Nothing reads them"),
     )),
     Anchor("insurance", "IRDAI product rules: ULIP charges and surrender values, and the 2021 ULIP tax change", (
         _r("in_ulip_lock_in_years", "Unit-linked policy lock-in", "Savings registry", "Policy values"),
@@ -215,6 +219,52 @@ ANCHORS: tuple[Anchor, ...] = (
         _r("in_pledge_rule", "Lien on units under a loan against securities", "Pledged units"),
     ), (
         Unread("RBI margin and advance-rate rules for loans against securities", "No margin or advance rate is held; a lender's terms are what a person recorded"),
+    )),
+    Anchor("ia_program", "Investment Adviser compliance program: audit, records, registration", (
+        _r("in_ia_record_retention_years", "How long advice records are kept", "Advice records"),
+        _r("in_ia_individual_client_limit", "Individual adviser: client count before non-individual registration", "Advice practice"),
+        _r("in_nism_validity_years", "NISM certificate validity (shown, not used: an expiry is read from the certificate)", "Adviser certificates"),
+    ), (
+        Unread("Annual compliance audit and IAASB reporting, in the Regulations' own text", "Each is a filing a person records with its reference, on the day the calendar names from the master circular"),
+        Unread("IAASB administration: registration data and the deposit required", "Both are recorded as the firm states them; the deposit required is not worked out"),
+        Unread("Corporatisation threshold on fees received in a year", "Only the client count is read; fees are not counted against a line"),
+        Unread("Which calls, chats and messages are records to be kept", "Messages sent through Astra are kept; calls and personal chats are not captured"),
+    )),
+    Anchor("advertising", "Advertisement code and association with unregistered content creators", (
+        _r("in_ad_preapproval_rule", "Marketing approved before use", "Advertisement approval"),
+        _r("in_ad_code_start", "Common Advertisement Code operative", "Advertising check", "Deadlines"),
+    ), (
+        Unread("Advertisement code for investment advisers, in its own text: prohibited content and standard disclaimers", "Words are checked against patterns, and the disclaimer wording is assumed"),
+        Unread("Prior approval through the supervisory body's process", "Only the firm's own compliance approval is required"),
+        Unread("Association with unregistered content creators, and the permitted forms", "No rule is held or applied"),
+    )),
+    Anchor("complaints", "SCORES and online dispute resolution: complaint timelines and disclosure", (
+        _r("in_complaint_resolve_days", "Complaint resolved within", _COMPLAINTS),
+        _r("in_complaint_ack_days", "Complaint acknowledged within", _COMPLAINTS),
+        _r("in_complaint_pending_months", "Long-pending line on the published table", _COMPLAINTS),
+    ), (
+        Unread("SCORES framework, current timelines and review levels, in the circular's own text", "21 days is read as the limit to resolve; no review-level timeline is held"),
+        Unread("Online dispute resolution master circular: conciliation, arbitration, their timelines and fees", "No timeline or fee is held"),
+        Unread("Website disclosure of complaint data, in its own text", "The table is worked from the register and publication is recorded as a filing; Astra publishes nothing"),
+    )),
+    Anchor("pmla", "PMLA and FIU-IND: reporting and supervision", (
+        _r("in_pml_str_working_days", "Suspicious transaction report filed within", _MONITOR, _FIU),
+        _r("in_pml_cash_threshold", "Cash transaction reporting line", _MONITOR),
+        _r("in_pml_ctr_due_day", "Monthly reports due", _FIU),
+        _r("in_kyc_bo_company", "Beneficial owner, company or partnership", _BO),
+        _r("in_kyc_bo_unincorporated", "Beneficial owner, unincorporated body", _BO),
+        _r("in_kyc_bo_trust", "Beneficial owner, trust", _BO),
+    ), (
+        Unread("PMLA 2002 and the Maintenance of Records Rules, in their own text", "The clock, the cash line and the due day are assumed; working days are weekdays"),
+        Unread("FIU-IND reporting entity registration", "No rule is held and nothing is checked with FIU-IND"),
+        Unread("Independent testing of the AML programme and training: how often", "No legal period is held"),
+    )),
+    Anchor("enforcement", "SEBI enforcement and insider trading rules", (), (
+        Unread("Adjudication, penalties, suspension, cancellation and debarment", "No rule is held; nothing reads them"),
+        Unread("Settlement proceedings regulations", "No rule is held; nothing reads them"),
+        Unread("Published enforcement orders", "No feed is held and nothing is searched"),
+        Unread("Insider trading (PIT) Regulations, where insiders are clients or unpublished price-sensitive information is handled",
+               "No rule is applied: there is no restricted list, pre-clearance or staff trading declaration"),
     )),
 )
 
@@ -282,7 +332,7 @@ async def view(session: AsyncSession, firm: Firm, *, role: UserRole | str | None
 def said(result: dict) -> str:
     """The map in a few lines for the conversation: each anchor's counts and what is not yet read."""
     c = result["counts"]
-    parts = [f"Construction anchor map as of {result['as_of']}: {c['rules']} rule(s); {c['confirmed']} confirmed by counsel, "
+    parts = [f"Anchor map as of {result['as_of']}: {c['rules']} rule(s); {c['confirmed']} confirmed by counsel, "
              f"{c['not_reviewed']} not reviewed; {c['assumed']} assumed; {c['not_applied']} recorded and applied nowhere; "
              f"{c['unread']} anchor point(s) not yet read."]
     for a in result["anchors"]:

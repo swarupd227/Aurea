@@ -1,4 +1,4 @@
-"""Prove India's construction anchor map (B-450, L200-3 India section 11) and the two findings of B-455.
+"""Prove India's anchor map (B-450, L200-3 India section 11; L200-6; B-575 for L200-7 section 11) and the two findings of B-455.
 
   - every rule on the map is a law figure with its source and as-of day, starts "not reviewed" and is in counsel's tracker;
   - every Indian figure the construction modules read is on the map, and a rule said to be applied nowhere is read nowhere;
@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import app.models  # noqa: F401  - registers every table on Base.metadata
 from app.agents.book_integration import BookIntegrationAgent, model_for_migrated
-from app.aurea_core import (anchor_map as am, construction_scoreboard as cs, counsel_review, firm_time, frictions, law_figures,
+from app.aurea_core import (advertising, anchor_map as am, construction_scoreboard as cs, counsel_review, firm_time, frictions, law_figures,
                             model_governance, platform_admin, rate_card, tax_india)
 from app.core.db import Base
 from app.core.tools import CLIENT_TOOLS, OPEN_VIEWS, TOOLS, ToolChangeState, tools_for_role
@@ -51,7 +51,13 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "backend" / "app"
 READ_ROLES = {R.COMPLIANCE, R.BRANCH_LEADER, R.ADMIN}
 ANCHOR_KEYS = ["investment_adviser", "mutual_funds", "portfolio_managers", "aif_sif", "income_tax", "platforms",
-               "insurance", "bonds_deposits", "reit_invit", "loans_against_securities"]
+               "insurance", "bonds_deposits", "reit_invit", "loans_against_securities",
+               "ia_program", "advertising", "complaints", "pmla", "enforcement"]
+L200_6 = ANCHOR_KEYS[6:10]
+L200_7 = ANCHOR_KEYS[10:]
+# The compliance modules whose Indian figures are L200-7's (B-575); the same rule as the construction ones. KYC document ages are L200-1's, so kyc_india is not one.
+COMPLIANCE_MODULES = ("ad_approval", "advice_practice", "adviser_certification", "complaints", "fiu_reports", "india_scoreboard",
+                      "parties", "txn_monitoring")
 # The modules that read an Indian construction figure. One that starts reading a new figure fails here until the map names it.
 CONSTRUCTION_MODULES = ("adviser_fees", "consolidation", "distribution_separation", "fee_cap", "frictions", "gain_budget",
                         "illiquidity", "india_after_tax", "lrs", "manager_diligence", "mf_orders", "pms", "product_gates",
@@ -109,7 +115,7 @@ def map_checks() -> None:
 
     print("\n=== What the construction modules read is on the map ===")
     missing = {}
-    for name in CONSTRUCTION_MODULES:
+    for name in CONSTRUCTION_MODULES + COMPLIANCE_MODULES:
         source = (APP / "aurea_core" / f"{name}.py").read_text(encoding="utf-8")
         found = {k for k in re.findall(r"\"(in_[a-z0-9_]+)\"", source) if k in law_figures.VERSIONS}
         if found - set(am.KEYS):
@@ -123,7 +129,7 @@ def map_checks() -> None:
     print("\n=== The L200-6 anchors: IRDAI, OBPP, DICGC, REIT and LAS ===")
     by = {a.key: a for a in am.ANCHORS}
     check("each holds only figures already in law_figures",
-          [r.key for a in am.ANCHORS if a.key in ANCHOR_KEYS[6:] for r in a.rules if r.key not in law_figures.VERSIONS], [])
+          [r.key for a in am.ANCHORS if a.key in L200_6 for r in a.rules if r.key not in law_figures.VERSIONS], [])
     check("the document's ULIP, REIT and lien figures are rules there",
           (sorted(r.key for r in by["insurance"].rules), [r.key for r in by["reit_invit"].rules],
            [r.key for r in by["loans_against_securities"].rules]),
@@ -137,7 +143,31 @@ def map_checks() -> None:
           [t for t in ("Surrender-value", "Finance Act 2021 text", "Online bond platform", "margin and advance-rate", "Distribution character") if t not in topics], [])
     check("no OBPP or margin figure is invented",
           [k for k in law_figures.VERSIONS if re.search(r"obpp|las_margin|advance_rate", k)], [])
-    check("every L200-6 anchor says what stands in for what is unread", [a.key for a in by.values() if a.key in ANCHOR_KEYS[6:] and not all(u.instead for u in a.unread)], [])
+    check("every L200-6 anchor says what stands in for what is unread", [a.key for a in by.values() if a.key in L200_6 and not all(u.instead for u in a.unread)], [])
+
+    print("\n=== The L200-7 anchors: IA program, advertisement, SCORES and ODR, PMLA, enforcement and PIT (B-575) ===")
+    check("the held compliance figures are rules there", {k: sorted(r.key for r in by[k].rules) for k in L200_7}, {
+        "ia_program": ["in_ia_individual_client_limit", "in_ia_record_retention_years", "in_nism_validity_years"],
+        "advertising": ["in_ad_code_start", "in_ad_preapproval_rule"],
+        "complaints": ["in_complaint_ack_days", "in_complaint_pending_months", "in_complaint_resolve_days"],
+        "pmla": ["in_kyc_bo_company", "in_kyc_bo_trust", "in_kyc_bo_unincorporated", "in_pml_cash_threshold",
+                 "in_pml_ctr_due_day", "in_pml_str_working_days"],
+        "enforcement": []})
+    topics = " | ".join(u.topic for k in L200_7 for u in by[k].unread)
+    check("what the document names and nothing holds is listed unread",
+          [t for t in ("compliance audit", "IAASB", "Corporatisation", "disclaimers", "supervisory body", "content creators", "SCORES",
+                       "dispute resolution", "Website disclosure", "FIU-IND", "Independent testing", "Adjudication", "Settlement",
+                       "Published enforcement", "PIT") if t not in topics], [])
+    check("no enforcement or insider-trading figure is invented",
+          [k for k in law_figures.VERSIONS if re.search(r"^in_(pit|penalty|settlement_order|insider|finfluencer|odr)_", k)], [])
+    check("the distributor anchor's points are with the platforms, fund-house due diligence unread",
+          ({"in_euin_rule", "in_mf_commission_disclosure"} <= {r.key for r in by["platforms"].rules},
+           any("due-diligence" in u.topic for u in by["platforms"].unread)), (True, True))
+    check("the day the advertising check works to is the figure's",
+          advertising.CODE_OPERATIVE, law_figures.get("in_ad_code_start", today).applies_from)
+    described = TOOLS["read_anchor_map"]
+    check("the tool names every anchor it takes (the L200-6 four were missing)",
+          [k for k in ANCHOR_KEYS if k not in described.description or k not in described.inputs[0].description], [])
 
     print("\n=== What has not been read is listed, never as a rule ===")
     check("each anchor lists what is not yet read", [a.key for a in am.ANCHORS if not a.unread], [])
@@ -182,6 +212,7 @@ def wiring_checks() -> None:
     check("the card shows source, as-of day, where applied, counsel and what is unread", [w for w in (
         "anchor-map-card", "anchor-source", "anchor-as-of", "anchor-applied", "CounselChip", "anchor-unread", "Not applied", "anchor-assumed")
         if w not in card], [])
+    check("an anchor with no rule draws no empty rule table", "anchor.rules.length > 0 &&" in card, True)
     check("no soft opacity on a status colour", re.findall(r"(?:ok|warn|crit|info)/\d", card), [])
 
 
@@ -256,6 +287,10 @@ async def reading_checks(s) -> None:
         if role not in READ_ROLES:
             await refused(f"{role.value} does not read it", am.view(s, firm, role=role), "compliance")
     await refused("nobody unnamed reads it", am.view(s, firm, role=None), "compliance")
+    empty = await am.view(s, firm, role=R.COMPLIANCE, anchor="enforcement")
+    check("an anchor with no rule held reads as unread alone",
+          (empty["anchors"][0]["rules"], empty["counts"]["rules"], empty["counts"]["unread"] > 0), ([], 0, True))
+    check("and says so in the conversation", "0 rule(s)" in am.said(empty) and "PIT" in am.said(empty), True)
     check("a US firm is told it is India's", (await am.view(s, us, role=R.COMPLIANCE))["applies"], False)
 
     print("\n=== In the conversation ===")
