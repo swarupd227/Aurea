@@ -150,6 +150,14 @@ async def _regulatory_change(s, firm):
     return await _latest(s, firm, R, R.happened_on, "Change read, assessed or acted on", R.kind.in_(("read", "impact", "procedure")))
 
 
+async def _association(s, firm):
+    from app.models.associations import Association, AssociationStep
+
+    return _newest(await _latest(s, firm, Association, Association.created_at, "Arrangement recorded"),
+                   await _latest(s, firm, AssociationStep, AssociationStep.happened_on, "Arrangement reviewed, changed or ended",
+                                 AssociationStep.kind.in_(("review", "change", "end"))))
+
+
 SCREENING = Reader("Screening", _screening)
 LEDGER = Reader("Audit ledger", _decision)
 
@@ -172,6 +180,7 @@ READERS: dict[str, Reader] = {
     "in.pmla.monitoring": Reader("Transaction monitoring", _monitoring, roles=frozenset({UserRole.COMPLIANCE})),
     "in.records.decision_ledger": LEDGER,
     "in.change.register": Reader("Regulatory change register", _regulatory_change),
+    "in.associations.register": Reader("Association register", _association),
     # The rows seeded for other markets that a module does evidence.
     "suitability.recommendation_review": Reader("Compliance checks", _check),
     "wash_sale.loss_harvest": Reader("Compliance checks", _check),
@@ -183,7 +192,7 @@ READERS: dict[str, Reader] = {
 
 async def conflict_facts(session: AsyncSession, firm: Firm) -> dict[str, str]:
     """What the modules hold about an Indian conflict, as a short figure. A conflict with no register here says so."""
-    from app.aurea_core import distribution_separation
+    from app.aurea_core import associations, distribution_separation
     from app.models.india_gates import AdviserFeeRecord
     from app.models.product_distribution import ProductTargetMarket
 
@@ -202,6 +211,5 @@ async def conflict_facts(session: AsyncSession, firm: Firm) -> dict[str, str]:
         "in.second_opinion_fee": f"Second-opinion fees on file: {len(fees)}",
         "in.group_products": (f"Products with a target market: {len(latest)}. With a conflict: {conflicted}" if latest
                               else "Not assessed: no target market on file"),
-        "in.referral_arrangements": "Not assessed: no register here",
-        "in.platform_revenue_share": "Not assessed: no register here",
+        **await associations.conflict_facts(session, firm),   # B-566: referral arrangements and platform revenue share
     }

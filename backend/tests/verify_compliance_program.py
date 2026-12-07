@@ -114,7 +114,8 @@ async def main() -> int:
         check("nor on a US firm", await india_obligations.add(s, usa), 0)
         said = {c["conflict_key"]: c["fact"] for c in inventory}
         check("no group entity is not assessed", said["in.advice_vs_distribution"], "Not assessed: no group entity on file")
-        check("no referral register is not assessed", said["in.referral_arrangements"], "Not assessed: no register here")
+        check("an empty association register is not assessed", said["in.referral_arrangements"],
+              "Not assessed: nothing on the association register")
 
         print("\n=== Obligations name their module and read its last record ===")
         by = {r["rule_key"]: r for r in rows}

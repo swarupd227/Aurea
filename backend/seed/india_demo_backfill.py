@@ -383,6 +383,10 @@ async def main() -> None:
         from seed import india_capacity
 
         capacity_rows = await india_capacity.add(s, firm)
+        # B-566: invented, labelled arrangements where the association register is empty.
+        from seed import india_associations
+
+        association_rows = await india_associations.add(s, firm)
         await s.commit()
         from app.conduit.service import sync_market_data
         priced = await sync_market_data(s, firm.id)
@@ -449,6 +453,7 @@ async def main() -> None:
     print(f"Risk profile refresh cycle: {refresh_rows} demonstration record(s) added.")
     print(f"Regulatory change register: {change_rows} invented demonstration entr(ies) added.")
     print(f"Capacity register: {capacity_rows} demonstration record(s) added.")
+    print(f"Association register: {association_rows} invented demonstration entr(ies) added.")
     print(f"Fee-debit authority: {fee_authorities} demonstration record(s) added.")
     print("Quarter close demonstration: " + ", ".join(f"{n} {k}" for k, n in close_rows.items()) + " record(s) added.")
     for line in close_skipped:
