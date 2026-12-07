@@ -168,8 +168,11 @@ export function ManagerDiligenceCard({ result, all }: { result: any; all?: boole
       {result.law?.length > 0 && (
         <div className="flex flex-wrap gap-1.5 border-t border-border-soft px-3 py-2">
           {result.law.map((f: any) => (
-            <span key={f.key} className="inline-flex items-center gap-1">
-              <Chip title={`${f.label}. ${f.source}`}>{f.key.replace(/^in_/, "").replace(/_/g, " ")} · {f.as_of}</Chip>
+            <span key={f.key} className="inline-flex max-w-full items-center gap-1" data-testid="diligence-law">
+              <span className="chip min-w-0 text-ink-muted" title={`${f.label}. ${f.source}`}>
+                <span className="max-w-[26rem] truncate">{f.label}</span>
+                <span className="shrink-0 tabular-nums">· {f.as_of}</span>
+              </span>
               <CounselChip counsel={f.counsel} />
             </span>
           ))}

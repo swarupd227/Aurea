@@ -248,6 +248,10 @@ async def scenario(s) -> None:
         "diligence-card", "diligence-product", "diligence-check", "diligence-terms", "diligence-returns", "diligence-return-state",
         "diligence-dispersion", "illiquidity-card", "illiquidity-budget", "illiquidity-commitment", "illiquidity-memorandum",
         "illiquidity-tax-statement", "CounselChip") if w not in cards], [])
+    check("B-555: the legal figures are listed by their own label, never the raw key",
+          ("{f.label}</span>" in cards, "f.key.replace" in cards), (True, False))
+    check("B-555: and each figure the card lists has a label to show",
+          [k for k in md.PMS_LAW + md.AIF_LAW + md.SIF_LAW if not law_figures.get(k, today).label.strip() or k in law_figures.get(k, today).label], [])
     check("the shelf and the advice file show them",
           ("DiligenceSection" in (front / "components/views/ProductsView.tsx").read_text(encoding="utf-8"),
            "advice-tab-illiquid" in (front / "components/views/AdviceFileView.tsx").read_text(encoding="utf-8")), (True, True))

@@ -165,7 +165,7 @@ async def scenario(s) -> None:
     portfolio(beta_d, {"large": 0.40}, today - timedelta(days=60))
     await s.flush()
 
-    adv_h, adv_p = await b.home("Adviser house")
+    adv_h, adv_p = await b.home("Adviser house", adviser=ann)
     pms_h, pms_p = await b.home("Pms house")
     await b.mandate(adv_p, "Advised", [(alpha_d, 500000), (beta_d, 500000), (alpha_r, 200000), (gamma_d, 50000), (delta_d, 100000), (noplan, 10000)])
     await b.mandate(pms_p, "Pms", [(beta_d, 500000)], track="pms_discretionary")
@@ -248,6 +248,15 @@ async def scenario(s) -> None:
     adv = await ex(ann).execute("read_category_checks", {})
     check("an adviser reads the shelf but is pointed to the scoreboard for their clients' weighted ratio",
           (len(adv["schemes"]), adv["cost_position"]["assessed"], "scoreboard" in adv["cost_position"]["reason"]), (6, False, True))
+    check("B-556: marked as the role's limit, not a gap in the data", (adv["cost_position"]["own_clients_only"], "left_out" in adv["cost_position"]), (True, False))
+    check("B-556: and the conversation says why", "not assessed: an adviser's weighted ratio is on the construction scoreboard" in adv["message"], True)
+    theirs = next(m for m in (await cs.view(s, firm, role=R.ADVISER, user_id=ann.id))["metrics"] if m["key"] == "direct_plan_share")
+    check("B-556: the place it names reads an adviser's own clients' weighted ratio",
+          (theirs["data"]["cost_position"]["weighted_ter_pct"], any("Client-weighted expense ratio" in c for c in theirs["chips"])), (0.479, True))
+    check("B-556: nothing held says so, apart from funds held and all left out",
+          (cc.weigh([], [], [])["reason"], cc.weigh([{"instrument": alpha_d, "value": 10.0, "real": False}], [], [])["reason"],
+           cc.weigh([{"instrument": alpha_d, "value": 10.0, "real": False}], [], [])["left_out"]),
+          (cc.NO_FUND, cc.NONE_WEIGHABLE, {"no_ratio": 0, "no_price": 1, "no_plan": 0}))
     await refused("a client is refused", ex(cleo).execute("read_category_checks", {}), "")
     await refused("an unknown scheme is refused", ex(pm).execute("read_category_checks", {"symbol": "NOSUCH"}), "")
     foreign = await ex(uma).execute("read_category_checks", {})
@@ -268,6 +277,8 @@ async def scenario(s) -> None:
     check("the card shows no cap, assumed, the B-30 note, not assessed and the weighted ratio",
           [w for w in ("category-no-cap", "category-assumed", "category-b30", "category-ter-missing", "category-weighted", "category-gap") if w not in card], [])
     check("no soft opacity on a status colour", [w for w in ("ok/", "warn/", "crit/", "info/") if f"text-{w}" in card or f"bg-{w}" in card], [])
+    check("B-556: with no figure the card still says why, in chips",
+          [w for w in ("<WhyNot cost={cost} />", "category-cost-role", "category-cost-own", "category-cost-none", "category-left-price") if w not in card], [])
     route = read_("backend/app/api/category_checks.py")
     check("the route only reads and is registered", ([w for w in ("router.post", "router.put", "router.delete") if w in route],
           "category_checks_api.router" in read_("backend/app/api/router.py")), ([], True))

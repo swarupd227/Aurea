@@ -51,6 +51,9 @@ NOT_INDIA = "Category checks are kept for an Indian firm."
 NO_CAP = "no cap on file"
 NOT_ASSESSED = "not assessed"
 NO_CATEGORY = "Category not recorded"
+NO_FUND = "no mutual fund is held on the managed book"
+NONE_WEIGHABLE = "no fund held at a real price has a recorded plan and expense ratio"
+OWN_CLIENTS = "an adviser's weighted ratio is on the construction scoreboard, for their own clients"
 NOTE = ("Figures are assumed from a learning document and counsel has not reviewed them. No expense cap is held, so no scheme is read against one, and the "
         "B-30 allowance is not applied. The lowest ratio is the lowest on this firm's own shelf, not the market's. Nothing here changes a holding or a decision.")
 NOT_MODELLED = [
@@ -204,7 +207,7 @@ def weigh(items: list[dict], ters: list[SchemeTer], shelf: list) -> dict:
     total, cost = sum(g["value"] for g in groups.values()), sum(g["cost"] for g in groups.values())
     return {"assessed": total > 0, "value": round(total, 2), "annual_cost": round(cost, 2),
             "weighted_ter_pct": round(100 * cost / total, 3) if total else None, "categories": rows, "left_out": left,
-            "reason": None if total else "no fund held at a real price has a recorded plan and expense ratio"}
+            "reason": None if total else NONE_WEIGHABLE if items else NO_FUND}
 
 
 # -- Reading the shelf ----------------------------------------------------------------------------------------------------
@@ -262,11 +265,11 @@ async def view(session: AsyncSession, firm: Firm, *, role, symbol: str | None = 
               "no_cap": sum(1 for r in rows if r["cap"]["state"] == "no_cap"), "above_cap": sum(1 for r in rows if r["cap"]["state"] == "above"),
               "minimum_below": sum(1 for r in rows if r["minimum"].get("below")),
               "minimum_read": sum(1 for r in rows if r["minimum"]["assessed"])}
-    cost = None
     if str(role) in {str(r) for r in FIRM_BOOK}:
         cost = weigh(await _held(session, firm.id), ters, shelf)
     else:
-        cost = {"assessed": False, "reason": "an adviser's weighted ratio is on the construction scoreboard, for their own clients"}
+        # Not a gap in the data: this role does not read the firm's book here. The card says so and names where theirs is.
+        cost = {"assessed": False, "own_clients_only": True, "reason": OWN_CLIENTS}
     return {**frame, "schemes": rows, "counts": counts, "cost_position": cost}
 
 
