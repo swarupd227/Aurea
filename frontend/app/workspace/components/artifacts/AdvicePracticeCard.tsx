@@ -79,6 +79,7 @@ export function CheckChips({ checks, items, result }: { checks: any; items: Reco
   return (
     <div className="flex flex-wrap gap-1.5">
       <span className={`chip ${["not_on_file", "not_kept"].includes(checks.risk_profile) ? bad : fine}`}>risk {checks.risk_profile.replace(/_/g, " ")}</span>
+      {checks.risk_refresh === "past_refresh" && <span className={`chip ${bad}`} data-testid="audit-risk-past-refresh" title="Against the cycle on file now">profile past refresh when advised</span>}
       <span className={`chip ${checks.consented_when_advised ? fine : bad}`}>{checks.consented_when_advised ? "consented" : "not consented"} when advised</span>
       <span className={`chip tabular-nums ${checks.alternatives ? fine : bad}`}>{checks.alternatives} alternative{checks.alternatives === 1 ? "" : "s"}</span>
       <span className={`chip ${fine}`}>{checks.decision}{checks.evidence_kind ? ` · ${checks.evidence_kind}` : ""}</span>

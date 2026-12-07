@@ -385,6 +385,7 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
       return onClient("/studio/protection");
     case "read_risk_profiles":
     case "decide_risk_profile":
+    case "set_risk_profile_refresh":
       return onClient("/studio/risk-profiles");
     case "read_reconciliation":
     case "import_custody_statement":

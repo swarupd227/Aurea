@@ -2089,7 +2089,7 @@ TOOLS: dict[str, Tool] = {
         key="read_risk_profiles",
         name="Read Risk Profiles",
         speaking_agent="astra",
-        description="What each household's risk questionnaire indicates, beside the profile on file for each mandate: tolerance (willingness to bear a loss), capacity (financial ability to bear one), and the profile indicated, which is the lower of the two. Give a household_id for one household, or none for the whole book with mandates taking more risk than the client's answers support first. 'indicated' is a result to review, not a decision, and never moved by anything but a person. One household also carries 'wealth': what could be drawn on less what is owed, against recorded spending, which is what the questionnaire cannot see. It sits beside the result and does not change it. 'not_taken' means no questionnaire is recorded here. The firm may hold one elsewhere, so say that, and never say that nothing supports a mandate's profile. Each mandate carries 'model_fit': 'above_profile' means its model takes more risk than the profile on file, 'ips' means an IPS outranks the model, 'not_stated' means the model's name does not say. A mandate with its own 'assessment' was asked for itself, as a trust is. Tell the user nothing changes until an adviser decides.",
+        description="What each household's risk questionnaire indicates, beside the profile on file for each mandate: tolerance (willingness to bear a loss), capacity (financial ability to bear one), and the profile indicated, which is the lower of the two. Give a household_id for one household, or none for the whole book with mandates taking more risk than the client's answers support first. 'indicated' is a result to review, not a decision, and never moved by anything but a person. One household also carries 'wealth': what could be drawn on less what is owed, against recorded spending, which is what the questionnaire cannot see. It sits beside the result and does not change it. 'not_taken' means no questionnaire is recorded here. The firm may hold one elsewhere, so say that, and never say that nothing supports a mandate's profile. Each mandate carries 'model_fit': 'above_profile' means its model takes more risk than the profile on file, 'ips' means an IPS outranks the model, 'not_stated' means the model's name does not say. A mandate with its own 'assessment' was asked for itself, as a trust is. Tell the user nothing changes until an adviser decides. For an Indian firm also each profile's refresh date on the firm's stated cycle, with those past it or due soon; with no cycle recorded that is not assessed.",
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[
@@ -2114,6 +2114,23 @@ TOOLS: dict[str, Tool] = {
         ],
         output=ToolOutput("object", "The profile and capacity now on the mandate, and what they were"),
         roles_required={UserRole.ADVISER},
+    ),
+
+    # The firm's stated refresh cycle for risk profiles (B-563): aurea_core/profile_refresh.py.
+    "set_risk_profile_refresh": Tool(
+        key="set_risk_profile_refresh",
+        name="Set Risk Profile Refresh Cycle",
+        speaking_agent="astra",
+        description="India: records how often the firm refreshes a client's risk profile, as the firm's own policy states it: months, the document that states it (source) and the reason, on the audit log. 0 months records that there is none. There is no default and no figure from a rule: never suggest one. A profile past its date holds nothing; its adviser gets a task. Compliance's alone.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this risk profile refresh cycle?",
+        inputs=[
+            ToolInput("months", "number", "Months between refreshes, as the firm's policy states; 0 for none", required=True),
+            ToolInput("source", "string", "The document that states the cycle, with its clause. Needed unless months is 0", required=False),
+            ToolInput("reason", "string", "Why", required=True),
+        ],
+        output=ToolOutput("object", "Each profile in force with its refresh date"),
+        roles_required={UserRole.COMPLIANCE},
     ),
 
     "read_client_reviews": Tool(

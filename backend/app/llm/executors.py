@@ -206,6 +206,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             "record_income": self.record_income,
             "read_risk_profiles": self.read_risk_profiles,
             "decide_risk_profile": self.decide_risk_profile,
+            "set_risk_profile_refresh": self.set_risk_profile_refresh,
             "read_client_reviews": self.read_client_reviews,
             "record_client_review": self.record_client_review,
             "set_review_cadence": self.set_review_cadence,
@@ -1520,7 +1521,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         return result
 
     async def read_risk_profiles(self, inputs: dict[str, Any]) -> dict[str, Any]:
-        from app.aurea_core import risk_profile
+        from app.aurea_core import profile_refresh, risk_profile
 
         if inputs.get("household_id"):
             household_id = _parse_uuid(inputs["household_id"], "household_id")
@@ -1544,12 +1545,43 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             result["message"] = (f"{result['household']}: {result['status']}, indicated {done['indicated']}." if done and done["indicated"]
                                  else f"{result['household']}: no questionnaire is recorded here. That is all this shows. The firm may hold one elsewhere, so whether the profile on file is supported is not known: do not say it is unsupported."
                                  if result["status"] == "not_taken" else f"{result['household']}: {result['status']}.") + said
+            result["refresh"] = await profile_refresh.view(self.session, await self._firm(), household_id)
+            result["message"] += profile_refresh.summary(result["refresh"])
             return result
         result = await risk_profile.for_firm(self.session, self.firm_id)
         s = result["summary"]
         result["message"] = (f"{s['households']} household(s): {s['more_risk']} taking more risk than their answers "
                              f"support, {s['less_risk']} less, {s['aligned']} aligned, {s['not_taken']} not taken.")
+        result["refresh"] = await profile_refresh.view(self.session, await self._firm())
+        result["message"] += profile_refresh.summary(result["refresh"])
         return result
+
+    async def set_risk_profile_refresh(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import profile_refresh, risk_profile
+        from app.models.identity import User
+
+        user = await self.session.get(User, self.user_id)
+        try:
+            refresh = await profile_refresh.set_cycle(self.session, await self._firm(), actor=user, months=inputs.get("months"),
+                                                      source=inputs.get("source"), reason=inputs.get("reason"))
+        except profile_refresh.RefreshError as exc:
+            raise ExecutorError(str(exc))
+        result = {**await risk_profile.for_firm(self.session, self.firm_id), "refresh": refresh}
+        result["message"] = "Recorded." + profile_refresh.summary(refresh)
+        return result
+
+    async def _risk_refresh_preview(self, inputs: dict[str, Any]) -> list[tuple[str, Any]]:
+        from app.aurea_core import profile_refresh
+
+        firm = await self._firm()
+        try:
+            p = profile_refresh.prepare_cycle(firm, self.role, months=inputs.get("months"), source=inputs.get("source"),
+                                              reason=inputs.get("reason"))
+        except profile_refresh.RefreshError as exc:
+            raise ExecutorError(str(exc))
+        every = lambda n: f"Every {n} months" if n else "None recorded"  # noqa: E731
+        return [("Refresh cycle", f"{every((p['was'] or {}).get('months'))} to {every(p['months'])}"),
+                ("Stated in", p["source"]), ("Reason", p["reason"]), ("Effect", profile_refresh.BLOCKS_NOTHING)]
 
     async def decide_risk_profile(self, inputs: dict[str, Any]) -> dict[str, Any]:
         from app.aurea_core import risk_profile
@@ -6153,6 +6185,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._planning_measures_preview(inputs))
         if tool_key == "decide_risk_profile":
             return rows(*await self._risk_preview(inputs))
+        if tool_key == "set_risk_profile_refresh":
+            return rows(*await self._risk_refresh_preview(inputs))
         if tool_key in ("record_balance_item", "end_balance_item"):
             return rows(*await self._balance_preview(tool_key, inputs))
         if tool_key in ("record_held_away_holding", "end_held_away_holding"):

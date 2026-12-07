@@ -6,11 +6,18 @@ import { api } from "@/lib/api";
 import { money } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { withRef } from "@/lib/refs";
-import { RiskStatusChip, type RiskHousehold, type RiskMandate } from "@/app/workspace/components/artifacts/RiskProfileCard";
+import { ProfileRefresh, RiskStatusChip, type RiskHousehold, type RiskMandate } from "@/app/workspace/components/artifacts/RiskProfileCard";
 import { ViewLink, useViewNav } from "./ViewNav";
 import { AllClients, ViewHeader } from "./ViewHeader";
 
 const OPEN = ["more_risk", "less_risk", "none_on_file"];
+
+/** The book's refresh read narrowed to one client, with its counts. */
+function oneRefresh(refresh: any, household: string) {
+  const profiles = refresh.profiles.filter((p: any) => p.household_id === household);
+  const counts = Object.fromEntries(Object.keys(refresh.counts).map((k) => [k, profiles.filter((p: any) => p.state === k).length]));
+  return { ...refresh, profiles, counts };
+}
 
 /** What the questionnaire cannot see, beside it: figures only, and they change nothing. */
 function WealthAgainstNeeds({ household }: { household: string }) {
@@ -127,6 +134,12 @@ export function RiskProfilesView({ household = null }: { household?: string | nu
         </div>
         {household && <WealthAgainstNeeds household={household} />}
       </Card>
+
+      {data.refresh?.applies && (
+        <Card className="mb-4 overflow-hidden p-0">
+          <ProfileRefresh refresh={household ? oneRefresh(data.refresh, household) : data.refresh} />
+        </Card>
+      )}
 
       {rows.length === 0 ? <Empty>No households.</Empty> : (
         <Card className="overflow-hidden p-0">
