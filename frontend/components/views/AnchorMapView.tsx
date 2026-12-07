@@ -5,7 +5,7 @@ import { useApi } from "@/lib/hooks";
 import { AnchorCounts, AnchorTables } from "@/app/workspace/components/artifacts/AnchorMapCard";
 import { ViewHeader } from "./ViewHeader";
 
-/** India's construction anchor map: each rule's source, as-of day and counsel status, and what is not yet read. */
+/** India's anchor map: each rule's source, as-of day and counsel status, and what is not yet read. */
 export function AnchorMapView() {
   const { data, loading, error, refetch } = useApi<any>("/api/anchor-map", []);
   if (error) return <div className="view-container"><Card><ErrorState what="the anchor map" message={error} onRetry={refetch} /></Card></div>;
