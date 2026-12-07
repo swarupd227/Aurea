@@ -92,6 +92,7 @@ from app.llm.compliance_program_executors import ComplianceProgramExecutors
 from app.llm.regulatory_change_executors import RegulatoryChangeExecutors
 from app.llm.capacity_register_executors import CapacityRegisterExecutors
 from app.llm.association_executors import AssociationExecutors
+from app.llm.surveillance_case_executors import SurveillanceCaseExecutors
 from app.llm.recon_queue_executors import ReconQueueExecutors
 from app.llm.market_holiday_executors import MarketHolidayExecutors
 from app.llm.holder_action_executors import POST_FIGURES, HolderActionExecutors
@@ -164,7 +165,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors, CategoryCheckExecutors, SecuritiesLoanExecutors, DebtFactsExecutors, PmsTaxDragExecutors, InternationalRoutesExecutors, EtfFactsExecutors, ProductFileExecutors, ComplianceProgramExecutors, AuditFindingExecutors, PmlaSupervisionExecutors, RegulatoryChangeExecutors, CapacityRegisterExecutors, AssociationExecutors, AdLibraryExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors, CategoryCheckExecutors, SecuritiesLoanExecutors, DebtFactsExecutors, PmsTaxDragExecutors, InternationalRoutesExecutors, EtfFactsExecutors, ProductFileExecutors, ComplianceProgramExecutors, AuditFindingExecutors, PmlaSupervisionExecutors, RegulatoryChangeExecutors, CapacityRegisterExecutors, AssociationExecutors, AdLibraryExecutors, SurveillanceCaseExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -392,6 +393,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._regulatory_change_map(),   # B-560: app/llm/regulatory_change_executors.py
             **self._capacity_map(),  # B-557: app/llm/capacity_register_executors.py
             **self._association_map(),   # B-566: app/llm/association_executors.py
+            **self._surveillance_case_map(),   # B-568: app/llm/surveillance_case_executors.py
             "read_crm_pipeline": self.read_crm_pipeline,
             "prepare_prospect_meeting": self.prepare_prospect_meeting,
             "find_introductions": self.find_introductions,
@@ -3113,7 +3115,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         known = inputs.get("subject_known")
         if isinstance(known, str):
             known = known.strip().lower() not in ("false", "no", "0", "n")
-        return {"alert_key": inputs.get("alert_key"), "decision": inputs.get("decision"), "reason": inputs.get("reason"), "subject_known": known}
+        return {"alert_key": inputs.get("alert_key"), "decision": inputs.get("decision"), "reason": inputs.get("reason"), "subject_known": known,
+                "outcome": inputs.get("outcome")}
 
     def _step_args(self, inputs: dict[str, Any]) -> dict[str, Any]:
         return {"investigation_id": _parse_uuid(inputs.get("investigation_id") or "", "investigation_id"), "step": inputs.get("step"),
@@ -3159,7 +3162,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                   "Opens an investigation; the report clock starts" + ("" if r["subject_known"] else ", subject not identified"))
         return [("Household", a["household"]), ("Alert", a["label"]), ("Figures", figures),
                 ("Movements", f"{len(a['moves'])}, {a['first_on']} to {a['last_on']}"), ("Decision", r["decision"].capitalize()),
-                ("Reason", r["reason"]), ("Effect", effect)]
+                ("Reason", r["reason"]), ("Effect", effect),
+                ("Outcome", (r["outcome"] or "not recorded").replace("_", " ").capitalize() if r["decision"] == "closed" else None)]
 
     async def record_investigation_step(self, inputs: dict[str, Any]) -> dict[str, Any]:
         from app.aurea_core import txn_monitoring
@@ -6466,6 +6470,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._regulatory_change_preview(tool_key, inputs))
         if tool_key in ("record_association", "record_association_step"):   # B-566
             return rows(*await self._association_preview(tool_key, inputs))
+        if tool_key in ("record_case_outcome", "record_case_check", "propose_scenario_values", "decide_scenario_values"):   # B-568
+            return rows(*await self._surveillance_case_preview(tool_key, inputs))
         if tool_key in named:
             return rows(*await named[tool_key](inputs))
         if tool_key in ("import_custody_statement", "resolve_recon_break"):
@@ -6526,7 +6532,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                       ("Finding", row.finding)]
             if tool_key == "resolve_surveillance_flag":
                 note = supervision.check_resolve(row, inputs.get("note"))
-                return [*common, ("Reason", note), ("Paused agent", "Stays paused; unpause it in Admin" if row.auto_paused_agent else None)]
+                said = supervision.check_outcome(note, inputs.get("outcome"))
+                return [*common, ("Reason", note), ("Outcome", (said or "not recorded").replace("_", " ").capitalize()), ("Paused agent", "Stays paused; unpause it in Admin" if row.auto_paused_agent else None)]
             to, note = supervision.check_escalate(row, inputs.get("escalated_to"), inputs.get("note"))
             return [*common, ("To", to), ("Reason", note), ("Already escalated to", row.escalated_to)]
         except supervision.SupervisionError as exc:
@@ -6543,7 +6550,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
 
         row = await self._supervised_flag(inputs, supervision.SUPERVISORS)
         try:
-            result = await supervision.resolve(self.session, row, note=inputs.get("note") or "", by=await self._supervisor())
+            result = await supervision.resolve(self.session, row, note=inputs.get("note") or "", by=await self._supervisor(),
+                                               outcome=inputs.get("outcome"))
         except supervision.SupervisionError as exc:
             raise ExecutorError(str(exc))
         return {**result, "message": "Resolved." + (" The agent it paused stays paused until someone unpauses it in Admin."
@@ -6607,7 +6615,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                 "open": len(open_flags), "by_severity": by_severity,
                 "flags": [{"id": f["id"], "severity": f["severity"], "category": f["category"],
                            "finding": f["finding"], "target_agent_name": name(f["target_agent_key"]) if f["target_agent_key"] else None,
-                           "auto_paused_agent": f["auto_paused_agent"], "escalated": f["escalated"],
+                           "auto_paused_agent": f["auto_paused_agent"], "escalated": f["escalated"], "outcome": f["outcome"],
                            "created_at": f["created_at"]} for f in open_flags[:6]],
             },
             "evaluations": evaluations,

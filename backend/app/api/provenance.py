@@ -98,6 +98,7 @@ async def autonomy_changes(firm: Firm = Depends(current_firm), db: AsyncSession 
 class ResolveIn(BaseModel):
     resolution_note: str | None = None
     resolved: bool = True
+    outcome: str | None = None  # substantiated | not_substantiated (B-568)
 
 
 class EscalateIn(BaseModel):
@@ -122,7 +123,7 @@ async def resolve_flag(
                                  "rules engine raises a new flag on the next proposal that breaks the rule.")
     try:
         row = await supervision.flag(db, firm.id, flag_id)
-        out = await supervision.resolve(db, row, note=body.resolution_note, by=user.email)
+        out = await supervision.resolve(db, row, note=body.resolution_note, by=user.email, outcome=body.outcome)
     except supervision.SupervisionError as exc:
         raise HTTPException(404 if "not found" in str(exc) else 409 if "already" in str(exc) else 422, str(exc))
     return {"ok": True, **out}

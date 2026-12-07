@@ -90,6 +90,18 @@ _AGENTS = [
 ]
 
 _TOOLS = [
+    ("read_surveillance_cases", "Read Surveillance Cases (tool)", "tool", "Head of Compliance", "medium",
+     "Reads monitoring alerts and conduct flags with their outcomes, quality checks and substantiation figures. Never shown to a client."),
+    ("record_case_outcome", "Record Case Outcome (tool)", "tool", "Head of Compliance", "medium",
+     "Records whether a decided alert or resolved flag was substantiated, with a person's reason. Confirm-gated."),
+    ("record_case_check", "Record Case Quality Check (tool)", "tool", "Head of Compliance", "medium",
+     "Records a second person's check on a case outcome; an overturned close reopens its alert. Confirm-gated."),
+    ("read_surveillance_scenarios", "Read Surveillance Scenarios (tool)", "tool", "Head of Compliance", "medium",
+     "Reads the scenario values in force and previews others without saving."),
+    ("propose_scenario_values", "Propose Scenario Values (tool)", "tool", "Head of Compliance", "high",
+     "Proposes new surveillance scenario values with a reason. Confirm-gated; applies only once a second person approves."),
+    ("decide_scenario_values", "Decide Scenario Values (tool)", "tool", "Head of Compliance", "high",
+     "Approves or rejects proposed scenario values, by someone other than the proposer. Confirm-gated; closes no alert."),
     ("run_skill", "Run Skill (tool)", "tool", "Head of Advice", "medium",
      "Runs an adviser-written skill over every client or one household; each match becomes a proposal for a person, at Tier 2 at most. Confirm-gated; it acts on nothing."),
     ("create_skill", "Create Skill (tool)", "tool", "Head of Advice", "low",

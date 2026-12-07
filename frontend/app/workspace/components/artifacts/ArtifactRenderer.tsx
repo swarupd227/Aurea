@@ -77,6 +77,7 @@ import { PmlaSupervisionCard } from "./PmlaSupervisionCard";
 import { IncidentsCard } from "./IncidentsCard";
 import { RegulatoryChangesCard } from "./RegulatoryChangesCard";
 import { AssociationsCard } from "./AssociationsCard";
+import { ScenarioValuesCard, SurveillanceCasesCard } from "./SurveillanceCasesCard";
 import { TransactionRegisterCard } from "./TransactionRegisterCard";
 import { KycCard, TaxRecordsCard } from "./IndiaKycCard";
 import { KycRegistryCard, MyKycCard } from "./IndiaKycRegistryCard";
@@ -1049,6 +1050,16 @@ export function artifactCard(artifact: Artifact) {
       case "record_association_step":
         if (!Array.isArray(artifact.result?.associations) || !artifact.result?.counts) return null;
         return <AssociationsCard result={artifact.result as any} />;
+      case "read_surveillance_cases":
+      case "record_case_outcome":
+      case "record_case_check":
+        if (!Array.isArray(artifact.result?.cases) || !artifact.result?.quality) return null;
+        return <SurveillanceCasesCard result={artifact.result as any} />;
+      case "read_surveillance_scenarios":
+      case "propose_scenario_values":
+      case "decide_scenario_values":
+        if (!Array.isArray(artifact.result?.scenarios)) return null;
+        return <ScenarioValuesCard result={artifact.result as any} />;
       case "read_incidents":
       case "record_incident":
       case "record_incident_step":

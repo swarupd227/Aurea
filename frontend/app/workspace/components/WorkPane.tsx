@@ -40,6 +40,7 @@ import { AuditFindingsView } from "@/components/views/AuditFindingsView";
 import { PmlaSupervisionView } from "@/components/views/PmlaSupervisionView";
 import { RegulatoryChangesView } from "@/components/views/RegulatoryChangesView";
 import { AssociationsView } from "@/components/views/AssociationsView";
+import { SurveillanceCasesView } from "@/components/views/SurveillanceCasesView";
 import { AmlReviewsView } from "@/components/views/AmlReviewsView";
 import { ConsentsView } from "@/components/views/ConsentsView";
 import { DocumentMatrixView } from "@/components/views/DocumentMatrixView";
@@ -206,6 +207,8 @@ function ViewBody({ pane }: { pane: PaneMatch }) {
       return <RegulatoryChangesView />;
     case "associations":
       return <AssociationsView />;
+    case "surveillance":
+      return <SurveillanceCasesView />;
     case "incidents":
       return <IncidentsView />;
     case "audits":

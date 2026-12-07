@@ -122,6 +122,7 @@ export const VIEWS: View[] = [
   { href: "/provenance", label: "Provenance", icon: ShieldCheck, roles: [C, B], intent: "govern", keywords: ["ledger", "audit", "decision record"] },
   { href: "/studio/regulatory-changes", label: "Regulatory changes", icon: FileText, roles: [C, O, B], intent: "govern", market: "IN", keywords: ["circular", "sebi circular", "change tracking", "regulatory change", "unread", "procedure update", "amfi"] },
   { href: "/studio/associations", label: "Associations", icon: FileText, roles: [C, O, B], intent: "govern", market: "IN", keywords: ["finfluencer", "influencer", "content creator", "referral arrangement", "referrer", "revenue share", "association register"] },
+  { href: "/studio/surveillance", label: "Surveillance cases", icon: ShieldCheck, roles: [C, O, B], intent: "govern", keywords: ["surveillance", "substantiated", "disposition", "quality check", "threshold", "scenario", "calibration", "alerts"] },
   { href: "/studio/incidents", label: "Incidents", icon: Siren, roles: [C, O, B], intent: "govern", market: "IN", keywords: ["outage", "cyber", "cert-in", "playbook", "drill", "change freeze", "six hour"] },
   { href: "/studio/audits", label: "Audits & findings", icon: ClipboardList, roles: [C, O, B], intent: "govern", market: "IN", keywords: ["audit", "inspection", "findings", "remediation", "iaasb", "penalty", "settlement", "observation"] },
   { href: "/studio/pmla-supervision", label: "AML supervision", icon: ShieldCheck, roles: [C, O, B], intent: "govern", market: "IN", keywords: ["pmla", "aml training", "training register", "independent test", "escalation rehearsal", "principal officer", "fiu"] },
@@ -185,7 +186,7 @@ export const SECTIONS: Section[] = [
   { key: "insights", label: "Insights", icon: BarChart3, intent: "operate", members: [
     "/studio/analytics", "/studio/composites", "/studio/capacity", "/studio/construction", "/studio/models"] },
   { key: "compliance", label: "Compliance", icon: ShieldCheck, intent: "govern", members: [
-    "/provenance", "/studio/monitoring", "/studio/repapering", "/admin/regulatory", "/studio/anchor-map", "/studio/incidents", "/studio/audits", "/studio/regulatory-changes", "/studio/associations", "/studio/pmla-supervision"] },
+    "/provenance", "/studio/monitoring", "/studio/surveillance", "/studio/repapering", "/admin/regulatory", "/studio/anchor-map", "/studio/incidents", "/studio/audits", "/studio/regulatory-changes", "/studio/associations", "/studio/pmla-supervision"] },
   { key: "agents", label: "Agents", icon: Workflow, intent: "govern", members: [
     "/studio/workforce", "/studio/agent-history", "/studio/skills"] },
   { key: "settings", label: "Settings", icon: Settings, intent: "configure", members: [
