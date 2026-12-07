@@ -147,7 +147,7 @@ def map_checks() -> None:
 
     print("\n=== The L200-7 anchors: IA program, advertisement, SCORES and ODR, PMLA, enforcement and PIT (B-575) ===")
     check("the held compliance figures are rules there", {k: sorted(r.key for r in by[k].rules) for k in L200_7}, {
-        "ia_program": ["in_ia_individual_client_limit", "in_ia_record_retention_years", "in_nism_validity_years"],
+        "ia_program": ["in_ia_individual_client_limit", "in_ia_individual_fee_limit", "in_ia_record_retention_years", "in_nism_validity_years"],
         "advertising": ["in_ad_code_start", "in_ad_preapproval_rule"],
         "complaints": ["in_complaint_ack_days", "in_complaint_pending_months", "in_complaint_resolve_days"],
         "pmla": ["in_kyc_bo_company", "in_kyc_bo_trust", "in_kyc_bo_unincorporated", "in_pml_cash_threshold",

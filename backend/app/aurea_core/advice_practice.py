@@ -25,11 +25,13 @@ from typing import Any
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import consents, firm_time, law_figures, licences, pre_advice, profile_refresh
+from app.aurea_core import consents, firm_time, law_figures, licences, markets, pre_advice, profile_refresh
 from app.models.advice_audit import AdviceAudit, AdviceAuditResult
 from app.models.advice_file import AdviceOutcome, AdviceRecommendation
+from app.models.billing import Invoice
 from app.models.consent_registry import ConsentRecord
 from app.models.graph import Household, LegalEntity, Mandate, Person
+from app.models.india_gates import AdviserFeeRecord
 from app.models.risk_assessment import RiskAssessment
 from app.models.tenant import Firm
 from app.provenance import ledger
@@ -47,6 +49,9 @@ DEFAULT_PERIOD_DAYS = 365
 NEAR = 0.8                     # the share of the registration line from which the count reads "near"
 RETENTION_FIGURE = "in_ia_record_retention_years"
 LINE_FIGURE = "in_ia_individual_client_limit"
+FEE_LINE_FIGURE = "in_ia_individual_fee_limit"
+FEES_COUNTED = ("bills standing here on the adviser's track and recorded second-opinion fees, by the financial year the period "
+                "ends in; GST is not in it, and it is what was billed, not what was received")
 REGISTRATION_TYPES = ("individual", "non_individual")
 REFUSED_ROLE = "The sample audit of advice files is drawn and recorded by compliance."
 NOT_APPLICABLE = "The sample audit is for a firm registered as an Investment Adviser."
@@ -159,9 +164,43 @@ async def capacity(session: AsyncSession, firm: Firm) -> dict | None:
     n = len(clients)
     state = ("not_applicable" if registration == "non_individual" else "above" if n > line else
              "near" if n >= line * NEAR else "within")
-    return {"clients": n, "households": len(households), "line": line, "share": round(n / line, 4), "state": state,
+    return {"fees": await fee_total(session, firm, registration), "clients": n, "households": len(households), "line": line, "share": round(n / line, 4), "state": state,
             "registration": registration, "assumed": True, "counted": "each person or entity holding an active advisory mandate",
             "figure": fig.view(today)}
+
+
+async def fee_total(session: AsyncSession, firm: Firm, registration: str | None) -> dict:
+    """The fees beside the client count, against the fee line of the same rule (B-561). This financial year and the one
+    before. A year with no bill here is not assessed: it does not mean no fee was collected."""
+    from app.aurea_core import billing
+
+    market = markets.for_firm(firm)
+    today = firm_time.today(firm)
+    mine = set()
+    for m in (await session.execute(select(Mandate).where(Mandate.firm_id == firm.id))).scalars().all():
+        track = licences.track_for(firm, m)
+        if track is not None and track.key == ADVISER:
+            mine.add(m.id)
+    bills = [i for i in (await session.execute(select(Invoice).where(
+        Invoice.firm_id == firm.id, Invoice.kind == "invoice", Invoice.status.in_(billing.STANDING)))).scalars().all()
+        if i.mandate_id in mine]
+    second = [r for r in (await session.execute(select(AdviserFeeRecord).where(
+        AdviserFeeRecord.firm_id == firm.id, AdviserFeeRecord.kind == "second_opinion"))).scalars().all() if r.fee is not None]
+    fig = law_figures.get(FEE_LINE_FIGURE, today)
+    line = float(fig.value)
+    currency = firm.base_currency or "INR"
+    this = markets.tax_year(market, today)
+    years = []
+    for year in (this, markets.tax_year(market, this["start"] - timedelta(days=1))):
+        found = [float(i.amount) for i in bills if year["start"] <= i.period_end <= year["end"]]
+        found += [float(r.fee) for r in second if year["start"] <= r.effective_on <= year["end"]]
+        total = round(sum(found), 2) if found else None
+        state = ("not_assessed" if total is None else "not_applicable" if registration == "non_individual" else
+                 "above" if total > line else "near" if total >= line * NEAR else "within")
+        years.append({"year": year["label"], "total": total, "state": state, "current": year["label"] == this["label"],
+                      "total_text": markets.money(total, currency) if total is not None else None})
+    return {"years": years, "line": line, "line_text": markets.money(line, currency), "assumed": True,
+            "counted": FEES_COUNTED, "figure": fig.view(today)}
 
 
 # ── The sample audit ─────────────────────────────────────────────────────────

@@ -64,6 +64,12 @@ export function CapacityChips({ c }: { c: any }) {
       <span className="chip text-ink-muted">{c.households} households</span>
       <span className="chip text-ink-muted">line assumed, not reviewed</span>
       <span className="chip text-ink-muted">registration {c.registration ? c.registration.replace("_", "-") : "not recorded"}</span>
+      {(c.fees?.years ?? []).map((y: any) => (
+        <span key={y.year} className={`chip tabular-nums ${y.state === "not_assessed" ? "text-warn" : LINE_TONE[y.state]}`}
+          title={`${c.fees.counted} · ${c.fees.figure?.source}`} data-testid="advice-fee-total">
+          fees {y.year} {y.total === null ? "not assessed" : `${y.total_text} of ${c.fees.line_text}`}
+        </span>
+      ))}
     </div>
   );
 }

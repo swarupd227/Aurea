@@ -121,6 +121,7 @@ export const VIEWS: View[] = [
   // Govern the agents
   { href: "/provenance", label: "Provenance", icon: ShieldCheck, roles: [C, B], intent: "govern", keywords: ["ledger", "audit", "decision record"] },
   { href: "/studio/incidents", label: "Incidents", icon: Siren, roles: [C, O, B], intent: "govern", market: "IN", keywords: ["outage", "cyber", "cert-in", "playbook", "drill", "change freeze", "six hour"] },
+  { href: "/studio/audits", label: "Audits & findings", icon: ClipboardList, roles: [C, O, B], intent: "govern", market: "IN", keywords: ["audit", "inspection", "findings", "remediation", "iaasb", "penalty", "settlement", "observation"] },
   { href: "/studio/anchor-map", label: "Anchor map", icon: Scale, roles: [C, B], intent: "govern", market: "IN", keywords: ["regulatory anchors", "construction rules", "law figures", "counsel status", "source"] },
   { href: "/studio/regulatory-countdown", label: "Regulatory countdown", icon: Timer, roles: [A, P, PT], intent: "govern", keywords: ["deadlines", "rules", "advance tax", "itr", "kyc review"] },
   { href: "/studio/agent-history", label: "Agent history", icon: History, roles: [A, PT, C, B], intent: "govern", keywords: ["runs", "activity"] },
@@ -181,7 +182,7 @@ export const SECTIONS: Section[] = [
   { key: "insights", label: "Insights", icon: BarChart3, intent: "operate", members: [
     "/studio/analytics", "/studio/composites", "/studio/capacity", "/studio/construction", "/studio/models"] },
   { key: "compliance", label: "Compliance", icon: ShieldCheck, intent: "govern", members: [
-    "/provenance", "/studio/monitoring", "/studio/repapering", "/admin/regulatory", "/studio/anchor-map", "/studio/incidents"] },
+    "/provenance", "/studio/monitoring", "/studio/repapering", "/admin/regulatory", "/studio/anchor-map", "/studio/incidents", "/studio/audits"] },
   { key: "agents", label: "Agents", icon: Workflow, intent: "govern", members: [
     "/studio/workforce", "/studio/agent-history", "/studio/skills"] },
   { key: "settings", label: "Settings", icon: Settings, intent: "configure", members: [

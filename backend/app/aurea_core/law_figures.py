@@ -461,6 +461,10 @@ ALL: tuple[LawFigure, ...] = (
               "ASSUMED: SEBI (Investment Advisers) (Second Amendment) Regulations 2024 and the guidelines of January 2025, as understood (300 clients, "
               "or Rs 3 crore of fees in a year, which is not counted here); the L200-2 India edition (section 9) says to verify the current thresholds; "
               "not re-read", date(2026, 11, 27)),
+    LawFigure("in_ia_individual_fee_limit", "An individual Investment Adviser moves to non-individual registration above this much in fees a year", 30_000_000, "INR",
+              "ASSUMED: SEBI (Investment Advisers) (Second Amendment) Regulations 2024 and the guidelines of January 2025, as understood (Rs 3 crore of "
+              "fees in a financial year, beside the client count); the L200-7 India edition says to verify the current thresholds; not re-read",
+              date(2026, 12, 7)),
     LawFigure("in_will_witnesses", "A will is attested by at least this many witnesses", 2, "count",
               "ASSUMED: Indian Succession Act 1925, section 63, as understood; the L200-2 India edition (Nov 2026) sections 7 and 8; not re-read, for counsel", date(2026, 11, 27)),
     LawFigure("in_will_stamp_registration", "A will needs no stamp duty, and registering it is optional", None, "rule",
