@@ -5,7 +5,8 @@ The compliance calendar and the countdown only showed dates. This reads the same
 
   the firm's    a filing, the registration's expiry, a policy's review and an adviser's NISM certificate (expired or due within 90 days, once
                 per person, certificate and expiry: B-298), an open incident's CERT-In report, a playbook's review and a planned drill
-                (B-477; the report's task is also raised as its clock starts) go to compliance (the compliance officer the firm
+                (B-477; the report's task is also raised as its clock starts), and the review of an arrangement with a referrer or content
+                creator on the day compliance recorded (B-566) go to compliance (the compliance officer the firm
                 recorded when a user carries that name, else the firm's first active compliance user, else nobody in particular)
   a client's    a debit mandate requested, failed, lapsed or missing, or a first debit failed or unrecorded, past its chase line (B-388);
                 a risk profile due on the firm's stated refresh cycle (B-563), a periodic KYC and risk review coming up or past, a KYC the KRA holds or has rejected or that has run out, and a
@@ -36,7 +37,7 @@ from app.models.tenant import Firm
 
 SOURCE = "india_reminder"
 WITHIN_DAYS = 14
-FIRM_KINDS = ("filing", "registration", "policy", "certification", "incident_clock", "playbook", "drill")
+FIRM_KINDS = ("filing", "registration", "policy", "certification", "incident_clock", "playbook", "drill", "association_review")
 HOUSEHOLD_KINDS = ("kyc_review", "majority", "mandate", "lrs", "maturity")
 KYC_STOPS = ("overdue", "blocked")
 

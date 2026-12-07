@@ -113,6 +113,11 @@ async def firm_items(session: AsyncSession, firm: Firm) -> dict:
 
     for d in await regulatory_changes.deadline_items(session, firm):
         items.append(_item("regulatory_change", d["label"], d["due"], today, source=d["source"], detail=d["detail"], state=d["state"]))
+    # Arrangements with referrers and content creators (B-566): the review day a person gave.
+    from app.aurea_core import associations
+
+    for d in await associations.deadline_items(session, firm):
+        items.append(_item("association_review", d["label"], d["due"], today, source=d["source"], detail=d["detail"]))
     held = {l.key for l in licences.held(firm)}
     for key, label, only in RULE_CHANGES:
         fig = law_figures.get(key, today)

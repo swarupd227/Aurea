@@ -59,6 +59,9 @@ ROWS = [
      "Each decision is written to a hash-chained ledger.", "per_event", "The ledger entry."),
     ("in.change.register", ANY, "Regulatory changes read and turned into dated procedure updates", "Compliance Officer",
      "Compliance records each change, who read it, its impact and the procedure updated.", "not_stated", "The change register."),
+    ("in.associations.register", ANY, "Arrangements with referrers and content creators recorded and reviewed (SEBI association restrictions)",
+     "Compliance Officer", "Compliance records each arrangement from its document and each review of it.", "not_stated",
+     "The association register."),
     ("in.channel.off_channel", ANY, "Advice given by phone or personal chat is recorded and kept", "Compliance Officer",
      "A person checks that advice given outside Astra is on record.", "not_stated", "The check, filed by the person."),
 ]

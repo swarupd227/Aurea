@@ -201,6 +201,11 @@ from app.api import regulatory_changes as regulatory_changes_api  # noqa: E402
 
 api_router.include_router(regulatory_changes_api.router)
 
+# The association and referral register (B-566).
+from app.api import associations as associations_api  # noqa: E402
+
+api_router.include_router(associations_api.router)
+
 # The transaction register (B-466).
 from app.api import txn_register as txn_register_api  # noqa: E402
 

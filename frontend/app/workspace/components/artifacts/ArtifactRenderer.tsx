@@ -74,6 +74,7 @@ import { ErrorRegisterCard } from "./ErrorRegisterCard";
 import { AuditFindingsCard } from "./AuditFindingsCard";
 import { IncidentsCard } from "./IncidentsCard";
 import { RegulatoryChangesCard } from "./RegulatoryChangesCard";
+import { AssociationsCard } from "./AssociationsCard";
 import { TransactionRegisterCard } from "./TransactionRegisterCard";
 import { KycCard, TaxRecordsCard } from "./IndiaKycCard";
 import { KycRegistryCard, MyKycCard } from "./IndiaKycRegistryCard";
@@ -1032,6 +1033,11 @@ export function artifactCard(artifact: Artifact) {
       case "record_regulatory_change_step":
         if (!Array.isArray(artifact.result?.changes) || !artifact.result?.currency) return null;
         return <RegulatoryChangesCard result={artifact.result as any} />;
+      case "read_associations":
+      case "record_association":
+      case "record_association_step":
+        if (!Array.isArray(artifact.result?.associations) || !artifact.result?.counts) return null;
+        return <AssociationsCard result={artifact.result as any} />;
       case "read_incidents":
       case "record_incident":
       case "record_incident_step":

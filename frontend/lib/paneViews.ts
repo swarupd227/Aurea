@@ -14,7 +14,7 @@ export type PaneViewKey =
   | "reviews" | "protection" | "risk_profiles" | "reconciliation" | "net_worth" | "exits" | "products" | "equity_comp" | "plan" | "client_file" | "advice_file" | "plans" | "cash" | "trades" | "tax_documents" | "aml" | "consents" | "document_matrix" | "transfers" | "monitoring" | "money_in" | "account_features" | "onboarding_scoreboard" | "repapering" | "onboarding_queues" | "kyc_registry"
   | "consolidation" | "construction" | "anchor_map"
   | "analytics" | "capacity" | "agent_history" | "provenance" | "composites" | "prices" | "beneficiary_audit" | "licences"
-  | "models" | "errors" | "incidents" | "audits" | "regulatory_changes" | "operations" | "quarter_close"
+  | "models" | "errors" | "incidents" | "audits" | "regulatory_changes" | "associations" | "operations" | "quarter_close"
   | "corporate_actions" | "pipeline" | "tax" | "estate" | "family" | "behavioural" | "regulatory_countdown" | "workforce"
   | "skills" | "book_integration" | "book_batch" | "rulebook"
   | "canvas" | "canvas_retirement" | "canvas_goals" | "canvas_next_gen" | "canvas_questionnaire"
@@ -53,6 +53,7 @@ export const PANE_VIEWS: PaneViewDef[] = [
   { key: "reconciliation", pattern: /^\/studio\/reconciliation\/?$/, base: "/studio/reconciliation", label: "Reconciliation" },
   { key: "errors", pattern: /^\/studio\/errors\/?$/, base: "/studio/errors", label: "Error register" },
   { key: "regulatory_changes", pattern: /^\/studio\/regulatory-changes\/?$/, base: "/studio/regulatory-changes", label: "Regulatory changes" },
+  { key: "associations", pattern: /^\/studio\/associations\/?$/, base: "/studio/associations", label: "Associations and referrals" },
   { key: "incidents", pattern: /^\/studio\/incidents\/?$/, base: "/studio/incidents", label: "Incidents" },
   { key: "audits", pattern: /^\/studio\/audits\/?$/, base: "/studio/audits", label: "Audits and findings" },
   { key: "net_worth", pattern: /^\/studio\/net-worth\/?$/, base: "/studio/net-worth", label: "Net worth" },
@@ -408,6 +409,10 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "record_regulatory_change":
     case "record_regulatory_change_step":
       return "/studio/regulatory-changes";
+    case "read_associations":
+    case "record_association":
+    case "record_association_step":
+      return "/studio/associations";
     case "read_incidents":
     case "record_incident":
     case "record_incident_step":

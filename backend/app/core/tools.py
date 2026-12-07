@@ -1414,6 +1414,67 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.COMPLIANCE},
     ),
 
+    # The association and referral register (B-566): aurea_core/associations.py.
+    "read_associations": Tool(
+        key="read_associations",
+        name="Read Association Register",
+        speaking_agent="astra",
+        description="India: the association and referral register: each arrangement compliance recorded with a content creator (finfluencer), referrer, product maker or platform, by reference ASC-YYYY-NNNN: the registration as its document states it (checked with nobody), the form it takes, the payment in the document's words, the review day if one was given, and whether it has ended. A creator or referrer whose document states no registration is marked for compliance to read. Counsel has not read which forms are permitted: never call an arrangement permitted, prohibited or compliant. An empty register does not mean there is no such arrangement. Give reference for one entry. To show it beside the conversation call open_view with view associations.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("reference", "string", "One entry, by its ASC reference or the party's name", required=False)],
+        output=ToolOutput("object", "The arrangements and their reviews"),
+        roles_required={UserRole.COMPLIANCE, UserRole.BRANCH_LEADER, UserRole.OPERATIONS, UserRole.ADMIN},
+    ),
+
+    "record_association": Tool(
+        key="record_association",
+        name="Record Association",
+        speaking_agent="astra",
+        description="India: records an arrangement with a content creator, referrer, product maker or platform from its document: party, kind (content_creator, referrer, manufacturer or platform), agreed_on (the day the document is dated), registration (stated, states_none or not_stated; registration_detail quotes a stated one), form (investor_education, promotion, referral, revenue_share or other), payment (none, fixed, per_referral, revenue_share, other or not_stated; payment_terms in the document's words where there is a payment), document (where it is filed) and review_on only where the person gives a review day. Take every value from what the person said or gave: never supply a registration, a payment or a date. It does not decide whether the arrangement is permitted, and contacts nobody. Added and never edited. Compliance only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this arrangement?",
+        inputs=[
+            ToolInput("party", "string", "Who the arrangement is with", required=True),
+            ToolInput("kind", "string", "content_creator, referrer, manufacturer or platform", required=True),
+            ToolInput("agreed_on", "string", "The day the document is dated, YYYY-MM-DD", required=True),
+            ToolInput("registration", "string", "stated, states_none or not_stated", required=True),
+            ToolInput("form", "string", "investor_education, promotion, referral, revenue_share or other", required=True),
+            ToolInput("payment", "string", "none, fixed, per_referral, revenue_share, other or not_stated", required=True),
+            ToolInput("document", "string", "Where the document is filed", required=True),
+            ToolInput("registration_detail", "string", "The registration as the document states it", required=False),
+            ToolInput("payment_terms", "string", "The payment terms in the document's words", required=False),
+            ToolInput("review_on", "string", "The review day the person gives, YYYY-MM-DD", required=False),
+        ],
+        output=ToolOutput("object", "The register after recording"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+
+    "record_association_step": Tool(
+        key="record_association_step",
+        name="Record Association Step",
+        speaking_agent="astra",
+        description="India: adds one step to an arrangement (association: its ASC reference), never editing an earlier one. kind review (on, note: what was found, document, next_review_on only if the person gives one); change (new registration, form, payment or next_review_on, from a document, note why); end (on, note why); note (note); withdraw (step_number of a review, change or end, note why) or set_aside (the whole entry was recorded in error, note why). Compliance only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Add this step?",
+        inputs=[
+            ToolInput("association", "string", "The entry's reference", required=True),
+            ToolInput("kind", "string", "review, change, end, note, withdraw or set_aside", required=True),
+            ToolInput("on", "string", "The day it was reviewed, changed or ended, YYYY-MM-DD", required=False),
+            ToolInput("next_review_on", "string", "The next review day the person gives, YYYY-MM-DD", required=False),
+            ToolInput("registration", "string", "For change: stated, states_none or not_stated", required=False),
+            ToolInput("registration_detail", "string", "For change: the registration as the document states it", required=False),
+            ToolInput("form", "string", "For change: investor_education, promotion, referral, revenue_share or other", required=False),
+            ToolInput("payment", "string", "For change: none, fixed, per_referral, revenue_share, other or not_stated", required=False),
+            ToolInput("payment_terms", "string", "For change: the payment terms in the document's words", required=False),
+            ToolInput("document", "string", "The document the step rests on, and where it is filed", required=False),
+            ToolInput("note", "string", "What was found, or why", required=False),
+            ToolInput("step_number", "number", "For withdraw: the step", required=False),
+        ],
+        output=ToolOutput("object", "The entry after the step"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+
     # Incidents, the reporting clock, playbooks, drills and change-freeze windows (B-477): aurea_core/incidents.py.
     "read_incidents": Tool(
         key="read_incidents",
@@ -6940,7 +7001,7 @@ TOOLS: dict[str, Tool] = {
             "messages; give household_id), ips (each mandate against its accepted IPS), reviews (when each client was last "
             "reviewed and is next due), protection (each household's protection gaps and policies), risk_profiles "
             "(questionnaire results beside what is on file), reconciliation (the book against custodian statements, and "
-            "its breaks), errors (the error register and error account), incidents (the incident register, playbooks, drills and change freezes), audits (audits, inspections, findings and a regulator's actions), regulatory_changes (circulars and changes, read and acted on), net_worth (what each household owns, owes and spends, and on one client its asset mix) exits (clients leaving and estates being "
+            "its breaks), errors (the error register and error account), incidents (the incident register, playbooks, drills and change freezes), audits (audits, inspections, findings and a regulator's actions), regulatory_changes (circulars and changes, read and acted on), associations (referrers and content creators on record, and their reviews), net_worth (what each household owns, owes and spends, and on one client its asset mix) exits (clients leaving and estates being "
             "settled), products (the approved product list, and for India PMS and AIF manager diligence) equity_comp (grants and concentrated stock) plan (one client's financial plan; with household_id give tab allocation for the allocation policy against actual) client_file (trusted contacts, estate documents, life events) advice_file (the recommendations advisers made, what became of each, and the implementation rate; for India give tab programs for the program-selection file, or tab illiquid for AIF commitments against the illiquidity budget) plans (the firm's plans of record: coverage, freshness, QC pass rate, scenario depth and each household's state) cash (payments out, RMDs, phasing), trades (the blotter; for India also the transaction register), tax_documents (what a tax year should produce), aml (screening hits and EDD files waiting on a person), consolidation (India: holdings held elsewhere being brought together), consents (the consent registry and disclosures due again; tab requests for the requests for a client's consent to trades), document_matrix (documents and detail each registration needs, by state and custodian), transfers (transfers into the firm and their files), monitoring (transaction monitoring alerts and investigations), money_in (bank links, deposits, holds, returns, standing instructions and the SIP failure queue), account_features (margin, options, checkwriting and senior holds), onboarding_scoreboard (onboarding measured: days to invest, stalls, NPS, rejects, capacity), repapering (bulk repapering campaigns and consent), onboarding_queues (the state of each account, the exception queues and the three clocks), kyc_registry (India: the KYC registry status mix, the re-KYC backlog, on-hold remediation and the identity and bank check queue), analytics (the firm's headline figures), models (the model portfolios: versions, reviews and coverage; tab campaigns for the model-change campaigns), capacity (runs, decisions and hours reclaimed), construction (India: the portfolio construction scoreboard), operations (India: the operations scoreboard), quarter_close (the quarter-end close and its measures), anchor_map (India: each construction rule's source, date and counsel status), agent_history (past agent runs), provenance (the ledger, surveillance flags and agent quality), composites (performance composites), prices (how fresh each price is, price history loaded from files, and for India the exchange, settlement and fund holiday lists), beneficiary_audit (accounts missing beneficiaries), licences (the firm's SEBI licences and consents awaited), corporate_actions (dividends, bonus, rights, buybacks, elections and entitlements), pipeline (prospects and opportunities), tax (the book's tax position, or one client's tax intelligence and wash-sale calendar), estate (one client's estate and succession), family (a family across households), behavioural (one client's behavioural profile), regulatory_countdown (deadlines in law that change what a client should do), workforce (the firm's agents), skills (the firm's own skills), rulebook (the regime's rules as the firm runs them, and the agent controls), book_integration (acquired books), book_batch (one acquired book; give batch_id), canvas (a client's home page as they see it), canvas_retirement (their retirement page), canvas_goals (their goals page), canvas_next_gen (a next-gen member's journey), canvas_questionnaire (their risk questionnaire, to record answers), admin (the firm's settings, users and agents; give tab to open one tab: firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage) or connectors (the firm's connectors and feeds). ips, reviews, protection, risk_profiles, net_worth and "
             "exits, equity_comp, plan, client_file, advice_file, cash, trades, tax_documents, consents, consolidation, kyc_registry, tax, estate, family, behavioural, regulatory_countdown and the canvas views show every client unless given household_id: when the conversation is about one client, look them up "
             "this turn and give it, so the view opens on that client alone. It returns no data and states nothing - answer "
@@ -6953,7 +7014,7 @@ TOOLS: dict[str, Tool] = {
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[
-            ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, errors, incidents, audits, regulatory_changes, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, models, capacity, construction, operations, quarter_close, anchor_map, agent_history, provenance, composites, prices, beneficiary_audit, licences, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
+            ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, errors, incidents, audits, regulatory_changes, associations, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, models, capacity, construction, operations, quarter_close, anchor_map, agent_history, provenance, composites, prices, beneficiary_audit, licences, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
             ToolInput("tab", "string", "For admin: the tab to open on - firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage. For advice_file: programs, the program-selection file, or illiquid, AIF commitments against the illiquidity budget (India)", required=False),
             ToolInput("household_id", "uuid", "For client or message_thread, and for kyc_registry, ips, reviews, protection, risk_profiles, net_worth, exits, equity_comp, plan, client_file, advice_file, cash, trades, tax_documents, consents, consolidation, tax, estate, family, behavioural, regulatory_countdown, canvas, canvas_retirement, canvas_goals, canvas_next_gen or canvas_questionnaire to open on one client: the household, as a tool returned it this turn", required=False),
             ToolInput("recommendation_id", "uuid", "For recommendations: the proposal to bring to the top, as read_recommendations returned it this turn", required=False),
@@ -10218,6 +10279,7 @@ OPEN_VIEWS: dict[str, tuple[str, str, set[UserRole]]] = {
     "incidents": ("/studio/incidents", "Incidents", {_C, _O, _B}),
     "audits": ("/studio/audits", "Audits and findings", {_C, _O, _B}),
     "regulatory_changes": ("/studio/regulatory-changes", "Regulatory changes", {_C, _O, _B}),
+    "associations": ("/studio/associations", "Associations and referrals", {_C, _O, _B}),
     "net_worth": ("/studio/net-worth", "Net worth", {_A, _P, _PT, _C, _O, _B}),
     "exits": ("/studio/exits", "Departures and estates", {_A, _P, _PT, _C, _O, _B}),
     "products": ("/studio/products", "Product shelf", {_A, _P, _PT, _C, _O, _B, _R}),
