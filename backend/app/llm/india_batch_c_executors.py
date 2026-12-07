@@ -18,7 +18,7 @@ TRAIL_TERMS = ("household_id", "entity", "statement_on", "document", "amount_inr
 TER_TERMS = ("scheme", "plan", "ter_pct", "as_of", "document")
 CERT_TERMS = ("user_id", "kind", "certificate_number", "issued_on", "expires_on", "document", "status")
 SUBMIT_TERMS = ("title", "text", "channel", "supersedes_id")
-DECIDE_TERMS = ("submission_id", "decision", "reason")
+DECIDE_TERMS = ("submission_id", "decision", "reason", "expires_on", "external_reference")
 
 
 def _error(exc: Exception):
@@ -100,7 +100,10 @@ class IndiaBatchCExecutors:
             result["message"] = result.get("said") or ""
             return result
         result = await ad_approval.overview(self.session, firm)
-        result["message"] = (f"{result.get('pending', 0)} waiting for compliance, {result.get('approved', 0)} approved, {result.get('rejected', 0)} rejected. {result['said']}"
+        from app.llm.ad_library_executors import said
+
+        result["message"] = (f"{result.get('pending', 0)} waiting for compliance, {result.get('approved', 0)} approved, {result.get('rejected', 0)} rejected. "
+                             f"{said(result['library'])} {result['said']}"
                              if result["applies"] else "Advertisement pre-approval is for a firm that holds an Indian licence.")
         return result
 
@@ -180,6 +183,7 @@ class IndiaBatchCExecutors:
 
     async def _india_batch_c_preview(self, tool_key: str, inputs: dict[str, Any]) -> list[tuple[str, Any]]:
         from app.aurea_core import ad_approval, adviser_certification, distribution_separation as ds, firm_time, markets, mf_orders
+        from app.llm.ad_library_executors import blocks_line
 
         firm = await self._firm()
         spoken = lambda d: firm_time.spoken(d) if d else None  # noqa: E731
@@ -235,7 +239,7 @@ class IndiaBatchCExecutors:
                 rows = [("Title", p["title"]), ("Channel", ad_approval.CHANNELS[p["channel"]]), ("Copy", p["text"][:600] + ("..." if len(p["text"]) > 600 else "")),
                         ("Fingerprint", p["hash"][:12]), ("Follows", p["prior"].title if p["prior"] else None),
                         ("Check", f"{sum(1 for x in f if x['severity'] == 'block')} blocking, {sum(1 for x in f if x['severity'] == 'flag')} flagged"
-                                  + (": " + "; ".join(x["label"] for x in f[:4]) if f else ""))]
+                                  + (": " + "; ".join(x["label"] for x in f[:4]) if f else "")), ("Disclosure blocks", blocks_line(p["disclosure"]))]
                 return [*rows, ("Note", "Nothing is published or sent. The text is kept as submitted; a change is a new submission")]
             if tool_key == "decide_ad_copy":
                 p = await ad_approval.prepare_decision(self.session, firm, await self._user(), **_terms(inputs, DECIDE_TERMS))
@@ -243,7 +247,11 @@ class IndiaBatchCExecutors:
                 return [("Piece", s.title), ("Channel", ad_approval.CHANNELS.get(s.channel)), ("Submitted by", s.submitted_by), ("Copy", s.body[:600] + ("..." if len(s.body) > 600 else "")),
                         ("Check", f"{sum(1 for x in f if x['severity'] == 'block')} blocking, {sum(1 for x in f if x['severity'] == 'flag')} flagged"
                                   + (": " + "; ".join(x["label"] for x in f[:4]) if f else "")),
+                        ("Disclosure blocks", blocks_line(p["disclosure"])),
                         ("Decision", "Approve exactly this wording" if p["decision"] == "approved" else "Reject"), ("Reason", p["reason"]),
+                        ("Stands to", None if p["decision"] != "approved" else spoken(p["expires_on"]) if p["expires_on"]
+                         else f"The firm's period of {p['period_days']} days" if p["period_days"] else "No end set"),
+                        ("Outside approval reference", p["external_reference"]),
                         ("Note", "An approval carries an id a message may cite and does not say the firm is compliant; the check's patterns are not exhaustive")]
         except _errors() as exc:
             raise _error(exc)

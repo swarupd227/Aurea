@@ -961,6 +961,10 @@ export function artifactCard(artifact: Artifact) {
       case "read_ad_approvals":
       case "submit_ad_copy":
       case "decide_ad_copy":
+      case "record_ad_approval_step":
+      case "set_ad_approval_period":
+      case "record_ad_placement":
+      case "record_ad_disclosure_block":
         if (!Array.isArray(artifact.result?.orders) && !Array.isArray(artifact.result?.entities) && !Array.isArray(artifact.result?.submissions)
             && !Array.isArray(artifact.result?.people) && typeof artifact.result?.state !== "string" && artifact.result?.applies !== false) return null;
         return <IndiaBatchCCard result={artifact.result as any} />;

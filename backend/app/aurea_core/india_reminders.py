@@ -39,7 +39,7 @@ from app.models.tenant import Firm
 
 SOURCE = "india_reminder"
 WITHIN_DAYS = 14
-FIRM_KINDS = ("filing", "registration", "policy", "certification", "incident_clock", "playbook", "drill", "association_review")
+FIRM_KINDS = ("filing", "registration", "policy", "certification", "incident_clock", "playbook", "drill", "association_review", "ad_review")
 HOUSEHOLD_KINDS = ("kyc_review", "majority", "mandate", "lrs", "maturity")
 KYC_STOPS = ("overdue", "blocked")
 

@@ -666,7 +666,8 @@ export function LicencesView() {
         </Card>
       )}
 
-      {data.ad_approvals?.applies && (data.ad_approvals.submissions ?? []).length > 0 && (
+      {data.ad_approvals?.applies && ((data.ad_approvals.submissions ?? []).length > 0 || (data.ad_approvals.library?.places ?? []).length > 0
+        || (data.ad_approvals.library?.blocks ?? []).length > 0) && (
         <Card className="mb-4">
           <div className="mb-2 flex flex-wrap items-center gap-1.5">
             <span className="tile-label mr-auto">Advertisement approvals</span>

@@ -199,3 +199,4 @@ from app.models import etf_facts  # noqa: F401,E402
 from app.models import audit_findings  # noqa: F401,E402
 # Which capacity each mandate is in, from the signed agreement (B-557).
 from app.models import capacity_register  # noqa: F401,E402
+from app.models import ad_library  # noqa: F401,E402
