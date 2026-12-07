@@ -161,7 +161,7 @@ export function DistributionCard({ result }: { result: any }) {
             {result.complaint_figures && (
               <span className={`chip tabular-nums ${result.complaint_figures.open ? "text-warn" : "text-ink-muted"}`}
                 title={result.complaints} data-testid="distribution-complaints">
-                {result.complaint_figures.naming_product} complaints naming it · {result.complaint_figures.from_buyers} from buyers
+                {result.complaint_figures.naming_product} {result.complaint_figures.naming_product === 1 ? "complaint" : "complaints"} naming it · {result.complaint_figures.from_buyers} from buyers
               </span>
             )}
           </>

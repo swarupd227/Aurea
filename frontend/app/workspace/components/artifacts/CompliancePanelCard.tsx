@@ -1,6 +1,7 @@
 // The conflicts inventory and obligations grid (B-559): figures, tables and chips, shared by the
 // read_compliance_program card and the Regulatory page, which adds its record buttons as `action`.
 import type { ReactNode } from "react";
+import { who } from "@/lib/format";
 
 export interface ConflictRow {
   id: string;
@@ -55,7 +56,7 @@ export function coverageText(s: ProgramSummary) {
 
 export function ConflictsTable({ rows, action }: { rows: ConflictRow[]; action?: (row: ConflictRow) => ReactNode }) {
   const live = rows.filter((c) => c.status === "active");
-  if (!live.length) return <div className="px-3 py-2 text-sm text-ink-muted" data-testid="conflicts-empty">Not assessed</div>;
+  if (!live.length) return <div className="px-3 py-2" data-testid="conflicts-empty"><Chip tone="bg-warn-bg text-warn">Conflicts not assessed</Chip></div>;
   return (
     <table className="w-full text-sm" data-testid="conflicts-table">
       <thead>
@@ -89,7 +90,7 @@ export function ConflictsTable({ rows, action }: { rows: ConflictRow[]; action?:
 
 export function ObligationsTable({ rows, action }: { rows: ObligationRow[]; action?: (row: ObligationRow) => ReactNode }) {
   const live = rows.filter((r) => r.is_active);
-  if (!live.length) return <div className="px-3 py-2 text-sm text-ink-muted" data-testid="obligations-empty">Not assessed</div>;
+  if (!live.length) return <div className="px-3 py-2" data-testid="obligations-empty"><Chip tone="bg-warn-bg text-warn">Obligations not assessed</Chip></div>;
   return (
     <table className="w-full text-sm" data-testid="obligations-table">
       <thead>
@@ -111,8 +112,8 @@ export function ObligationsTable({ rows, action }: { rows: ObligationRow[]; acti
             <td className="px-3 py-1.5 text-xs text-ink-muted">{r.module ?? "A person"}</td>
             <td className="px-3 py-1.5 text-xs text-ink-muted">
               {r.artefact && <div><span className="font-mono tabular-nums">{r.artefact.on}</span> {r.artefact.said}</div>}
-              {r.evidence && <div><span className="font-mono tabular-nums">{r.evidence.on}</span> {r.evidence.document} · {r.evidence.by}</div>}
-              {r.undocumented_stamp && <div><span className="font-mono tabular-nums">{r.undocumented_stamp}</span> no document</div>}
+              {r.evidence && <div><span className="font-mono tabular-nums">{r.evidence.on}</span> {r.evidence.document} · {who(r.evidence.by)}</div>}
+              {r.undocumented_stamp && <div className="text-warn"><span className="font-mono tabular-nums">{r.undocumented_stamp}</span> no document, not counted</div>}
             </td>
             <td className="px-3 py-1.5"><Chip tone={STATE[r.state][1]}>{STATE[r.state][0]}</Chip></td>
             {action && <td className="px-3 py-1.5 text-right">{action(r)}</td>}
@@ -129,7 +130,10 @@ export function CompliancePanelCard({ result }: { result: { conflicts: ConflictR
     <div className="overflow-x-auto rounded-lg border border-border bg-surface" data-testid="compliance-program-card">
       <div className="flex items-center justify-between border-b border-border-soft px-3 py-2">
         <div className="text-sm font-medium text-ink">Compliance program</div>
-        <div className="font-mono text-xs tabular-nums text-ink-muted">Module evidence {coverageText(summary)}</div>
+        <div className="flex flex-wrap items-center gap-1.5 text-xs tabular-nums text-ink-muted">
+          <span className={summary.evidence_coverage.coverage_pct === null ? "text-warn" : undefined}>Rows a module evidences {coverageText(summary)}</span>
+          {summary.evidence_coverage.nothing_on_file > 0 && <Chip tone="bg-warn-bg text-warn">{summary.evidence_coverage.nothing_on_file} with nothing on file</Chip>}
+        </div>
       </div>
       <ObligationsTable rows={result.wsp_rules} />
       <div className="border-t border-border-soft">

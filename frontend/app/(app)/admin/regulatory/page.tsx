@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Card, Spinner, StatTile } from "@/components/ui";
+import { Card, ErrorState, Spinner, StatTile } from "@/components/ui";
 import { RulebookView } from "@/components/views/RulebookView";
 import { ConflictsTable, ObligationsTable, coverageText } from "@/app/workspace/components/artifacts/CompliancePanelCard";
 import { useApi } from "@/lib/hooks";
@@ -38,10 +38,11 @@ function RecordForm({ target, onClose, onSaved }: { target: Target; onClose: () 
         <div className="text-sm font-medium text-ink">{target.name}</div>
         <label className="flex flex-col text-xs text-ink-muted">
           Document
-          <input className="input w-72" value={document} onChange={(e) => setDocument(e.target.value)} data-testid="program-record-document" />
+          <input className="input w-72" autoFocus placeholder="Name the document, 5 characters or more" value={document}
+            onChange={(e) => setDocument(e.target.value)} data-testid="program-record-document" />
         </label>
         <label className="flex flex-col text-xs text-ink-muted">
-          Date
+          Date (blank is today)
           <input className="input" type="date" value={on} onChange={(e) => setOn(e.target.value)} data-testid="program-record-date" />
         </label>
         <button className="btn-primary text-xs" disabled={busy || document.trim().length < 5} onClick={save} data-testid="program-record-save">
@@ -55,11 +56,12 @@ function RecordForm({ target, onClose, onSaved }: { target: Target; onClose: () 
 }
 
 function ConflictsAndObligations() {
-  const { data, loading, refetch } = useApi<any>("/api/compliance-program/summary");
+  const { data, loading, error, refetch } = useApi<any>("/api/compliance-program/summary");
   const { data: conflicts, refetch: refetchConflicts } = useApi<any>("/api/compliance-program/conflicts");
   const { data: wsp, refetch: refetchWsp } = useApi<any>("/api/compliance-program/wsp");
   const [target, setTarget] = useState<Target | null>(null);
 
+  if (error) return <div className="mt-5"><Card><ErrorState what="obligations and conflicts" message={error} onRetry={refetch} /></Card></div>;
   if (loading || !data) return <Spinner />;
 
   const e = data.evidence_coverage;
@@ -70,13 +72,14 @@ function ConflictsAndObligations() {
       <h2 className="text-lg font-semibold text-ink">Obligations and conflicts</h2>
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <StatTile label="Module evidence" value={coverageText(data)}
-          hint={e.state === "assessed" ? `${e.manual_attestation} of ${e.total_rules} by a person` : undefined} />
+        <StatTile label="Rows a module evidences" value={coverageText(data)} accent={e.state === "assessed" ? undefined : "warn"}
+          hint={e.state === "assessed" ? `${e.manual_attestation} of ${e.total_rules} by a person · ${e.nothing_on_file} nothing on file` : undefined} />
         <StatTile label="Stale or overdue" value={e.state === "assessed" ? e.stale_evidence.length : "Not assessed"}
-          accent={e.stale_evidence.length ? "warn" : undefined} />
-        <StatTile label="Active conflicts" value={data.conflicts.state === "assessed" ? data.conflicts.active : "Not assessed"} />
+          accent={e.state !== "assessed" || e.stale_evidence.length ? "warn" : undefined} />
+        <StatTile label="Active conflicts" value={data.conflicts.state === "assessed" ? data.conflicts.active : "Not assessed"}
+          accent={data.conflicts.state === "assessed" ? undefined : "warn"} />
         <StatTile label="Reviews overdue" value={data.conflicts.state === "assessed" ? data.conflicts.overdue_review.length : "Not assessed"}
-          accent={data.conflicts.overdue_review.length ? "warn" : undefined} />
+          accent={data.conflicts.state !== "assessed" || data.conflicts.overdue_review.length ? "warn" : undefined} />
       </div>
 
       {target && <RecordForm key={target.id} target={target} onClose={() => setTarget(null)} onSaved={refresh} />}
@@ -88,7 +91,7 @@ function ConflictsAndObligations() {
         </div>
         <div className="overflow-x-auto">
           <ObligationsTable rows={wsp?.items ?? []} action={(r) => r.state === "restricted" ? null : (
-            <button className="btn-outline text-xs" data-testid="obligation-record"
+            <button className="btn-outline text-xs" data-testid="obligation-record" aria-label={`Record evidence: ${r.obligation}`}
               onClick={() => setTarget({ kind: "obligation", id: r.id, name: r.obligation })}>Record evidence</button>
           )} />
         </div>
@@ -101,7 +104,7 @@ function ConflictsAndObligations() {
         </div>
         <div className="overflow-x-auto">
           <ConflictsTable rows={conflicts?.items ?? []} action={(c) => (
-            <button className="btn-outline text-xs" data-testid="conflict-record"
+            <button className="btn-outline text-xs" data-testid="conflict-record" aria-label={`Record review: ${c.title}`}
               onClick={() => setTarget({ kind: "conflict", id: c.id, name: c.title })}>Record review</button>
           )} />
         </div>

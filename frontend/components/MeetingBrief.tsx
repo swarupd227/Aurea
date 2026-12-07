@@ -164,7 +164,7 @@ export function MeetingBrief({ brief }: { brief: any }) {
         {(history.not_kept_here || []).map((k: string) => <span key={k} className="chip text-ink-muted">{k}: no register here</span>)}
         {history.complaints && (
           <span className={`chip tabular-nums ${history.complaints.open ? "text-warn" : "text-ink-muted"}`} data-testid="meeting-brief-complaints">
-            {history.complaints.on_file == null ? "Complaints: on the register, read by compliance"
+            {history.complaints.on_file == null ? "Complaints register: read by compliance"
               : `Complaints: ${history.complaints.on_file} on the register, ${history.complaints.open} open`}
           </span>
         )}

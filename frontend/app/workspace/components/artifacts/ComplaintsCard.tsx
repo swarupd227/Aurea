@@ -42,7 +42,7 @@ export function ComplaintRows({ complaints }: { complaints: any[] }) {
             {(c.stages ?? []).map((x: any) => <span key={x.kind} className="chip text-warn" title={x.on} data-testid="complaint-stage">{x.label}</span>)}
             {c.past_target && c.status !== "overdue" && <span className="chip text-warn" title={c.target_on} data-testid="complaint-past-target">Past internal target</span>}
             {(c.links ?? []).map((x: any) => <span key={`${x.kind}-${x.id}`} className="chip text-ink-muted" title={x.kind_label} data-testid="complaint-link">{x.label}</span>)}
-            {c.record_missing && <span className="chip text-ink-muted">No {c.record_missing.toLowerCase()} linked</span>}
+            {c.record_missing && <span className="chip text-warn">No {c.record_missing.toLowerCase()} linked</span>}
             {c.about_advice && <span className="chip text-warn">{c.told_compliance ? "About advice, told to compliance" : "About advice"}</span>}
             {c.long_pending && <span className="chip text-crit">Over three months</span>}
           </div>
@@ -60,7 +60,7 @@ export function ComplaintDays({ result }: { result: any }) {
   if (!clock) return null;
   return (
     <>
-      <span className="chip text-ink-muted tabular-nums" title="Resolution limit">{clock.resolve_days} days</span>
+      <span className="chip text-ink-muted tabular-nums" title="Resolution limit">Resolve within {clock.resolve_days} days</span>
       <span className="chip text-ink-muted tabular-nums" title={clock.ack_assumed ? "Assumed" : "The firm's own"}>
         Ack {clock.ack_days} days{clock.ack_assumed ? ", assumed" : ""}</span>
       <span className="chip text-ink-muted tabular-nums" data-testid="complaint-target">

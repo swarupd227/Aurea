@@ -203,7 +203,7 @@ export function TransitionBasis({ plan }: { plan: any }) {
       <span className="chip text-warn" title={(plan.not_modelled ?? []).join("\n")}>{plan.not_modelled?.length ?? 0} not modelled</span>
       {(plan.law ?? []).map((f: any) => (
         <span key={f.key} className="chip min-w-0 max-w-full text-ink-muted" title={`${f.label}. ${f.source} (as of ${f.as_of})`}>
-          <span className="max-w-[26rem] truncate">{f.label}</span>
+          <span className="min-w-0 max-w-[26rem] truncate">{f.label}</span>
           <span className="shrink-0">· {f.counsel?.label ?? "Not reviewed"}</span>
         </span>
       ))}

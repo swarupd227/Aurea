@@ -170,7 +170,7 @@ export function ManagerDiligenceCard({ result, all }: { result: any; all?: boole
           {result.law.map((f: any) => (
             <span key={f.key} className="inline-flex max-w-full items-center gap-1" data-testid="diligence-law">
               <span className="chip min-w-0 text-ink-muted" title={`${f.label}. ${f.source}`}>
-                <span className="max-w-[26rem] truncate">{f.label}</span>
+                <span className="min-w-0 max-w-[26rem] truncate">{f.label}</span>
                 <span className="shrink-0 tabular-nums">· {f.as_of}</span>
               </span>
               <CounselChip counsel={f.counsel} />
