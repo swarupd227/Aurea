@@ -152,6 +152,7 @@ export interface MessagesPayload {
   unread: number;
   needs_reply: number | boolean;
   household_name?: string;
+  retention?: { years: number } | null;
   threads?: { household_id: string; household_name: string | null; last_body: string; last_at: string | null; unread: number; needs_reply: boolean }[];
   messages?: { id: string; author_name: string; author_role: string; body: string; created_at: string | null; withdrawn_at?: string }[];
 }
@@ -160,8 +161,9 @@ export function MessagesCard({ result }: { result: MessagesPayload }) {
   const owed = typeof result.needs_reply === "number" ? result.needs_reply : result.needs_reply ? 1 : 0;
   return (
     <Frame title={result.household_name ?? "Messages"} count={result.total > result.shown ? `${result.shown} of ${result.total}` : result.total} testId="messages-card">
-      {(result.unread > 0 || owed > 0) && (
+      {(result.unread > 0 || owed > 0 || result.retention) && (
         <div className="flex flex-wrap gap-1.5 border-b border-border-soft px-3 py-1.5">
+          {result.retention && <Chip>kept at least {result.retention.years} years · assumed · nothing deleted</Chip>}
           {result.unread > 0 && <Chip tone="text-warn">Unread {result.unread}</Chip>}
           {owed > 0 && <Chip>Reply owed {owed}</Chip>}
         </div>

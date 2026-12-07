@@ -1445,6 +1445,85 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.COMPLIANCE},
     ),
 
+    # Advice given outside Astra, its attestation and retention (B-572): aurea_core/communications.py.
+    "read_communications": Tool(
+        key="read_communications",
+        name="Read Communications Record",
+        speaking_agent="astra",
+        description="India: advice given outside Astra (phone, personal chat, meeting) as people recorded it, with where each copy is kept and how long (assumed, nothing deleted), and each adviser's and paraplanner's attestations and when the next falls due on the firm's stated cycle. Astra captures no call or chat. No record does not mean no advice was given: never say the capture is complete or the firm compliant. Give household_id for one client's records. To show it beside the conversation call open_view with view communications.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("household_id", "uuid", "One client's records (from search_households)", required=False)],
+        output=ToolOutput("object", "The records, attestations and who is due"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE, UserRole.BRANCH_LEADER},
+    ),
+
+    "record_off_channel_advice": Tool(
+        key="record_off_channel_advice",
+        name="Record Advice Given Outside Astra",
+        speaking_agent="astra",
+        description="India: records advice a person gave a client by phone, personal chat, meeting or personal email: household_id, channel (phone, personal_chat, meeting, personal_email or other), happened_on, advised (what was said, in the person's words), stored_form (recording, chat_export, email_copy or written_note) and stored_at (where that copy is kept; Astra holds none). given_by only where a colleague gave it; recommendation_id ties it to a recommendation already on the advice file. Take every value from what the person said: never supply words, a day or a place. It sends nothing. Added and never edited. Adviser or paraplanner.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this advice?",
+        inputs=[
+            ToolInput("household_id", "uuid", "The client (from search_households)", required=True),
+            ToolInput("channel", "string", "phone, personal_chat, meeting, personal_email or other", required=True),
+            ToolInput("happened_on", "string", "The day it was said, YYYY-MM-DD", required=True),
+            ToolInput("advised", "string", "What was advised, in the person's words", required=True),
+            ToolInput("stored_form", "string", "recording, chat_export, email_copy or written_note", required=True),
+            ToolInput("stored_at", "string", "Where that copy is kept", required=True),
+            ToolInput("person_id", "uuid", "The person in the household it was said to", required=False),
+            ToolInput("given_by", "string", "The colleague who gave it, by name, if not the person recording", required=False),
+            ToolInput("recommendation_id", "uuid", "The advice-file recommendation it belongs to", required=False),
+        ],
+        output=ToolOutput("object", "The client's records after recording"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER},
+    ),
+
+    "attest_communications": Tool(
+        key="attest_communications",
+        name="Attest Communications",
+        speaking_agent="astra",
+        description="India: the signed-in adviser's or paraplanner's own attestation for a period about advice they gave outside Astra: answer all_recorded, none_given or not_all (then exceptions says what is missing). period_to is today unless given; period_from follows their last attestation. Use only the answer the person states in so many words; never choose it for them. Nobody attests for another person. Added and never edited.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Make this attestation?",
+        inputs=[
+            ToolInput("answer", "string", "all_recorded, none_given or not_all", required=True),
+            ToolInput("period_from", "string", "First day, YYYY-MM-DD", required=False),
+            ToolInput("period_to", "string", "Last day, YYYY-MM-DD", required=False),
+            ToolInput("exceptions", "string", "For not_all: what is not on record", required=False),
+        ],
+        output=ToolOutput("object", "The record after the attestation"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER},
+    ),
+
+    "set_aside_communication": Tool(
+        key="set_aside_communication",
+        name="Set Aside Communication Entry",
+        speaking_agent="astra",
+        description="India: marks a record of advice (COM-YYYY-NNNN) or an attestation (ATT-YYYY-NNNN) recorded in error as set aside, with why. The entry is kept. The person who made it, or compliance.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Set this entry aside?",
+        inputs=[ToolInput("reference", "string", "The COM or ATT reference", required=True),
+                ToolInput("reason", "string", "Why it is wrong", required=True)],
+        output=ToolOutput("object", "The record after setting it aside"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.COMPLIANCE},
+    ),
+
+    "set_communication_attestation_cycle": Tool(
+        key="set_communication_attestation_cycle",
+        name="Set Attestation Cycle",
+        speaking_agent="astra",
+        description="India: records the firm's own stated cycle for attesting advice given outside Astra: months (0 records none), source (the document that states it) and reason. There is no default and none comes from a rule. A late attestation raises a task and blocks nothing. Compliance only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this attestation cycle?",
+        inputs=[ToolInput("months", "number", "Whole months, or 0 for none", required=True),
+                ToolInput("reason", "string", "Why, for the audit log", required=True),
+                ToolInput("source", "string", "The document that states the cycle", required=False)],
+        output=ToolOutput("object", "The record with the cycle"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+
     # The association and referral register (B-566): aurea_core/associations.py.
     "read_associations": Tool(
         key="read_associations",
@@ -7033,9 +7112,9 @@ TOOLS: dict[str, Tool] = {
             "messages; give household_id), ips (each mandate against its accepted IPS), reviews (when each client was last "
             "reviewed and is next due), protection (each household's protection gaps and policies), risk_profiles "
             "(questionnaire results beside what is on file), reconciliation (the book against custodian statements, and "
-            "its breaks), errors (the error register and error account), incidents (the incident register, playbooks, drills and change freezes), audits (audits, inspections, findings and a regulator's actions), regulatory_changes (circulars and changes, read and acted on), associations (referrers and content creators on record, and their reviews), net_worth (what each household owns, owes and spends, and on one client its asset mix) exits (clients leaving and estates being "
+            "its breaks), errors (the error register and error account), incidents (the incident register, playbooks, drills and change freezes), audits (audits, inspections, findings and a regulator's actions), regulatory_changes (circulars and changes, read and acted on), associations (referrers and content creators on record, and their reviews), communications (India: advice given by phone or chat as recorded, and attestations), net_worth (what each household owns, owes and spends, and on one client its asset mix) exits (clients leaving and estates being "
             "settled), products (the approved product list, and for India PMS and AIF manager diligence) equity_comp (grants and concentrated stock) plan (one client's financial plan; with household_id give tab allocation for the allocation policy against actual) client_file (trusted contacts, estate documents, life events) advice_file (the recommendations advisers made, what became of each, and the implementation rate; for India give tab programs for the program-selection file, or tab illiquid for AIF commitments against the illiquidity budget) plans (the firm's plans of record: coverage, freshness, QC pass rate, scenario depth and each household's state) cash (payments out, RMDs, phasing), trades (the blotter; for India also the transaction register), tax_documents (what a tax year should produce), aml (screening hits and EDD files waiting on a person), consolidation (India: holdings held elsewhere being brought together), consents (the consent registry and disclosures due again; tab requests for the requests for a client's consent to trades), document_matrix (documents and detail each registration needs, by state and custodian), transfers (transfers into the firm and their files), monitoring (transaction monitoring alerts and investigations), money_in (bank links, deposits, holds, returns, standing instructions and the SIP failure queue), account_features (margin, options, checkwriting and senior holds), onboarding_scoreboard (onboarding measured: days to invest, stalls, NPS, rejects, capacity), repapering (bulk repapering campaigns and consent), onboarding_queues (the state of each account, the exception queues and the three clocks), kyc_registry (India: the KYC registry status mix, the re-KYC backlog, on-hold remediation and the identity and bank check queue), analytics (the firm's headline figures), models (the model portfolios: versions, reviews and coverage; tab campaigns for the model-change campaigns), capacity (runs, decisions and hours reclaimed), construction (India: the portfolio construction scoreboard), operations (India: the operations scoreboard), quarter_close (the quarter-end close and its measures), anchor_map (India: each construction rule's source, date and counsel status), agent_history (past agent runs), provenance (the ledger, surveillance flags and agent quality), composites (performance composites), prices (how fresh each price is, price history loaded from files, and for India the exchange, settlement and fund holiday lists), beneficiary_audit (accounts missing beneficiaries), licences (the firm's SEBI licences and consents awaited), corporate_actions (dividends, bonus, rights, buybacks, elections and entitlements), pipeline (prospects and opportunities), tax (the book's tax position, or one client's tax intelligence and wash-sale calendar), estate (one client's estate and succession), family (a family across households), behavioural (one client's behavioural profile), regulatory_countdown (deadlines in law that change what a client should do), workforce (the firm's agents), skills (the firm's own skills), rulebook (the regime's rules as the firm runs them, and the agent controls), book_integration (acquired books), book_batch (one acquired book; give batch_id), canvas (a client's home page as they see it), canvas_retirement (their retirement page), canvas_goals (their goals page), canvas_next_gen (a next-gen member's journey), canvas_questionnaire (their risk questionnaire, to record answers), admin (the firm's settings, users and agents; give tab to open one tab: firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage) or connectors (the firm's connectors and feeds). ips, reviews, protection, risk_profiles, net_worth and "
-            "exits, equity_comp, plan, client_file, advice_file, cash, trades, tax_documents, consents, consolidation, kyc_registry, tax, estate, family, behavioural, regulatory_countdown and the canvas views show every client unless given household_id: when the conversation is about one client, look them up "
+            "exits, equity_comp, plan, client_file, advice_file, communications, cash, trades, tax_documents, consents, consolidation, kyc_registry, tax, estate, family, behavioural, regulatory_countdown and the canvas views show every client unless given household_id: when the conversation is about one client, look them up "
             "this turn and give it, so the view opens on that client alone. It returns no data and states nothing - answer "
             "first, then open the view when seeing it would help. Reading a view's figures does not open it: only this tool "
             "does, so never say a view is open unless this tool returned it. An id must come from a tool you called earlier in "
@@ -7046,9 +7125,9 @@ TOOLS: dict[str, Tool] = {
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[
-            ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, errors, incidents, audits, regulatory_changes, associations, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, models, capacity, construction, operations, quarter_close, anchor_map, agent_history, provenance, composites, prices, beneficiary_audit, licences, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
+            ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, errors, incidents, audits, regulatory_changes, associations, communications, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, models, capacity, construction, operations, quarter_close, anchor_map, agent_history, provenance, composites, prices, beneficiary_audit, licences, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
             ToolInput("tab", "string", "For admin: the tab to open on - firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage. For advice_file: programs, the program-selection file, or illiquid, AIF commitments against the illiquidity budget (India)", required=False),
-            ToolInput("household_id", "uuid", "For client or message_thread, and for kyc_registry, ips, reviews, protection, risk_profiles, net_worth, exits, equity_comp, plan, client_file, advice_file, cash, trades, tax_documents, consents, consolidation, tax, estate, family, behavioural, regulatory_countdown, canvas, canvas_retirement, canvas_goals, canvas_next_gen or canvas_questionnaire to open on one client: the household, as a tool returned it this turn", required=False),
+            ToolInput("household_id", "uuid", "For client or message_thread, and for kyc_registry, ips, reviews, protection, risk_profiles, net_worth, exits, equity_comp, plan, client_file, advice_file, communications, cash, trades, tax_documents, consents, consolidation, tax, estate, family, behavioural, regulatory_countdown, canvas, canvas_retirement, canvas_goals, canvas_next_gen or canvas_questionnaire to open on one client: the household, as a tool returned it this turn", required=False),
             ToolInput("recommendation_id", "uuid", "For recommendations: the proposal to bring to the top, as read_recommendations returned it this turn", required=False),
             ToolInput("invoice_id", "uuid", "For billing: the bill to open, as read_billing or explain_invoice returned it this turn", required=False),
             ToolInput("case_id", "uuid", "For onboarding_case: the case, as read_onboarding_cases returned it this turn", required=False),
@@ -10312,6 +10391,7 @@ OPEN_VIEWS: dict[str, tuple[str, str, set[UserRole]]] = {
     "audits": ("/studio/audits", "Audits and findings", {_C, _O, _B}),
     "regulatory_changes": ("/studio/regulatory-changes", "Regulatory changes", {_C, _O, _B}),
     "associations": ("/studio/associations", "Associations and referrals", {_C, _O, _B}),
+    "communications": ("/studio/communications", "Communications record", {_A, _P, _PT, _C, _B}),
     "net_worth": ("/studio/net-worth", "Net worth", {_A, _P, _PT, _C, _O, _B}),
     "exits": ("/studio/exits", "Departures and estates", {_A, _P, _PT, _C, _O, _B}),
     "products": ("/studio/products", "Product shelf", {_A, _P, _PT, _C, _O, _B, _R}),
@@ -10374,7 +10454,7 @@ OPEN_VIEWS: dict[str, tuple[str, str, set[UserRole]]] = {
 ADMIN_TABS = ("firm", "branding", "users", "clients", "assignments", "segments", "mandates", "model-portfolios", "connectors",
               "schedules", "notifications", "data-quality", "rule-impact", "audit", "agents", "research", "models", "usage")
 # The views of every client that can open on one, through `?household=`.
-ONE_CLIENT_VIEWS = {"kyc_registry", "ips", "reviews", "protection", "risk_profiles", "net_worth", "exits", "equity_comp", "plan", "client_file", "advice_file", "cash", "trades", "tax_documents",
+ONE_CLIENT_VIEWS = {"kyc_registry", "ips", "reviews", "protection", "risk_profiles", "net_worth", "exits", "equity_comp", "plan", "client_file", "advice_file", "communications", "cash", "trades", "tax_documents",
                     "tax", "estate", "family", "behavioural", "regulatory_countdown", "consents", "consolidation",
                     "canvas", "canvas_retirement", "canvas_goals", "canvas_next_gen", "canvas_questionnaire"}
 

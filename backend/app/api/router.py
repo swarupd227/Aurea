@@ -206,6 +206,11 @@ from app.api import associations as associations_api  # noqa: E402
 
 api_router.include_router(associations_api.router)
 
+# Advice given outside Astra and its attestation (B-572).
+from app.api import communications as communications_api  # noqa: E402
+
+api_router.include_router(communications_api.router)
+
 # The transaction register (B-466).
 from app.api import txn_register as txn_register_api  # noqa: E402
 

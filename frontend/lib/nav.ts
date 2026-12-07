@@ -75,6 +75,7 @@ export const VIEWS: View[] = [
   { href: "/studio/plan", label: "Financial plan", icon: Compass, roles: [A, P, PT, C, O, B], intent: "clients", keywords: ["retirement", "social security", "pension", "withdrawal", "emergency fund", "debt", "education", "529", "monte carlo"] },
   { href: "/studio/client-file", label: "Client file", icon: FolderOpen, roles: [A, P, PT, C, O, B], intent: "clients", keywords: ["trusted contact", "will", "power of attorney", "health directive", "life event", "marriage", "divorce"] },
   { href: "/studio/advice-file", label: "Advice file", icon: Lightbulb, roles: [A, P, PT, C, B], intent: "clients", keywords: ["recommendation", "advice given", "declined", "accepted", "implementation rate", "alternatives", "suitability record", "program selection", "sif", "aif"] },
+  { href: "/studio/communications", label: "Communications", icon: FileText, roles: [A, P, PT, C, B], intent: "clients", market: "IN", keywords: ["off-channel", "phone call", "whatsapp", "personal chat", "attestation", "retention", "call recording"] },
   { href: "/studio/plans", label: "Plans of record", icon: ClipboardCheck, roles: [A, P, PT, C, B], intent: "clients", keywords: ["plan of record", "baseline", "plan review", "peer review", "qc", "delivered plan", "coverage", "freshness", "scenario depth"] },
   { href: "/studio/cash", label: "Cash movements", icon: Banknote, roles: [A, P, PT, C, O, B], intent: "operate", keywords: ["withdrawal", "wire", "standing instruction", "sloa", "rmd", "distribution", "phasing", "dollar cost"] },
   { href: "/studio/trades", label: "Trades", icon: ArrowLeftRight, roles: [A, P, PT, C, O, B], intent: "operate", keywords: ["blotter", "confirmation", "settlement", "block", "allocation", "orders", "rejects", "straight-through", "transaction register"] },
@@ -158,7 +159,7 @@ export const CLIENT_ONLY = new Set([
 /** Views that read one household when given `?household=`; a client's tabs carry it between them. */
 export const TAKES_HOUSEHOLD = new Set([
   ...CLIENT_ONLY, "/studio/ips", "/studio/reviews", "/studio/protection", "/studio/risk-profiles", "/studio/net-worth",
-  "/studio/equity-comp", "/studio/client-file", "/studio/advice-file", "/studio/cash", "/studio/trades", "/studio/tax-documents",
+  "/studio/equity-comp", "/studio/client-file", "/studio/advice-file", "/studio/communications", "/studio/cash", "/studio/trades", "/studio/tax-documents",
   "/studio/consents", "/studio/exits", "/studio/tax", "/studio/consolidation", "/studio/kyc-registry",
 ]);
 
@@ -174,7 +175,7 @@ export interface Section {
 export const SECTIONS: Section[] = [
   { key: "advice", label: "Advice checks", icon: CalendarCheck, intent: "clients", members: [
     "/studio/reviews", "/studio/ips", "/studio/risk-profiles", "/studio/protection", "/studio/net-worth", "/studio/tax",
-    "/studio/equity-comp", "/studio/client-file", "/studio/advice-file", "/studio/plans", "/studio/exits", "/studio/beneficiary-audit"] },
+    "/studio/equity-comp", "/studio/client-file", "/studio/advice-file", "/studio/communications", "/studio/plans", "/studio/exits", "/studio/beneficiary-audit"] },
   { key: "onboarding", label: "Onboarding", icon: UserPlus, intent: "operate", members: [
     "/studio/onboarding", "/studio/onboarding-queues", "/studio/kyc-registry", "/studio/consolidation", "/studio/document-matrix", "/studio/consents", "/studio/transfers",
     "/studio/money-in", "/studio/account-features", "/studio/aml", "/studio/onboarding-scoreboard"] },
@@ -223,6 +224,7 @@ const CLIENT_SECTION_PAIRS: [string, string][] = [
   ["/studio/equity-comp", "Equity comp"],
   ["/studio/client-file", "Client file"],
   ["/studio/advice-file", "Advice file"],
+  ["/studio/communications", "Communications"],
   ["/studio/cash", "Cash"],
   ["/studio/trades", "Trades"],
   ["/studio/behavioural", "Behavioural"],
