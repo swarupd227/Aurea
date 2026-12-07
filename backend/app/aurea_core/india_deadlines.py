@@ -113,6 +113,11 @@ async def firm_items(session: AsyncSession, firm: Firm) -> dict:
 
     for d in await regulatory_changes.deadline_items(session, firm):
         items.append(_item("regulatory_change", d["label"], d["due"], today, source=d["source"], detail=d["detail"], state=d["state"]))
+    # AML supervision (B-573): only days a person stated.
+    from app.aurea_core import pmla_supervision
+
+    for d in await pmla_supervision.deadline_items(session, firm):
+        items.append(_item("aml_supervision", d["label"], d["due"], today, source=d["source"]))
     held = {l.key for l in licences.held(firm)}
     for key, label, only in RULE_CHANGES:
         fig = law_figures.get(key, today)

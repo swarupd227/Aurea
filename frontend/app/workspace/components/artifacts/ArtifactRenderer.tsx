@@ -72,6 +72,7 @@ import { TransitionCard } from "./TransitionCard";
 import { AdvertisingCard, ComplaintsCard } from "./ComplaintsCard";
 import { ErrorRegisterCard } from "./ErrorRegisterCard";
 import { AuditFindingsCard } from "./AuditFindingsCard";
+import { PmlaSupervisionCard } from "./PmlaSupervisionCard";
 import { IncidentsCard } from "./IncidentsCard";
 import { RegulatoryChangesCard } from "./RegulatoryChangesCard";
 import { TransactionRegisterCard } from "./TransactionRegisterCard";
@@ -1040,6 +1041,12 @@ export function artifactCard(artifact: Artifact) {
       case "record_change_freeze":
         if (!Array.isArray(artifact.result?.incidents) || !artifact.result?.clocks) return null;
         return <IncidentsCard result={artifact.result as any} />;
+      case "read_pmla_supervision":
+      case "record_compliance_training":
+      case "record_escalation_rehearsal":
+      case "record_aml_test_plan":
+        if (!Array.isArray(artifact.result?.people)) return null;
+        return <PmlaSupervisionCard result={artifact.result as any} />;
       case "read_audit_findings":
       case "record_audit":
       case "record_audit_step":

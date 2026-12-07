@@ -893,7 +893,7 @@ TOOLS: dict[str, Tool] = {
         key="record_sebi_registration",
         name="Record SEBI Registration",
         speaking_agent="astra",
-        description="Records the firm's SEBI registration details and the people it must name, from the registration certificate or a board record: registration_number, registration_valid_to, registered_address, sebi_regional_office, principal_officer, compliance_officer, designated_director, ciso, grievance_contact, and for an Investment Adviser iaasb_deposit, iaasb_deposit_held_in, iaasb_deposit_document and ia_registration_type (individual or non-individual). Give only what changes, and a reason for the audit log. The firm's administrator only.",
+        description="Records the firm's SEBI registration details and the people it must name, from the registration certificate or a board record: registration_number, registration_valid_to, registered_address, sebi_regional_office, principal_officer, compliance_officer, designated_director, ciso, grievance_contact, and for an Investment Adviser iaasb_deposit, iaasb_deposit_held_in, iaasb_deposit_document and ia_registration_type (individual or non-individual), and fiu_ind_registration with fiu_ind_registration_document (the reporting entity reference FIU-IND gave, and where that is filed). Give only what changes, and a reason for the audit log. The firm's administrator only.",
         change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
         confirmation="Record these registration details?",
         inputs=[
@@ -910,6 +910,8 @@ TOOLS: dict[str, Tool] = {
             ToolInput("iaasb_deposit_held_in", "string", "Where the deposit is held: bank deposit, liquid fund, overnight fund or other (liquid or overnight funds allowed since August 2025)", required=False),
             ToolInput("iaasb_deposit_document", "string", "Where the deposit's receipt or statement is filed; needed with the deposit", required=False),
             ToolInput("ia_registration_type", "string", "individual or non-individual, as the registration certificate says", required=False),
+            ToolInput("fiu_ind_registration", "string", "FIU-IND reporting entity registration reference, as FIU-IND gave it", required=False),
+            ToolInput("fiu_ind_registration_document", "string", "Where the FIU-IND registration is filed; needed with the reference", required=False),
             ToolInput("reason", "string", "Why it changes, for the audit log", required=True),
         ],
         output=ToolOutput("object", "The calendar, with the details recorded"),
@@ -3268,6 +3270,73 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.COMPLIANCE},
     ),
 
+    # B-573: AML supervision records (aurea_core/pmla_supervision.py). Staff only.
+    "read_pmla_supervision": Tool(
+        key="read_pmla_supervision",
+        name="Read AML Supervision",
+        speaking_agent="astra",
+        description="India: the supervision layer over the AML programme, from what people recorded: the training register (each member of staff's latest AML and compliance training, or not recorded), the last independent AML test with its open findings and the day the firm states for the next, escalation rehearsals to the Principal Officer, and the FIU-IND registration reference with the named officers. Compliance, a branch leader, operations and an administrator read all of it; anyone else gets their own training only. No legal period for training or testing is held: never say the firm complies or that something is overdue against law. The test itself is record_audit with kind aml_test, and what it found is record_audit_finding with source_kind aml_test; the FIU-IND reference is record_sebi_registration. To show it beside the conversation call open_view with view pmla_supervision.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[],
+        output=ToolOutput("object", "Training register, AML test, rehearsals and registration"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.RESEARCH_CIO, UserRole.COMPLIANCE, UserRole.BRANCH_LEADER, UserRole.OPERATIONS, UserRole.ADMIN},
+    ),
+    "record_compliance_training": Tool(
+        key="record_compliance_training",
+        name="Record Training",
+        speaking_agent="astra",
+        description="India: records training a person attended, from its attendance record or certificate: people (staff names, comma separated), subject (aml or compliance), covered (the typologies or topics as the record states them), held_on, delivered_by, document, and next_due_on only where the firm states its own day. Never add a name, topic or day the user did not give. Compliance only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this training?",
+        inputs=[
+            ToolInput("people", "string", "Who was trained: staff names, comma separated", required=True),
+            ToolInput("covered", "string", "The typologies or topics covered", required=True),
+            ToolInput("held_on", "string", "The day it was held, YYYY-MM-DD", required=True),
+            ToolInput("delivered_by", "string", "Who gave it", required=True),
+            ToolInput("document", "string", "The attendance record or certificate", required=True),
+            ToolInput("subject", "string", "aml (default) or compliance", required=False),
+            ToolInput("next_due_on", "string", "The firm's own day it falls due again, YYYY-MM-DD", required=False),
+        ],
+        output=ToolOutput("object", "AML supervision after recording"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+    "record_escalation_rehearsal": Tool(
+        key="record_escalation_rehearsal",
+        name="Record Escalation Rehearsal",
+        speaking_agent="astra",
+        description="India: records a rehearsal of the escalation path to the Principal Officer, from its record: held_on, scenario, result (passed, gaps or failed), findings (required unless passed), participants (staff names), officer_took_part (yes or no), clock_rehearsed (whether the suspicious report clock was tried, yes or no), next_planned_on only where stated, and document. It is a rehearsal: it opens no investigation or report. Needs the firm's Principal Officer recorded. Compliance only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this rehearsal?",
+        inputs=[
+            ToolInput("held_on", "string", "The day it was held, YYYY-MM-DD", required=True),
+            ToolInput("scenario", "string", "What was rehearsed", required=True),
+            ToolInput("result", "string", "passed, gaps or failed", required=True),
+            ToolInput("participants", "string", "Staff who took part, comma separated", required=True),
+            ToolInput("officer_took_part", "string", "Did the Principal Officer take part: yes or no", required=True),
+            ToolInput("clock_rehearsed", "string", "Was the suspicious report clock rehearsed: yes or no", required=True),
+            ToolInput("document", "string", "Where the rehearsal record is filed", required=True),
+            ToolInput("findings", "string", "What it found; required unless passed", required=False),
+            ToolInput("next_planned_on", "string", "The next one, if stated, YYYY-MM-DD", required=False),
+        ],
+        output=ToolOutput("object", "AML supervision after recording"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+    "record_aml_test_plan": Tool(
+        key="record_aml_test_plan",
+        name="Record AML Test Plan",
+        speaking_agent="astra",
+        description="India: records the day the firm states its next independent AML test is to open by, from its audit calendar or minute: planned_on (today or later) and document. The day is the firm's: never suggest one. The latest recorded stands. Compliance only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this planned test day?",
+        inputs=[
+            ToolInput("planned_on", "string", "The day the next test is to open by, YYYY-MM-DD", required=True),
+            ToolInput("document", "string", "The audit calendar or minute that sets it", required=True),
+        ],
+        output=ToolOutput("object", "AML supervision after recording"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+
     # B-391: India's agreements, disclosures and the NRI checklist. The fund-house acceptance list, one household's
     # agreement file, and records a person makes from documents. Staff only.
     "read_fund_acceptance": Tool(
@@ -4062,7 +4131,7 @@ TOOLS: dict[str, Tool] = {
         key="record_investigation_step",
         name="Record Investigation Step",
         speaking_agent="astra",
-        description="Records a step on an investigation, from what was decided (in India the suspicion and report steps carry the firm's recorded Principal Officer and are refused while none is recorded): suspicion_formed (starts the NZ and India clocks), reported (with the filing's own reference), no_report (closes it, with why), continuing_review (after a report), exit_decision (a forum of at least two named people, its outcome exit or retain, and where its minutes are filed), or closed. Compliance decides; the note is the person's own words.",
+        description="Records a step on an investigation, from what was decided (in India the suspicion and report steps carry the firm's recorded Principal Officer and are refused while none is recorded): suspicion_formed (starts the NZ and India clocks), reported (with the filing's own reference), no_report (closes it, with why), continuing_review (after a report), exit_decision (a forum of at least two named people, its outcome exit or retain, and where its minutes are filed), closed, or facts. chronology is the facts of a suspicious report determination in date order, each {on, fact, source}: it goes with suspicion_formed, reported or no_report, or alone as the facts step; take each fact and its source from the user or the file, never compose one. Compliance decides; the note is the person's own words.",
         change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
         confirmation="Record this step on the investigation?",
         inputs=[ToolInput("investigation_id", "uuid", "The investigation, from read_transaction_monitoring", required=True),
@@ -4072,7 +4141,8 @@ TOOLS: dict[str, Tool] = {
                 ToolInput("reference", "string", "For a report: the filing's reference", required=False),
                 ToolInput("attendees", "string", "For an exit decision: who took part, comma separated", required=False),
                 ToolInput("outcome", "string", "For an exit decision: exit or retain", required=False),
-                ToolInput("minutes", "string", "For an exit decision: where the minutes are filed", required=False)],
+                ToolInput("minutes", "string", "For an exit decision: where the minutes are filed", required=False),
+                ToolInput("chronology", "list[object]", "The facts chronology: each {on: YYYY-MM-DD, fact, source}", required=False)],
         output=ToolOutput("object", "The monitoring queue"),
         roles_required={UserRole.COMPLIANCE},
     ),
@@ -6940,7 +7010,7 @@ TOOLS: dict[str, Tool] = {
             "messages; give household_id), ips (each mandate against its accepted IPS), reviews (when each client was last "
             "reviewed and is next due), protection (each household's protection gaps and policies), risk_profiles "
             "(questionnaire results beside what is on file), reconciliation (the book against custodian statements, and "
-            "its breaks), errors (the error register and error account), incidents (the incident register, playbooks, drills and change freezes), audits (audits, inspections, findings and a regulator's actions), regulatory_changes (circulars and changes, read and acted on), net_worth (what each household owns, owes and spends, and on one client its asset mix) exits (clients leaving and estates being "
+            "its breaks), errors (the error register and error account), incidents (the incident register, playbooks, drills and change freezes), audits (audits, inspections, findings and a regulator's actions), pmla_supervision (India: AML training, the independent AML test and escalation rehearsals), regulatory_changes (circulars and changes, read and acted on), net_worth (what each household owns, owes and spends, and on one client its asset mix) exits (clients leaving and estates being "
             "settled), products (the approved product list, and for India PMS and AIF manager diligence) equity_comp (grants and concentrated stock) plan (one client's financial plan; with household_id give tab allocation for the allocation policy against actual) client_file (trusted contacts, estate documents, life events) advice_file (the recommendations advisers made, what became of each, and the implementation rate; for India give tab programs for the program-selection file, or tab illiquid for AIF commitments against the illiquidity budget) plans (the firm's plans of record: coverage, freshness, QC pass rate, scenario depth and each household's state) cash (payments out, RMDs, phasing), trades (the blotter; for India also the transaction register), tax_documents (what a tax year should produce), aml (screening hits and EDD files waiting on a person), consolidation (India: holdings held elsewhere being brought together), consents (the consent registry and disclosures due again; tab requests for the requests for a client's consent to trades), document_matrix (documents and detail each registration needs, by state and custodian), transfers (transfers into the firm and their files), monitoring (transaction monitoring alerts and investigations), money_in (bank links, deposits, holds, returns, standing instructions and the SIP failure queue), account_features (margin, options, checkwriting and senior holds), onboarding_scoreboard (onboarding measured: days to invest, stalls, NPS, rejects, capacity), repapering (bulk repapering campaigns and consent), onboarding_queues (the state of each account, the exception queues and the three clocks), kyc_registry (India: the KYC registry status mix, the re-KYC backlog, on-hold remediation and the identity and bank check queue), analytics (the firm's headline figures), models (the model portfolios: versions, reviews and coverage; tab campaigns for the model-change campaigns), capacity (runs, decisions and hours reclaimed), construction (India: the portfolio construction scoreboard), operations (India: the operations scoreboard), quarter_close (the quarter-end close and its measures), anchor_map (India: each construction rule's source, date and counsel status), agent_history (past agent runs), provenance (the ledger, surveillance flags and agent quality), composites (performance composites), prices (how fresh each price is, price history loaded from files, and for India the exchange, settlement and fund holiday lists), beneficiary_audit (accounts missing beneficiaries), licences (the firm's SEBI licences and consents awaited), corporate_actions (dividends, bonus, rights, buybacks, elections and entitlements), pipeline (prospects and opportunities), tax (the book's tax position, or one client's tax intelligence and wash-sale calendar), estate (one client's estate and succession), family (a family across households), behavioural (one client's behavioural profile), regulatory_countdown (deadlines in law that change what a client should do), workforce (the firm's agents), skills (the firm's own skills), rulebook (the regime's rules as the firm runs them, and the agent controls), book_integration (acquired books), book_batch (one acquired book; give batch_id), canvas (a client's home page as they see it), canvas_retirement (their retirement page), canvas_goals (their goals page), canvas_next_gen (a next-gen member's journey), canvas_questionnaire (their risk questionnaire, to record answers), admin (the firm's settings, users and agents; give tab to open one tab: firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage) or connectors (the firm's connectors and feeds). ips, reviews, protection, risk_profiles, net_worth and "
             "exits, equity_comp, plan, client_file, advice_file, cash, trades, tax_documents, consents, consolidation, kyc_registry, tax, estate, family, behavioural, regulatory_countdown and the canvas views show every client unless given household_id: when the conversation is about one client, look them up "
             "this turn and give it, so the view opens on that client alone. It returns no data and states nothing - answer "
@@ -6953,7 +7023,7 @@ TOOLS: dict[str, Tool] = {
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[
-            ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, errors, incidents, audits, regulatory_changes, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, models, capacity, construction, operations, quarter_close, anchor_map, agent_history, provenance, composites, prices, beneficiary_audit, licences, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
+            ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, errors, incidents, audits, pmla_supervision, regulatory_changes, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, models, capacity, construction, operations, quarter_close, anchor_map, agent_history, provenance, composites, prices, beneficiary_audit, licences, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
             ToolInput("tab", "string", "For admin: the tab to open on - firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage. For advice_file: programs, the program-selection file, or illiquid, AIF commitments against the illiquidity budget (India)", required=False),
             ToolInput("household_id", "uuid", "For client or message_thread, and for kyc_registry, ips, reviews, protection, risk_profiles, net_worth, exits, equity_comp, plan, client_file, advice_file, cash, trades, tax_documents, consents, consolidation, tax, estate, family, behavioural, regulatory_countdown, canvas, canvas_retirement, canvas_goals, canvas_next_gen or canvas_questionnaire to open on one client: the household, as a tool returned it this turn", required=False),
             ToolInput("recommendation_id", "uuid", "For recommendations: the proposal to bring to the top, as read_recommendations returned it this turn", required=False),
@@ -10217,6 +10287,7 @@ OPEN_VIEWS: dict[str, tuple[str, str, set[UserRole]]] = {
     "errors": ("/studio/errors", "Error register", {_PT, _C, _O, _B}),
     "incidents": ("/studio/incidents", "Incidents", {_C, _O, _B}),
     "audits": ("/studio/audits", "Audits and findings", {_C, _O, _B}),
+    "pmla_supervision": ("/studio/pmla-supervision", "AML supervision", {_C, _O, _B}),
     "regulatory_changes": ("/studio/regulatory-changes", "Regulatory changes", {_C, _O, _B}),
     "net_worth": ("/studio/net-worth", "Net worth", {_A, _P, _PT, _C, _O, _B}),
     "exits": ("/studio/exits", "Departures and estates", {_A, _P, _PT, _C, _O, _B}),

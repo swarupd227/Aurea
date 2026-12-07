@@ -44,7 +44,9 @@ OFFICERS = (("registration_number", "SEBI registration number"), ("registration_
             ("iaasb_deposit", "Refundable deposit with IAASB"), ("iaasb_deposit_held_in", "Deposit held in"),
             ("iaasb_deposit_document", "Deposit evidence"),
             # B-399: which Investment Adviser registration the firm holds, for the client-count line.
-            ("ia_registration_type", "Investment Adviser registration (individual or non-individual)"))
+            ("ia_registration_type", "Investment Adviser registration (individual or non-individual)"),
+            # B-573: the reporting entity registration with FIU-IND, as given; nothing is checked with FIU-IND.
+            ("fiu_ind_registration", "FIU-IND registration reference"), ("fiu_ind_registration_document", "FIU-IND registration evidence"))
 OFFICER_KEYS = {k for k, _ in OFFICERS}
 
 
@@ -270,6 +272,9 @@ def prepare_officers(firm: Firm, details: dict | None, reason: str | None) -> di
         adviser_fees.check_deposit_terms({**{k: v for k, v in (((firm.settings or {}).get("sebi_registration")) or {}).items() if k.startswith("iaasb_")}, **given})
     except adviser_fees.FeeTermError as exc:
         raise CalendarError(str(exc))
+    if "fiu_ind_registration" in given and not (given.get("fiu_ind_registration_document")
+                                                or ((firm.settings or {}).get("sebi_registration") or {}).get("fiu_ind_registration_document")):
+        raise CalendarError("Say where the FIU-IND registration is filed (fiu_ind_registration_document): it is recorded from a document.")
     if len((reason or "").strip()) < 4:
         raise CalendarError("Say why it changes, for the audit log.")
     before = ((firm.settings or {}).get("sebi_registration")) or {}

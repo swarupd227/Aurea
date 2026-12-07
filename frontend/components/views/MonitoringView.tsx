@@ -44,7 +44,15 @@ export function MonitoringView() {
                       : i.clock.due ? <span className={`chip ${i.clock.days_left <= 7 ? "text-crit" : "text-warn"}`}>{reviewDay(i.clock.due)} · {i.clock.days_left}d</span>
                       : <span className="chip text-ink-muted">{i.clock.regime ? "suspicion not recorded" : "no clock for this market"}</span>}
                   </td>
-                  <td className="px-4 py-2"><div className="flex flex-wrap gap-1">{i.steps.map((st: any, n: number) => <span key={n} className="chip text-ink-muted">{st.step.replace(/_/g, " ")}</span>)}</div></td>
+                  <td className="px-4 py-2"><div className="flex flex-wrap gap-1">{i.steps.map((st: any, n: number) => <span key={n} className="chip text-ink-muted">{st.step.replace(/_/g, " ")}</span>)}</div>
+                    {i.chronology.length > 0 && (
+                      <table className="mt-2 w-full text-xs" data-testid="investigation-chronology"><tbody className="divide-y divide-border-soft">
+                        {i.chronology.map((f: any, n: number) => (
+                          <tr key={n}><td className="whitespace-nowrap py-1 pr-3 font-mono text-ink-muted">{reviewDay(f.on)}</td><td className="py-1 pr-3 text-ink">{f.fact}</td><td className="py-1 text-ink-muted">{f.source}</td></tr>
+                        ))}
+                      </tbody></table>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

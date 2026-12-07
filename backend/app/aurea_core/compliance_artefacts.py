@@ -150,6 +150,24 @@ async def _regulatory_change(s, firm):
     return await _latest(s, firm, R, R.happened_on, "Change read, assessed or acted on", R.kind.in_(("read", "impact", "procedure")))
 
 
+async def _aml_training(s, firm):
+    from app.models.pmla_supervision import ComplianceTraining as T
+
+    return await _latest(s, firm, T, T.held_on, "AML training recorded", T.subject == "aml")
+
+
+async def _aml_test(s, firm):
+    from app.models.audit_findings import AuditEngagement as A
+
+    return await _latest(s, firm, A, A.opened_on, "Independent AML test opened", A.kind == "aml_test")
+
+
+async def _rehearsal(s, firm):
+    from app.models.pmla_supervision import EscalationRehearsal as R
+
+    return await _latest(s, firm, R, R.held_on, "Escalation rehearsed")
+
+
 SCREENING = Reader("Screening", _screening)
 LEDGER = Reader("Audit ledger", _decision)
 
@@ -168,6 +186,9 @@ READERS: dict[str, Reader] = {
     "in.complaints.register": Reader("Complaints register", _complaint),
     "in.ads.preapproval": Reader("Advertisement approvals", _advertisement),
     "in.separation.group_trail": Reader("Advice and distribution", _separation),
+    "in.pmla.training": Reader("Training register", _aml_training),
+    "in.pmla.independent_test": Reader("Audits and findings", _aml_test),
+    "in.pmla.escalation": Reader("AML supervision", _rehearsal),
     "in.pmla.screening": SCREENING,
     "in.pmla.monitoring": Reader("Transaction monitoring", _monitoring, roles=frozenset({UserRole.COMPLIANCE})),
     "in.records.decision_ledger": LEDGER,

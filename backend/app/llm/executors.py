@@ -60,6 +60,7 @@ from app.llm.india_polish_executors import IndiaPolishExecutors
 from app.llm.fee_terms_executors import FeeTermsExecutors
 from app.llm.fee_review_executors import FeeReviewExecutors
 from app.llm.audit_findings_executors import AuditFindingExecutors
+from app.llm.pmla_supervision_executors import PmlaSupervisionExecutors
 from app.llm.india_gates_executors import IndiaGatesExecutors
 from app.llm.india_batch_b_executors import IndiaBatchBExecutors
 from app.llm.india_batch_a_executors import IndiaBatchAExecutors
@@ -160,7 +161,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors, CategoryCheckExecutors, SecuritiesLoanExecutors, DebtFactsExecutors, PmsTaxDragExecutors, InternationalRoutesExecutors, EtfFactsExecutors, ProductFileExecutors, ComplianceProgramExecutors, AuditFindingExecutors, RegulatoryChangeExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors, CategoryCheckExecutors, SecuritiesLoanExecutors, DebtFactsExecutors, PmsTaxDragExecutors, InternationalRoutesExecutors, EtfFactsExecutors, ProductFileExecutors, ComplianceProgramExecutors, AuditFindingExecutors, PmlaSupervisionExecutors, RegulatoryChangeExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -322,6 +323,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             **self._fee_review_map(),
             # Audits, inspections and findings (B-561): app/llm/audit_findings_executors.py.
             **self._audit_findings_map(),
+            # AML supervision records (B-573): app/llm/pmla_supervision_executors.py.
+            **self._pmla_supervision_map(),
             "read_composites": self.read_composites,
             "read_composite_report": self.read_composite_report,
             "read_firm_definition_check": self.read_firm_definition_check,
@@ -3108,7 +3111,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         return {"investigation_id": _parse_uuid(inputs.get("investigation_id") or "", "investigation_id"), "step": inputs.get("step"),
                 "on": self._exit_day(inputs.get("on"), "on"), "note": inputs.get("note"), "reference": inputs.get("reference"),
                 "attendees": [a for a in (inputs.get("attendees") or "").split(",") if a.strip()], "outcome": inputs.get("outcome"),
-                "minutes": inputs.get("minutes")}
+                "minutes": inputs.get("minutes"), "chronology": inputs.get("chronology")}
 
     async def read_transaction_monitoring(self, inputs: dict[str, Any]) -> dict[str, Any]:
         from app.aurea_core import txn_monitoring
@@ -3180,6 +3183,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                 ("Step", e["step"].replace("_", " ").capitalize()), ("On", firm_time.spoken(r["day"])), ("Reference", e.get("reference")),
                 ("Principal Officer", e.get("principal_officer")), ("Working days since suspicion", timed),
                 ("Forum", ", ".join(e["attendees"]) if e.get("attendees") else None), ("Outcome", e.get("outcome")), ("Minutes", e.get("minutes")),
+                ("Facts chronology", "; ".join(f"{f['on']}: {f['fact']} ({f['source']})" for f in e["chronology"]) if e.get("chronology") else None),
                 ("Note", e["note"])]
 
     def _link_args(self, inputs: dict[str, Any]) -> dict[str, Any]:
@@ -6265,6 +6269,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._estate_nri_preview(tool_key, inputs))
         if tool_key in ("record_audit", "record_audit_step", "record_audit_finding", "record_finding_step", "record_regulator_action"):   # B-561
             return rows(*await self._audit_findings_preview(tool_key, inputs))
+        if tool_key in ("record_compliance_training", "record_escalation_rehearsal", "record_aml_test_plan"):   # B-573
+            return rows(*await self._pmla_supervision_preview(tool_key, inputs))
         if tool_key in ("draw_advice_audit", "record_advice_audit"):
             return rows(*await self._advice_audit_preview(tool_key, inputs))
         if tool_key in ("record_error", "record_error_step", "review_error"):      # B-476

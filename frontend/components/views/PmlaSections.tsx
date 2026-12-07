@@ -102,6 +102,7 @@ export function FiuSection({ fiu }: { fiu: any }) {
         <div className="flex flex-wrap gap-1.5" data-testid="fiu-officers">
           <span className={`chip ${fiu.officers.principal_officer ? "text-ink" : "text-crit"}`}>Principal Officer: {fiu.officers.principal_officer ?? "not recorded"}</span>
           <span className={`chip ${fiu.officers.designated_director ? "text-ink" : "text-warn"}`}>Designated Director: {fiu.officers.designated_director ?? "not recorded"}</span>
+          <span className={`chip ${fiu.registration ? "text-ink" : "text-warn"}`} data-testid="fiu-registration">FIU-IND registration: {fiu.registration ?? "not recorded"}</span>
           {fiu.figures.map((f: any) => <span key={f.key} className="chip text-ink-muted" title={f.source}>{figureLabel(f)} · assumed{f.counsel ? ` · ${f.counsel.label}` : ""}</span>)}
         </div>
       </Card>
@@ -113,7 +114,7 @@ export function FiuSection({ fiu }: { fiu: any }) {
         </div>
         {t.items.length > 0 && (
           <div className="overflow-x-auto"><table className="w-full text-sm" data-testid="fiu-str">
-            <thead><tr className={head}><th className={th}>Household</th><th className={th}>State</th><th className={th}>Suspicion</th><th className={th}>Filed</th><th className={`${th} text-right`}>Working days</th><th className={th}>Principal Officer</th></tr></thead>
+            <thead><tr className={head}><th className={th}>Household</th><th className={th}>State</th><th className={th}>Suspicion</th><th className={th}>Filed</th><th className={`${th} text-right`}>Working days</th><th className={th}>Principal Officer</th><th className={th}>Chronology</th></tr></thead>
             <tbody className="divide-y divide-border-soft">
               {t.items.map((r: any) => {
                 const [label, tone] = STR[r.state] ?? [r.state, "text-ink-muted"];
@@ -125,6 +126,7 @@ export function FiuSection({ fiu }: { fiu: any }) {
                     <td className="px-4 py-2 font-mono text-xs text-ink-muted">{r.reported_on ? `${reviewDay(r.reported_on)} · ${r.reference}` : "—"}</td>
                     <td className="px-4 py-2 text-right font-mono text-xs text-ink">{r.working_days ?? "—"} / {t.line_working_days}</td>
                     <td className="px-4 py-2 text-xs text-ink-muted">{r.principal_officer ?? "not recorded"}</td>
+                    <td className="px-4 py-2"><span className={`chip tabular-nums ${r.facts ? "text-ink-muted" : "text-warn"}`}>{r.facts ? `${r.facts} facts` : "not recorded"}</span></td>
                   </tr>
                 );
               })}

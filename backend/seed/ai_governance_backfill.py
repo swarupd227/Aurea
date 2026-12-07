@@ -502,6 +502,15 @@ _TOOLS = [
      "Records a drill from its record against the playbook version standing that day. Confirm-gated."),
     ("record_change_freeze", "Record Change Freeze (tool)", "tool", "Head of Compliance", "low",
      "Records or withdraws a change-freeze window, which is shown and enforces nothing. Confirm-gated."),
+    # AML supervision records (B-573).
+    ("read_pmla_supervision", "Read AML Supervision (tool)", "tool", "Head of Compliance", "low",
+     "Reads the training register, the independent AML test, escalation rehearsals and the FIU-IND reference. Staff only."),
+    ("record_compliance_training", "Record Training (tool)", "tool", "Head of Compliance", "low",
+     "Records who was trained, on what and when, from the attendance record. Confirm-gated."),
+    ("record_escalation_rehearsal", "Record Escalation Rehearsal (tool)", "tool", "Head of Compliance", "low",
+     "Records a rehearsal of the escalation to the Principal Officer. Opens no report. Confirm-gated."),
+    ("record_aml_test_plan", "Record AML Test Plan (tool)", "tool", "Head of Compliance", "low",
+     "Records the day the firm states for its next independent AML test. Confirm-gated."),
     # The transaction register (B-466).
     ("read_transaction_register", "Read Transaction Register (tool)", "tool", "Head of Operations", "low",
      "Reads recorded submissions to rails and registrars, rejects per hundred by cause and the straight-through rate. Staff only."),

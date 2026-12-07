@@ -196,3 +196,5 @@ from app.models import international_routes  # noqa: F401,E402
 from app.models import etf_facts  # noqa: F401,E402
 # Audits, inspections, findings and a regulator's actions (B-561).
 from app.models import audit_findings  # noqa: F401,E402
+# AML training, escalation rehearsals and the planned independent test (B-573).
+from app.models import pmla_supervision  # noqa: F401,E402

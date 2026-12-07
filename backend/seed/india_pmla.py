@@ -270,7 +270,9 @@ async def redate(s: AsyncSession, firm: Firm, today: date) -> int:
         inv.suspicion_on, inv.reported_on = suspicion, reported
         inv.detected_on = inv.detected_on + shift
         on = {"suspicion_formed": suspicion, "reported": reported}
-        inv.steps = [{**step, "on": (on.get(step["step"]) or date.fromisoformat(step["on"]) + shift).isoformat()} for step in inv.steps]
+        inv.steps = [{**step, "on": (on.get(step["step"]) or date.fromisoformat(step["on"]) + shift).isoformat(),
+                      **({"chronology": [{**f, "on": (date.fromisoformat(f["on"]) + shift).isoformat()} for f in step["chronology"]]}
+                         if step.get("chronology") else {})} for step in inv.steps]
         moved += 1
     owners, _names = await txn_monitoring._households(s, firm.id)
     for t in (await s.execute(select(Transaction).where(Transaction.firm_id == firm.id,

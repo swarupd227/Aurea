@@ -20,6 +20,7 @@ scenarios that need one are not run for that household, and the reason is shown.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import uuid
 from datetime import date, timedelta
@@ -187,6 +188,7 @@ def _view_inv(inv: AmlInvestigation, name: str | None, code: str, today: date) -
             "subject_known": inv.subject_known, "suspicion_on": inv.suspicion_on.isoformat() if inv.suspicion_on else None,
             "reported_on": inv.reported_on.isoformat() if inv.reported_on else None, "report_reference": inv.report_reference,
             "steps": inv.steps or [], "clock": clock(inv, code, today),
+            "chronology": sorted((f for s in inv.steps or [] for f in s.get("chronology") or []), key=lambda f: f["on"]),
             "principal_officer": next((s["principal_officer"] for s in reversed(inv.steps or []) if s.get("principal_officer")), None),
             "exit": next((s for s in reversed(inv.steps or []) if s.get("step") == "exit_decision"), None)}
 
@@ -277,12 +279,45 @@ async def decide_alert(session: AsyncSession, firm_id: uuid.UUID, *, by: str, **
     return await for_firm(session, firm_id)
 
 
-STEPS = ("suspicion_formed", "reported", "no_report", "continuing_review", "exit_decision", "closed")
+STEPS = ("suspicion_formed", "reported", "no_report", "continuing_review", "exit_decision", "closed", "facts")
+# B-573: the steps a determination's facts chronology goes with, or "facts" on its own.
+CHRONOLOGY_STEPS = ("suspicion_formed", "reported", "no_report", "facts")
+
+
+def _chronology(given, today: date) -> list[dict]:
+    """Each fact with the day it happened and where it is shown, in date order."""
+    if given in (None, "", []):
+        return []
+    shape = "The chronology is a list of facts, each {on: YYYY-MM-DD, fact, source}."
+    if isinstance(given, str):
+        try:
+            given = json.loads(given)
+        except ValueError:
+            raise MonitoringError(shape)
+    if not isinstance(given, list) or not all(isinstance(f, dict) for f in given):
+        raise MonitoringError(shape)
+    if len(given) > 40:
+        raise MonitoringError("Record at most 40 facts in one step.")
+    out = []
+    for item in given:
+        try:
+            day = date.fromisoformat(str(item.get("on") or "").strip())
+        except ValueError:
+            raise MonitoringError("Each fact carries the day it happened, YYYY-MM-DD.")
+        if day > today:
+            raise MonitoringError("A fact cannot be dated in the future.")
+        fact, source = str(item.get("fact") or "").strip(), str(item.get("source") or "").strip()
+        if not 8 <= len(fact) <= 500:
+            raise MonitoringError("Each fact says what happened, in 8 to 500 characters.")
+        if not 4 <= len(source) <= 300:
+            raise MonitoringError("Each fact names its source: the statement, record or document that shows it.")
+        out.append({"on": day.isoformat(), "fact": fact, "source": source})
+    return sorted(out, key=lambda f: f["on"])
 
 
 async def prepare_step(session: AsyncSession, firm_id: uuid.UUID, *, investigation_id: uuid.UUID, step: str | None, on: date | None,
                        note: str | None, reference: str | None = None, attendees: list[str] | None = None, outcome: str | None = None,
-                       minutes: str | None = None) -> dict:
+                       minutes: str | None = None, chronology=None) -> dict:
     inv = await session.get(AmlInvestigation, investigation_id)
     if inv is None or inv.firm_id != firm_id:
         raise MonitoringError("Investigation not found.")
@@ -300,6 +335,13 @@ async def prepare_step(session: AsyncSession, firm_id: uuid.UUID, *, investigati
     if inv.status == "closed":
         raise MonitoringError("This investigation is closed.")
     entry = {"step": step, "on": day.isoformat(), "note": text}
+    facts = _chronology(chronology, today)
+    if facts and step not in CHRONOLOGY_STEPS:
+        raise MonitoringError(f"A facts chronology goes with {', '.join(CHRONOLOGY_STEPS)}.")
+    if step == "facts" and not facts:
+        raise MonitoringError("Give the facts of the chronology, each with its day and source.")
+    if facts:
+        entry["chronology"] = facts
     if markets.code(firm.jurisdiction) == "IN" and step in ("suspicion_formed", "reported", "no_report"):
         from app.aurea_core import fiu_reports
 
@@ -341,7 +383,8 @@ async def record_step(session: AsyncSession, firm_id: uuid.UUID, *, by: str, **t
     inv.steps = [*(inv.steps or []), entry]
     await session.flush()
     await ledger.append_entry(session, firm_id=firm_id, event_type="aml_investigation_step", actor=by,
-                              content={"investigation": str(inv.id), "step": entry["step"], "on": entry["on"]})
+                              content={"investigation": str(inv.id), "step": entry["step"], "on": entry["on"],
+                                       **({"facts": len(entry["chronology"])} if entry.get("chronology") else {})})
     return await for_firm(session, firm_id)
 
 

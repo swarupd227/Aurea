@@ -195,6 +195,9 @@ api_router.include_router(incidents_api.router)
 from app.api import audit_findings as audit_findings_api  # noqa: E402
 
 api_router.include_router(audit_findings_api.router)
+from app.api import pmla_supervision as pmla_supervision_api  # noqa: E402
+
+api_router.include_router(pmla_supervision_api.router)
 
 # The regulatory change register (B-560).
 from app.api import regulatory_changes as regulatory_changes_api  # noqa: E402
