@@ -30,7 +30,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 import app.models  # noqa: F401  - registers every table on Base.metadata
 from app.api import transition as route
 from app.aurea_core import consolidation as con
-from app.aurea_core import (firm_time, frictions, held_away, markets, model_governance, risk_profile, scheme_facts, sip,
+from app.aurea_core import (firm_time, frictions, held_away, law_figures, markets, model_governance, risk_profile, scheme_facts, sip,
                             tax_india as ti, transition as tr)
 from app.aurea_core.rebalancing import counted_gain
 from app.core.db import Base
@@ -536,6 +536,10 @@ async def fixture(s) -> None:
     check("a paraplanner reads and does not adopt", (await route.household(home.id, user=users["para"], firm=india, db=s))["can_adopt"], False)
     check("the route is for the same readers, no client", R.CLIENT in tr.READERS, False)
     panes = (FRONTEND / "lib" / "paneViews.ts").read_text(encoding="utf-8")
+    card = (FRONTEND / "app" / "workspace" / "components" / "artifacts" / "TransitionCard.tsx").read_text(encoding="utf-8")
+    check("B-555: the card lists each legal figure by its label, never the raw key, and each has one",
+          ("{f.label}</span>" in card, "f.key.replace" in card, [f["key"] for f in law_figures.cited(tr.LAW_KEYS, date.today()) if not f["label"]]),
+          (True, False, []))
     renderer = (FRONTEND / "app" / "workspace" / "components" / "artifacts" / "ArtifactRenderer.tsx").read_text(encoding="utf-8")
     for key in ("draft_transition_plan", "adopt_transition_plan", "read_transition_plan"):
         check(f"{key} has its card and opens the Consolidation page", (f'case "{key}":' in renderer, f'case "{key}":' in panes), (True, True))

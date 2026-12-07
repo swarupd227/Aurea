@@ -201,7 +201,12 @@ export function TransitionBasis({ plan }: { plan: any }) {
       <span className="chip text-ink-muted">estimate</span>
       <span className="chip text-ink-muted" title={(plan.assumptions ?? []).join("\n")}>{plan.assumptions?.length ?? 0} assumptions</span>
       <span className="chip text-warn" title={(plan.not_modelled ?? []).join("\n")}>{plan.not_modelled?.length ?? 0} not modelled</span>
-      {(plan.law ?? []).map((f: any) => <span key={f.key} className="chip text-ink-muted" title={`${f.label}. ${f.source} (as of ${f.as_of})`}>{f.key.replace(/^in_/, "").replace(/_/g, " ")} · {f.counsel?.label ?? "Not reviewed"}</span>)}
+      {(plan.law ?? []).map((f: any) => (
+        <span key={f.key} className="chip min-w-0 max-w-full text-ink-muted" title={`${f.label}. ${f.source} (as of ${f.as_of})`}>
+          <span className="max-w-[26rem] truncate">{f.label}</span>
+          <span className="shrink-0">· {f.counsel?.label ?? "Not reviewed"}</span>
+        </span>
+      ))}
     </div>
   );
 }

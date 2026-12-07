@@ -191,8 +191,9 @@ function One({ household }: { household: string }) {
 
       <div className="flex flex-wrap gap-1.5" data-testid="consolidation-basis">
         {data.law.map((f: any) => (
-          <span key={f.key} className="chip text-ink-muted" title={`${f.label}. ${f.source} (as of ${f.as_of})`}>
-            {f.key.replace(/^in_/, "").replace(/_/g, " ")} · {f.counsel?.label ?? "Not reviewed"}
+          <span key={f.key} className="chip min-w-0 max-w-full text-ink-muted" title={`${f.label}. ${f.source} (as of ${f.as_of})`}>
+            <span className="max-w-[26rem] truncate">{f.label}</span>
+            <span className="shrink-0">· {f.counsel?.label ?? "Not reviewed"}</span>
           </span>
         ))}
         <span className="chip text-warn" title={data.not_modelled.join("\n")}>{data.not_modelled.length} not modelled</span>

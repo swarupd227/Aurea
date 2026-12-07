@@ -15,6 +15,7 @@ Runs against a throwaway SQLite database.
 from __future__ import annotations
 
 import asyncio
+import pathlib
 import sys
 import uuid
 from datetime import timedelta
@@ -364,6 +365,9 @@ async def unit() -> None:
             r = await ex(R.ADVISER).execute("read_consolidation", {"household_id": str(hh.id)})
             check("the read answers with figures and says it is an estimate", ("folio(s)" in r["message"], "estimates" in r["message"], r["applies"]), (True, True, True))
             check("each law figure carries counsel's state", {f["counsel"]["state"] for f in r["law"]}, {"not_reviewed"})
+            page = (pathlib.Path(__file__).resolve().parents[2] / "frontend/components/views/ConsolidationView.tsx").read_text(encoding="utf-8")
+            check("B-555: each is sent with its label and listed by it, never the raw key",
+                  (all(f["label"] for f in r["law"]), "{f.label}</span>" in page, "f.key.replace" in page), (True, True, False))
             check("with no household it lists them", len((await ex(R.OPERATIONS).execute("read_consolidation", {}))["households"]), 1)
             rows = lambda card: {x["label"]: x["value"] for x in card["rows"]}    # noqa: E731
             counts = (await count(s, ConsolidationFacts), await count(s, ConsolidationDecision), await count(s, ConsolidationItem), await count(s, ConsolidationStep))
