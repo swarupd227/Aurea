@@ -12,15 +12,19 @@ from __future__ import annotations
 import asyncio
 import sys
 
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import app.models  # noqa: F401  - registers every table on Base.metadata
+from app.aurea_core import firm_time
 from app.core.db import Base
 from app.models.engagement import Task
 from app.models.graph import Household
+from app.models.india_batch_c import MfOrderRecord
+from app.models.portfolio import Instrument, Price
+from app.models.tenant import Firm
 from app.tools_live import india_live_proof as proof
-from seed import india_demo
+from seed import india_demo, india_statement_files
 
 PASS, FAIL = [], []
 
@@ -36,6 +40,41 @@ async def counts(session) -> dict[str, int]:
     for t in Base.metadata.sorted_tables:
         out[t.name] = (await session.execute(text(f'select count(*) from "{t.name}"'))).scalar_one()
     return out
+
+
+async def rail_check(session) -> list[tuple[str, str]]:
+    """The harness's own rail-count line, from its group run under its guards: (PASS or FAIL, what was observed)."""
+    lines: list[str] = []
+    P = proof.Proof(session, out=lines.append)
+    remove = proof.install_guards(session)
+    try:
+        await proof.load(P)
+        await proof.g_batch_c(P)
+    finally:
+        remove()
+    return [(line.split()[0], line.rsplit(" | ", 1)[1]) for line in lines if "fund orders carry a rail" in line]
+
+
+async def rail_counts(Session) -> None:
+    """B-533: nine with the demonstration statement file on the firm, four without, and neither number passes for the other."""
+    # Everything here is on one session that is never committed.
+    async with Session() as s:
+        firm = (await s.execute(select(Firm).where(Firm.slug == proof.SLUG))).scalar_one()
+        check("without the demonstration statement file, four", await rail_check(s), [("PASS", "(4, 1, 1)")])
+
+        funds = (await s.execute(select(Instrument).where(Instrument.firm_id == firm.id, Instrument.symbol.in_(
+            (india_statement_files.HDFC, india_statement_files.UTI, india_statement_files.PPFAS))))).scalars().all()
+        for inst in funds:
+            s.add(Price(firm_id=firm.id, instrument_id=inst.id, as_of=firm_time.today(firm), close=80, currency="INR",
+                        source="test", is_real=True))
+        await s.flush()
+        skipped: list[str] = []
+        check("the demonstration file goes on", (await india_statement_files.add(s, firm, skipped), skipped), (6, []))
+        await s.flush()
+        check("with it, nine", await rail_check(s), [("PASS", "(9, 1, 1)")])
+
+        await s.execute(delete(MfOrderRecord).where(MfOrderRecord.recorded_by == india_statement_files.BY))
+        check("the file's five losing their rail fails it", await rail_check(s), [("FAIL", "(4, 1, 1)")])
 
 
 async def main() -> int:
@@ -103,6 +142,9 @@ async def main() -> int:
                 remove()
         async with Session() as s:
             check("the guard tests left the database as it was", await counts(s), before)
+
+        print("\n=== The rail count follows the statement file (B-533) ===")
+        await rail_counts(Session)
 
         print("\n=== The guards' own self-test ===")
         results = await proof.guard_selftest()

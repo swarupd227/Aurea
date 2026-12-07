@@ -359,19 +359,26 @@ async def main() -> int:
             row = await sip_core.record(s, firm, account.id, by="adviser@astra-india.demo", **terms)
             check("it is recorded as simulated, with nothing bought yet", (row.simulated, row.history), (True, []))
             nav = float(next(p.close for p in navs if p.instrument_id == fund_ids["PPFAS-FLEXI-DIRECT"]))
-            check("nothing before its day", await sip_core.run_due(s, firm, today=_date(2030, 1, 4)), {"bought": 0, "missed": 0})
+            # `run_due` runs every SIP at the firm, and the demonstration firm's own SIPs take their day from the day the seed
+            # ran (B-554): some fall due on these dates too. So each check reads what was tried on this SIP, not the firm's count.
+            async def tried(on):
+                before = len(row.history or [])
+                await sip_core.run_due(s, firm, today=on)
+                return [h["status"] for h in row.history[before:]]
+
+            check("nothing before its day", await tried(_date(2030, 1, 4)), [])
             s.add(Price(firm_id=firm.id, instrument_id=fund_ids["PPFAS-FLEXI-DIRECT"], as_of=_date(2030, 1, 4), close=nav, currency="INR",
                         source="amfi", is_real=True))
             await s.flush()
-            check("5 January is a Saturday: nothing on it", await sip_core.run_due(s, firm, today=_date(2030, 1, 5)), {"bought": 0, "missed": 0})
-            check("on the Monday the instalment is bought", await sip_core.run_due(s, firm, today=_date(2030, 1, 7)), {"bought": 1, "missed": 0})
+            check("5 January is a Saturday: nothing on it", await tried(_date(2030, 1, 5)), [])
+            check("on the Monday the instalment is bought", await tried(_date(2030, 1, 7)), ["bought"])
             first = row.history[-1]
             check("in units for the amount at the real NAV, to three decimals",
                   (first["status"], first["units"], first["reaches_market"]), ("bought", float(int(10000 / nav * 1000) / 1000), False))
-            check("once a month", await sip_core.run_due(s, firm, today=_date(2030, 1, 21)), {"bought": 0, "missed": 0})
+            check("once a month", await tried(_date(2030, 1, 21)), [])
             account.cash_balance = 500
             await s.flush()
-            check("short of cash, the month is missed and says so", await sip_core.run_due(s, firm, today=_date(2030, 2, 5)), {"bought": 0, "missed": 1})
+            check("short of cash, the month is missed and says so", await tried(_date(2030, 2, 5)), ["missed"])
             check("with the shortfall", "short of cash" in row.history[-1]["reason"], True)
             ex = ToolExecutors(s, adviser.id, UserRole.ADVISER, firm.id)
             card = await ex.preview_change("record_sip", {"account_id": str(account.id), "instrument": "UTI-NIFTY50-DIRECT", "amount": 5000,
@@ -380,10 +387,12 @@ async def main() -> int:
             check("the Confirm card names the fund, the plan and the registration",
                   (shown.get("Plan"), shown.get("Registration")), ("Direct", "Simulated, demonstration firm"))
             read = await ex.execute("read_sips", {})
-            mine = next(x for x in read["sips"] if x["bought"] == 1)       # the demonstration firm also carries batch A's two SIPs, B-388's three, B-394's and the Mehtas' three
+            mine = next(x for x in read["sips"] if x["id"] == str(row.id))  # the demonstration firm also carries batch A's two SIPs, B-388's three, B-394's and the Mehtas' three
             check("the SIP is read back, with what it bought", (read["active"], mine["bought"], mine["plan"]), (10, 1, "direct"))
             await sip_core.end(s, firm, row.id, by="adviser@astra-india.demo", reason="the client asked to stop")
-            check("ended, nothing more is bought", await sip_core.run_due(s, firm, today=_date(2030, 3, 5)), {"bought": 0, "missed": 0})
+            check("ended, nothing more is bought", await tried(_date(2030, 3, 5)), [])
+            months = [[h["month"] for h in x.history or []] for x in (await s.execute(select(type(row)).where(type(row).firm_id == firm.id))).scalars().all()]
+            check("no SIP at the firm was tried twice in a month, the demonstration's own included", [m for m in months if len(m) != len(set(m))], [])
 
             print("\n=== Row 4: PAN, recorded from a document and shown masked ===")
             rajesh_p = (await s.execute(select(Person).where(Person.full_name == "Rajesh Sharma"))).scalar_one()
