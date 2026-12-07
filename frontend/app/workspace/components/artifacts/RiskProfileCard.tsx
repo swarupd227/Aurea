@@ -102,14 +102,14 @@ export function ProfileRefresh({ refresh }: { refresh: any }) {
       <div className="flex flex-wrap gap-1.5 px-3 py-2">
         {cycle
           ? <>
-              <span className="chip tabular-nums text-ink" data-testid="risk-refresh-cycle" title={cycle.source}>refresh every {cycle.months} months</span>
+              <span className="chip tabular-nums text-ink" data-testid="risk-refresh-cycle">refresh every {cycle.months} months</span>
               <span className={`chip tabular-nums ${counts.overdue ? "text-crit" : "text-ink-muted"}`}>{counts.overdue} past date</span>
               <span className={`chip tabular-nums ${counts.due_soon ? "text-warn" : "text-ink-muted"}`}>{counts.due_soon} due in {refresh.soon_days} days</span>
               <span className="chip tabular-nums text-ink-muted">{counts.current} current</span>
-              <span className="chip text-ink-muted">{cycle.source}</span>
+              <span className="chip min-w-0 max-w-full text-ink-muted" title={cycle.source}><span className="min-w-0 max-w-[26rem] truncate">{cycle.source}</span></span>
             </>
           : <span className="chip text-warn" data-testid="risk-refresh-cycle">refresh cycle not recorded · due dates not assessed</span>}
-        {!!counts.not_taken && <span className="chip tabular-nums text-ink-muted">{counts.not_taken} not taken</span>}
+        {!!counts.not_taken && <span className="chip tabular-nums text-warn">{counts.not_taken} not taken</span>}
       </div>
       {!!due.length && (
         <div className="overflow-x-auto">

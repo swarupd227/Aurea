@@ -38,8 +38,8 @@ export function AuditFindingsView() {
             {data.findings.map((f: any) => (
               <FindingRow key={f.id} f={f} actions={say && f.state !== "closed" ? (
                 <>
-                  <button className="btn-outline text-xs" data-testid="finding-remediate" onClick={() => say(`Record the remediation of ${f.reference}.`)}>Record remediation</button>
-                  {f.can_close && <button className="btn-outline text-xs" data-testid="finding-close" onClick={() => say(`Close finding ${f.reference}.`)}>Close</button>}
+                  <button className="btn-outline text-xs" data-testid="finding-remediate" aria-label={`Record remediation of ${f.reference}`} onClick={() => say(`Record the remediation of ${f.reference}.`)}>Record remediation</button>
+                  {f.can_close && <button className="btn-outline text-xs" data-testid="finding-close" aria-label={`Close ${f.reference}`} onClick={() => say(`Close finding ${f.reference}.`)}>Close</button>}
                 </>
               ) : null} />
             ))}
@@ -59,7 +59,7 @@ export function AuditFindingsView() {
                   <span className="chip tabular-nums text-ink-muted">{s.found_on}</span>
                   {record && (
                     <button className="btn-outline text-xs" data-testid="finding-carry"
-                      onClick={() => record(`Carry the ${SOURCE_TEXT[s.source_kind]} finding "${s.title}" onto the findings register (source ${s.source_kind}, id ${s.source_id}).`)}>
+                      onClick={() => record(`Carry the ${SOURCE_TEXT[s.source_kind] ?? s.source_kind} finding "${s.title}" onto the findings register (source ${s.source_kind}, id ${s.source_id}).`)}>
                       Carry in
                     </button>
                   )}

@@ -1,3 +1,4 @@
+import { who } from "@/lib/format";
 import { reviewDay } from "./ReviewsCard";
 
 const REVIEW_TONE: Record<string, string> = { overdue: "text-crit", due_soon: "text-warn", upcoming: "text-ink-muted", not_set: "text-warn" };
@@ -7,6 +8,7 @@ const SHOWN = 6;
 export function AssociationFigures({ result }: { result: any }) {
   const c = result.counts;
   const none = result.state === "not_assessed";
+  const warn: Record<string, boolean> = { "association-overdue": c?.review_overdue > 0 || c?.review_not_set > 0, "association-unstated": c?.to_read > 0 };
   const tiles: [string, string, string, string][] = [
     ["Active", none ? "not assessed" : String(c.active), none ? "nothing on file" : `${c.paid} paid · ${c.ended} ended`, "association-active"],
     ["Reviews overdue", none ? "not assessed" : String(c.review_overdue), none ? "nothing on file" : `${c.review_not_set} with no review day`, "association-overdue"],
@@ -17,7 +19,7 @@ export function AssociationFigures({ result }: { result: any }) {
       {tiles.map(([label, value, detail, id]) => (
         <div key={label} className="bg-surface px-3 py-2" data-testid={id}>
           <div className="tile-label">{label}</div>
-          <div className={`font-mono text-lg tabular-nums ${none ? "text-warn" : "text-ink"}`}>{value}</div>
+          <div className={`font-mono text-lg tabular-nums ${none || warn[id] ? "text-warn" : "text-ink"}`}>{value}</div>
           <div className="text-[11px] tabular-nums text-ink-muted">{detail}</div>
         </div>
       ))}
@@ -63,7 +65,7 @@ export function AssociationRow({ a, steps = false }: { a: any; steps?: boolean }
                 <td className="py-1 pr-2 text-ink">{s.label}{s.withdraws ? ` ${s.withdraws}` : ""}</td>
                 <td className="py-1 pr-2 tabular-nums text-ink-muted">{reviewDay(s.on)}</td>
                 <td className="py-1 pr-2 text-ink-muted">{s.document}</td>
-                <td className="py-1 text-ink-muted">{s.by}</td>
+                <td className="py-1 text-ink-muted">{who(s.by)}</td>
               </tr>
             ))}
           </tbody>

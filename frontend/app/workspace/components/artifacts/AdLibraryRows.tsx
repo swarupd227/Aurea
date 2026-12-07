@@ -1,4 +1,5 @@
 /** The advertisement library (B-565): an approval's standing, where pieces are recorded as live, and the disclosure blocks. */
+import { who } from "@/lib/format";
 const VALIDITY_TONE: Record<string, string> = { current: "text-ok", due: "text-warn", expired: "text-crit", withdrawn: "text-crit", no_end: "text-ink-muted" };
 const PLACE_TONE: Record<string, string> = {
   matches: "text-ok", not_compared: "text-warn", differs: "text-crit", no_approval: "text-crit", expired: "text-crit", withdrawn: "text-crit", removed: "text-ink-muted",
@@ -12,7 +13,7 @@ export function AdStandingChips({ row }: { row: any }) {
     <>
       {row.promises_return && <span className="chip text-crit">Promises a return</span>}
       {earlier.length > 0 && <span className="chip text-warn" title={earlier.map((b: any) => b.name).join(", ")}>Earlier disclosure</span>}
-      {missing.length > 0 && <span className="chip text-ink-muted" title={missing.map((b: any) => b.name).join(", ")}>{missing.length} block missing</span>}
+      {missing.length > 0 && <span className="chip text-warn" title={missing.map((b: any) => b.name).join(", ")}>{missing.length} {missing.length === 1 ? "block" : "blocks"} missing</span>}
       {v?.external_reference && (
         <span className="chip text-ink-muted" title={[v.external_reference.issued_by, v.external_reference.on].filter(Boolean).join(", ") || undefined}>
           Ref {v.external_reference.reference}
@@ -41,7 +42,7 @@ export function AdLibraryRows({ library }: { library: any }) {
         {library.live_needing_action > 0 && <span className="chip tabular-nums text-crit">{library.live_needing_action} need action</span>}
       </div>
       {(library.places ?? []).map((p: any) => (
-        <div key={`${p.channel}-${p.place}`} className="flex flex-wrap items-center gap-1.5 px-3 py-1.5" data-testid="ad-place" title={`${p.evidence}; ${p.recorded_by}`}>
+        <div key={`${p.channel}-${p.place}`} className="flex flex-wrap items-center gap-1.5 px-3 py-1.5" data-testid="ad-place" title={`${p.evidence}; ${who(p.recorded_by)}`}>
           <span className="mr-auto text-sm text-ink">{p.place}</span>
           <span className="chip text-ink-muted">{p.channel_label}</span>
           {p.title && <span className="chip text-ink-muted" title={p.approval_id}>{p.title}</span>}
@@ -54,7 +55,7 @@ export function AdLibraryRows({ library }: { library: any }) {
         <div key={b.name} className="flex flex-wrap items-center gap-1.5 px-3 py-1.5" data-testid="ad-block" title={b.body}>
           <span className="mr-auto text-sm text-ink">{b.name}</span>
           <span className="chip text-ink-muted" title={b.document}>Disclosure block</span>
-          <span className="chip tabular-nums text-ink-muted" title={`${b.recorded_by}, ${b.on}`}>Version {b.version}</span>
+          <span className="chip tabular-nums text-ink-muted" title={`${who(b.recorded_by)}, ${b.on}`}>Version {b.version}</span>
         </div>
       ))}
     </div>

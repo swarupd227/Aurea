@@ -1,3 +1,5 @@
+import { who } from "@/lib/format";
+
 const STATE: Record<string, [string, string]> = {
   recorded: ["Recorded", "text-ok"],
   review_due: ["Review due", "text-warn"],
@@ -24,7 +26,7 @@ function Row({ r }: { r: any }) {
       </div>
       {r.document && (
         <div className="text-[11px] text-ink-faint">
-          Agreement <span className="font-mono tabular-nums">{r.agreement_on}</span> · {r.document} · {r.recorded_by}
+          Agreement <span className="font-mono tabular-nums">{r.agreement_on}</span> · {r.document} · {who(r.recorded_by)}
         </div>
       )}
       {(r.changes ?? []).length > 0 && (
@@ -37,7 +39,7 @@ function Row({ r }: { r: any }) {
           <summary className="cursor-pointer">History ({r.history.length})</summary>
           {r.history.map((h: any, i: number) => (
             <div key={i}>
-              <span className="font-mono tabular-nums">{h.recorded_on}</span> {h.capacity_name} · agreement {h.agreement_on} · {h.document} · {h.recorded_by}
+              <span className="font-mono tabular-nums">{h.recorded_on}</span> {h.capacity_name} · agreement {h.agreement_on} · {h.document} · {who(h.recorded_by)}
               {h.reason ? ` · ${h.reason}` : ""}
             </div>
           ))}

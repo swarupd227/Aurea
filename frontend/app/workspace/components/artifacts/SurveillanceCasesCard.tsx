@@ -10,23 +10,27 @@ export function SurveillanceCasesCard({ result }: { result: any }) {
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-soft px-3 py-2">
         <div className="text-sm font-medium text-ink">Surveillance cases</div>
         <div className="flex flex-wrap gap-1.5">
-          {result.alerts && <span className="chip">alerts substantiated {pct(result.alerts.substantiation_pct)}</span>}
-          {result.flags && <span className="chip">flags substantiated {pct(result.flags.substantiation_pct)}</span>}
+          {result.alerts && <span className={`chip ${result.alerts.substantiation_pct == null ? "text-warn" : ""}`}>alerts substantiated {pct(result.alerts.substantiation_pct)}</span>}
+          {result.flags && <span className={`chip ${result.flags.substantiation_pct == null ? "text-warn" : ""}`}>flags substantiated {pct(result.flags.substantiation_pct)}</span>}
           <span className={`chip ${q.waiting ? "text-warn" : "text-ink-muted"}`}>{q.waiting} to check</span>
         </div>
       </div>
+      {todo.length === 0 && (
+        <div className="px-3 py-2"><span className="chip text-ink-muted">{result.cases.length ? "no check or outcome waiting" : "no cases"}</span></div>
+      )}
       {todo.length > 0 && (
         <table className="w-full text-xs"><tbody className="divide-y divide-border-soft">
           {todo.slice(0, 6).map((c: any) => (
             <tr key={`${c.kind}:${c.ref}`}>
               <td className="px-3 py-1.5 text-ink">{c.household ?? c.label}</td>
               <td className="px-3 py-1.5 text-ink-muted">{c.household ? c.label : c.kind}</td>
-              <td className="px-3 py-1.5 text-ink-muted">{words(c.outcome)}</td>
+              <td className={`px-3 py-1.5 ${!c.outcome && c.status !== "open" ? "text-warn" : "text-ink-muted"}`}>{!c.outcome && c.status !== "open" ? "outcome not recorded" : words(c.outcome)}</td>
               <td className="px-3 py-1.5">{c.sampled && !c.check ? <span className="chip text-warn">check due</span> : <span className="chip text-ink-muted">{c.status}</span>}</td>
             </tr>
           ))}
         </tbody></table>
       )}
+      {todo.length > 6 && <div className="px-3 py-2"><span className="chip tabular-nums text-ink-muted">+{todo.length - 6} more</span></div>}
     </div>
   );
 }

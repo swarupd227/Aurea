@@ -419,16 +419,19 @@ export function ProvenanceView() {
                             value={resolveNote}
                             onChange={(e) => setResolveNote(e.target.value)}
                           />
-                          <select className="input text-xs" data-testid="surveillance-outcome" value={resolveOutcome} onChange={(e) => setResolveOutcome(e.target.value)}>
+                          <select className="input text-xs" data-testid="surveillance-outcome" aria-label="Outcome" value={resolveOutcome} onChange={(e) => setResolveOutcome(e.target.value)}>
                             <option value="">Outcome not recorded</option>
                             <option value="substantiated">Substantiated</option>
                             <option value="not_substantiated">Not substantiated</option>
                           </select>
+                          {resolveOutcome && resolveNote.trim().length < 15 && (
+                            <span className="chip text-warn self-start text-[11px] tabular-nums">Note {resolveNote.trim().length} of 15 characters</span>
+                          )}
                           <div className="flex gap-2">
                             <button className="btn-primary text-xs py-1 px-2" disabled={flagBusy || resolveNote.trim().length < (resolveOutcome ? 15 : 3)} onClick={() => resolveFlag(f)}>
                               {flagBusy ? "…" : nav.say ? "Ask Astra" : "Mark resolved"}
                             </button>
-                            <button className="btn-ghost text-xs py-1 px-2" onClick={() => { setResolving(null); setResolveNote(""); }}>Cancel</button>
+                            <button className="btn-ghost text-xs py-1 px-2" onClick={() => { setResolving(null); setResolveNote(""); setResolveOutcome(""); }}>Cancel</button>
                           </div>
                         </div>
                       ) : escalating === f.id ? (

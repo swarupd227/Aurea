@@ -126,7 +126,7 @@ export function FiuSection({ fiu }: { fiu: any }) {
                     <td className="px-4 py-2 font-mono text-xs text-ink-muted">{r.reported_on ? `${reviewDay(r.reported_on)} · ${r.reference}` : "—"}</td>
                     <td className="px-4 py-2 text-right font-mono text-xs text-ink">{r.working_days ?? "—"} / {t.line_working_days}</td>
                     <td className="px-4 py-2 text-xs text-ink-muted">{r.principal_officer ?? "not recorded"}</td>
-                    <td className="px-4 py-2"><span className={`chip tabular-nums ${r.facts ? "text-ink-muted" : "text-warn"}`}>{r.facts ? `${r.facts} facts` : "not recorded"}</span></td>
+                    <td className="px-4 py-2"><span className={`chip tabular-nums ${r.facts ? "text-ink-muted" : "text-warn"}`}>{r.facts ? `${r.facts} ${r.facts === 1 ? "fact" : "facts"}` : "not recorded"}</span></td>
                   </tr>
                 );
               })}

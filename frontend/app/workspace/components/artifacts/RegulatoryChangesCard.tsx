@@ -1,3 +1,4 @@
+import { who } from "@/lib/format";
 import { reviewDay } from "./ReviewsCard";
 
 const STATE_TONE: Record<string, string> = {
@@ -23,7 +24,7 @@ export function ChangeFigures({ result }: { result: any }) {
       {tiles.map(([label, value, detail, id]) => (
         <div key={label} className="bg-surface px-3 py-2" data-testid={id}>
           <div className="tile-label">{label}</div>
-          <div className="font-mono text-lg tabular-nums text-ink">{value}</div>
+          <div className={`font-mono text-lg tabular-nums ${value === "not assessed" || (id === "regchange-unread" && c.unread > 0) || (id === "regchange-updated" && c.updates_overdue > 0) ? "text-warn" : "text-ink"}`}>{value}</div>
           <div className="text-[11px] tabular-nums text-ink-muted">{detail}</div>
         </div>
       ))}
@@ -52,7 +53,7 @@ export function ChangeRow({ c, steps = false }: { c: any; steps?: boolean }) {
             effect {reviewDay(c.effective_on)}
           </span>
         )}
-        {c.read_on && <span className="chip tabular-nums text-ink-muted">read {reviewDay(c.read_on)} · {c.read_by}</span>}
+        {c.read_on && <span className="chip tabular-nums text-ink-muted">read {reviewDay(c.read_on)} · {who(c.read_by)}</span>}
         {c.impact && <span className="chip text-ink-muted" title={c.impact.note}>{c.impact.label}</span>}
         {c.update_due_on && (
           <span className={`chip tabular-nums ${c.update_overdue ? "text-crit" : "text-warn"}`} data-testid="regchange-due">
@@ -68,10 +69,13 @@ export function ChangeRow({ c, steps = false }: { c: any; steps?: boolean }) {
           <span key={r.id} className="chip text-ink-muted" title={r.title ?? r.id} data-testid="regchange-rule">rule {r.code}</span>
         ))}
         {c.figures.map((f: any) => (
-          <span key={f.key} className={`chip tabular-nums ${f.read_before_change ? "text-warn" : "text-ink-muted"}`}
+          <span key={f.key} className={`chip min-w-0 max-w-full tabular-nums ${f.read_before_change ? "text-warn" : "text-ink-muted"}`}
             title={`${f.label} · ${f.source}`} data-testid="regchange-figure">
-            {f.key}: as of {reviewDay(f.as_of)}{f.read_before_change ? ", before this change" : ""}
-            {f.counsel ? ` · ${f.counsel.label.toLowerCase()}` : ""}
+            <span className="min-w-0 max-w-[26rem] truncate">{f.label}</span>
+            <span className="shrink-0">
+              · as of {reviewDay(f.as_of)}{f.read_before_change ? ", before this change" : ""}
+              {f.counsel ? ` · ${f.counsel.label.toLowerCase()}` : ""}
+            </span>
           </span>
         ))}
       </div>
@@ -85,7 +89,7 @@ export function ChangeRow({ c, steps = false }: { c: any; steps?: boolean }) {
                 <td className="py-1 pr-2 text-ink-muted">{s.impact ?? s.procedure ?? s.person ?? (s.withdraws ? `step ${s.withdraws}` : "")}</td>
                 <td className="py-1 pr-2 tabular-nums text-ink-muted">{reviewDay(s.on)}</td>
                 <td className="py-1 pr-2 text-ink-muted">{s.document}</td>
-                <td className="py-1 text-ink-muted">{s.by}</td>
+                <td className="py-1 text-ink-muted">{who(s.by)}</td>
               </tr>
             ))}
           </tbody>

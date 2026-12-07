@@ -1,5 +1,6 @@
 "use client";
 
+import { who } from "@/lib/format";
 import { CapacityChips } from "./AdvicePracticeCard";
 
 const STATE_TEXT: Record<string, string> = { open: "Open", awaiting_closure: "Awaiting closure", closed: "Closed" };
@@ -36,7 +37,7 @@ export function FindingRow({ f, actions }: { f: any; actions?: React.ReactNode }
         {f.audit && <span className="chip tabular-nums text-ink-muted">{f.audit}</span>}
         {f.adverse && <span className="chip text-warn">Adverse</span>}
         {remedies.map((s: any) => <span key={s.seq} className="chip text-ink-muted" title={`${s.words} (${s.document})`} data-testid="finding-evidence">evidence {s.on}</span>)}
-        {f.closed_on && <span className="chip text-ok" title={f.closed_by}>closed {f.closed_on}</span>}
+        {f.closed_on && <span className="chip text-ok" title={who(f.closed_by)}>closed {f.closed_on}</span>}
       </div>
     </div>
   );

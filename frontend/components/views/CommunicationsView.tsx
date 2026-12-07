@@ -25,8 +25,8 @@ export function CommunicationsView({ household = null }: { household?: string | 
       <ViewHeader title={household ? `Communications · ${data.household}` : "Communications record"} meta={<>
         <CommsChips result={data} />
         {household && <AllClients href="/studio/communications" />}
-        {canAsk && <button className="chip text-ink hover:bg-border-soft" data-testid="comms-ask-record" onClick={record}>Record advice</button>}
-        {canAsk && !household && <button className="chip text-ink hover:bg-border-soft" data-testid="comms-ask-attest" onClick={() => nav.say?.("I want to attest my communications.")}>Attest</button>}
+        {canAsk && <button className="btn-outline text-xs" data-testid="comms-ask-record" onClick={record}>Record advice</button>}
+        {canAsk && !household && <button className="btn-outline text-xs" data-testid="comms-ask-attest" onClick={() => nav.say?.("I want to attest my communications.")}>Attest</button>}
       </>} />
       <Card className="mb-4 overflow-hidden p-0"><CommsFigures result={data} /></Card>
       {data.people.length > 0 && <Card className="mb-4 overflow-hidden p-0"><CommsPeople people={data.people} /></Card>}

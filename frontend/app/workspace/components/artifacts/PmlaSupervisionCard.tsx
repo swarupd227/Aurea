@@ -10,7 +10,7 @@ export function SupervisionChips({ s }: { s: any }) {
   const last = s.rehearsals?.[0];
   return (
     <div className="flex flex-wrap gap-1.5" data-testid="pmla-chips">
-      <span className={`chip tabular-nums ${c.aml_not_recorded ? "text-warn" : "text-ok"}`}>
+      <span className={`chip tabular-nums ${!c.people || c.aml_not_recorded ? "text-warn" : "text-ok"}`}>
         {c.people ? `AML training ${c.aml_recorded} of ${c.people}` : "AML training not assessed"}
       </span>
       {c.aml_overdue > 0 && <span className="chip tabular-nums text-crit">{c.aml_overdue} past due day</span>}

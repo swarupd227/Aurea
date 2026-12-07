@@ -1,3 +1,4 @@
+import { who } from "@/lib/format";
 import { RetentionChip } from "./AdvicePracticeCard";
 import { reviewDay } from "./ReviewsCard";
 
@@ -21,7 +22,7 @@ export function CommsFigures({ result }: { result: any }) {
       {tiles.map(([label, value, detail, id]) => (
         <div key={label} className="bg-surface px-3 py-2" data-testid={id}>
           <div className="tile-label">{label}</div>
-          <div className={`font-mono text-lg tabular-nums ${value === "not assessed" ? "text-warn" : "text-ink"}`}>{value}</div>
+          <div className={`font-mono text-lg tabular-nums ${value === "not assessed" || (id === "comms-overdue" && c.overdue > 0) || (id === "comms-never" && c.never_attested > 0) ? "text-warn" : "text-ink"}`}>{value}</div>
           <div className="text-[11px] tabular-nums text-ink-muted">{detail}</div>
         </div>
       ))}
@@ -42,7 +43,7 @@ export function CommsRecordRow({ r }: { r: any }) {
       </div>
       <div className={`break-words text-xs ${r.set_aside ? "text-ink-muted line-through" : "text-ink"}`}>{r.advised}</div>
       <div className="flex flex-wrap gap-1.5">
-        <span className="chip text-ink-muted">{r.given_by}</span>
+        <span className="chip text-ink-muted">{who(r.given_by)}</span>
         <span className="chip text-ink-muted" data-testid="comms-stored">{r.stored_form_label}: {r.stored_at}</span>
         <span className={`chip ${r.on_advice_file ? "text-ok" : "text-ink-muted"}`}>{r.on_advice_file ? "on advice file" : "not on advice file"}</span>
         {r.keep_until && <span className="chip tabular-nums text-ink-muted" data-testid="comms-keep">keep to {reviewDay(r.keep_until)}</span>}
@@ -55,6 +56,7 @@ export function CommsPeople({ people }: { people: any[] }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-xs" data-testid="comms-people">
+        <thead><tr className="text-left text-[10px] uppercase tracking-wide text-ink-muted"><th className="px-3 py-1.5 font-medium">Person</th><th className="px-3 py-1.5 font-medium">Advice outside Astra</th><th className="px-3 py-1.5 font-medium">Last attestation</th><th className="px-3 py-1.5 font-medium text-right">Next</th></tr></thead>
         <tbody className="divide-y divide-border-soft">
           {people.map((p) => (
             <tr key={p.user_id}>
@@ -62,7 +64,7 @@ export function CommsPeople({ people }: { people: any[] }) {
               <td className="px-3 py-1.5 font-mono tabular-nums text-ink-muted">{p.records} on record</td>
               <td className={`px-3 py-1.5 ${p.answer === "not_all" ? "text-warn" : "text-ink-muted"}`}>
                 {p.answer_label}{p.attested_to ? ` · to ${reviewDay(p.attested_to)}` : ""}
-                {p.gaps.length > 0 && <span className="ml-1.5 chip text-warn">{p.gaps.length} gap</span>}
+                {p.gaps.length > 0 && <span className="ml-1.5 chip text-warn">{p.gaps.length} {p.gaps.length === 1 ? "gap" : "gaps"}</span>}
               </td>
               <td className={`px-3 py-1.5 text-right tabular-nums whitespace-nowrap ${DUE_TONE[p.state]}`}>
                 {p.due_on ? `${p.state === "overdue" ? "overdue" : "due"} ${reviewDay(p.due_on)}` : "no due day"}
@@ -79,6 +81,7 @@ export function CommsAttestations({ rows }: { rows: any[] }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-xs" data-testid="comms-attestations">
+        <thead><tr className="text-left text-[10px] uppercase tracking-wide text-ink-muted"><th className="px-3 py-1.5 font-medium">Attestation</th><th className="px-3 py-1.5 font-medium">Person</th><th className="px-3 py-1.5 font-medium">Period</th><th className="px-3 py-1.5 font-medium">Answer</th><th className="px-3 py-1.5 font-medium text-right">Retention</th></tr></thead>
         <tbody className="divide-y divide-border-soft">
           {rows.map((a) => (
             <tr key={a.reference} className={a.set_aside ? "line-through" : ""} title={a.exceptions ?? a.set_aside?.reason ?? undefined}>

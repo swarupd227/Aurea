@@ -1,5 +1,6 @@
 "use client";
 
+import { who } from "@/lib/format";
 import { Card, Empty, ErrorState, SkeletonList } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
@@ -26,9 +27,10 @@ export function SurveillanceCasesView() {
   return (
     <div className="view-container">
       <ViewHeader title="Surveillance cases" meta={<span className="chip text-ink-muted">1 in {q.one_in} checked</span>} />
-      <div className="mb-4 grid grid-cols-2 gap-3 cq-sm:grid-cols-4" data-testid="surveillance-cases-summary">
+      <div className="mb-4 grid grid-cols-2 gap-3 cq-sm:grid-cols-3 cq-lg:grid-cols-5" data-testid="surveillance-cases-summary">
         {tiles.map(([label, n]) => (
-          <Card key={label}><div className="tile-label">{label}</div><div className="font-mono text-xl text-ink">{n}</div></Card>
+          <Card key={label}><div className="tile-label">{label}</div>
+            <div className={`font-mono text-xl tabular-nums ${n === "Not assessed" || n === "None checked" || ((label === "Outcome not recorded" || label === "Checks waiting") && Number(n) > 0) ? "text-warn" : "text-ink"}`}>{n}</div></Card>
         ))}
       </div>
       <Card className="mb-4 overflow-hidden p-0">
@@ -63,7 +65,7 @@ export function SurveillanceCasesView() {
                   <td className="px-4 py-2"><div className="text-ink">{c.household ?? c.label}</div><div className="text-xs text-ink-muted">{c.household ? c.label : `${c.severity ?? ""} ${c.kind}`}</div></td>
                   <td className="px-4 py-2 font-mono text-xs text-ink-muted">{c.raised_on ? reviewDay(c.raised_on) : "—"}</td>
                   <td className="px-4 py-2"><span className={`chip ${c.status === "open" ? "text-warn" : "text-ink-muted"}`}>{c.status}</span></td>
-                  <td className="px-4 py-2"><span className={`chip ${c.outcome === "substantiated" ? "text-crit" : "text-ink-muted"}`}>{c.status === "open" && !c.outcome ? "—" : words(c.outcome)}</span></td>
+                  <td className="px-4 py-2"><span className={`chip ${c.outcome === "substantiated" ? "text-crit" : !c.outcome && c.status !== "open" ? "text-warn" : "text-ink-muted"}`}>{c.status === "open" && !c.outcome ? "—" : words(c.outcome)}</span></td>
                   <td className="px-4 py-2">
                     {c.check ? <span className="chip text-ok">{c.check}</span>
                       : c.sampled ? <span className="chip text-warn">due</span>
@@ -84,8 +86,8 @@ export function SurveillanceCasesView() {
               <tr key={s.key}>
                 <td className="px-4 py-2 text-ink">{s.label}</td>
                 <td className="px-4 py-2"><div className="flex flex-wrap gap-1">{s.values.map((v: any) => <span key={v.key} className="chip font-mono text-[11px]" title={v.label}>{words(v.key)} {v.value}</span>)}</div></td>
-                <td className="px-4 py-2 text-xs text-ink-muted">{s.version ? `v${s.version} · ${s.approved_by} · ${reviewDay(s.approved_on)}` : s.basis}</td>
-                <td className="px-4 py-2">{s.waiting ? <span className="chip text-warn">{Object.entries(s.waiting.changed).map(([k, v]: any) => `${words(k)} ${v[0]} → ${v[1]}`).join(", ")} · {s.waiting.proposed_by}</span> : <span className="text-xs text-ink-muted">—</span>}</td>
+                <td className="px-4 py-2 text-xs text-ink-muted">{s.version ? `v${s.version} · ${who(s.approved_by)} · ${reviewDay(s.approved_on)}` : s.basis}</td>
+                <td className="px-4 py-2">{s.waiting ? <span className="chip text-warn">{Object.entries(s.waiting.changed).map(([k, v]: any) => `${words(k)} ${v[0]} → ${v[1]}`).join(", ")} · {who(s.waiting.proposed_by)}</span> : <span className="text-xs text-ink-muted">—</span>}</td>
               </tr>
             ))}
           </tbody>
