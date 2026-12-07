@@ -396,6 +396,7 @@ export function artifactCard(artifact: Artifact) {
       case "read_risk_profiles":
         if (!Array.isArray(artifact.result?.households) && !Array.isArray(artifact.result?.mandates)) return null;
         return <RiskProfileCard result={artifact.result as any} />;
+      case "set_risk_profile_refresh":
       case "decide_risk_profile":
         if (typeof artifact.result?.decision !== "string") return null;
         return <RiskProfileCard result={artifact.result as any} />;

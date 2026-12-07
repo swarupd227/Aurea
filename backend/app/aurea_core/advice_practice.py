@@ -25,7 +25,7 @@ from typing import Any
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import consents, firm_time, law_figures, licences, pre_advice
+from app.aurea_core import consents, firm_time, law_figures, licences, pre_advice, profile_refresh
 from app.models.advice_audit import AdviceAudit, AdviceAuditResult
 from app.models.advice_file import AdviceOutcome, AdviceRecommendation
 from app.models.consent_registry import ConsentRecord
@@ -243,7 +243,9 @@ async def _checks(session: AsyncSession, firm: Firm, rec: AdviceRecommendation, 
     if rec.household_id not in gates:
         gates[rec.household_id] = await pre_advice.held_view(session, firm, rec.household_id)
     gate = gates[rec.household_id]
-    return {"risk_profile": ("not_kept" if not basis else "not_on_file" if basis["status"] != "on_file" else basis["indicated"]),
+    refresh = profile_refresh.at_advice(firm, basis, rec.recommended_on)
+    return {**({"risk_refresh": refresh} if refresh else {}),
+            "risk_profile": ("not_kept" if not basis else "not_on_file" if basis["status"] != "on_file" else basis["indicated"]),
             "consented_when_advised": bool(basis and basis.get("consent")),
             "alternatives": len(rec.alternatives or []),
             "decision": last.status if last else None, "evidence_kind": last.evidence_kind if last else None,

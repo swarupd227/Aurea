@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_firm
-from app.aurea_core import risk_profile
+from app.aurea_core import profile_refresh, risk_profile
 from app.core.db import get_db
 from app.core.security import UserRole, require_roles
 from app.models.identity import User
@@ -32,7 +32,8 @@ class DecisionIn(BaseModel):
 
 @router.get("")
 async def read(user: User = ReaderDep, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
-    return {**await risk_profile.for_firm(db, firm.id), "can_decide": user.role == UserRole.ADVISER}
+    return {**await risk_profile.for_firm(db, firm.id), "refresh": await profile_refresh.view(db, firm),
+            "can_decide": user.role == UserRole.ADVISER}
 
 
 @router.get("/households/{household_id}")
@@ -41,7 +42,7 @@ async def read_household(household_id: uuid.UUID, user: User = ReaderDep, firm: 
     view = await risk_profile.with_need(db, household_id, firm_id=firm.id)
     if view is None:
         raise HTTPException(status_code=404, detail="Household not found.")
-    return {**view, "can_decide": user.role == UserRole.ADVISER}
+    return {**view, "refresh": await profile_refresh.view(db, firm, household_id), "can_decide": user.role == UserRole.ADVISER}
 
 
 @router.post("/mandates/{mandate_id}/decide")
