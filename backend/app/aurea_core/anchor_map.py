@@ -223,11 +223,12 @@ ANCHORS: tuple[Anchor, ...] = (
     Anchor("ia_program", "Investment Adviser compliance program: audit, records, registration", (
         _r("in_ia_record_retention_years", "How long advice records are kept", "Advice records"),
         _r("in_ia_individual_client_limit", "Individual adviser: client count before non-individual registration", "Advice practice"),
+        _r("in_ia_individual_fee_limit", "Individual adviser: fees in a year before non-individual registration", "Advice practice"),
         _r("in_nism_validity_years", "NISM certificate validity (shown, not used: an expiry is read from the certificate)", "Adviser certificates"),
     ), (
         Unread("Annual compliance audit and IAASB reporting, in the Regulations' own text", "Each is a filing a person records with its reference, on the day the calendar names from the master circular"),
         Unread("IAASB administration: registration data and the deposit required", "Both are recorded as the firm states them; the deposit required is not worked out"),
-        Unread("Corporatisation threshold on fees received in a year", "Only the client count is read; fees are not counted against a line"),
+        Unread("Corporatisation thresholds, in the Regulations' own text", "Both lines are assumed figures; the fees counted are what was billed here, not what was received"),
         Unread("Which calls, chats and messages are records to be kept", "Messages sent through Astra are kept; calls and personal chats are not captured"),
     )),
     Anchor("advertising", "Advertisement code and association with unregistered content creators", (
@@ -260,8 +261,8 @@ ANCHORS: tuple[Anchor, ...] = (
         Unread("Independent testing of the AML programme and training: how often", "No legal period is held"),
     )),
     Anchor("enforcement", "SEBI enforcement and insider trading rules", (), (
-        Unread("Adjudication, penalties, suspension, cancellation and debarment", "No rule is held; nothing reads them"),
-        Unread("Settlement proceedings regulations", "No rule is held; nothing reads them"),
+        Unread("Adjudication, penalties, suspension, cancellation and debarment", "No rule is held; an order the firm received is kept as a person recorded it"),
+        Unread("Settlement proceedings regulations", "No rule is held; an order the firm received is kept as a person recorded it"),
         Unread("Published enforcement orders", "No feed is held and nothing is searched"),
         Unread("Insider trading (PIT) Regulations, where insiders are clients or unpublished price-sensitive information is handled",
                "No rule is applied: there is no restricted list, pre-clearance or staff trading declaration"),

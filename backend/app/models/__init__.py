@@ -193,3 +193,5 @@ from app.models import pms_tax_drag  # noqa: F401,E402
 from app.models import international_routes  # noqa: F401,E402
 # An ETF's or index fund's recorded vehicle, spread, premium or discount and traded value (B-542).
 from app.models import etf_facts  # noqa: F401,E402
+# Audits, inspections, findings and a regulator's actions (B-561).
+from app.models import audit_findings  # noqa: F401,E402

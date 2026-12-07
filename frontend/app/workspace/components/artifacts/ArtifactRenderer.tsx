@@ -71,6 +71,7 @@ import { ConsolidationCard } from "./ConsolidationCard";
 import { TransitionCard } from "./TransitionCard";
 import { AdvertisingCard, ComplaintsCard } from "./ComplaintsCard";
 import { ErrorRegisterCard } from "./ErrorRegisterCard";
+import { AuditFindingsCard } from "./AuditFindingsCard";
 import { IncidentsCard } from "./IncidentsCard";
 import { TransactionRegisterCard } from "./TransactionRegisterCard";
 import { KycCard, TaxRecordsCard } from "./IndiaKycCard";
@@ -1032,6 +1033,14 @@ export function artifactCard(artifact: Artifact) {
       case "record_change_freeze":
         if (!Array.isArray(artifact.result?.incidents) || !artifact.result?.clocks) return null;
         return <IncidentsCard result={artifact.result as any} />;
+      case "read_audit_findings":
+      case "record_audit":
+      case "record_audit_step":
+      case "record_audit_finding":
+      case "record_finding_step":
+      case "record_regulator_action":
+        if (!Array.isArray(artifact.result?.findings)) return null;
+        return <AuditFindingsCard result={artifact.result as any} />;
       case "read_errors":
       case "record_error":
       case "record_error_step":

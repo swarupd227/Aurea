@@ -3076,6 +3076,119 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.COMPLIANCE},
     ),
 
+    # B-561: audits, inspections, findings and a regulator's actions (aurea_core/audit_findings.py). Staff only.
+    "read_audit_findings": Tool(
+        key="read_audit_findings",
+        name="Read Audits and Findings",
+        speaking_agent="astra",
+        description="India: the audit and findings register, from what people recorded: each audit or inspection with its period, the sample frame its letter names, requests still unanswered and, for the annual audit, whether its two calendar filings are recorded; each finding with its owner, due day, remediation evidence and state (open, awaiting a second person's closure, closed; overdue from the firm's day); a regulator's observations, penalties and settlements; what the advice sample, fee recalculation or a regulator action found that is not yet carried in (with source_kind and source_id for record_audit_finding); and the adviser's client count and fee total against the registration lines (assumed figures, not reviewed). Compliance, a branch leader, operations and an administrator read all of it; anyone else gets only the findings they own. Give reference for one finding (FND-) or one audit (AUD-). No finding on file does not mean there is none: never say the firm or a file complies. To show it beside the conversation call open_view with view audits.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("reference", "string", "One finding (FND-YYYY-NNNN) or audit (AUD-YYYY-NNNN)", required=False)],
+        output=ToolOutput("object", "Audits, findings, regulator actions and what is not carried in"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.RESEARCH_CIO, UserRole.COMPLIANCE, UserRole.BRANCH_LEADER, UserRole.OPERATIONS, UserRole.ADMIN},
+    ),
+    "record_audit": Tool(
+        key="record_audit",
+        name="Record Audit or Inspection",
+        speaking_agent="astra",
+        description="India: records an audit or inspection from its engagement letter or notice: kind (annual_audit, internal_review, aml_test, iaasb, sebi, amc, exchange, other), by_whom, period_from and period_to, the sample_frame the letter names (a list of {area, note}; areas agreements, risk_profiles, suitability, fees, consents, complaints, advertisements, segregation, certifications, aml, other) and the document. Never add an area the user or the letter did not name. Compliance only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this audit or inspection?",
+        inputs=[
+            ToolInput("kind", "string", "annual_audit, internal_review, aml_test, iaasb, sebi, amc, exchange or other", required=True),
+            ToolInput("by_whom", "string", "The auditor or inspecting body", required=True),
+            ToolInput("period_from", "string", "First day of the period covered, YYYY-MM-DD", required=True),
+            ToolInput("period_to", "string", "Last day of the period covered, YYYY-MM-DD", required=True),
+            ToolInput("document", "string", "The engagement letter or notice", required=True),
+            ToolInput("sample_frame", "list[object]", "Each {area, note}, as the letter names them", required=False),
+            ToolInput("opened_on", "string", "The day it opened, YYYY-MM-DD; today unless given", required=False),
+            ToolInput("auditor_membership", "string", "The auditor's membership number as the letter states it", required=False),
+        ],
+        output=ToolOutput("object", "The register after recording"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+    "record_audit_step": Tool(
+        key="record_audit_step",
+        name="Record Audit Step",
+        speaking_agent="astra",
+        description="India: records a dated step of an audit or inspection: audit (AUD- reference), kind (request with an optional due_on, response with answers giving the request's step number, report, concluded), note of what was asked, sent or reported, and the document. Added and never edited; concluding closes no finding. Compliance only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this audit step?",
+        inputs=[
+            ToolInput("audit", "string", "The audit's AUD- reference", required=True),
+            ToolInput("kind", "string", "request, response, report or concluded", required=True),
+            ToolInput("note", "string", "What was asked, sent, reported or concluded", required=True),
+            ToolInput("document", "string", "The letter, mail or report", required=True),
+            ToolInput("happened_on", "string", "The day, YYYY-MM-DD; today unless given", required=False),
+            ToolInput("due_on", "string", "For a request: the day its letter asks for an answer", required=False),
+            ToolInput("answers", "number", "For a response: the request's step number", required=False),
+        ],
+        output=ToolOutput("object", "The register after recording"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+    "record_audit_finding": Tool(
+        key="record_audit_finding",
+        name="Record Audit Finding",
+        speaking_agent="astra",
+        description="India: puts a finding on the register with an owner (a colleague's name) and a due day, both from the user, never suggested; it adds a task for the owner and blocks nothing. To carry in what a record here found give source_kind (advice_audit, fee_review, regulator_action) and source_id from read_audit_findings: its title, words and document are taken from that record. Otherwise give title, words and document (source_kind audit, or aml_test), and audit (AUD- reference) where it came out of one. adverse only as the report states it. Compliance only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this finding?",
+        inputs=[
+            ToolInput("owner", "string", "The colleague who owns it, by name", required=True),
+            ToolInput("due_on", "string", "The day it is due to be put right, YYYY-MM-DD", required=True),
+            ToolInput("title", "string", "A short title", required=False),
+            ToolInput("words", "string", "What was found", required=False),
+            ToolInput("document", "string", "The report, letter or file note", required=False),
+            ToolInput("source_kind", "string", "audit, aml_test, advice_audit, fee_review or regulator_action", required=False),
+            ToolInput("source_id", "string", "For a carried-in finding, from read_audit_findings", required=False),
+            ToolInput("audit", "string", "The audit's AUD- reference", required=False),
+            ToolInput("found_on", "string", "The day it was found, YYYY-MM-DD", required=False),
+            ToolInput("adverse", "string", "yes or no, only as the report states", required=False),
+        ],
+        output=ToolOutput("object", "The register after recording"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+    "record_finding_step": Tool(
+        key="record_finding_step",
+        name="Record Finding Step",
+        speaking_agent="astra",
+        description="India: records what happened on a finding: finding (FND- reference), kind (remediation with its evidence in document; reassigned with owner; due_changed with due_on; closed; reopened) and note. The owner, compliance or a branch leader records remediation; only compliance or a branch leader changes the owner or due day, closes or reopens, and whoever closes is not the owner and recorded none of the remediation. Nothing closes without remediation evidence.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this on the finding?",
+        inputs=[
+            ToolInput("finding", "string", "The FND- reference", required=True),
+            ToolInput("kind", "string", "remediation, reassigned, due_changed, closed or reopened", required=True),
+            ToolInput("note", "string", "What was done or checked, or why it changes", required=True),
+            ToolInput("document", "string", "The evidence and where it is filed; required for remediation", required=False),
+            ToolInput("happened_on", "string", "The day, YYYY-MM-DD; today unless given", required=False),
+            ToolInput("owner", "string", "For reassigned: the new owner by name", required=False),
+            ToolInput("due_on", "string", "For due_changed: the new due day", required=False),
+        ],
+        output=ToolOutput("object", "The register after recording"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.RESEARCH_CIO, UserRole.COMPLIANCE, UserRole.BRANCH_LEADER, UserRole.OPERATIONS},
+    ),
+    "record_regulator_action": Tool(
+        key="record_regulator_action",
+        name="Record Regulator Action",
+        speaking_agent="astra",
+        description="India: records what a regulator or supervisory body sent: kind (observation, warning_letter, penalty, settlement, suspension, cancellation, debarment, other), authority, the order's or letter's own number, its date, note of what it says, the document, and amount only where a penalty or settlement states one. To give an observation an owner and a day, carry it in with record_audit_finding. Compliance only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this regulator action?",
+        inputs=[
+            ToolInput("kind", "string", "observation, warning_letter, penalty, settlement, suspension, cancellation, debarment or other", required=True),
+            ToolInput("authority", "string", "Who sent it", required=True),
+            ToolInput("reference", "string", "The order's or letter's number", required=True),
+            ToolInput("dated_on", "string", "Its date, YYYY-MM-DD", required=True),
+            ToolInput("note", "string", "What it says", required=True),
+            ToolInput("document", "string", "Where it is filed", required=True),
+            ToolInput("amount", "number", "A penalty or settlement amount, as stated", required=False),
+            ToolInput("audit", "string", "The inspection's AUD- reference", required=False),
+        ],
+        output=ToolOutput("object", "The register after recording"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+
     # B-391: India's agreements, disclosures and the NRI checklist. The fund-house acceptance list, one household's
     # agreement file, and records a person makes from documents. Staff only.
     "read_fund_acceptance": Tool(
@@ -6748,7 +6861,7 @@ TOOLS: dict[str, Tool] = {
             "messages; give household_id), ips (each mandate against its accepted IPS), reviews (when each client was last "
             "reviewed and is next due), protection (each household's protection gaps and policies), risk_profiles "
             "(questionnaire results beside what is on file), reconciliation (the book against custodian statements, and "
-            "its breaks), errors (the error register and error account), incidents (the incident register, playbooks, drills and change freezes), net_worth (what each household owns, owes and spends, and on one client its asset mix) exits (clients leaving and estates being "
+            "its breaks), errors (the error register and error account), incidents (the incident register, playbooks, drills and change freezes), audits (audits, inspections, findings and a regulator's actions), net_worth (what each household owns, owes and spends, and on one client its asset mix) exits (clients leaving and estates being "
             "settled), products (the approved product list, and for India PMS and AIF manager diligence) equity_comp (grants and concentrated stock) plan (one client's financial plan; with household_id give tab allocation for the allocation policy against actual) client_file (trusted contacts, estate documents, life events) advice_file (the recommendations advisers made, what became of each, and the implementation rate; for India give tab programs for the program-selection file, or tab illiquid for AIF commitments against the illiquidity budget) plans (the firm's plans of record: coverage, freshness, QC pass rate, scenario depth and each household's state) cash (payments out, RMDs, phasing), trades (the blotter; for India also the transaction register), tax_documents (what a tax year should produce), aml (screening hits and EDD files waiting on a person), consolidation (India: holdings held elsewhere being brought together), consents (the consent registry and disclosures due again; tab requests for the requests for a client's consent to trades), document_matrix (documents and detail each registration needs, by state and custodian), transfers (transfers into the firm and their files), monitoring (transaction monitoring alerts and investigations), money_in (bank links, deposits, holds, returns, standing instructions and the SIP failure queue), account_features (margin, options, checkwriting and senior holds), onboarding_scoreboard (onboarding measured: days to invest, stalls, NPS, rejects, capacity), repapering (bulk repapering campaigns and consent), onboarding_queues (the state of each account, the exception queues and the three clocks), kyc_registry (India: the KYC registry status mix, the re-KYC backlog, on-hold remediation and the identity and bank check queue), analytics (the firm's headline figures), models (the model portfolios: versions, reviews and coverage; tab campaigns for the model-change campaigns), capacity (runs, decisions and hours reclaimed), construction (India: the portfolio construction scoreboard), operations (India: the operations scoreboard), quarter_close (the quarter-end close and its measures), anchor_map (India: each construction rule's source, date and counsel status), agent_history (past agent runs), provenance (the ledger, surveillance flags and agent quality), composites (performance composites), prices (how fresh each price is, price history loaded from files, and for India the exchange, settlement and fund holiday lists), beneficiary_audit (accounts missing beneficiaries), licences (the firm's SEBI licences and consents awaited), corporate_actions (dividends, bonus, rights, buybacks, elections and entitlements), pipeline (prospects and opportunities), tax (the book's tax position, or one client's tax intelligence and wash-sale calendar), estate (one client's estate and succession), family (a family across households), behavioural (one client's behavioural profile), regulatory_countdown (deadlines in law that change what a client should do), workforce (the firm's agents), skills (the firm's own skills), rulebook (the regime's rules as the firm runs them, and the agent controls), book_integration (acquired books), book_batch (one acquired book; give batch_id), canvas (a client's home page as they see it), canvas_retirement (their retirement page), canvas_goals (their goals page), canvas_next_gen (a next-gen member's journey), canvas_questionnaire (their risk questionnaire, to record answers), admin (the firm's settings, users and agents; give tab to open one tab: firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage) or connectors (the firm's connectors and feeds). ips, reviews, protection, risk_profiles, net_worth and "
             "exits, equity_comp, plan, client_file, advice_file, cash, trades, tax_documents, consents, consolidation, kyc_registry, tax, estate, family, behavioural, regulatory_countdown and the canvas views show every client unless given household_id: when the conversation is about one client, look them up "
             "this turn and give it, so the view opens on that client alone. It returns no data and states nothing - answer "
@@ -6761,7 +6874,7 @@ TOOLS: dict[str, Tool] = {
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[
-            ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, errors, incidents, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, models, capacity, construction, operations, quarter_close, anchor_map, agent_history, provenance, composites, prices, beneficiary_audit, licences, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
+            ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, errors, incidents, audits, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, models, capacity, construction, operations, quarter_close, anchor_map, agent_history, provenance, composites, prices, beneficiary_audit, licences, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
             ToolInput("tab", "string", "For admin: the tab to open on - firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage. For advice_file: programs, the program-selection file, or illiquid, AIF commitments against the illiquidity budget (India)", required=False),
             ToolInput("household_id", "uuid", "For client or message_thread, and for kyc_registry, ips, reviews, protection, risk_profiles, net_worth, exits, equity_comp, plan, client_file, advice_file, cash, trades, tax_documents, consents, consolidation, tax, estate, family, behavioural, regulatory_countdown, canvas, canvas_retirement, canvas_goals, canvas_next_gen or canvas_questionnaire to open on one client: the household, as a tool returned it this turn", required=False),
             ToolInput("recommendation_id", "uuid", "For recommendations: the proposal to bring to the top, as read_recommendations returned it this turn", required=False),
@@ -10024,6 +10137,7 @@ OPEN_VIEWS: dict[str, tuple[str, str, set[UserRole]]] = {
     "reconciliation": ("/studio/reconciliation", "Reconciliation", {_PT, _C, _O, _B}),
     "errors": ("/studio/errors", "Error register", {_PT, _C, _O, _B}),
     "incidents": ("/studio/incidents", "Incidents", {_C, _O, _B}),
+    "audits": ("/studio/audits", "Audits and findings", {_C, _O, _B}),
     "net_worth": ("/studio/net-worth", "Net worth", {_A, _P, _PT, _C, _O, _B}),
     "exits": ("/studio/exits", "Departures and estates", {_A, _P, _PT, _C, _O, _B}),
     "products": ("/studio/products", "Product shelf", {_A, _P, _PT, _C, _O, _B, _R}),
