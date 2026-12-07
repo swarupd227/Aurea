@@ -66,25 +66,50 @@ function SchemeRows({ schemes }: { schemes: any[] }) {
   );
 }
 
+/** What the weighted ratio does not count, by why. Never given a ratio or a price. */
+function LeftOut({ left }: { left: any }) {
+  return (
+    <>
+      {left.no_ratio > 0 && <Chip tone="text-warn" testid="category-left-ratio">{left.no_ratio} held with no ratio, left out</Chip>}
+      {left.no_price > 0 && <Chip tone="text-warn" testid="category-left-price">{left.no_price} held with no real price, left out</Chip>}
+      {left.no_plan > 0 && <Chip tone="text-warn" testid="category-left-plan">{left.no_plan} held with no plan, left out</Chip>}
+    </>
+  );
+}
+
+/** Why there is no figure, in chips: this role reads its own clients elsewhere, or what was held and left out, or nothing held. */
+function WhyNot({ cost }: { cost: any }) {
+  if (cost.own_clients_only) {
+    return (
+      <>
+        <Chip title={cost.reason ?? undefined} testid="category-cost-role">firm figure not read by your role</Chip>
+        <Chip testid="category-cost-own">your clients: Construction scoreboard</Chip>
+      </>
+    );
+  }
+  const left = cost.left_out;
+  if (!left) return null;
+  if (!left.no_ratio && !left.no_price && !left.no_plan) return <Chip title={cost.reason ?? undefined} testid="category-cost-none">no mutual fund held</Chip>;
+  return <LeftOut left={left} />;
+}
+
 function CostPosition({ cost }: { cost: any }) {
   if (!cost) return null;
   if (!cost.assessed) {
     return (
-      <div className="border-t border-border-soft px-3 py-2" data-testid="category-cost">
-        <span className="tile-label mr-2">Client-weighted expense ratio</span>
+      <div className="flex flex-wrap items-center gap-1.5 border-t border-border-soft px-3 py-2" data-testid="category-cost">
+        <span className="tile-label mr-auto">Client-weighted expense ratio</span>
         <Chip tone="text-warn" title={cost.reason ?? undefined}>not assessed</Chip>
+        <WhyNot cost={cost} />
       </div>
     );
   }
-  const left = cost.left_out;
   return (
     <div className="border-t border-border-soft" data-testid="category-cost">
       <div className="flex flex-wrap items-center gap-1.5 px-3 py-2">
         <span className="tile-label mr-auto">Client-weighted expense ratio</span>
         <span className="font-mono text-sm tabular-nums text-ink" data-testid="category-weighted">{pct(cost.weighted_ter_pct, 3)}</span>
-        {left.no_ratio > 0 && <Chip tone="text-warn" testid="category-left-ratio">{left.no_ratio} with no ratio, left out</Chip>}
-        {left.no_price > 0 && <Chip tone="text-warn">{left.no_price} with no real price, left out</Chip>}
-        {left.no_plan > 0 && <Chip tone="text-warn">{left.no_plan} with no plan, left out</Chip>}
+        <LeftOut left={cost.left_out} />
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-xs">
