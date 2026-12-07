@@ -395,6 +395,10 @@ async def main() -> None:
         from seed import india_pmla_supervision
 
         supervision_rows = await india_pmla_supervision.add(s, firm)
+        # B-558: the segregation control, run once now rather than at the worker's next pass; it records and raises tasks only.
+        from app.aurea_core import segregation_control
+
+        control = await segregation_control.run(s, firm)
         await s.commit()
         from app.conduit.service import sync_market_data
         priced = await sync_market_data(s, firm.id)
@@ -464,6 +468,7 @@ async def main() -> None:
     print(f"Association register: {association_rows} invented demonstration entr(ies) added.")
     print(f"Advertisement library: {ad_rows} invented demonstration record(s) added.")
     print(f"AML supervision: {supervision_rows} invented demonstration record(s) added.")
+    print(f"Segregation control: {control.get('exceptions', 0)} exception(s), {control['raised']} task(s) raised.")
     print(f"Fee-debit authority: {fee_authorities} demonstration record(s) added.")
     print("Quarter close demonstration: " + ", ".join(f"{n} {k}" for k, n in close_rows.items()) + " record(s) added.")
     for line in close_skipped:

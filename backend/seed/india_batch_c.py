@@ -21,10 +21,11 @@ from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import ad_approval, adviser_certification, distribution_separation as ds, firm_time, mf_orders
+from app.aurea_core import ad_approval, adviser_certification, distribution_separation as ds, firm_time, licences, mf_orders
+from app.aurea_core.billing import _mandate_households
 from app.core.security import UserRole
 from app.models.enums import OrderSide, OrderStatus
-from app.models.graph import Account, Mandate, Person
+from app.models.graph import Account, Household, Mandate, Person
 from app.models.identity import User
 from app.models.india_batch_c import GroupEntity
 from app.models.portfolio import Instrument
@@ -94,6 +95,16 @@ async def realisation_days(s: AsyncSession, firm: Firm) -> int:
     return n
 
 
+async def on_adviser_track(s: AsyncSession, firm: Firm) -> dict:
+    """Households the seed built on the adviser's track, by name. Their capacity is recorded after this step (seed.india_capacity),
+    so the register cannot be asked yet; this only picks which invented household the trail statement names."""
+    mandates = (await s.execute(select(Mandate).where(Mandate.firm_id == firm.id, Mandate.is_active.is_(True)))).scalars().all()
+    owners = await _mandate_households(s, firm.id, list(mandates))
+    names = {h.id: h.name for h in (await s.execute(select(Household).where(Household.firm_id == firm.id))).scalars().all()}
+    return {owners[m.id]: names[owners[m.id]] for m in mandates
+            if owners.get(m.id) in names and getattr(licences.track_for(firm, m), "key", None) == "investment_adviser"}
+
+
 async def add(s: AsyncSession, firm: Firm) -> int:
     if (await s.execute(select(GroupEntity.id).where(GroupEntity.firm_id == firm.id).limit(1))).first():
         return 0
@@ -129,7 +140,7 @@ async def add(s: AsyncSession, firm: Firm) -> int:
                            arn="ARN-000000 (invented)", document=doc)
     await ds.record_entity(s, firm, UserRole.COMPLIANCE, by=BY, name="Demonstration Holdings Limited (invented)", relationship="parent", holds_arn=False, document=doc)
     n += 2
-    advised = await ds._advised_households(s, firm)
+    advised = await on_adviser_track(s, firm)
     if advised:
         home_id = sorted(advised, key=lambda h: advised[h])[0]
         await ds.record_trail(s, firm, UserRole.COMPLIANCE, by=BY, household_id=home_id, entity="Demonstration Distribution Private Limited (invented)",

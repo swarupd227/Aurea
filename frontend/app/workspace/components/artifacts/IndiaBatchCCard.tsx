@@ -102,9 +102,30 @@ export function SeparationRows({ data }: { data: any }) {
           {f.amount != null && <span className="chip tabular-nums text-ink-muted">{money(f.amount, "INR")}</span>}
           {f.determination_label && <span className={`chip ${DETERMINATION_TONE[f.determination] ?? "text-warn"}`} data-testid="flag-determination"
                                               title={f.counsel ? `${f.counsel}, ${f.determined_on}` : "Counsel has not determined whether this company is within the family of entities"}>{f.determination_label}</span>}
+          {f.advisory_invoices && (
+            <span className="chip tabular-nums text-ink-muted" data-testid="flag-invoices"
+                  title={f.advisory_invoices.latest_period_to ? `Latest period to ${f.advisory_invoices.latest_period_to}` : "No advisory invoice standing"}>
+              {f.advisory_invoices.count} advisory invoice{f.advisory_invoices.count === 1 ? "" : "s"}
+              {f.advisory_invoices.amount != null && ` · ${money(f.advisory_invoices.amount, "INR")}`}
+            </span>
+          )}
           <span className="chip text-warn">Flag for compliance</span>
+          {f.case !== undefined && (
+            <span className={`chip ${f.case && !f.case.overdue ? "text-info" : "text-warn"}`} data-testid="flag-case"
+                  title={f.case ? `${f.case.owner}, due ${f.case.due_on}` : "Not yet on the findings register"}>
+              {f.case ? `${f.case.reference} · ${f.case.state === "awaiting_closure" ? "awaiting closure" : f.case.overdue ? "overdue" : "open"}` : "No case"}
+            </span>
+          )}
         </div>
       ))}
+      {check?.control && (
+        <div className="flex flex-wrap items-center gap-1.5 px-3 py-1.5" data-testid="segregation-control">
+          <span className="mr-auto text-sm text-ink-soft">Segregation control</span>
+          <span className="chip tabular-nums text-ink-muted">{check.advised_households} advised on record</span>
+          {check.households_not_recorded > 0 && <span className="chip tabular-nums text-warn">{check.households_not_recorded} capacity not recorded</span>}
+          <span className="chip tabular-nums text-ink-muted">{check.control.last_run_on ? `Run ${check.control.last_run_on}` : "Not run yet"}</span>
+        </div>
+      )}
       {(check?.determined_outside ?? []).map((f: any) => (
         <div key={`${f.household_id}-${f.entity}-o`} className="flex flex-wrap items-center gap-1.5 px-3 py-1.5" data-testid="separation-outside" title={f.said}>
           <span className="mr-auto text-sm text-ink-soft">{f.household} · {f.entity}</span>

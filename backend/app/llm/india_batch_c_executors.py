@@ -74,9 +74,18 @@ class IndiaBatchCExecutors:
         firm = await self._firm()
         result = await ds.overview(self.session, firm, household_id=_parse_uuid(inputs["household_id"], "household_id") if inputs.get("household_id") else None)
         if result["applies"]:
-            c = result["check"]
-            result["message"] = (f"{len(result['entities'])} group entit(ies) on file; {len(c['flags'])} flag(s) for compliance, which are flags and not findings of breach, "
-                                 f"and {len(c['facts_needed'])} needing a fact first. The comparison is from recorded expense ratios only and recommends no plan. {ds.OUT_OF_SCOPE}")
+            from app.aurea_core import governance
+            from app.core.security import UserRole
+
+            flags = ""
+            if self.role in governance.READERS or self.role == UserRole.RESEARCH_CIO:      # as the page's route
+                c = result["check"]
+                flags = (f" {len(c['flags'])} flag(s) for compliance, which are flags and not findings of breach ({c['control']['without_case']} with no case), "
+                         f"and {len(c['facts_needed'])} needing a fact first.")
+            else:
+                result.pop("check", None)
+            result["message"] = (f"{len(result['entities'])} group entit(ies) on file.{flags} The comparison is from recorded expense ratios only "
+                                 f"and recommends no plan. {ds.OUT_OF_SCOPE}")
         else:
             result["message"] = "The firm's group and the direct-against-regular comparison are for an Indian firm."
         return result
@@ -215,11 +224,15 @@ class IndiaBatchCExecutors:
                         ("Reason", p["reason"]), ("Evidence", p["document"]), ("Note", "The ARN is not checked against AMFI. Compliance reads the check this feeds; it is not a finding")]
             if tool_key == "record_group_trail":
                 p = await ds.prepare_trail(self.session, firm, self.role, **_terms(inputs, TRAIL_TERMS))
-                advised = p["household"].id in await ds._advised_households(self.session, firm)
+                advised, unrecorded = await ds._capacities(self.session, firm)
+                flags = p["kind"] == "earns" and p["entity"].holds_arn
+                home = p["household"].id
+                reading = ("Capacity on record is Investment Adviser: this raises a flag for compliance, not a finding" if flags and home in advised
+                           else "No capacity recorded: it needs that fact before it can be judged" if flags and home in unrecorded else None)
                 return [("Household", p["household"].name), ("Group entity", p["entity"].name), ("Holds an ARN", "Yes" if p["entity"].holds_arn else "Not recorded"),
                         ("Recording", "The trail has ceased" if p["kind"] == "ceased" else "The entity earns trail from this household"), ("Statement of", spoken(p["statement_on"])),
                         ("Trail", money(p["amount"]) if p["amount"] is not None else None),
-                        ("Household", "Advised by an Investment Adviser: this raises a flag for compliance, not a finding" if advised and p["kind"] == "earns" and p["entity"].holds_arn else None),
+                        ("Reading", reading),
                         ("Reason", p["reason"]), ("Evidence", p["document"]), ("Note", "A recorded fact, never worked out from holdings")]
             if tool_key == "record_scheme_ter":
                 p = await ds.prepare_ter(self.session, firm, self.role, **_terms(inputs, TER_TERMS))

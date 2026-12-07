@@ -108,8 +108,10 @@ async def _advertisement(s, firm):
 
 async def _separation(s, firm):
     from app.models.india_batch_c import GroupEntity, GroupTrail
+    from app.models.segregation_control import SegregationRun
 
-    return _newest(await _latest(s, firm, GroupEntity, GroupEntity.created_at, "Group entity recorded"),
+    return _newest(await _latest(s, firm, SegregationRun, SegregationRun.run_on, "Segregation control run"),
+                   await _latest(s, firm, GroupEntity, GroupEntity.created_at, "Group entity recorded"),
                    await _latest(s, firm, GroupTrail, GroupTrail.statement_on, "Trail statement recorded"))
 
 

@@ -515,6 +515,9 @@ async def build(s, *, quotes: dict | None = None) -> Firm:
     from seed import india_capacity     # B-557, after every mandate is open: its capacity, from an invented agreement
 
     await india_capacity.add(s, firm)
+    from app.aurea_core import segregation_control     # B-558: the first run of the control, on what is recorded above
+
+    await segregation_control.run(s, firm)
     return firm
 
 

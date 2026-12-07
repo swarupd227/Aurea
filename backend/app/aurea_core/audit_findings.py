@@ -12,8 +12,8 @@ Four things, each what a person recorded from a document, added and never edited
     a regulator's action     an observation, warning letter, penalty, settlement or order, with the amount only where
                              the order states one.
 
-A finding raises a task for its owner and blocks nothing. The sample audit of advice files, the yearly fee recalculation
-and a regulator's action are carried in one at a time, by a person who names the owner and the day; each is carried once,
+A finding raises a task for its owner and blocks nothing. The sample audit of advice files, the yearly fee recalculation,
+a segregation exception (B-558, which closes only once the records no longer show it) and a regulator's action are carried in one at a time, by a person who names the owner and the day; each is carried once,
 and what is not carried is listed. Another module adds its findings with `prepare_finding` / `add_finding` (and
 `open_engagement` for its audit): `source_kind="aml_test"` is there for the independent AML test.
 
@@ -59,8 +59,8 @@ AREAS = {"agreements": "Agreements", "risk_profiles": "Risk profiles", "suitabil
 ENGAGEMENT_STEPS = {"request": "Request received", "response": "Response sent", "report": "Report received",
                     "concluded": "Concluded"}
 SOURCES = {"audit": "Audit or inspection", "advice_audit": "Advice file sample", "fee_review": "Fee recalculation",
-           "regulator_action": "Regulator's action", "aml_test": "AML test"}
-CARRIED = ("advice_audit", "fee_review", "regulator_action")       # what a person carries in from a record held here
+           "regulator_action": "Regulator's action", "aml_test": "AML test", "segregation": "Segregation check"}
+CARRIED = ("advice_audit", "fee_review", "regulator_action", "segregation")       # what a person carries in from a record held here
 FINDING_STEPS = {"remediation": "Remediation recorded", "reassigned": "New owner", "due_changed": "New due day",
                  "closed": "Closed", "reopened": "Reopened"}
 ACTIONS = {"observation": "Observation", "warning_letter": "Warning letter", "penalty": "Penalty",
@@ -310,7 +310,14 @@ async def _action_sources(session: AsyncSession, firm: Firm) -> list[dict]:
             for a in await _all(session, RegulatorAction, firm.id, RegulatorAction.dated_on, RegulatorAction.id)]
 
 
-_SOURCE_READERS = {"advice_audit": _advice_sources, "fee_review": _fee_sources, "regulator_action": _action_sources}
+async def _segregation_sources(session: AsyncSession, firm: Firm) -> list[dict]:
+    from app.aurea_core import segregation_control
+
+    return await segregation_control.sources(session, firm)
+
+
+_SOURCE_READERS = {"advice_audit": _advice_sources, "fee_review": _fee_sources, "regulator_action": _action_sources,
+                   "segregation": _segregation_sources}
 
 
 async def not_carried(session: AsyncSession, firm: Firm) -> list[dict]:
@@ -331,7 +338,7 @@ async def prepare_finding(session: AsyncSession, firm: Firm, actor: User, *, own
                           adverse: Any = None) -> dict:
     """Every check a finding passes, nothing written.
 
-    `source_id` carries in what a record here found (`advice_audit`, `fee_review`, `regulator_action`, ids from
+    `source_id` carries in what a record here found (`advice_audit`, `fee_review`, `regulator_action`, `segregation`, ids from
     `not_carried`): its title, words, day and document are taken unless given. Any other source gives its own, with an
     optional `source_ref` under which the same finding is added once.
     """
@@ -347,7 +354,7 @@ async def prepare_finding(session: AsyncSession, firm: Firm, actor: User, *, own
             raise FindingError(f"That is not a finding of the {SOURCES[kind].lower()} here; take its id from read_audit_findings.")
         taken, source_ref = found, found["source_ref"]
     elif source_id not in (None, ""):
-        raise FindingError("source_id carries in an advice audit, fee recalculation or regulator's action.")
+        raise FindingError("source_id carries in an advice audit, fee recalculation, regulator's action or segregation exception.")
     ref = _optional(source_ref, "The source reference", 240)
     if ref is not None:
         already = (await session.execute(select(AuditFinding.reference).where(
@@ -489,6 +496,10 @@ async def prepare_finding_step(session: AsyncSession, firm: Firm, actor: User, *
             raise FindingError("The due day cannot be before the day it was found.")
     elif key == "closed":
         why = _may_not_close(actor, now)
+        if why is None and row.source_kind == "segregation":
+            from app.aurea_core import segregation_control
+
+            why = await segregation_control.still_shown(session, firm, row.source_ref)
         if why:
             raise FindingError(why)
     day = _past(happened_on, "happened_on", today)
