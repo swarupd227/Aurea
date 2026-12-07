@@ -28,6 +28,7 @@ import { AccreditedRows, FeeTermRows, RateCardChips, RateCardRows, TicketGateFle
 import { ChannelChips, ChannelRows, StackChips, StackRows, TemplateRows } from "@/app/workspace/components/artifacts/IndiaChannelsCard";
 import { LrsRows, MandateRows, PledgeRows, SavingsRows, TaxHabitRows } from "@/app/workspace/components/artifacts/IndiaBatchACard";
 import { AdApprovalRows, CertificationRows, MfOrderRows, SeparationRows } from "@/app/workspace/components/artifacts/IndiaBatchCCard";
+import { DistributorNumberRows } from "@/app/workspace/components/artifacts/DistributorNumberRows";
 import { MfFigureRows } from "@/app/workspace/components/artifacts/IndiaRemECard";
 import { GuardianPaperRows, KycReviewChips, ManagerStaffRows, PmsLedgerRows } from "@/app/workspace/components/artifacts/IndiaRemDCard";
 import { useViewNav } from "./ViewNav";
@@ -508,6 +509,12 @@ export function LicencesView() {
                   {data.governance.certifications.counts?.due_soon > 0 && <span className="chip text-warn" title="Expires within 90 days">{data.governance.certifications.counts.due_soon} due soon</span>}
                 </div>
                 <CertificationRows data={data.governance.certifications} />
+              </div>
+            )}
+            {data.distributor_numbers?.applies && ((data.distributor_numbers.arns ?? []).length + (data.distributor_numbers.people ?? []).length) > 0 && (
+              <div className="border-t border-border-soft">
+                <div className="px-3 pt-2"><span className="tile-label">Distributor numbers</span></div>
+                <DistributorNumberRows data={data.distributor_numbers} />
               </div>
             )}
             {canRecordPolicy && <div className="border-t border-border-soft"><PolicyForm onDone={() => { refetch(); nav.changed(); }} /></div>}

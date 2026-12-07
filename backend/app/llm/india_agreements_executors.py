@@ -264,6 +264,7 @@ class IndiaAgreementsExecutors:
                 return [("Order", f"{str(o.side).title()} {float(o.quantity):g} {p['instrument'].symbol}, {p['account'].name}"),
                         ("EUIN", p["euin"]), ("ARN", p["arn"]),
                         ("Declaration", "Execution-only, declared by the investor" if p["execution_only"] else None),
+                        ("Against the records", f"{p['reading']['label']}. {p['reading']['why']}" if p["reading"] else None),
                         ("Document", p["document"])]
             if tool == "record_scheme_document":
                 p = await ag.prepare_scheme_document(self.session, firm, self.role, **_terms(inputs, tool))

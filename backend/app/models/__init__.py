@@ -205,3 +205,5 @@ from app.models import ad_library  # noqa: F401,E402
 from app.models import pmla_supervision  # noqa: F401,E402
 # What the segregation control found, month by month (B-558).
 from app.models import segregation_control  # noqa: F401,E402
+# A distributor's ARN and each person's EUIN (B-569).
+from app.models import distributor_numbers  # noqa: F401,E402

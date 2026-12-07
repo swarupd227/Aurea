@@ -192,6 +192,8 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
     "read_market_holidays": lambda i, r: [("read_trades", "Show me the trades and when they settle."), ("read_mf_orders", "Which day's NAV would a fund order get if sent now?")],
     "read_regulatory_changes": lambda i, r: [("read_governance", "Show counsel's review of each law figure."),
                                              ("read_compliance_program", "Show me the compliance program and any open conflicts.")],
+    "read_distributor_numbers": lambda i, r: [("read_distribution_separation", "Is advice kept apart from distribution?"),
+                                              ("read_adviser_certifications", "Which adviser certificates are due?")],
     "read_associations": lambda i, r: [("read_compliance_program", "Show me the conflicts inventory."),
                                        ("read_ad_approvals", "Which advertisements are waiting for approval?")],
     "read_surveillance_cases": lambda i, r: [("read_surveillance_scenarios", "What values do the surveillance scenarios run on?"),

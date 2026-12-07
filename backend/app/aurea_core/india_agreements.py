@@ -33,7 +33,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, fund_acceptance, law_figures, markets, pms, residency, trust_owners
+from app.aurea_core import distributor_numbers, firm_time, fund_acceptance, law_figures, markets, pms, residency, trust_owners
 from app.core.db import utcnow
 from app.core.security import UserRole
 from app.models.engagement import Task
@@ -205,6 +205,7 @@ class _Book:
         self.holdings: dict = {}          # account -> [instrument ids]
         self.orders: dict = {}            # account -> [order]
         self.euin: dict = {}
+        self.numbers = None               # the distributor's ARN and EUIN records (B-569)
         self.scheme_docs: dict = {}
         self.disclosures: dict = {}       # household -> [row]
         self.items: dict = {}             # (relationship, target id, item) -> row
@@ -235,6 +236,7 @@ async def _load(session: AsyncSession, firm: Firm) -> _Book:
         if str(o.status) in TRANSACTED:
             b.orders.setdefault(o.account_id, []).append(o)
     b.euin = await _latest_by(session, MfOrderEuin, fid, lambda r: r.order_id)
+    b.numbers = await distributor_numbers.register(session, firm)
     b.scheme_docs = await _latest_by(session, SchemeDocument, fid, lambda r: (r.instrument_id, r.kind))
     for r in (await session.execute(select(DistributionDisclosure).where(DistributionDisclosure.firm_id == fid)
                                     .order_by(DistributionDisclosure.given_on, DistributionDisclosure.created_at))).scalars().all():
@@ -299,8 +301,11 @@ def _funds(b: _Book, household_id: uuid.UUID, accounts: list[Account], firm: Fir
                 state = "missing"
             else:
                 state = "execution_only" if rec.execution_only else "recorded"
+            day = firm_time.today(firm, o.created_at) if o.created_at else None
             orders.append({"order_id": str(o.id), "account": a.name, "symbol": inst.symbol, "side": str(o.side),
-                           "on": firm_time.today(firm, o.created_at).isoformat() if o.created_at else None, "plan": _plan(inst),
+                           "on": day.isoformat() if day else None, "plan": _plan(inst),
+                           # B-569: the EUIN read against the person recorded as holding it, on the order's day
+                           "euin_reading": b.numbers.read(rec.euin, rec.arn, day) if rec and state == "recorded" else None,
                            "euin_state": state, "euin": rec.euin if rec else None, "arn": rec.arn if rec else None,
                            "document": rec.document if rec else None})
     given = b.disclosures.get(household_id, [])
@@ -532,8 +537,10 @@ async def prepare_euin(session: AsyncSession, firm: Firm, role, *, order_id, eui
     number = " ".join(str(arn or "").split()).upper() or None
     if number and len(number) > 20:
         raise AgreementError("The ARN is at most 20 characters.")
+    day = firm_time.today(firm, order.created_at) if order.created_at else None
+    reading = (await distributor_numbers.register(session, firm)).read(code, number, day)
     return {"order": order, "instrument": inst, "account": account, "household_id": household_id, "euin": code, "arn": number,
-            "execution_only": only, "document": _document(document)}
+            "execution_only": only, "document": _document(document), "reading": reading}
 
 
 async def record_euin(session: AsyncSession, firm: Firm, role, *, by: str, **terms) -> dict:

@@ -1,6 +1,7 @@
 import { money } from "@/lib/format";
 import { reviewDay } from "./ReviewsCard";
 import { Stance } from "./FundAcceptanceCard";
+import { READING_TONE } from "./DistributorNumberRows";
 
 /** B-391: India's agreements, disclosures and the NRI checklist, per relationship. Figures, tables and chips. */
 
@@ -54,7 +55,14 @@ export function MutualFunds({ funds }: { funds: any }) {
                 <tr key={o.order_id}>
                   <td className="px-3 py-1 text-ink" title={o.account}>{o.symbol}</td>
                   <td className="px-3 py-1 text-ink-muted">{o.side} · {reviewDay(o.on)}</td>
-                  <td className="px-3 py-1 text-right"><StateChip state={o.euin_state} label={o.euin_state === "recorded" ? o.euin : undefined} title={o.document} /></td>
+                  <td className="px-3 py-1 text-right">
+                    <StateChip state={o.euin_state} label={o.euin_state === "recorded" ? o.euin : undefined} title={o.document} />
+                    {o.euin_reading && o.euin_reading.state !== "not_assessed" && (
+                      <span className={`chip ml-1 ${READING_TONE[o.euin_reading.state]}`} data-testid="order-euin-reading" title={o.euin_reading.why}>
+                        {o.euin_reading.state === "matched" ? o.euin_reading.person : o.euin_reading.label}
+                      </span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

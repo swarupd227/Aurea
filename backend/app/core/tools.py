@@ -5956,6 +5956,42 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.COMPLIANCE},
     ),
 
+    "read_distributor_numbers": Tool(
+        key="read_distributor_numbers",
+        name="Read Distributor Numbers",
+        speaking_agent="astra",
+        description="India: the mutual fund distributor's numbers as compliance recorded them: each ARN (a group company's, or the firm's where it holds a distributor licence) with the validity its certificate states, each person's EUIN, and every order's recorded EUIN read against the person on the order's day (matches, not valid, another ARN, nobody on record, or not assessed). Nothing is checked with AMFI; not on file does not mean none is held; no distributor back office is built. To show it beside the conversation call open_view with view licences.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[],
+        output=ToolOutput("object", "The numbers, their validity and the orders read against them"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE,
+                       UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.ADMIN},
+    ),
+
+    "record_distributor_number": Tool(
+        key="record_distributor_number",
+        name="Record Distributor Number",
+        speaking_agent="astra",
+        description="India: compliance records one distributor number from its certificate or card. kind arn: number, holder (the group company that holds it, already recorded with that ARN; leave out only for the firm's own distributor licence). kind euin: number (E and six digits), arn (the ARN it sits under, already recorded) and the person as user_id (one of the firm's people) or holder (the employee's name). Both: valid_from and valid_to as the document shows (never worked out), status valid, suspended or cancelled with status_on, and document. A renewal is recorded the same way and stands over the earlier one. Never invent a number.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this number?",
+        inputs=[
+            ToolInput("kind", "string", "arn or euin", required=True),
+            ToolInput("number", "string", "The number, as printed", required=True),
+            ToolInput("valid_from", "string", "The day it is valid from, YYYY-MM-DD", required=True),
+            ToolInput("valid_to", "string", "The day it is valid to, YYYY-MM-DD", required=True),
+            ToolInput("document", "string", "The certificate or card, and where it is filed", required=True),
+            ToolInput("holder", "string", "The group company (arn), or the employee's name (euin)", required=False),
+            ToolInput("user_id", "uuid", "The person, where they are one of the firm's people (euin)", required=False),
+            ToolInput("arn", "string", "The ARN the EUIN sits under", required=False),
+            ToolInput("status", "string", "valid (default), suspended or cancelled", required=False),
+            ToolInput("status_on", "string", "The day it was suspended or cancelled, YYYY-MM-DD", required=False),
+        ],
+        output=ToolOutput("object", "The numbers after recording"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+
     "read_ad_approvals": Tool(
         key="read_ad_approvals",
         name="Read Advertisement Approvals",

@@ -97,6 +97,7 @@ import { MyLoansCard, SecuritiesLoansCard, isMyLoans } from "./SecuritiesLoansCa
 import { InternationalRoutesCard } from "./InternationalRoutesCard";
 import { IndiaMoneyCard } from "./IndiaMoneyCard";
 import { IndiaBatchCCard } from "./IndiaBatchCCard";
+import { DistributorNumbersCard } from "./DistributorNumberRows";
 import { IndiaRemECard } from "./IndiaRemECard";
 import { IndiaRemDCard } from "./IndiaRemDCard";
 import { TaxPositionCard } from "./TaxPositionCard";
@@ -1045,6 +1046,10 @@ export function artifactCard(artifact: Artifact) {
       case "record_regulatory_change_step":
         if (!Array.isArray(artifact.result?.changes) || !artifact.result?.currency) return null;
         return <RegulatoryChangesCard result={artifact.result as any} />;
+      case "read_distributor_numbers":
+      case "record_distributor_number":
+        if (!Array.isArray(artifact.result?.arns) && artifact.result?.applies !== false) return null;
+        return <DistributorNumbersCard result={artifact.result as any} />;
       case "read_associations":
       case "record_association":
       case "record_association_step":

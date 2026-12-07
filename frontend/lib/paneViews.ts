@@ -871,6 +871,8 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "record_sebi_registration":
     case "read_capacity_register":
     case "record_capacity":
+    case "read_distributor_numbers":
+    case "record_distributor_number":
       return "/studio/licences";
     case "read_corporate_actions":
     case "compute_corporate_action_entitlements":
