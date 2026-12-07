@@ -299,7 +299,7 @@ async def main() -> int:
                 check("files never drawn come first", [f for f in new["files"] if f["recommendation_id"] in old], [])
                 f = new["files"][0]
                 check("each file shows what its record holds",
-                      sorted(f["checks"]), ["alternatives", "consented_when_advised", "decision", "evidence_kind", "paperwork_today", "risk_profile"])
+                      sorted(f["checks"]), ["alternatives", "consented_when_advised", "decision", "evidence_kind", "paperwork_today", "product_facts", "risk_profile"])
                 await refused("a finding needs words", ex(R.COMPLIANCE).record_advice_audit(
                     {"recommendation_id": f["recommendation_id"], "outcome": "finding", "findings": [{"item": "alternatives", "words": "thin"}]}),
                     "in the reviewer's words")

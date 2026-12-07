@@ -88,6 +88,9 @@ export function CheckChips({ checks, items, result }: { checks: any; items: Reco
       {checks.risk_refresh === "past_refresh" && <span className={`chip ${bad}`} data-testid="audit-risk-past-refresh" title="Against the cycle on file now">profile past refresh when advised</span>}
       <span className={`chip ${checks.consented_when_advised ? fine : bad}`}>{checks.consented_when_advised ? "consented" : "not consented"} when advised</span>
       <span className={`chip tabular-nums ${checks.alternatives ? fine : bad}`}>{checks.alternatives} alternative{checks.alternatives === 1 ? "" : "s"}</span>
+      {checks.product_facts && (
+        <span className={`chip ${checks.product_facts === "cited" ? fine : bad}`} data-testid="audit-product-facts">product facts {checks.product_facts.replace(/_/g, " ")}</span>
+      )}
       <span className={`chip ${fine}`}>{checks.decision}{checks.evidence_kind ? ` · ${checks.evidence_kind}` : ""}</span>
       <span className={`chip ${checks.paperwork_today === "incomplete" ? bad : fine}`}>paperwork {checks.paperwork_today.replace(/_/g, " ")}</span>
       {(result?.findings ?? []).map((f: any, i: number) => <span key={i} className="chip text-warn" title={f.words}>{items[f.item] ?? f.item}</span>)}

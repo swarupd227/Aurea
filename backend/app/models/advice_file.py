@@ -48,6 +48,9 @@ class AdviceRecommendation(Base):
     # The risk profile it rests on, as on file the day it was made (B-399, advice_practice.risk_basis). Null on a record
     # made before this was kept.
     risk_basis: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # The research and product records it relies on, frozen as read (B-564, advice_citations). Empty where none was named;
+    # null on a record made before this was kept.
+    product_citations: Mapped[list | None] = mapped_column(JSON(none_as_null=True), nullable=True)
 
 
 class AdviceOutcome(Base):

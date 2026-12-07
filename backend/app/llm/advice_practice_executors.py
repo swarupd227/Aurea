@@ -39,6 +39,9 @@ def practice_message(v: dict) -> str:
             + (f" ({m['share'] * 100:.0f}%)" if m["share"] is not None else "") + f"; {m['awaiting']} awaiting review.")
     if m["by_item"]:
         out += " Findings by item: " + ", ".join(f"{v['items'][k].lower()} {n}" for k, n in sorted(m["by_item"].items())) + "."
+    bare = sum(1 for a in v["audits"] for f in a["files"] if f["checks"].get("product_facts") == "not_cited")
+    if bare:
+        out += f" {bare} drawn file(s) have no product record cited."
     waiting = [f"{f['household']} (audit {a['seq']}, {f['category']})" for a in v["audits"] for f in a["files"] if not f["result"]]
     if waiting:
         out += " Next to review: " + "; ".join(waiting[:5]) + "."
@@ -106,6 +109,7 @@ class AdvicePracticeExecutors:
                 ("File", f"{rec.category.replace('_', ' ').capitalize()}: {rec.recommendation}"),
                 ("Risk profile on the record", c["risk_profile"].replace("_", " ")),
                 ("Alternatives on the record", c["alternatives"]),
+                ("Product facts on the record", c["product_facts"].replace("_", " ")),
                 ("Paperwork today", c["paperwork_today"].replace("_", " ")),
                 ("Result", "Meets the standard, no finding" if p["outcome"] == "met" else f"{len(p['findings'])} finding(s)"),
                 ("Findings", "; ".join(f"{advice_practice.ITEMS[f['item']]}: {f['words']}" for f in p["findings"]) or None),

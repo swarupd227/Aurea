@@ -16,6 +16,27 @@ export function AdviceStatusChip({ status, on }: { status: string; on?: string |
   return <span className={`chip ${STATUS_TONE[status] ?? "text-ink-muted"}`} data-testid="advice-status">{status}{on ? ` ${reviewDay(on)}` : ""}</span>;
 }
 
+/** The product records a recommendation relies on, as frozen when it was recorded (B-564). A record made before they
+ * were kept shows nothing. */
+export function CitationChips({ r }: { r: any }) {
+  if (!r?.product_facts || r.product_facts === "not_kept") return null;
+  const products: any[] = r.product_citations ?? [];
+  return (
+    <>
+      <span className={`chip ${r.product_facts === "cited" ? "text-ink-muted" : "text-warn"}`} data-testid="advice-product-facts">
+        product facts {r.product_facts.replace("_", " ")}
+      </span>
+      {products.map((p) => (p.records.length === 0
+        ? <span key={p.symbol} className="chip text-warn" data-testid="advice-citation">{p.symbol} · nothing on file</span>
+        : p.records.map((c: any) => (
+          <span key={`${p.symbol}-${c.kind}`} className="chip text-ink-muted" title={c.document ?? undefined} data-testid="advice-citation">
+            {p.symbol} · {c.label} {reviewDay(c.on)}
+          </span>
+        ))))}
+    </>
+  );
+}
+
 /** Implemented over made, as a percentage; none made is no rate, never 0%. */
 export function adviceRate(rate: number | null | undefined): string {
   return rate === null || rate === undefined ? "no rate" : `${Math.round(rate * 100)}%`;
@@ -64,6 +85,7 @@ function One({ r }: { r: any }) {
         <span className="chip text-ink-muted">{(r.alternatives ?? []).length} alternative{(r.alternatives ?? []).length === 1 ? "" : "s"}</span>
         {r.evidence_kind && <span className="chip text-ink-muted" title={r.evidence ?? undefined}>{r.evidence_kind}</span>}
         <RiskBasisChips r={r} />
+        <CitationChips r={r} />
       </div>
       {(r.history ?? []).length > 1 && (
         <div className="flex flex-wrap gap-1.5" data-testid="advice-history">

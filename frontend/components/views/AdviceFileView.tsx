@@ -6,7 +6,7 @@ import { firmMarket } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { withRef } from "@/lib/refs";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
-import { ADVICE_CATEGORY, AdviceStatusChip, ImplementationChips, adviceRate } from "@/app/workspace/components/artifacts/AdviceFileCard";
+import { ADVICE_CATEGORY, AdviceStatusChip, CitationChips, ImplementationChips, adviceRate } from "@/app/workspace/components/artifacts/AdviceFileCard";
 import { AdviceHoldChips, HeldHouseholdChips, RetentionChip, RiskBasisChips } from "@/app/workspace/components/artifacts/AdvicePracticeCard";
 import { AdviceAuditSection } from "./AdviceAuditSection";
 import { ProgramSelectionView } from "./ProgramSelectionView";
@@ -162,12 +162,22 @@ function Rows({ rows, showClient = false, detail = false, canAsk, say }: {
             <span className="chip text-ink-muted">facts as of {reviewDay(r.data_as_of)}</span>
             <span className="chip text-ink-muted">assumptions {r.assumption_version}</span>
             <RiskBasisChips r={r} />
+            <CitationChips r={r} />
           </div>
           {detail && (
             <div className="mb-2 overflow-x-auto">
               <table className="w-full text-xs" data-testid="advice-detail">
                 <tbody className="divide-y divide-border-soft">
                   <tr><td className="w-32 py-1.5 pr-3 align-top text-ink-muted">Rested on</td><td className="py-1.5 text-ink">{r.facts}</td></tr>
+                  {(r.product_citations ?? []).flatMap((p: any) => p.records.map((c: any) => (
+                    <tr key={`${p.symbol}-${c.kind}`} data-testid="advice-citation-row">
+                      <td className="py-1.5 pr-3 align-top text-ink-muted">{p.symbol}<div>{c.label} {reviewDay(c.on)}</div></td>
+                      <td className="py-1.5 text-ink">
+                        {c.facts.map((f: any, i: number) => <div key={i}><span className="text-ink-muted">{f.label}</span> {f.value}</div>)}
+                        {c.document && <div className="text-ink-muted">{c.document}</div>}
+                      </td>
+                    </tr>
+                  )))}
                   {r.alternatives.map((a: any, i: number) => (
                     <tr key={i}><td className="py-1.5 pr-3 align-top text-ink-muted">Rejected</td><td className="py-1.5 text-ink">{a.option} <span className="text-ink-muted">· {a.why_rejected}</span></td></tr>
                   ))}
