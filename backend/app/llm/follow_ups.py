@@ -244,6 +244,9 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
     "read_operations_scoreboard": lambda i, r: [("read_transaction_register", "Show me the transaction register and its rejects."),
                                                 ("read_sip_failures", "Which SIP instalments or debits have failed?"),
                                                 ("read_break_queue", "Which breaks need a documented status, and who owns them?")],
+    "read_compliance_scoreboard": lambda i, r: [("read_audit_findings", "Which findings are open?"),
+                                                ("read_regulatory_changes", "Which regulatory changes are unread?"),
+                                                ("read_ad_approvals", "Which live material needs action?")],
     # India's construction anchor map (B-450).
     "read_anchor_map": lambda i, r: [("read_governance", "Show counsel's review of each law figure."),
                                      ("read_rate_card", "Which figures are on the February rate card?")],

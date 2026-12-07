@@ -133,6 +133,10 @@ api_router.include_router(construction_scoreboard_api.router)
 from app.api import operations_scoreboard as operations_scoreboard_api  # noqa: E402
 
 api_router.include_router(operations_scoreboard_api.router)
+# India's compliance scoreboard: the nine compliance measures (B-574).
+from app.api import compliance_scoreboard as compliance_scoreboard_api  # noqa: E402
+
+api_router.include_router(compliance_scoreboard_api.router)
 
 # The quarter-end close (B-514).
 from app.api import quarter_close as quarter_close_api  # noqa: E402
