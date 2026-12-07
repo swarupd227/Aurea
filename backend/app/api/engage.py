@@ -13,6 +13,7 @@ from app.api.deps import current_firm
 from app.atlas.base import Subject
 from app.atlas.runtime import AgentPausedError, run_agent
 from app.aurea_core import firm_time, messages as message_core, reports as report_core, tasks as task_core
+from app.aurea_core import complaints
 from app.core.db import get_db, utcnow
 from app.core.security import STAFF_ROLES, get_current_user, staff_user, require_roles
 from app.models.engagement import Meeting
@@ -76,12 +77,14 @@ async def create_meeting(body: MeetingCreate, user: User = Depends(require_roles
 
 
 @router.get("/meetings/{meeting_id}")
-async def get_meeting(meeting_id: uuid.UUID, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+async def get_meeting(meeting_id: uuid.UUID, user: User = Depends(staff_user), firm: Firm = Depends(current_firm),
+                      db: AsyncSession = Depends(get_db)):
     m = await db.get(Meeting, meeting_id)
     if not m or m.firm_id != firm.id:
         raise HTTPException(status_code=404, detail="Meeting not found")
     hh = await db.get(Household, m.household_id)
     out = _meeting_dict(m, hh.name if hh else None)
+    out["brief"] = await complaints.for_brief(db, firm, out["brief"], household_id=m.household_id, role=user.role)
     out["prep_recommendation_id"] = await _latest_rec(db, m.household_id, AgentKey.MEETING_PREP)
     out["companion_recommendation_id"] = await _latest_rec(db, m.household_id, AgentKey.MEETING_COMPANION)
     return out
