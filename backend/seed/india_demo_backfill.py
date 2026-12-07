@@ -391,6 +391,10 @@ async def main() -> None:
         from seed import india_ad_library
 
         ad_rows = await india_ad_library.add(s, firm)
+        # B-573, after the PMLA programme: invented, labelled AML supervision records where none is on file.
+        from seed import india_pmla_supervision
+
+        supervision_rows = await india_pmla_supervision.add(s, firm)
         await s.commit()
         from app.conduit.service import sync_market_data
         priced = await sync_market_data(s, firm.id)
@@ -459,6 +463,7 @@ async def main() -> None:
     print(f"Capacity register: {capacity_rows} demonstration record(s) added.")
     print(f"Association register: {association_rows} invented demonstration entr(ies) added.")
     print(f"Advertisement library: {ad_rows} invented demonstration record(s) added.")
+    print(f"AML supervision: {supervision_rows} invented demonstration record(s) added.")
     print(f"Fee-debit authority: {fee_authorities} demonstration record(s) added.")
     print("Quarter close demonstration: " + ", ".join(f"{n} {k}" for k, n in close_rows.items()) + " record(s) added.")
     for line in close_skipped:

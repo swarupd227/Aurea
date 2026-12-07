@@ -187,6 +187,12 @@ async def prepare_engagement(session: AsyncSession, firm: Firm, actor: User, *, 
     start, end = _day(period_from, "period_from"), _day(period_to, "period_to")
     if start is None or end is None or start > end:
         raise FindingError("Give the period it covers, period_from to period_to.")
+    if _key(kind, KINDS, "The kind") == "aml_test":      # B-573: the test is independent of the officers it tests
+        from app.aurea_core import pmla_supervision
+
+        why = pmla_supervision.not_independent(firm, str(by_whom or ""))
+        if why:
+            raise FindingError(why)
     return {"kind": _key(kind, KINDS, "The kind"),
             "by_whom": _text(by_whom, "Say who is auditing or inspecting.", 200, least=2),
             "auditor_membership": _optional(auditor_membership, "The auditor's membership number, as stated", 120),

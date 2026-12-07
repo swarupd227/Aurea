@@ -84,7 +84,7 @@ def timeliness(investigations: list, names: dict, *, today: date) -> dict:
         rows.append({"investigation_id": str(inv.id), "household": names.get(inv.household_id), "state": state, "working_days": days,
                      "suspicion_on": inv.suspicion_on.isoformat() if inv.suspicion_on else None,
                      "reported_on": inv.reported_on.isoformat() if inv.reported_on else None, "reference": inv.report_reference,
-                     "principal_officer": officer})
+                     "principal_officer": officer, "facts": sum(len(s.get("chronology") or []) for s in steps)})
     count = lambda s: sum(1 for r in rows if r["state"] == s)  # noqa: E731
     due = count("filed_in_time") + count("filed_late") + count("overdue")
     order = {"overdue": 0, "filed_late": 1, "open": 2, "not_measured": 3, "filed_in_time": 4, "no_report": 5}
@@ -141,7 +141,8 @@ async def overview(session: AsyncSession, firm: Firm) -> dict | None:
     names = {h.id: h.name for h in (await session.execute(select(Household).where(Household.firm_id == firm.id))).scalars().all()}
     rows = await reports(session, firm)
     who = officers(firm)
-    return {"officers": who, "officers_missing": [k.replace("_", " ") for k, v in who.items() if not v],
+    registration = ((firm.settings or {}).get("sebi_registration") or {}).get("fiu_ind_registration") or None
+    return {"officers": who, "officers_missing": [k.replace("_", " ") for k, v in who.items() if not v], "registration": registration,
             "str": timeliness(investigations, names, today=today), "reports": rows,
             "counts": {s: sum(1 for r in rows if r["state"] == s) for s in ("overdue", "due", "filed", "filed_late")},
             "figures": law_figures.cited(list(FIGURES), today), "note": NOTE}

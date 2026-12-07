@@ -200,3 +200,5 @@ from app.models import audit_findings  # noqa: F401,E402
 # Which capacity each mandate is in, from the signed agreement (B-557).
 from app.models import capacity_register  # noqa: F401,E402
 from app.models import ad_library  # noqa: F401,E402
+# AML training, escalation rehearsals and the planned independent test (B-573).
+from app.models import pmla_supervision  # noqa: F401,E402
