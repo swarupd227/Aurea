@@ -1,9 +1,8 @@
-"""Conflicts inventory + WSP grid API (L200-7 §2.2, §3.1) — firm-editable compliance
-artifacts, distinct from the deterministic rules engine at /api/admin/compliance."""
+"""Conflicts inventory + obligations grid API (L200-7 §2.2, §3.1) — the page's side of `aurea_core.compliance_program`,
+which the conversation's tools share: every check, history entry and ledger entry is made there."""
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -12,9 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_firm
 from app.aurea_core import compliance_program as engine
-from app.core.db import get_db, utcnow
+from app.core.db import get_db
 from app.core.security import UserRole, require_roles
-from app.models.compliance_program import CONFLICT_STATUSES, ConflictInventoryItem, WSPRule
+from app.models.compliance_program import ConflictInventoryItem, WSPRule
 from app.models.identity import User
 from app.models.tenant import Firm
 
@@ -22,26 +21,18 @@ router = APIRouter(prefix="/api/compliance-program", tags=["compliance-program"]
 ProgramDep = Depends(require_roles(UserRole.ADMIN, UserRole.COMPLIANCE))
 
 
-def _conflict_out(c: ConflictInventoryItem) -> dict:
-    return {
-        "id": str(c.id), "conflict_key": c.conflict_key, "title": c.title,
-        "mechanism_of_harm": c.mechanism_of_harm, "mitigation": c.mitigation,
-        "disclosure": c.disclosure, "owner": c.owner, "status": c.status,
-        "review_cadence_days": c.review_cadence_days,
-        "last_reviewed_at": c.last_reviewed_at.isoformat() if c.last_reviewed_at else None,
-        "last_reviewed_by": c.last_reviewed_by, "notes": c.notes,
-    }
+async def _done(work):
+    try:
+        return await work
+    except engine.ProgramError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
 
-def _wsp_out(r: WSPRule) -> dict:
-    return {
-        "id": str(r.id), "rule_key": r.rule_key, "ontology_rule_id": r.ontology_rule_id,
-        "obligation": r.obligation, "designated_role": r.designated_role,
-        "supervisory_activity": r.supervisory_activity, "frequency": r.frequency,
-        "evidence_description": r.evidence_description, "evidence_automated": r.evidence_automated,
-        "last_evidence_at": r.last_evidence_at.isoformat() if r.last_evidence_at else None,
-        "is_active": r.is_active, "change_log": r.change_log,
-    }
+async def _key(db: AsyncSession, firm: Firm, model, row_id: uuid.UUID, attr: str, what: str) -> str:
+    row = (await db.execute(select(model).where(model.id == row_id, model.firm_id == firm.id))).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"{what} not found.")
+    return getattr(row, attr)
 
 
 # ── Conflicts inventory ─────────────────────────────────────────────────────────
@@ -66,17 +57,20 @@ class ConflictUpdate(BaseModel):
     status: str | None = None
     review_cadence_days: int | None = None
     notes: str | None = None
+    reason: str | None = None
     mark_reviewed: bool = False
+    document: str | None = None
+    reviewed_on: str | None = None
 
 
 @router.get("/conflicts")
 async def list_conflicts(user: User = ProgramDep, firm: Firm = Depends(current_firm),
                           db: AsyncSession = Depends(get_db)):
-    rows = (await db.execute(
-        select(ConflictInventoryItem).where(ConflictInventoryItem.firm_id == firm.id)
-        .order_by(ConflictInventoryItem.title)
-    )).scalars().all()
-    return {"items": [_conflict_out(c) for c in rows]}
+    return {"items": await engine.conflicts(db, firm_id=firm.id)}
+
+
+async def _conflict_out(db: AsyncSession, firm: Firm, key: str) -> dict:
+    return next(c for c in await engine.conflicts(db, firm_id=firm.id) if c["conflict_key"] == key)
 
 
 @router.post("/conflicts")
@@ -90,41 +84,25 @@ async def create_conflict(body: ConflictIn, user: User = ProgramDep, firm: Firm 
     )).scalar_one_or_none()
     if exists:
         raise HTTPException(status_code=409, detail=f"Conflict key '{body.conflict_key}' already exists.")
-    row = ConflictInventoryItem(firm_id=firm.id, status="active", **body.model_dump())
-    db.add(row)
-    await db.flush()
-    return _conflict_out(row)
+    made = await _done(engine.record_conflict(db, firm, user.role, by=user.email, **body.model_dump()))
+    return await _conflict_out(db, firm, made["conflict_key"])
 
 
 @router.patch("/conflicts/{conflict_id}")
 async def update_conflict(conflict_id: uuid.UUID, body: ConflictUpdate, user: User = ProgramDep,
                            firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
-    row = (await db.execute(
-        select(ConflictInventoryItem).where(
-            ConflictInventoryItem.id == conflict_id, ConflictInventoryItem.firm_id == firm.id,
-        )
-    )).scalar_one_or_none()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Conflict inventory item not found.")
-
-    if body.status is not None and body.status not in CONFLICT_STATUSES:
-        raise HTTPException(status_code=422, detail=f"status must be one of {CONFLICT_STATUSES}.")
-
-    for field in ("title", "mechanism_of_harm", "mitigation", "disclosure", "owner",
-                  "status", "review_cadence_days", "notes"):
-        value = getattr(body, field)
-        if value is not None:
-            setattr(row, field, value)
-
+    key = await _key(db, firm, ConflictInventoryItem, conflict_id, "conflict_key", "Conflict inventory item")
+    changes = body.model_dump(exclude={"mark_reviewed", "document", "reviewed_on", "reason"}, exclude_none=True)
+    notes = changes.pop("notes", None) if body.mark_reviewed else None
+    if changes or not body.mark_reviewed:
+        await _done(engine.record_conflict(db, firm, user.role, by=user.email, conflict_key=key, reason=body.reason, **changes))
     if body.mark_reviewed:
-        row.last_reviewed_at = utcnow()
-        row.last_reviewed_by = user.email
-
-    await db.flush()
-    return _conflict_out(row)
+        await _done(engine.record_review(db, firm, user.role, by=user.email, conflict_key=key, document=body.document,
+                                         reviewed_on=body.reviewed_on, notes=notes))
+    return await _conflict_out(db, firm, key)
 
 
-# ── WSP grid ─────────────────────────────────────────────────────────────────────
+# ── Obligations grid ─────────────────────────────────────────────────────────────
 
 class WSPIn(BaseModel):
     rule_key: str
@@ -134,7 +112,6 @@ class WSPIn(BaseModel):
     supervisory_activity: str
     frequency: str
     evidence_description: str
-    evidence_automated: bool = False
 
 
 class WSPUpdate(BaseModel):
@@ -143,18 +120,22 @@ class WSPUpdate(BaseModel):
     supervisory_activity: str | None = None
     frequency: str | None = None
     evidence_description: str | None = None
-    evidence_automated: bool | None = None
     is_active: bool | None = None
+    reason: str | None = None
     log_evidence: bool = False
+    document: str | None = None
+    evidenced_on: str | None = None
+    note: str | None = None
 
 
 @router.get("/wsp")
 async def list_wsp(user: User = ProgramDep, firm: Firm = Depends(current_firm),
                     db: AsyncSession = Depends(get_db)):
-    rows = (await db.execute(
-        select(WSPRule).where(WSPRule.firm_id == firm.id).order_by(WSPRule.rule_key)
-    )).scalars().all()
-    return {"items": [_wsp_out(r) for r in rows]}
+    return {"items": await engine.grid(db, firm_id=firm.id, role=user.role)}
+
+
+async def _wsp_out(db: AsyncSession, firm: Firm, role, key: str) -> dict:
+    return next(r for r in await engine.grid(db, firm_id=firm.id, role=role) if r["rule_key"] == key)
 
 
 @router.post("/wsp")
@@ -165,41 +146,26 @@ async def create_wsp(body: WSPIn, user: User = ProgramDep, firm: Firm = Depends(
     )).scalar_one_or_none()
     if exists:
         raise HTTPException(status_code=409, detail=f"WSP rule key '{body.rule_key}' already exists.")
-    row = WSPRule(firm_id=firm.id, is_active=True, change_log=[], **body.model_dump())
-    db.add(row)
-    await db.flush()
-    return _wsp_out(row)
+    made = await _done(engine.record_obligation(db, firm, user.role, by=user.email,
+                                                **body.model_dump(exclude={"ontology_rule_id"})))
+    if body.ontology_rule_id:
+        row = await db.get(WSPRule, uuid.UUID(made["id"]))
+        row.ontology_rule_id = body.ontology_rule_id[:64]
+        await db.flush()
+    return await _wsp_out(db, firm, user.role, made["rule_key"])
 
 
 @router.patch("/wsp/{wsp_id}")
 async def update_wsp(wsp_id: uuid.UUID, body: WSPUpdate, user: User = ProgramDep,
                       firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
-    row = (await db.execute(
-        select(WSPRule).where(WSPRule.id == wsp_id, WSPRule.firm_id == firm.id)
-    )).scalar_one_or_none()
-    if row is None:
-        raise HTTPException(status_code=404, detail="WSP rule not found.")
-
-    changed: list[str] = []
-    for field in ("obligation", "designated_role", "supervisory_activity", "frequency",
-                  "evidence_description", "evidence_automated", "is_active"):
-        value = getattr(body, field)
-        if value is not None and value != getattr(row, field):
-            setattr(row, field, value)
-            changed.append(field)
-
-    if changed:
-        # §3.1: threshold/scenario-style changes are versioned with approval — a quietly
-        # raised threshold is the finding that turns tuning into an enforcement narrative.
-        log = list(row.change_log or [])
-        log.append({"at": utcnow().isoformat(), "by": user.email, "changed": changed})
-        row.change_log = log
-
+    key = await _key(db, firm, WSPRule, wsp_id, "rule_key", "WSP rule")
+    changes = body.model_dump(exclude={"log_evidence", "document", "evidenced_on", "note", "reason"}, exclude_none=True)
+    if changes or not body.log_evidence:
+        await _done(engine.record_obligation(db, firm, user.role, by=user.email, rule_key=key, reason=body.reason, **changes))
     if body.log_evidence:
-        row.last_evidence_at = utcnow()
-
-    await db.flush()
-    return _wsp_out(row)
+        await _done(engine.record_evidence(db, firm, user.role, by=user.email, rule_key=key, document=body.document,
+                                           evidenced_on=body.evidenced_on, note=body.note))
+    return await _wsp_out(db, firm, user.role, key)
 
 
 # ── Summary (feeds L200-7 §10's metric catalog) ──────────────────────────────────
@@ -208,6 +174,6 @@ async def update_wsp(wsp_id: uuid.UUID, body: WSPUpdate, user: User = ProgramDep
 async def program_summary(user: User = ProgramDep, firm: Firm = Depends(current_firm),
                            db: AsyncSession = Depends(get_db)):
     return {
-        "conflicts": await engine.conflicts_summary(db, firm.id),
-        "evidence_coverage": await engine.evidence_coverage(db, firm.id),
+        "conflicts": await engine.conflicts_summary(db, firm_id=firm.id),
+        "evidence_coverage": await engine.evidence_coverage(db, firm_id=firm.id, role=user.role),
     }

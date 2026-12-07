@@ -367,6 +367,10 @@ async def main() -> None:
         from seed import fund_nav_backfill
 
         _, fund_navs = await fund_nav_backfill.run(s, firm)
+        # B-559: the Indian obligations grid and conflicts, with the US rows marked inactive.
+        from seed import india_obligations
+
+        obligation_rows = await india_obligations.add(s, firm)
         await s.commit()
         from app.conduit.service import sync_market_data
         priced = await sync_market_data(s, firm.id)
@@ -429,6 +433,7 @@ async def main() -> None:
     print(f"Products shelf demonstration: {products_rows} demonstration record(s) added.")
     for line in products_skipped:
         print(f"SKIPPED. {line}")
+    print(f"Obligations grid and conflicts inventory: {obligation_rows} row(s) added or marked inactive.")
     print(f"Fee-debit authority: {fee_authorities} demonstration record(s) added.")
     print("Quarter close demonstration: " + ", ".join(f"{n} {k}" for k, n in close_rows.items()) + " record(s) added.")
     for line in close_skipped:
