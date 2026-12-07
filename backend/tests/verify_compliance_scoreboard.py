@@ -388,7 +388,8 @@ async def story(s) -> None:
     # The folio added for section 7 came after Asha's capacity was recorded, so that one is due for review.
     check("6 segregation", figures(got, "segregation"),
           {"recorded": (2, 3), "reviewed": (1, 2), "exceptions": (1, 2), "cased": (0, 1)})
-    check("7 EUIN and certificates", figures(got, "euin_arn"), {"euin": (2, 3), "certified": (1, 2)})
+    # The group company's ARN has no validity on file, and the order's EUIN is nobody's on record.
+    check("7 EUIN and certificates", figures(got, "euin_arn"), {"euin": (2, 3), "certified": (1, 2), "numbers": (0, 1), "matched": (0, 1)})
     check("8 STR and screening", figures(got, "str_screening"), {"str": (1, 2), "decided": (0, 2), "delta": (1, 2)})
     screen = (await india_scoreboard.screening(s, firm, [case]))["data"]
     check("8 the hits are the onboarding scoreboard's", (screen["alerts"], screen["alerts"] - screen["open"]), (2, 0))

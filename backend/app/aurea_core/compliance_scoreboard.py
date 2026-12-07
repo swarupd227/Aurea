@@ -10,7 +10,7 @@ numerator, its denominator and the records behind them, worked out from what is 
   4  advertisement compliance   `ad_library` (B-565): places recorded as live, and approvals past their day
   5  complaint performance      `complaints` (B-567), with the monthly complaint data on `compliance_calendar`
   6  segregation integrity      `capacity_register` (B-557) and `segregation_control` (B-558)
-  7  EUIN and ARN hygiene       `india_agreements` (each fund order's EUIN) and `adviser_certification`
+  7  EUIN and ARN hygiene       `india_agreements` (each fund order's EUIN), `distributor_numbers` and `adviser_certification`
   8  STR and screening clocks   `fiu_reports` (compliance alone), `india_scoreboard.screening` and `screening_lists`
   9  training register          `pmla_supervision` (B-573)
 
@@ -34,7 +34,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aurea_core import (ad_approval, ad_library, adviser_certification, advice_practice, aml_review, audit_findings,
-                            capacity_register, complaints, compliance_calendar, compliance_program, fiu_reports, firm_time,
+                            capacity_register, complaints, compliance_calendar, compliance_program, distributor_numbers, fiu_reports, firm_time,
                             india_agreements, india_scoreboard, pmla_supervision, regulatory_changes, screening_lists,
                             segregation_control)
 from app.aurea_core.operations_scoreboard import RESULTS, _figure, _item, _measure
@@ -431,17 +431,35 @@ async def euin_arn(book: Reading) -> dict:
             tally.add("pass" if c["state"] == "valid" else "open" if c["state"] == "due_soon" else "miss",
                       f"{adviser_certification.KINDS[c['kind']]}, {p['name']}",
                       [p["name"], c.get("expires_on"), adviser_certification.LABELS[c["state"]]], {"certified": standing})
+    numbers = await distributor_numbers.overview(s, firm)
+    for holder, row in ([(a["holder"], a) for a in numbers["arns"]] + [(p["person"], p) for p in numbers["people"]]):
+        kind = "EUIN" if "person" in row else "ARN"
+        standing = row["state"] in ("valid", "due_soon")
+        tally.add("pass" if row["state"] == "valid" else "open" if row["state"] == "due_soon" else "miss",
+                  f"{kind} {row['number'] or 'not on file'}, {holder}", [holder, row["valid_to"], row["state_label"]],
+                  {"numbers": standing})
+    for o in numbers["orders"]:
+        reading = o["reading"]
+        if reading["state"] == "not_assessed":
+            continue
+        matched = reading["state"] == "matched"
+        tally.add("pass" if matched else "miss", f"EUIN {o['euin']} on {o['symbol']}", [o["household"], o["on"], reading["label"]],
+                  {"matched": matched}, record_id=o["order_id"], household_id=o["household_id"])
     figures = [
         tally.figure("euin", "Fund orders with an EUIN or declaration", ("With one", "Orders outside direct plans"),
                      "No fund order outside a direct plan is on file"),
         tally.figure("certified", "Required certificates standing", ("Standing on file", "Required"),
                      "No licence held here requires a certificate of a person on file"),
+        tally.figure("numbers", "ARNs and EUINs standing", ("Standing on file", "Needed or recorded"),
+                     "No ARN or EUIN is recorded and none is known to be needed"),
+        tally.figure("matched", "Order EUINs matching the record", ("Matching", "Checked against a record"),
+                     "No order's EUIN could be checked against a recorded number"),
     ]
     chips = ["Not on file does not mean none is held"]
     if direct:
         chips.append(f"{direct} direct-plan order(s) carry neither")
     return _measure(figures, columns=["Client or person", "Day", "State"], items=tally.records, period=ALL, chips=chips,
-                    missing=["ARN validity and each person's own EUIN are not held, so neither is checked"], view="/studio/licences")
+                    missing=["Numbers are what compliance recorded from each certificate; nothing is checked with AMFI"], view="/studio/licences")
 
 
 # -- 8: STR and screening -------------------------------------------------------------------------------------------------
