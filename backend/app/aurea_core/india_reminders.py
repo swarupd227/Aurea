@@ -11,6 +11,8 @@ The compliance calendar and the countdown only showed dates. This reads the same
                 a periodic KYC and risk review coming up or past, a KYC the KRA holds or has rejected or that has run out, and a
                 minor who is now an adult go to the household's recorded adviser (`advisers.adviser_of`), never someone
                 worked out; a household with none gets an unassigned task that says so
+  capacity      a recorded mandate that changed (type, accounts, ended), and one opened since the capacity register was
+                started with none recorded, is compliance's (B-557)
 
 It acts when an item is overdue or falls due within 14 days (a minor's coming majority a year ahead, B-392, and an adviser's
 certificate 90 days). An item with no day is not raised, and advance tax and the return are not raised, because whether either
@@ -27,7 +29,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import advisers, firm_time, governance, india_deadlines, kyc_india, tasks
+from app.aurea_core import advisers, capacity_register, firm_time, governance, india_deadlines, kyc_india, tasks
 from app.models.engagement import Task
 from app.models.enums import TaskStatus, UserRole
 from app.models.graph import Household
@@ -180,6 +182,10 @@ async def plan(session: AsyncSession, firm: Firm) -> dict:
                 out.append({"item": item, "household": h, "owner": adviser, "scope": "household", "note": note})
         for item in await _batch_items(session, firm, h.id, today):
             out.append({"item": item, "household": h, "owner": adviser, "scope": "household", "note": note})
+    # B-557: a capacity due for review, or a new mandate with none recorded, is compliance's.
+    for household, item in await capacity_register.review_items(session, firm):
+        out.append({"item": item, "household": household, "owner": owner, "scope": "household" if household else "firm",
+                    "note": "No active compliance user is recorded, so nobody is named."})
     raised = await _raised(session, firm.id)
     for row in out:
         row["exists"] = (_title(row["item"]), row["household"].id if row["household"] else None) in raised

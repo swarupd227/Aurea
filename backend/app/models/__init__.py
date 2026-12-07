@@ -193,3 +193,5 @@ from app.models import pms_tax_drag  # noqa: F401,E402
 from app.models import international_routes  # noqa: F401,E402
 # An ETF's or index fund's recorded vehicle, spread, premium or discount and traded value (B-542).
 from app.models import etf_facts  # noqa: F401,E402
+# Which capacity each mandate is in, from the signed agreement (B-557).
+from app.models import capacity_register  # noqa: F401,E402

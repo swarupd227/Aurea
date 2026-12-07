@@ -126,6 +126,10 @@ async def _overview(session: AsyncSession, firm) -> dict:
     mandates = (await session.execute(
         select(Mandate).where(Mandate.firm_id == firm.id, Mandate.is_active.is_(True)).order_by(Mandate.name)
     )).scalars().all()
+    from app.aurea_core import capacity_register
+
+    register = await capacity_register.register(session, firm)
+    capacity = {r["mandate_id"]: r for r in register["rows"]}
     rows = []
     for m in mandates:
         owner = await session.get(Person, m.person_id) if m.person_id else None
@@ -135,7 +139,9 @@ async def _overview(session: AsyncSession, firm) -> dict:
         rows.append({"mandate_id": str(m.id), "mandate": m.name, "mandate_type": str(m.mandate_type),
                      "household": household.name if household else None,
                      "licence": track.key if track else None, "licence_name": track.name if track else None,
-                     "per_trade_consent": track.per_trade_consent if track else None})
+                     "per_trade_consent": track.per_trade_consent if track else None,
+                     # B-557: `licence` is what is applied; it is the mandate's capacity only where one is recorded.
+                     "capacity_state": capacity[str(m.id)]["state"] if str(m.id) in capacity else None})
     limit = ceiling(firm)
     result = {
         "applies": bool(licences),
@@ -143,6 +149,7 @@ async def _overview(session: AsyncSession, firm) -> dict:
         "ceiling": limit.value if limit else None,
         "demonstration": bool((firm.settings or {}).get("demonstration")),
         "mandates": rows,
+        "capacity_register": register,
         "awaiting_consent": await consent.awaiting(session, firm),
         "recent_consents": await consent.recent(session, firm),
         **(await _india_pack(session, firm) if licences else {}),

@@ -371,6 +371,10 @@ async def main() -> None:
         from seed import india_obligations
 
         obligation_rows = await india_obligations.add(s, firm)
+        # B-557, after every step that opens a mandate: each seeded mandate's capacity, from an invented agreement.
+        from seed import india_capacity
+
+        capacity_rows = await india_capacity.add(s, firm)
         await s.commit()
         from app.conduit.service import sync_market_data
         priced = await sync_market_data(s, firm.id)
@@ -434,6 +438,7 @@ async def main() -> None:
     for line in products_skipped:
         print(f"SKIPPED. {line}")
     print(f"Obligations grid and conflicts inventory: {obligation_rows} row(s) added or marked inactive.")
+    print(f"Capacity register: {capacity_rows} demonstration record(s) added.")
     print(f"Fee-debit authority: {fee_authorities} demonstration record(s) added.")
     print("Quarter close demonstration: " + ", ".join(f"{n} {k}" for k, n in close_rows.items()) + " record(s) added.")
     for line in close_skipped:

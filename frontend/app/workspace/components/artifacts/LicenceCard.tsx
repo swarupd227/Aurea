@@ -43,6 +43,9 @@ export function LicenceCard({ result }: { result: any }) {
         <div className="flex flex-wrap gap-1.5">
           {result.ceiling && <span className="chip text-ink-muted">Agents capped at {result.ceiling.replace("_", " ")}</span>}
           <span className={`chip ${waiting.length ? "text-warn" : "text-ink-muted"}`}>{waiting.length} waiting on clients</span>
+          {mandates.some((m) => m.capacity_state === "not_recorded") && (
+            <span className="chip text-warn">{mandates.filter((m) => m.capacity_state === "not_recorded").length} capacity not recorded</span>
+          )}
         </div>
       </div>
       <div className="divide-y divide-border-soft">
@@ -50,7 +53,7 @@ export function LicenceCard({ result }: { result: any }) {
           <div key={l.key} className="flex flex-wrap items-center gap-1.5 px-3 py-2" title={l.citation}>
             <span className="text-sm text-ink mr-auto">{l.name}</span>
             <LicenceChips l={l} />
-            <span className="chip text-ink-muted">{mandates.filter((m) => m.licence === l.key).length} mandates</span>
+            <span className="chip text-ink-muted">{mandates.filter((m) => m.licence === l.key && m.capacity_state !== "not_recorded").length} mandates</span>
           </div>
         ))}
       </div>

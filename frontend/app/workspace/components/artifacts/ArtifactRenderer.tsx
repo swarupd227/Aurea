@@ -63,6 +63,7 @@ import { AgreementFileCard } from "./AgreementFileCard";
 import { FundAcceptanceCard } from "./FundAcceptanceCard";
 import { PlanRecordCard } from "./PlanRecordCard";
 import { LicenceCard } from "./LicenceCard";
+import { CapacityRegisterCard } from "./CapacityRegisterCard";
 import { ComplianceCalendarCard, PreAdviceCard } from "./SebiCard";
 import { PmsCard, PmsReportCard, ResidencyCard } from "./IndiaCard";
 import { PmsTaxDragCard } from "./PmsTaxDragCard";
@@ -785,6 +786,11 @@ export function artifactCard(artifact: Artifact) {
       case "record_client_consent":
         if (!artifact.result?.client_consent) return null;
         return <LicenceCard result={artifact.result as any} />;
+      // B-557: the client-to-capacity register.
+      case "read_capacity_register":
+      case "record_capacity":
+        if (!artifact.result?.rows && !artifact.result?.register) return null;
+        return <CapacityRegisterCard result={artifact.result as any} />;
       case "read_pre_advice":
         if (!Array.isArray(artifact.result?.households) && !Array.isArray(artifact.result?.checks)) return null;
         return <PreAdviceCard result={artifact.result as any} />;

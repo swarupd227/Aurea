@@ -512,6 +512,9 @@ async def build(s, *, quotes: dict | None = None) -> Firm:
     from seed import fee_authority_backfill
 
     await fee_authority_backfill.add(s, firm)
+    from seed import india_capacity     # B-557, after every mandate is open: its capacity, from an invented agreement
+
+    await india_capacity.add(s, firm)
     return firm
 
 
