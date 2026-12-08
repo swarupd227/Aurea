@@ -115,8 +115,8 @@ def figures_in_code() -> None:
     today = date(2026, 11, 25)
     print("\n=== Every figure fixed in law carries its source and the day it was taken (B-120) ===")
     for f in law_figures.ALL:
-        # No as-of day is later than the last day a figure was added (L200-6, 6 Dec; before that the tax on a fee, B-506).
-        check(f"{f.key} ({f.applies_from}) cites a source and an as-of date", bool(f.source.strip()) and f.as_of <= date(2026, 12, 6), True)
+        # No as-of day is later than the last day a figure was added (L200-7, 7 Dec; before that L200-6 and the tax on a fee, B-506).
+        check(f"{f.key} ({f.applies_from}) cites a source and an as-of date", bool(f.source.strip()) and f.as_of <= date(2026, 12, 7), True)
     check("a figure past its window reports itself expired", law_figures.get("us_tcja_sunset").status(today), "expired")
     check("one still to come is upcoming", law_figures.get("uk_pension_iht").status(today), "upcoming")
     check("one whose date has passed is in force", law_figures.get("uk_bpr_apr_cap").status(today), "in_force")
