@@ -214,6 +214,30 @@ From an analysis on 6 Dec of the L200-6 India document against the code (50 requ
 | B-577 | Retention beyond display | Not proposed to build; counsel first. L200-7 item 21: Legal hold and a firm's disposal rule, if ever wanted | S |
 | B-578 | Trail-tilt analytics | Blocked: needs a distributor client and its statements (shares B-515). Not started. L200-7 item 22: Trail rate per scheme from commission statements; share of high-trail schemes against category | M to L |
 
+### From the 2035 outlook: build plan (12 Dec)
+
+From McKinsey's "US wealth management in 2035: A transformative decade begins" (January 2026) and the six pieces it links:
+the advisor shortage (90,000 to 110,000 by 2034), women controlling over 40% of US wealth by 2035, teams outperforming solo
+advisors, agents redesigned into whole workflows, and after-tax results as the measure. Most of its themes are built (conversation
+first, agents under oversight, the Foundation and MCP, household balance sheets, healthcare, giving, asset location B-187). These
+rows are the gaps, in build order, in three phases. Each ships agentic (tool, card, Confirm where it changes state, a view beside the
+conversation), with its own `tests.verify_*`, a CLAUDE.md rule where it adds one, and a read-only live check. Nothing here is
+estimated: what is not on file reads not assessed.
+
+| ID | Item | Phase | What to build | Depends on | Size |
+|---|---|---|---|---|---|
+| B-583 | "Can I afford this?": a one-off spend | 1 | A scenario lever (B-179) for a one-off amount on a date (a wedding, a home deposit, study abroad): every goal's likelihood and the retirement plan's, before and after, with what it gives up in today's money, ranked with the household's saved scenarios. Running saves nothing; saving is the existing Confirm card. The amount and date are what the user says. | B-179 | Small |
+| B-584 | Survivor readiness | 1 | Lift `survivor_income_drop` out of `financial_plan.NOT_MODELLED`: for each spouse dying first, the survivor's income from what is on file (Social Security's survivor benefit, B-184; a pension's joint-life option and survivor share; streams that stop), the retirement plan's likelihood after, the protection paid on that death, and the papers that would no longer agree (client file). One view per couple, beside the meeting notes' unengaged-adult flag (B-194). A single filer's tax brackets after the death are named as not modelled until worked. Decides nothing. | B-184, B-191, B-194 | Medium |
+| B-585 | After-tax results for the household | 1 | Each household's return before and after tax over a period, from the lots, realised gains and income, read against its market's rates (a recorded return's marginal rate where there is one, else not assessed), named as an estimate. Asset location (B-187) gains the after-tax figure each proposed move would save, so a person sees what a swap is worth before approving. Changes no holding. | B-183, B-187 | Medium |
+| B-586 | Advice teams and coverage | 2 | A household's team as a person recorded it: the lead adviser (still the one adviser `advisers.py` reads, so nothing that reads the adviser moves), paraplanner, service associate and specialists, each with a role and from when, changed with a reason on the audit log. Tasks and briefs can go to a role; an adviser's cockpit shows the households they serve on a team. | B-140s advisers | Medium |
+| B-587 | Succession for an adviser's book | 2 | A retiring or leaving adviser's households laid out with who could take each (from the teams, never worked out from activity), a person deciding each hand-over with a reason through `assign_adviser`, and the client message drafted for the adviser to send in their own name (a Confirm card with the words). Nothing is reassigned by an agent. | B-586 | Medium |
+| B-588 | Adviser capacity | 2 | Per adviser: households served (lead and on teams), the reviews their cadences owe this year (reviews.py), open tasks and triggers, against a capacity the firm states (none stated reads not assessed). Feeds B-587 and new-client routing as figures; assigns nobody. | B-586 | Small |
+| B-589 | Signals that may be a life event | 2 | Facts already on file that often mean a life event (a large deposit or withdrawal, a changed address or employer in the CRM, a beneficiary change, a new dependant) raise a suggestion to the household's adviser that one may be worth recording. It records no event, changes no figure and is dismissable with a reason; recording stays `record_life_event`, which then starts the B-188 clock. | B-188 | Medium |
+| B-590 | Private market commitments and pacing | 3 | A commitment to a private fund recorded from its subscription document (committed, called, distributed, unfunded), calls and distributions recorded from notices, and the cash the unfunded part will need laid out by year against the household's liquid assets and the cash hold (`cash_movement`). Valued only on a statement's NAV with its date; none is not assessed. Extends the transfer file's capital-call handling (B-115). | B-115, B-198 | Large |
+| B-591 | "Show me" for the client | 3 | On a report a client was given (B-196) and on a proposal decided for them, a client-safe "what this rested on": the facts and their dates, and the assumption version, never the agent's internal reasoning or who recorded what. And a client's own access log: which roles at the firm opened their file and when. Needs a decision on wording with compliance before build. | B-196 | Medium |
+| B-592 | Family governance and family-office coverage | 3 | A family council recorded from its charter (members, roles, decision rules, meeting cadence) and the meetings held, added and never edited; and per household which family-office services are on file (estate papers, protection, tax return, giving, healthcare, governance, next-gen steps) and which are not, as chips that say not on file, never none. | B-185, B-192 | Medium |
+| B-593 | What each agent is worth, on record | 3 | Per agent over a period: proposals raised, approved, modified, rolled back and refused, time from raise to decision, and hours reclaimed (decided proposals only), with the evidence behind each figure, beside its autonomy tier. For supervision and the admin, to keep or narrow an agent's autonomy; it changes no tier. | capacity, B-204 | Small |
+
 ## Smaller items
 
 | ID | Item | L100 | Where it stands |
@@ -334,6 +358,8 @@ From an analysis on 6 Dec of the L200-6 India document against the code (50 requ
 
 | ID | Item | L100 |
 |---|---|---|
+| B-594 | Digital assets and tokenised holdings (from the 2035 outlook) | Record them only as held-away lines on a real price, with custody named; no trading, no valuation without a price, until a client needs it and the rules settle |
+| B-595 | A digital-first service tier for the mass affluent (from the 2035 outlook) | A business decision first: which households, what cadence and which agent autonomy. The mechanism exists (autonomy per mandate type, licence caps, guardrails); this records the tier, not builds a product |
 | B-20 | Lending and securities-backed credit | §4, L200 |
 | B-21 | Revenue beyond advisory fees (NII, performance and trust fees) | §4 |
 | B-22 | FATCA and CRS reporting | §9.3 |
