@@ -20,6 +20,7 @@ import { PlanTriggersCard } from "./PlanTriggersCard";
 import { EmployerBenefitsCard } from "./EmployerBenefitsCard";
 import { GuardrailCard } from "./GuardrailCard";
 import { SurvivorCard } from "./SurvivorCard";
+import { HouseholdAfterTaxCard } from "./HouseholdAfterTaxCard";
 import { CorporateActionsCard } from "./CorporateActionsCard";
 import { SleevesCard } from "./SleevesCard";
 import { SleeveNettingCard } from "./SleeveNettingCard";
@@ -264,6 +265,9 @@ export function artifactCard(artifact: Artifact) {
       case "revoke_outside_agent":
         if (typeof artifact.result?.label !== "string" || typeof artifact.result?.state !== "string") return null;
         return <OutsideAgentsCard result={artifact.result as any} />;
+      case "read_after_tax":
+        if (typeof artifact.result?.status !== "string") return null;
+        return <HouseholdAfterTaxCard result={artifact.result as any} />;
       case "read_survivor_readiness":
         if (typeof artifact.result?.status !== "string") return null;
         return <SurvivorCard result={artifact.result as any} />;

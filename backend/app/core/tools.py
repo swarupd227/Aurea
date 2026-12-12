@@ -8468,6 +8468,19 @@ TOOLS: dict[str, Tool] = {
                         UserRole.COMPLIANCE, UserRole.OPERATIONS, UserRole.RESEARCH_CIO, UserRole.ADMIN},
     ),
 
+    # B-585: what a US household kept after tax over the last twelve months. It reads and decides nothing.
+    "read_after_tax": Tool(
+        key="read_after_tax",
+        name="Read after-tax results",
+        speaking_agent="astra",
+        description="What a US household kept after tax over the last twelve months: the short- and long-term gains its taxable accounts realised (from the lots each sale relieved, split by how long each was held) and the dividends recorded, the estimated tax at its own rates from its standing return (the marginal rate, the long-term rate for its taxable income, the 3.8% net investment income tax above the line; a net loss worth at most the yearly limit), as a range because whether dividends are qualified is not on file, and the time-weighted return before tax beside the return after it. Sheltered accounts pay nothing within the window, and tax when money leaves them is not counted. With no return on file it is not assessed. An estimate; it decides nothing.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("household_id", "uuid", "The household (from search_households)", required=True)],
+        output=ToolOutput("object", "Before and after tax"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE, UserRole.BRANCH_LEADER},
+    ),
+
     # B-584: if either of a couple dies first. It reads and decides nothing.
     "read_survivor_readiness": Tool(
         key="read_survivor_readiness",

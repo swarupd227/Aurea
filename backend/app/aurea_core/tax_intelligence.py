@@ -1300,6 +1300,10 @@ async def for_household(
             from app.aurea_core import giving
 
             result["giving"] = await giving.for_household(session, household_id, firm_id=firm_id)
+            # What the household kept after tax over the last twelve months (B-585).
+            from app.aurea_core import after_tax
+
+            result["after_tax"] = await after_tax.for_household(session, household_id, firm_id=firm_id)
     elif jurisdiction == "UK":
         result = _uk_tax_report(brain, await _load_lots(session, brain, today=today))
     else:

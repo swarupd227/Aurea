@@ -125,6 +125,20 @@ ALL: tuple[LawFigure, ...] = (
               "IRC §86(c)(1)(A)", date(1993, 8, 10)),
     LawFigure("us_ss_adjusted_base_single", "Social Security taxed at up to 85% above this, single (adjusted base amount)", 34_000, "USD",
               "IRC §86(c)(2)(A), added by OBRA 1993 §13215", date(1993, 8, 10)),
+    # Long-term capital gains and qualified dividends: 0% to the first line of taxable income, 15% to the second, 20% above
+    # (IRC §1(h), §1(j)(5); B-585). The net investment income tax adds 3.8% above a line the statute fixes, not indexed.
+    LawFigure("us_ltcg_mfj", "Long-term capital gains rates, joint return", ((98_900, 0.0), (613_700, 0.15), (None, 0.20)), "bands",
+              "IRS Rev. Proc. 2025-32 §4.03 (2026)", date(2025, 10, 9), applies_from=date(2026, 1, 1), applies_to=date(2026, 12, 31)),
+    LawFigure("us_ltcg_mfj", "Long-term capital gains rates, joint return", ((102_100, 0.0), (633_600, 0.15), (None, 0.20)), "bands",
+              "IRS Rev. Proc. 2026-35 §3.03 (2027)", date(2026, 11, 5), applies_from=date(2027, 1, 1), applies_to=date(2027, 12, 31)),
+    LawFigure("us_ltcg_single", "Long-term capital gains rates, single", ((49_450, 0.0), (545_500, 0.15), (None, 0.20)), "bands",
+              "IRS Rev. Proc. 2025-32 §4.03 (2026)", date(2025, 10, 9), applies_from=date(2026, 1, 1), applies_to=date(2026, 12, 31)),
+    LawFigure("us_ltcg_single", "Long-term capital gains rates, single", ((51_050, 0.0), (563_200, 0.15), (None, 0.20)), "bands",
+              "IRS Rev. Proc. 2026-35 §3.03 (2027)", date(2026, 11, 5), applies_from=date(2027, 1, 1), applies_to=date(2027, 12, 31)),
+    LawFigure("us_niit_rate", "Net investment income tax", 0.038, "rate", "IRC §1411(a)", date(2010, 3, 30)),
+    LawFigure("us_niit_line_mfj", "Net investment income tax above this modified AGI, joint return", 250_000, "USD", "IRC §1411(b), not indexed", date(2010, 3, 30)),
+    LawFigure("us_niit_line_single", "Net investment income tax above this modified AGI, single", 200_000, "USD", "IRC §1411(b), not indexed", date(2010, 3, 30)),
+    LawFigure("us_capital_loss_limit", "Net capital loss deductible against other income a year", 3_000, "USD", "IRC §1211(b)(1)", date(1978, 11, 6)),
     # Giving (B-192). A qualified charitable distribution from an IRA, once the owner has reached 70 and a half, is kept
     # out of income up to a yearly limit, indexed; a one-time gift to a split-interest entity sits inside it.
     LawFigure("us_qcd_age", "Qualified charitable distribution: the IRA owner has reached this age", 70.5, "age",

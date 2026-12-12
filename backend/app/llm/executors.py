@@ -419,6 +419,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             "read_assumption_set": self.read_assumption_set,
             "read_giving": self.read_giving,
             "read_healthcare_costs": self.read_healthcare_costs,
+            "read_after_tax": self.read_after_tax,
             "read_survivor_readiness": self.read_survivor_readiness,
             "run_guardrail_spending": self.run_guardrail_spending,
             "record_guardrail_terms": self.record_guardrail_terms,
@@ -8128,6 +8129,29 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             + (" Not assessed: " + "; ".join(out["not_assessed"]) + "." if out.get("not_assessed") else "")
             + (" Assumed: " + "; ".join(out["assumed"]) + "." if out.get("assumed") else "")
             + " What cover to buy is the client's.")
+        return out
+
+    # ── After-tax results (B-585) ─────────────────────────────────────────────────────────────
+
+    async def read_after_tax(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import after_tax, markets
+
+        household_id = _parse_uuid(inputs.get("household_id") or "", "household_id")
+        out = await after_tax.for_household(self.session, household_id, firm_id=self.firm_id)
+        if out is None:
+            raise ExecutorError(f"Household {household_id} not found or access denied")
+        if out["status"] != "assessed":
+            out["message"] = f"{out['household']}: after-tax results not assessed. {out['reason']}"
+            return out
+        say = markets.money_for(await self._firm())
+        t, b = out["tax"], out["book"]
+        pre, aft = out["before_tax"], out["after_tax"]
+        out["message"] = (
+            f"{out['household']}, the last {out['window']['days']} days: {say(b['short_term'])} of short-term and {say(b['long_term'])} of long-term gains "
+            f"in taxable accounts, and {say(b['dividends'])} of dividends, give an estimated tax of {say(t['tax_low'])} to {say(t['tax_high'])}, "
+            f"the range because whether the dividends are qualified is not on file"
+            + (f". Before tax the return was {pre:.1%}; after tax {aft['low']:.1%} to {aft['high']:.1%}" if pre is not None and aft["low"] is not None else "")
+            + f", at the {out['rates']['return_year']} return's rates. Tax when money leaves the IRAs is not counted. An estimate for a qualified person to check.")
         return out
 
     # ── Survivor readiness: if either dies first (B-584) ─────────────────────────────────────

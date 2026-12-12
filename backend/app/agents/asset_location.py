@@ -140,6 +140,14 @@ class AssetLocationAgent(FollowUpOnApproval, BaseAgent):
                                          step_up=bool(market and market.basis_on_death == "step_up"))
             if not findings:
                 continue
+            # What each move is worth a year in tax, from the income the position paid and the household's own rates (B-585):
+            # a US household only; elsewhere, or with no return or no income on file, it is not assessed.
+            if jurisdiction == "US":
+                from app.aurea_core import after_tax
+
+                findings = await after_tax.location_savings(ctx.session, uuid.UUID(str(hh["id"])), firm_id=ctx.firm.id,
+                                                            findings=findings, accounts=brain.get("accounts", []))
+            worth = round(sum(f.get("tax_saving_a_year") or 0 for f in findings), 2)
 
             high = [f for f in findings if f["severity"] == "high"]
             medium = [f for f in findings if f["severity"] == "medium"]
@@ -154,7 +162,9 @@ class AssetLocationAgent(FollowUpOnApproval, BaseAgent):
                 f"Write a concise asset location memo for adviser use — household '{hh['name']}', "
                 f"jurisdiction {jurisdiction or 'not a supported market'}. "
                 f"{len(findings)} mis-location finding(s) identified "
-                f"({currency} {total_mislocated:,.0f} potentially mis-located):\n\n{finding_text}\n\n"
+                f"({currency} {total_mislocated:,.0f} potentially mis-located"
+                + (f"; the moves with income on file are worth {currency} {worth:,.0f} a year in tax at the household's own rates" if worth else "")
+                + f"):\n\n{finding_text}\n\n"
                 "In 3–4 sentences: summarise the overall picture, name the most impactful swap, "
                 "and note the tax rationale. Professional tone, adviser-facing."
             )
@@ -184,6 +194,7 @@ class AssetLocationAgent(FollowUpOnApproval, BaseAgent):
                     "signal": "asset_location",
                     "findings": findings,
                     "total_mislocated": total_mislocated,
+                    "tax_saving_a_year": worth or None,
                     "jurisdiction": jurisdiction,
                 },
                 evidence={"findings_count": len(findings), "high_count": len(high)},

@@ -10,6 +10,7 @@ import { AfterTaxRows, TaxReviewRows } from "@/app/workspace/components/artifact
 import { GainBudgetLaw, GainBudgetRows } from "@/app/workspace/components/artifacts/GainBudgetCard";
 import { RothWindowChips, RothWindowTable } from "@/app/workspace/components/artifacts/RothWindowCard";
 import { GivingSections } from "@/app/workspace/components/artifacts/GivingCard";
+import { HouseholdAfterTaxChips, HouseholdAfterTaxTable } from "@/app/workspace/components/artifacts/HouseholdAfterTaxCard";
 import { ViewLink } from "./ViewNav";
 import { AllClients, ViewHeader } from "./ViewHeader";
 
@@ -600,6 +601,12 @@ function UnitedStates({ data, ccy }: { data: any; ccy: string }) {
         <Section title="Roth window" count={(data.roth_window.years ?? []).length} testId="tax-us-roth-window"
           chips={<RothWindowChips result={data.roth_window} />}>
           {(data.roth_window.years ?? []).length === 0 ? <None>{data.roth_window.reason}</None> : <RothWindowTable result={data.roth_window} />}
+        </Section>
+      )}
+
+      {data.after_tax && (
+        <Section title="After tax, the last twelve months" testId="tax-us-after-tax" chips={<HouseholdAfterTaxChips result={data.after_tax} />}>
+          {data.after_tax.status === "assessed" ? <HouseholdAfterTaxTable result={data.after_tax} /> : <None>{data.after_tax.reason}</None>}
         </Section>
       )}
 
