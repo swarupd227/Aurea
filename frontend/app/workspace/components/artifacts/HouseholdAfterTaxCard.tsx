@@ -6,11 +6,13 @@ import { money } from "@/lib/format";
 const usd = (v: number | null | undefined) => (v == null ? "—" : money(v, "USD"));
 const pct = (v: number | null | undefined, d = 1) => (v == null ? "—" : `${(v * 100).toFixed(d)}%`);
 
-function Row({ label, value, muted = false, testId }: { label: string; value: React.ReactNode; muted?: boolean; testId?: string }) {
+const range = (low: string, high: string) => (low === high ? low : `${low} to ${high}`);
+
+function Row({ label, value, muted = false, warn = false, testId }: { label: string; value: React.ReactNode; muted?: boolean; warn?: boolean; testId?: string }) {
   return (
     <tr data-testid={testId}>
       <td className="px-3 py-1.5 text-ink">{label}</td>
-      <td className={`whitespace-nowrap px-3 py-1.5 text-right font-mono text-xs tabular-nums ${muted ? "text-ink-muted" : "text-ink"}`}>{value}</td>
+      <td className={`whitespace-nowrap px-3 py-1.5 text-right font-mono text-xs tabular-nums ${warn ? "text-warn" : muted ? "text-ink-muted" : "text-ink"}`}>{value}</td>
     </tr>
   );
 }
@@ -40,13 +42,13 @@ export function HouseholdAfterTaxTable({ result }: { result: any }) {
           <Row label="Short-term gains realised" value={usd(b.short_term)} muted />
           <Row label="Long-term gains realised" value={usd(b.long_term)} muted />
           <Row label="Dividends and distributions" value={usd(b.dividends)} muted />
-          <Row label="Estimated tax" value={`${usd(t.tax_low)} to ${usd(t.tax_high)}`} testId="after-tax-tax" />
+          <Row label="Estimated tax" value={t.tax_low == null ? "not assessed" : range(usd(t.tax_low), usd(t.tax_high))} warn={t.tax_low == null} testId="after-tax-tax" />
           {t.loss_carried_forward > 0 && <Row label="Loss carried forward" value={usd(t.loss_carried_forward)} muted />}
-          <Row label="Return before tax" value={pct(result.before_tax)} />
-          <Row label="Return after tax" value={a.low == null ? "—" : `${pct(a.low)} to ${pct(a.high)}`} testId="after-tax-return" />
+          <Row label="Return before tax" value={result.before_tax == null ? "not assessed" : pct(result.before_tax)} warn={result.before_tax == null} />
+          <Row label="Return after tax" value={a.low == null ? "not assessed" : range(pct(a.low), pct(a.high))} warn={a.low == null} testId="after-tax-return" />
         </tbody>
       </table>
-      {b.unlotted > 0 && <div className="px-3 py-2"><span className="chip text-warn">{b.unlotted} sale(s) with no lots on file · left out</span></div>}
+      {b.unlotted > 0 && <div className="px-3 py-2"><span className="chip text-warn">{b.unlotted} {b.unlotted === 1 ? "sale" : "sales"} with no lots on file · left out</span></div>}
     </div>
   );
 }
@@ -60,10 +62,10 @@ export function HouseholdAfterTaxCard({ result }: { result: any }) {
       </div>
       {result.status === "assessed"
         ? <HouseholdAfterTaxTable result={result} />
-        : <div className="px-3 py-2 text-xs text-ink-muted">{result.reason}</div>}
+        : result.reason && <div className="px-3 py-2"><span className="chip min-w-0 max-w-full text-warn" title={result.reason} data-testid="after-tax-reason"><span className="truncate">{result.reason}</span></span></div>}
       {(result.not_modelled ?? []).length > 0 && (
         <div className="flex flex-wrap gap-1 border-t border-border-soft px-3 py-2">
-          {result.not_modelled.map((k: string) => <span key={k} className="chip text-ink-muted">{k.replace(/_/g, " ")} not modelled</span>)}
+          {result.not_modelled.map((k: string) => <span key={k} className="chip text-warn">{k.replace(/_/g, " ")} not modelled</span>)}
         </div>
       )}
     </div>
