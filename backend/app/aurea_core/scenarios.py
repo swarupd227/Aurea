@@ -1,7 +1,10 @@
 """A plan scenario: what a change would do to a household's likelihoods and funded ratio, and what it gives up (B-179).
 
 Levers: retire at another age, plan on other spending, claim Social Security at another age (a US household, on its
-own statement), move a goal's date, change a goal's target, or save more each year. A scenario is run on the same
+own statement), move a goal's date, change a goal's target, save more each year, or spend a one-off amount in a year
+(B-583: "can I afford this?"). A one-off spend is in today's money, as the person says it: the retirement plan takes it out
+in its year (from that year's saving while working, else on top of that year's draw), and the goals' shared book is
+smaller by what it is worth today at the assumption set's discount rate, which is named. A scenario is run on the same
 engines every page reads (`retirement.for_household`, `goal_tradeoff.likelihoods`, `funded.ratio`), beside the plan as
 it stands, under the firm's assumption set, and says which version.
 
@@ -69,14 +72,18 @@ def clean(levers: dict | None) -> dict:
         "goal_years_delta": _int(lv.get("goal_years_delta"), "Years to move the goal", -20, 30),
         "goal_target": _money(lv.get("goal_target"), "The goal's target"),
         "extra_contribution": _money(lv.get("extra_contribution"), "The extra saved each year"),
+        "one_off_amount": _money(lv.get("one_off_amount"), "The one-off amount"),
+        "one_off_year": _int(lv.get("one_off_year"), "The year of the one-off", 2000, 2200),
     }
+    if (out["one_off_amount"] is None) != (out["one_off_year"] is None):
+        raise ScenarioError("A one-off spend needs both its amount, in today's money, and the year it is spent.")
     if out["goal_years_delta"] == 0:
         out["goal_years_delta"] = None
     if (out["goal_years_delta"] is not None or out["goal_target"] is not None) and not out["goal_id"]:
         raise ScenarioError("Moving a goal or changing its target needs the goal (goal_id, from the household's goals).")
     if all(v is None for k, v in out.items() if k != "goal_id"):
         raise ScenarioError("Give at least one lever: retire_at, spending, claim_age, goal_years_delta or goal_target "
-                            "(with goal_id), or extra_contribution.")
+                            "(with goal_id), extra_contribution, or one_off_amount with one_off_year.")
     return {k: v for k, v in out.items() if v is not None}
 
 
@@ -86,6 +93,9 @@ async def _measure(session: AsyncSession, firm: Firm, household_id: uuid.UUID, b
     overrides = {k: v for k, v in (("retirement_age", lv.get("retire_at")), ("annual_income", lv.get("spending")),
                                    ("claim_age", lv.get("claim_age")), ("extra_contribution", lv.get("extra_contribution")))
                  if v is not None}
+    if lv.get("one_off_amount"):
+        overrides["one_off"] = {"amount": lv["one_off_amount"], "year": lv["one_off_year"]}
+        brain = _less_by_one_off(brain, lv, today)
     plan = await retirement.for_household(session, household_id, firm_id=firm.id, overrides=overrides)
     go: dict[str, dict] = {}
     if lv.get("goal_id"):
@@ -113,6 +123,17 @@ async def _measure(session: AsyncSession, firm: Firm, household_id: uuid.UUID, b
                      "goals": [{"id": g["id"], "name": g["name"], "success": g["success_probability"], "on_track": g["on_track"]}
                                for g in lk["goals"]],
                      "funded_ratio": f["ratio"]}}
+
+
+def _less_by_one_off(brain: dict, lv: dict, today) -> dict:
+    """The brain the goals read with the book smaller by what the one-off spend is worth today, at the discount rate."""
+    from app.aurea_core import planning
+
+    rate, _ = planning.discount_of(brain)
+    worth = lv["one_off_amount"] / (1 + rate) ** max(lv["one_off_year"] - today.year, 0)
+    totals = dict(brain.get("totals") or {})
+    totals["total_value"] = max(float(totals.get("total_value") or 0.0) - worth, 0.0)
+    return {**brain, "totals": totals}
 
 
 def _annuity(rate: float, start: int, years: int) -> float:
@@ -156,6 +177,10 @@ async def _given_up(session: AsyncSession, firm: Firm, household_id: uuid.UUID, 
             stated = next(float(x.get("target_amount") or 0) for x in brain["goals"] if str(x.get("id")) == lv["goal_id"])
             parts.append({"lever": "goal_target", "amount": round(stated - lv["goal_target"]),
                           "basis": f"{g['name']}'s target {'reduced' if lv['goal_target'] < stated else 'raised'}"})
+    if "one_off_amount" in lv:
+        parts.append({"lever": "one_off", "amount": round(lv["one_off_amount"]),
+                      "basis": f"spent in {lv['one_off_year']}, in today's money; the goals' book is smaller by "
+                               f"{lv['one_off_amount'] / (1 + rate) ** max(lv['one_off_year'] - today.year, 0):,.0f} today at {rate:.2%}"})
     if "extra_contribution" in lv:
         years = acc or max((int(x["years"]) for x in base["lk"]["goals"]), default=0)
         parts.append({"lever": "extra_contribution", "amount": round(lv["extra_contribution"] * _annuity(rate, 0, years)),
@@ -173,6 +198,8 @@ async def run(session: AsyncSession, firm: Firm, household_id: uuid.UUID, levers
     if not brain:
         raise ScenarioError("That household is not one of this firm's.")
     today = firm_time.today(firm)
+    if lv.get("one_off_year") is not None and not today.year <= lv["one_off_year"] <= today.year + 60:
+        raise ScenarioError(f"The one-off's year must be from {today.year} to {today.year + 60}: one already spent is not a scenario.")
     base = await _measure(session, firm, household_id, brain, today, {})
     after = await _measure(session, firm, household_id, brain, today, lv)
     b, a = base["view"], after["view"]

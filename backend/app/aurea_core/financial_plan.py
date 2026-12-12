@@ -46,7 +46,8 @@ RULE_OF_THUMB = 0.04
 PROJECTION_YEARS = 10
 LIFE_TO = 95
 # Guardrail spending is run beside this plan, never in it (B-180): the plan above draws a fixed real income.
-NOT_MODELLED = ["tax_on_income", "survivor_income_drop", "long_term_care", "guardrail_spending_in_the_plan_itself"]
+# Survivor readiness is laid out beside the plan, never in it (B-584): the plan above keeps both adults.
+NOT_MODELLED = ["tax_on_income", "survivor_income_drop_in_the_plan_itself", "long_term_care", "guardrail_spending_in_the_plan_itself"]
 # The kinds a statement's issuer indexes to prices by law or by practice, so the default is linked (B-212): Social
 # Security's cost-of-living adjustment, and most state pensions. A recorded answer replaces the default.
 LINKED_BY_DEFAULT = ("social_security", "state_pension")
@@ -250,9 +251,12 @@ def _education(goals: list[dict], planned: dict, saved: dict, us: bool) -> list[
 
 
 async def retirement_inputs(session: AsyncSession, household_id: uuid.UUID, *, firm_id: uuid.UUID, retirement_age: int, current_age: int,
-                            claim_age: int | None = None, claim_ages: dict | None = None) -> dict:
+                            claim_age: int | None = None, claim_ages: dict | None = None, survivor: dict | None = None) -> dict:
     """What is on file that bears on the income to plan for: recorded spending, debts that outlast the working
-    years, and income that has started by retirement. Empty when nothing is recorded, so nothing changes."""
+    years, and income that has started by retirement. Empty when nothing is recorded, so nothing changes.
+
+    `survivor` (B-584) is the plan after one adult dies: their streams stop, and the survivor's Social Security is what the
+    law's survivor benefit pays when that is more than their own ({"dead_id", "survivor_id", "ss_survivor"})."""
     firm = await session.get(Firm, firm_id)
     today = firm_time.today(firm)
     items = await balance_sheet.current_items(session, household_id, firm_id=firm_id)
@@ -266,6 +270,11 @@ async def retirement_inputs(session: AsyncSession, household_id: uuid.UUID, *, f
     if claim_ages:
         # Each person's own claim age (B-184): a couple's pair of claims, laid out.
         streams = [_claimed_at(s, int(claim_ages[s["person_id"]])) if s["person_id"] in claim_ages else s for s in streams]
+    if survivor:
+        streams = [s for s in streams if s["person_id"] != survivor["dead_id"]]
+        if survivor.get("ss_survivor"):
+            streams = [{**s, "planned_annual": max(float(s["planned_annual"]), float(survivor["ss_survivor"]))}
+                       if s["kind"] == "social_security" and s["person_id"] == survivor["survivor_id"] else s for s in streams]
     acc = max(retirement_age - current_age, 0)
     # When each is paid, from today, on its own person's age; with no date of birth on file, on the plan's.
     timed = [{"annual": s["planned_annual"], "inflation_linked": bool(s["inflation_linked"]), "name": s["name"], "person": s["person"], "kind": s["kind"],

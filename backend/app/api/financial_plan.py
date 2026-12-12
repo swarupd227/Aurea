@@ -148,3 +148,15 @@ async def guardrails_route(household: uuid.UUID, user: User = ReaderDep, firm: F
     if out is None:
         raise HTTPException(status_code=404, detail="Household not found")
     return out
+
+
+@router.get("/survivor")
+async def survivor_route(household: uuid.UUID, user: User = ReaderDep, firm: Firm = Depends(current_firm),
+                         session: AsyncSession = Depends(get_db)) -> dict:
+    """If either of a couple dies first: income, the plan and the papers (B-584). It reads and decides nothing."""
+    from app.aurea_core import survivor
+
+    out = await survivor.for_household(session, household, firm_id=firm.id)
+    if out is None:
+        raise HTTPException(status_code=404, detail="Household not found")
+    return out

@@ -8468,6 +8468,19 @@ TOOLS: dict[str, Tool] = {
                         UserRole.COMPLIANCE, UserRole.OPERATIONS, UserRole.RESEARCH_CIO, UserRole.ADMIN},
     ),
 
+    # B-584: if either of a couple dies first. It reads and decides nothing.
+    "read_survivor_readiness": Tool(
+        key="read_survivor_readiness",
+        name="Read survivor readiness",
+        speaking_agent="astra",
+        description="What happens to a couple's plan if either dies first, from what is on file: the survivor's income stream by stream (their own continue; the one who died stops, except that a US survivor's Social Security becomes the law's survivor benefit where larger; a single-life pension stops, with what its joint option would have kept beside it; rental and other income not assessed), the retirement plan's likelihood for the survivor alone without and with the life cover on file paid in, the accounts in the deceased's name with their beneficiaries or none (through the estate), and whether a will is on file. Spending is held at the household's, and single-filer tax is not modelled. It decides nothing.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("household_id", "uuid", "The household (from search_households)", required=True)],
+        output=ToolOutput("object", "Each spouse dying first, laid out"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE, UserRole.BRANCH_LEADER},
+    ),
+
     # B-180: guardrail spending, run beside fixed spending, and its terms recorded on the IPS by an adviser.
     "run_guardrail_spending": Tool(
         key="run_guardrail_spending",
@@ -8687,7 +8700,7 @@ TOOLS: dict[str, Tool] = {
         key="run_plan_scenario",
         name="Run Plan Scenario",
         speaking_agent="astra",
-        description="Try a change to one household's plan and see what it does, beside the plan as it stands: retirement success and each goal's likelihood before and after, the funded ratio, and what the change gives up in today's money with its basis (years of retirement income for working longer, spending given up, Social Security forgone while waiting, the value of having a goal later, a smaller target, what is saved), and success points per 10,000 given up. Use only the levers the person named, with their figures. Selling down a concentrated holding is no lever here, because the projection is by asset class. An estimate on the firm's assumption set; it changes and saves nothing.",
+        description="Try a change to one household's plan and see what it does, beside the plan as it stands: retirement success and each goal's likelihood before and after, the funded ratio, and what the change gives up in today's money with its basis (years of retirement income for working longer, spending given up, Social Security forgone while waiting, the value of having a goal later, a smaller target, what is saved, a one-off spend), and success points per 10,000 given up. A one-off spend ('can I afford this?') needs one_off_amount and one_off_year. Use only the levers the person named, with their figures. Selling down a concentrated holding is no lever here, because the projection is by asset class. An estimate on the firm's assumption set; it changes and saves nothing.",
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[ToolInput("household_id", "uuid", "The household (from search_households)", required=True),
@@ -8697,7 +8710,9 @@ TOOLS: dict[str, Tool] = {
                 ToolInput("goal_id", "uuid", "The goal a goal lever moves (from read_household)", required=False),
                 ToolInput("goal_years_delta", "number", "Move that goal this many years later (negative for sooner)", required=False),
                 ToolInput("goal_target", "number", "Give that goal this target instead", required=False),
-                ToolInput("extra_contribution", "number", "Save this much more each year", required=False)],
+                ToolInput("extra_contribution", "number", "Save this much more each year", required=False),
+                ToolInput("one_off_amount", "number", "Spend this one-off amount, in today's money (a wedding, a home deposit, study abroad), as the person says it", required=False),
+                ToolInput("one_off_year", "number", "The year the one-off is spent", required=False)],
         output=ToolOutput("object", "The plan now and with the change, and what it gives up"),
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE,
                         UserRole.OPERATIONS, UserRole.BRANCH_LEADER},
@@ -8718,6 +8733,8 @@ TOOLS: dict[str, Tool] = {
                 ToolInput("goal_years_delta", "number", "Move that goal this many years later (negative for sooner)", required=False),
                 ToolInput("goal_target", "number", "Give that goal this target instead", required=False),
                 ToolInput("extra_contribution", "number", "Save this much more each year", required=False),
+                ToolInput("one_off_amount", "number", "Spend this one-off amount, in today's money, as the person says it", required=False),
+                ToolInput("one_off_year", "number", "The year the one-off is spent", required=False),
                 ToolInput("name", "string", "The person's name for the scenario", required=True)],
         output=ToolOutput("object", "The saved scenario"),
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER},

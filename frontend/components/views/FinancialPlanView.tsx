@@ -15,6 +15,7 @@ import { HealthcareChips, HealthcareTable } from "@/app/workspace/components/art
 import { TriggerChips, TriggersTable } from "@/app/workspace/components/artifacts/PlanTriggersCard";
 import { BenefitChips, BenefitsTable } from "@/app/workspace/components/artifacts/EmployerBenefitsCard";
 import { GuardrailChips, GuardrailTable } from "@/app/workspace/components/artifacts/GuardrailCard";
+import { SurvivorScenarios } from "@/app/workspace/components/artifacts/SurvivorCard";
 import { agesOfLabel, basisLabel, planToLabel, RATE_ASSUMED, returnsLabel } from "@/lib/planBasis";
 import { PlanInputsChips, SequenceIllustration } from "@/components/PlanInputs";
 import { FiguresTable, FreshnessChip, PlanStateChip, ReviewNeedChip, SummaryChip } from "@/app/workspace/components/artifacts/PlanRecordCard";
@@ -164,6 +165,22 @@ function PlanTriggers({ household }: { household: string }) {
         <TriggerChips result={data} />
       </div>
       <TriggersTable result={data} />
+    </Card>
+  );
+}
+
+/** If either of a couple dies first: income, the plan and the papers (B-584). Shown for a couple only. */
+function PlanSurvivor({ household }: { household: string }) {
+  const { data } = useApi<any>(`/api/plan/survivor?household=${household}`, [household]);
+  if (!data || data.status !== "assessed") return null;
+  return (
+    <Card className="mb-4 overflow-hidden p-0" data-testid="plan-survivor">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border-soft px-4 py-2.5">
+        <div className="text-sm font-medium text-ink">If either dies first</div>
+        <span className="chip text-ink-muted">today&rsquo;s money</span>
+        <span className="chip text-ink-muted">spending held · single-filer tax not modelled</span>
+      </div>
+      <SurvivorScenarios result={data} />
     </Card>
   );
 }
@@ -557,6 +574,7 @@ function Plan({ household = null, tabs }: { household?: string | null; tabs?: Re
       <PlanTriggers household={household} />
       <PlanEmployerBenefits household={household} />
       <PlanGuardrails household={household} />
+      <PlanSurvivor household={household} />
       <PlanSocialSecurity household={household} />
       <PlanScenarios household={household} />
 

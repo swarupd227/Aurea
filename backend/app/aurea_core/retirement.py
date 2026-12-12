@@ -473,7 +473,10 @@ async def for_household(
     assumed: list[str] = []
     # The adults with a date of birth on file, eldest first. The plan counts in the eldest's ages and runs until
     # the youngest reaches the plan-to age, so a younger spouse's last years are funded too.
+    # A survivor's plan (B-584) is the household with the one who died left out.
+    gone = (overrides.get("survivor") or {}).get("dead_id")
     adults = sorted(((age, p.get("full_name")) for p in brain.get("persons", []) if not p.get("deceased_on") and not p.get("is_next_gen")
+                     and str(p.get("id")) != str(gone)
                      if (age := goal_tradeoff.age_of(p.get("date_of_birth"), today)) is not None), key=lambda x: -x[0])
     if adults:
         derived_age = adults[0][0]
@@ -510,10 +513,14 @@ async def for_household(
     from app.aurea_core import financial_plan  # local import avoids a cycle
 
     on_file = await financial_plan.retirement_inputs(session, household_id, firm_id=firm_id, retirement_age=retirement_age, current_age=current_age,
-                                                     claim_age=overrides.get("claim_age"), claim_ages=overrides.get("claim_ages"))
+                                                     claim_age=overrides.get("claim_age"), claim_ages=overrides.get("claim_ages"),
+                                                     survivor=overrides.get("survivor"))
     recorded = on_file["spending"] + on_file["debt_payments"] if on_file["spending"] else None
     default_income = a.get("annual_income") or recorded or current_value * 0.05
     income_need = float(overrides.get("annual_income") or default_income)
+    # Life cover paid on that death, added to what the survivor holds, when the run asks for it (B-584). Added after the
+    # need is set, so a need assumed from the pot does not grow with the cover.
+    current_value += float((overrides.get("survivor") or {}).get("paid_in") or 0.0)
     if on_file["stream_age_assumed"]:
         assumed.append("stream_start")
     annual_contribution = float(overrides.get("annual_contribution") if overrides.get("annual_contribution") is not None
@@ -564,6 +571,22 @@ async def for_household(
         success_ceiling=planning.ceiling_of(brain), discount_rate=planning.discount_of(brain)[0],
         costs_by_t=(care_years or {}).get("by_t"),
     )
+    # A one-off spend a scenario names (B-583): its amount in today's money, grown with inflation to its year, taken out
+    # in that year: from the saving while working, else on top of that year's draw in retirement. None changes nothing.
+    one_off = overrides.get("one_off")
+    if one_off:
+        t = max(int(one_off["year"]) - today.year, 0)
+        nominal = float(one_off["amount"]) * (1 + terms["inflation"]) ** t
+        acc_years = terms["retirement_age"] - terms["current_age"]
+        if t < acc_years:
+            saved = terms["annual_contribution"]
+            # A level saving stays level past retirement too, so the plan's retire-later lever still saves in those years.
+            sched = list(saved) if isinstance(saved, list) else [float(saved)] * (acc_years + 10)
+            sched += [0.0] * max(acc_years - len(sched), 0)
+            sched[t] -= nominal
+            terms["annual_contribution"] = sched
+        else:
+            terms["costs_by_t"] = {**(terms["costs_by_t"] or {}), t: float((terms["costs_by_t"] or {}).get(t, 0.0)) + nominal}
     plan = retirement_plan(**terms, guardrails=overrides.get("guardrails"), sleeves=(stack or {}).get("sleeves") or None)
     run = plan.pop("stack_run", None)
     bare = None

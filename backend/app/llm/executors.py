@@ -419,6 +419,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             "read_assumption_set": self.read_assumption_set,
             "read_giving": self.read_giving,
             "read_healthcare_costs": self.read_healthcare_costs,
+            "read_survivor_readiness": self.read_survivor_readiness,
             "run_guardrail_spending": self.run_guardrail_spending,
             "record_guardrail_terms": self.record_guardrail_terms,
             "read_employer_benefits": self.read_employer_benefits,
@@ -8129,6 +8130,32 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             + " What cover to buy is the client's.")
         return out
 
+    # ── Survivor readiness: if either dies first (B-584) ─────────────────────────────────────
+
+    async def read_survivor_readiness(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import markets, survivor
+
+        household_id = _parse_uuid(inputs.get("household_id") or "", "household_id")
+        out = await survivor.for_household(self.session, household_id, firm_id=self.firm_id)
+        if out is None:
+            raise ExecutorError(f"Household {household_id} not found or access denied")
+        if out["status"] != "assessed":
+            out["message"] = f"{out['household']}: survivor readiness not assessed. {out['reason']}"
+            return out
+        say = markets.money_for(await self._firm())
+        parts = []
+        for sc in out["scenarios"]:
+            p = sc["plan"]
+            parts.append(
+                f"if {sc['dies']} dies first, {sc['survivor']}'s income on file goes from {say(sc['income_before'])} to {say(sc['income_after'])} a year"
+                + (f" ({sc['income_not_assessed']} stream(s) not assessed)" if sc["income_not_assessed"] else "")
+                + (f", and the plan's likelihood from {p['before']:.0%} to {p['after']:.0%}" if p["after"] is not None else "")
+                + (f", {p['after_with_cover']:.0%} with {say(sc['life_cover_paid'])} of life cover paid in" if p["after_with_cover"] is not None else ", with no life cover on file")
+                + (f"; {sum(1 for a in sc['accounts'] if not a['beneficiaries'])} account(s) in their name pass through the estate" if any(not a["beneficiaries"] for a in sc["accounts"]) else ""))
+        out["message"] = (f"{out['household']}: " + "; ".join(parts) + ". Spending is held at the household's, and single-filer tax "
+                          "after a death is not modelled. This lays it out; it decides nothing.")
+        return out
+
     # ── Guardrail spending, run beside fixed spending (B-180) ─────────────────────────────────
 
     @staticmethod
@@ -8466,7 +8493,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
 
     # ── Plan scenarios, saved and ranked (B-179) ─────────────────────────────────────────────
 
-    SCENARIO_LEVERS = ("retire_at", "spending", "claim_age", "goal_id", "goal_years_delta", "goal_target", "extra_contribution")
+    SCENARIO_LEVERS = ("retire_at", "spending", "claim_age", "goal_id", "goal_years_delta", "goal_target", "extra_contribution",
+                       "one_off_amount", "one_off_year")
 
     def _levers(self, inputs: dict[str, Any]) -> dict[str, Any]:
         return {k: inputs.get(k) for k in self.SCENARIO_LEVERS if inputs.get(k) not in (None, "")}

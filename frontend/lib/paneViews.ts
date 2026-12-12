@@ -230,6 +230,7 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "read_plan_triggers":
     case "read_employer_benefits":
     case "run_guardrail_spending":
+    case "read_survivor_readiness":
     case "record_employer_benefit":
     case "end_employer_benefit":
     case "set_plan_tier":

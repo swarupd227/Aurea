@@ -20,6 +20,7 @@ export function leverChips(lv: Record<string, any>, goals?: { id: string; name: 
   if (lv.goal_years_delta != null) out.push(`${goal} ${lv.goal_years_delta > 0 ? "+" : ""}${lv.goal_years_delta}y`);
   if (lv.goal_target != null) out.push(`${goal} target ${money(lv.goal_target)}`);
   if (lv.extra_contribution != null) out.push(`save ${money(lv.extra_contribution)}/yr more`);
+  if (lv.one_off_amount != null) out.push(`spend ${money(lv.one_off_amount)} once in ${lv.one_off_year}`);
   return out;
 }
 
