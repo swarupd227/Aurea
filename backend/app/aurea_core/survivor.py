@@ -75,8 +75,11 @@ async def for_household(session: AsyncSession, household_id: uuid.UUID, *, firm_
             "money_basis": "today", "not_modelled": NOT_MODELLED, "decides": DECIDES, "estimate": True}
     adults = (await session.execute(select(Person).where(Person.household_id == household.id, Person.deceased_on.is_(None),
                                                          Person.is_next_gen.is_(False)).order_by(Person.full_name))).scalars().all()
+    # Whether the read applies at all: a couple is told why it could not be assessed; anyone else is not a couple, and a page
+    # leaves the section out.
     if len(adults) != 2:
-        return {**head, "status": "not_assessed", "reason": "Survivor readiness is for a couple: two adults in the household.", "scenarios": []}
+        return {**head, "applies": False, "status": "not_assessed", "reason": "Survivor readiness is for a couple: two adults in the household.", "scenarios": []}
+    head["applies"] = True
     missing = [p.full_name for p in adults if p.date_of_birth is None]
     if missing:
         return {**head, "status": "not_assessed", "reason": f"No date of birth is on file for {', '.join(missing)}.", "scenarios": []}

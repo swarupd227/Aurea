@@ -80,7 +80,16 @@ async def main() -> int:
         await s.flush()
         s.add(Person(id=uuid.uuid4(), firm_id=firm.id, household_id=solo.id, full_name="Sam Solo", date_of_birth=date(1960, 1, 1)))
         await s.flush()
-        check("one adult is not assessed", (await survivor.for_household(s, solo.id, firm_id=firm.id))["status"], "not_assessed")
+        one = await survivor.for_household(s, solo.id, firm_id=firm.id)
+        check("one adult is not assessed, and the read does not apply", (one["status"], one["applies"]), ("not_assessed", False))
+        pat_dob = pat.date_of_birth
+        pat.date_of_birth = None
+        await s.flush()
+        nodob = await survivor.for_household(s, us.id, firm_id=firm.id)
+        check("a couple with a date of birth missing is told why: the read applies", (nodob["status"], nodob["applies"], pat.full_name in nodob["reason"]),
+              ("not_assessed", True, True))
+        pat.date_of_birth = pat_dob
+        await s.flush()
 
         print("\n=== Recorded: statements, a pension, rent, cover, an account and a will ===")
         await financial_plan.record_stream(s, rob.id, firm_id=firm.id, by="t", kind="social_security", name="Social Security", annual_amount=48_000, start_age=70,
