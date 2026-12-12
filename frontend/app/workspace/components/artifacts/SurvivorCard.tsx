@@ -18,8 +18,10 @@ function Scenario({ sc }: { sc: any }) {
     <div className="border-b border-border-soft last:border-b-0" data-testid="survivor-scenario">
       <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2.5 pb-1.5">
         <span className="text-sm font-medium text-ink">If {sc.dies} dies first</span>
-        <span className="chip text-ink-muted">{sc.survivor} · {sc.survivor_age}</span>
-        <span className="chip tabular-nums text-ink">plan {pct(p.before)} → {pct(p.after)}</span>
+        <span className="chip tabular-nums text-ink-muted">{sc.survivor}, {sc.survivor_age}</span>
+        {p.after == null
+          ? <span className="chip text-warn" data-testid="survivor-plan-not-assessed">plan for the survivor not assessed</span>
+          : <span className="chip tabular-nums text-ink">plan likelihood {pct(p.before)} → {pct(p.after)}</span>}
         {p.after_with_cover != null
           ? <span className="chip tabular-nums text-ok">{pct(p.after_with_cover)} with {amt(sc.life_cover_paid)} life cover</span>
           : <span className="chip text-warn">no life cover on file</span>}
@@ -44,7 +46,7 @@ function Scenario({ sc }: { sc: any }) {
                 </tr>
               ))}
               <tr>
-                <td className="px-3 py-1.5 text-ink">A year</td>
+                <td className="px-3 py-1.5 text-ink">Total a year</td>
                 <td className="whitespace-nowrap px-3 py-1.5 text-right font-mono text-xs tabular-nums text-ink-muted">{amt(sc.income_before)}</td>
                 <td className="whitespace-nowrap px-3 py-1.5 text-right font-mono text-xs tabular-nums text-ink">{amt(sc.income_after)}</td>
                 <td className="px-3 py-1.5">{sc.income_not_assessed > 0 && <span className="chip text-warn">{sc.income_not_assessed} not assessed</span>}</td>
@@ -76,8 +78,12 @@ export function SurvivorCard({ result }: { result: any }) {
       <div className="flex flex-wrap items-center gap-2 border-b border-border-soft px-3 py-2">
         <div className="text-sm font-medium text-ink">If either dies first · {result.household}</div>
         <span className="chip text-ink-muted">today&rsquo;s money</span>
-        {result.status !== "assessed" && <span className="chip text-warn" title={result.reason}>not assessed</span>}
+        <span className="chip text-ink-muted">estimate</span>
+        {result.status !== "assessed" && <span className="chip text-warn">not assessed</span>}
       </div>
+      {result.status !== "assessed" && result.reason && (
+        <div className="px-3 py-2"><span className="chip min-w-0 max-w-full text-warn" title={result.reason} data-testid="survivor-reason"><span className="truncate">{result.reason}</span></span></div>
+      )}
       {result.status === "assessed" && <SurvivorScenarios result={result} />}
       {(result.not_modelled ?? []).length > 0 && (
         <div className="flex flex-wrap gap-1 border-t border-border-soft px-3 py-2">

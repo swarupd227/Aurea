@@ -172,15 +172,20 @@ function PlanTriggers({ household }: { household: string }) {
 /** If either of a couple dies first: income, the plan and the papers (B-584). Shown for a couple only. */
 function PlanSurvivor({ household }: { household: string }) {
   const { data } = useApi<any>(`/api/plan/survivor?household=${household}`, [household]);
-  if (!data || data.status !== "assessed") return null;
+  // Hidden for a household that is not a couple; a couple the read could not assess says why.
+  if (!data || (data.status !== "assessed" && data.applies !== true)) return null;
   return (
     <Card className="mb-4 overflow-hidden p-0" data-testid="plan-survivor">
       <div className="flex flex-wrap items-center gap-2 border-b border-border-soft px-4 py-2.5">
         <div className="text-sm font-medium text-ink">If either dies first</div>
         <span className="chip text-ink-muted">today&rsquo;s money</span>
+        <span className="chip text-ink-muted">estimate</span>
         <span className="chip text-ink-muted">spending held · single-filer tax not modelled</span>
+        {data.status !== "assessed" && <span className="chip text-warn">not assessed</span>}
       </div>
-      <SurvivorScenarios result={data} />
+      {data.status === "assessed"
+        ? <SurvivorScenarios result={data} />
+        : data.reason && <div className="px-4 py-2"><span className="chip text-warn" title={data.reason}>{data.reason}</span></div>}
     </Card>
   );
 }
