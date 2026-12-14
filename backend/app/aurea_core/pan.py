@@ -5,8 +5,9 @@ H for an HUF, T for a trust, C for a company, F for a firm or partnership. A PAN
 entity, is unique at the firm, and is shown masked everywhere: on a card, to the model in a tool result, and in the
 ledger. Only the last four characters are visible.
 
-Not done: it is stored as written, not encrypted at rest, because nothing in the platform encrypts a field yet. And
-a PAN typed into the conversation reaches the model, as everything typed there does (research report, blocker B2).
+Not done: it is stored as written, not encrypted at rest, because nothing in the platform encrypts a field yet. A PAN
+typed into the conversation is stored as typed and masked before the model call, while the firm's masking is on
+(`llm/redaction.py`).
 """
 from __future__ import annotations
 

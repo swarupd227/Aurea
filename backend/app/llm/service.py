@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.core.logging import get_logger
 from app.llm.base import LLMMessage, LLMResult
 from app.llm.providers import get_provider
+from app.llm.redaction import NOTE, Masker, StreamRestorer
 
 log = get_logger("aurea.llm")
 
@@ -61,27 +62,23 @@ class LLMService:
         task: str,
         system: str,
         prompt: str,
+        mask: Masker,
         firm_model_config: dict | None = None,
         creds: dict | None = None,
         max_tokens: int = 1200,
         temperature: float = 0.4,
         fallback: Callable[[], str] | None = None,
-        pii_terms: list[str] | None = None,
-        pii_categories: list[str] | None = None,
-        redact: bool = False,
         allow_fallback: bool = True,
         force_fallback: bool = False,
     ) -> LLMResult:
         model = self.model_for(task, firm_model_config)
         keys = self._keys(creds)
 
-        # PII redaction — mask client identifiers before anything leaves the process.
-        mapping: dict[str, str] = {}
-        if redact:
-            from app.llm import redaction
-            system, m1 = redaction.redact(system, pii_terms or [], pii_categories)
-            prompt, m2 = redaction.redact(prompt, pii_terms or [], pii_categories)
-            mapping = {**m1, **m2}
+        # Personal data is masked before anything leaves the process (llm/redaction.py). `mask` has no default, so a
+        # new caller cannot send text without saying what is hidden in it.
+        system, prompt = mask.system(system), mask.mask(prompt)
+        if mask.count:
+            system += NOTE
         messages = [LLMMessage(role="user", content=prompt)]
 
         # Cost cap reached → don't call a live model; fall through to the deterministic path.
@@ -98,10 +95,8 @@ class LLMService:
                     system=system, messages=messages, model=use_model, api_key=key,
                     max_tokens=max_tokens, temperature=temperature,
                 )
-                if mapping:
-                    from app.llm import redaction
-                    result.text = redaction.restore(result.text, mapping)
-                    result.redacted_count = len(mapping)
+                result.text = mask.restore(result.text)
+                result.redacted_count = mask.count
                 return result
             except Exception as exc:  # pragma: no cover - network dependent
                 log.warning("llm_provider_failed", provider=provider_name, error=str(exc))
@@ -116,6 +111,7 @@ class LLMService:
         task: str,
         system: str,
         messages: list[dict[str, Any]],
+        mask: Masker,
         tools: list[dict[str, Any]] | None = None,
         firm_model_config: dict | None = None,
         creds: dict | None = None,
@@ -131,6 +127,9 @@ class LLMService:
         single "done" event with no tool_uses and a fallback message wrapped as a
         "text" event first, so the caller's accumulation logic doesn't need a separate
         error path.
+
+        What goes out is masked (llm/redaction.py) and what comes back is restored: the text as it streams, and the
+        inputs of the tools asked for, so a tool runs on the real values.
         """
         model = self.model_for(task, firm_model_config)
         key = self._keys(creds)["anthropic"]
@@ -139,13 +138,26 @@ class LLMService:
             yield {"type": "done", "tool_uses": [], "content_blocks": [], "stop_reason": "fallback"}
             return
 
+        system, messages = mask.system(system), mask.mask_messages(messages)
+        if mask.count:
+            system += NOTE
+        restorer = StreamRestorer(mask)
         provider = get_provider("anthropic")
         try:
             async for event in provider.stream(
                 system=system, messages=messages, model=model, api_key=key,
                 tools=tools, max_tokens=max_tokens, temperature=temperature,
             ):
-                yield event
+                if event["type"] == "text":
+                    text = restorer.feed(event["text"])
+                    if text:
+                        yield {"type": "text", "text": text}
+                    continue
+                rest = restorer.flush()
+                if rest:
+                    yield {"type": "text", "text": rest}
+                yield {**event, "tool_uses": [{**t, "input": mask.restore_value(t["input"])} for t in event["tool_uses"]],
+                       "content_blocks": mask.restore_blocks(event["content_blocks"])}
         except Exception as exc:  # pragma: no cover - network dependent
             log.warning("llm_stream_failed", error=str(exc))
             yield {"type": "text", "text": f"I hit an error talking to the model ({exc}). Please try again."}

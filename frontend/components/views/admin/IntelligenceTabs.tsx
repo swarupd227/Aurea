@@ -495,7 +495,7 @@ export function UsageTab() {
           { label: "Total tokens", value: ((usage.total_tokens ?? 0) / 1000).toFixed(1) + "k" },
           { label: "Est. cost", value: money(usage.est_cost ?? 0, "USD", 2) },
           { label: "Fallback rate", value: `${((usage.fallback_rate ?? 0) * 100).toFixed(1)}%` },
-          { label: "PII redacted", value: (usage.redacted_entities ?? 0).toLocaleString(firmLocale()) },
+          { label: "Masked in agent calls", value: (usage.redacted_entities ?? 0).toLocaleString(firmLocale()) },
         ].map(({ label, value }) => (
           <Card key={label} className="p-4">
             <div className="tile-label">{label}</div>

@@ -120,7 +120,7 @@ async def _ask(session, firm, skill, brain) -> dict:
         task="advice", system=system, prompt=prompt,
         firm_model_config=firm.model_config_json or {}, creds=firm_llm_creds(firm),
         fallback=lambda: '{"applies": false}', max_tokens=gp["max_tokens"],
-        pii_terms=gp["pii_terms"], pii_categories=gp["pii_categories"], redact=gp["redact"],
+        mask=gp["mask"],
         allow_fallback=gp["allow_fallback"], force_fallback=gp["force_fallback"],
     )
     try:

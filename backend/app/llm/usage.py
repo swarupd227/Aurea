@@ -6,6 +6,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.llm import redaction
 from app.llm.base import LLMResult
 from app.models.telemetry import LlmUsage
 
@@ -35,37 +36,6 @@ async def record(session: AsyncSession, firm_id, *, agent: str, task: str, resul
     ))
 
 
-_PII_CACHE: dict = {}
-
-
-async def firm_pii_terms(session: AsyncSession, firm_id) -> list[str]:
-    """Sensitive strings for a firm (person names + account names), cached per process."""
-    if firm_id in _PII_CACHE:
-        return _PII_CACHE[firm_id]
-    from app.models.graph import Account, Household, Person
-    terms: set[str] = set()
-    for full, pref in (await session.execute(
-        select(Person.full_name, Person.preferred_name).where(Person.firm_id == firm_id)
-    )).all():
-        if full:
-            terms.add(full)
-        if pref:
-            terms.add(pref)
-    for name in (await session.execute(
-        select(Household.name).where(Household.firm_id == firm_id)
-    )).scalars().all():
-        if name:
-            terms.add(name)
-    for name in (await session.execute(
-        select(Account.name).where(Account.firm_id == firm_id)
-    )).scalars().all():
-        if name:
-            terms.add(name)
-    out = sorted(terms, key=len, reverse=True)
-    _PII_CACHE[firm_id] = out
-    return out
-
-
 async def agent_cost(session: AsyncSession, firm_id, agent: str) -> float:
     """Estimated spend for a single agent (for per-agent cost caps)."""
     total = (await session.execute(
@@ -76,13 +46,11 @@ async def agent_cost(session: AsyncSession, firm_id, agent: str) -> float:
 
 
 async def gateway_params(session: AsyncSession, firm, *, base_max_tokens: int, agent_key=None) -> dict:
-    """Resolve model-gateway + redaction params from the effective (firm + per-agent) policy."""
+    """Resolve model-gateway params and the masker from the effective (firm + per-agent) policy."""
     from app.core.foundation import agent_overrides, merge, policy as foundation_policy
     base = foundation_policy(firm)
     ov = await agent_overrides(session, firm.id, agent_key) if agent_key else {}
     pol = merge(base, ov)
-    redact = bool(pol["pii_redaction"])
-    pii_terms = await firm_pii_terms(session, firm.id) if redact else None
     cap = float(pol.get("monthly_cost_cap_usd") or 0)
     force_fb = False
     if cap > 0:  # an agent-specific cap measures that agent's spend; a firm cap measures total
@@ -90,7 +58,7 @@ async def gateway_params(session: AsyncSession, firm, *, base_max_tokens: int, a
             if ov.get("monthly_cost_cap_usd") is not None else (await summary(session, firm.id))["est_cost"]
         force_fb = spend >= cap
     return {
-        "pii_terms": pii_terms, "pii_categories": pol.get("pii_categories"), "redact": redact,
+        "mask": await redaction.for_firm(session, firm),
         "allow_fallback": bool(pol.get("fallback_enabled", True)), "force_fallback": force_fb,
         "max_tokens": min(base_max_tokens, int(pol.get("max_tokens_default") or base_max_tokens)),
     }

@@ -226,7 +226,7 @@ async def _model_points(session: AsyncSession, firm: Firm, who: str, texts: list
     result = await llm_service.generate(task="classify", system=system, prompt=f"Person: {who}\n\nArticles:\n{numbered}",
                                         firm_model_config=(firm.model_config_json or {}), creds=firm_llm_creds(firm),
                                         max_tokens=gp["max_tokens"], temperature=0.0, fallback=lambda: "",
-                                        pii_terms=gp["pii_terms"], pii_categories=gp["pii_categories"], redact=gp["redact"],
+                                        mask=gp["mask"],
                                         allow_fallback=gp["allow_fallback"], force_fallback=gp["force_fallback"])
     try:
         await usage_mod.record(session, firm.id, agent="persona", task="classify", result=result)

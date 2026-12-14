@@ -22,6 +22,7 @@ from app.core.config import settings
 from app.core.db import get_db, utcnow
 from app.core.security import UserRole, hash_password, require_roles
 from app.llm import usage as llm_usage
+from app.llm.redaction import Masker
 from app.llm.service import firm_llm_creds, llm_service
 from app.models.enums import AgentKey, AutonomyTier, MandateType, RecommendationStatus
 from app.models.governance import AgentRun, AutonomyChange, LedgerEntry, Recommendation
@@ -364,7 +365,9 @@ async def foundation(user: User = AdminDep, firm: Firm = Depends(current_firm),
     gates = eval_gates.run_gates()
     usage = await llm_usage.summary(db, firm.id)
     llm = _llm_status(firm)
-    pii = bool((firm.settings or {}).get("pii_redaction", True))
+    from app.core.foundation import policy as foundation_policy
+
+    pii = bool(foundation_policy(firm)["pii_redaction"])
     hours = round(((total_runs + decided) * 25) / 60, 1)
     models = {**llm["model_defaults"], **(firm.model_config_json or {})}
 
@@ -395,15 +398,14 @@ async def foundation(user: User = AdminDep, firm: Firm = Depends(current_firm),
          "detail": f"Routing: advice→{models.get('advice')}, classify→{models.get('classify')}. Fallback: Anthropic → OpenAI → deterministic. {usage['calls']} calls metered.",
          "metrics": {"LLM connected": "Yes" if llm["enabled"] else "No", "Fallback rate": f"{usage['fallback_rate']:.0%}", "Calls metered": usage["calls"]}},
         {"key": "security", "title": "Security & compliance", "status": "strong" if pii else "partial",
-         "summary": "PII redaction, access control, secret handling, regulatory alignment.",
-         "detail": f"RBAC on every staff route · PII redaction {'ON' if pii else 'OFF'} ({usage['redacted_entities']} entities masked) · secrets & keys write-only/redacted · {firm.regulator}/{firm.jurisdiction} conduct alignment.",
+         "summary": "Masking before model calls, access control, secret handling, regulatory alignment.",
+         "detail": f"RBAC on every staff route · masking before model calls {'ON: names on file and recognised identifiers, not a name on no record or a number in no known form' if pii else 'OFF: names and identifiers reach the model'} ({usage['redacted_entities']} values masked in agent calls; conversation calls are not counted) · secrets & keys write-only/redacted · {firm.regulator}/{firm.jurisdiction} conduct alignment.",
          "metrics": {"RBAC": "On", "PII redaction": "On" if pii else "Off", "Entities masked": usage["redacted_entities"]}},
         {"key": "telemetry", "title": "Telemetry & ROI", "status": "strong" if usage["calls"] else "partial",
          "summary": "Adoption, throughput and outcome measurement, in the open.",
          "detail": f"{usage['calls']} model calls · {usage['total_tokens']:,} tokens · ~${usage['est_cost']:.2f} est. cost · {hours}h adviser time reclaimed.",
          "metrics": {"Model calls": usage["calls"], "Tokens": f"{usage['total_tokens']:,}", "Est. cost": f"${usage['est_cost']:.2f}", "Hours reclaimed": hours}},
     ]
-    from app.core.foundation import policy as foundation_policy
     return {"pillars": pillars, "usage": usage, "eval": gates, "models": models,
             "model_defaults": llm["model_defaults"], "pii_redaction": pii, "llm_enabled": llm["enabled"],
             "policy": foundation_policy(firm)}
@@ -418,7 +420,8 @@ async def test_llm(user: User = Depends(require_roles(UserRole.ADMIN)),
         return {"ok": False, "message": "No API key configured."}
     result = await llm_service.generate(
         task="classify", system="You are a connectivity test. Reply with one short word.",
-        prompt="Reply with the single word: connected", firm_model_config=firm.model_config_json or {},
+        prompt="Reply with the single word: connected", mask=Masker.off(),     # no client's data in it
+        firm_model_config=firm.model_config_json or {},
         creds=creds, max_tokens=20, fallback=lambda: "")
     if result.is_fallback or not result.text.strip():
         return {"ok": False, "message": "Call failed — check the key is valid."}

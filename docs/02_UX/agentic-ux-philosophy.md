@@ -179,8 +179,11 @@ Humans keep the gates, and an agent never crosses one on its own:
   whether it needs approval rights, the confirmation sentence) and every role's rights. The gateway
   enforces it and the browser reads the same file, so they cannot disagree about a role.
 - **The gateway** runs the loop on the server: role checks, transcript validation, the tool loop, the
-  pause on state-changing tools, streaming. It goes through the existing model gateway, so PII redaction,
-  cost caps and telemetry apply to tool inputs and outputs as well as text.
+  pause on state-changing tools, streaming. Its model calls are masked (`llm/redaction.py`): names on the firm's
+  file and recognised identifiers in the system prompt, history, message and tool results go out as placeholders, and
+  are put back in the streamed reply and in tool inputs; what is stored and shown is real. It is not complete: a name
+  on no record, an unlabelled number, initials and addresses are not recognised. The conversation does not yet record
+  usage or apply the firm's model routing or cost cap.
 - **Executors** call the same domain functions the pages already call (`aurea_core`, `atlas.runtime`) and
   return a compact payload plus a card. A tool never has its own copy of domain logic.
 - **Threads, messages, tool calls and pending actions** are persisted server-side.
