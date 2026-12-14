@@ -220,10 +220,10 @@ From `L200-8_gap_analysis.md` (64 requirements: 6 built, 40 partial, 18 missing;
 
 | Id | Item | Status | Size |
 |---|---|---|---|
-| B-600 | Personal data masked on every model call | Building (batch 1). The conversation, tool results and meeting companion are sent unmasked today while the privacy check and panel say otherwise; reversible across tool inputs, PAN and Aadhaar patterns, a name list that refreshes | M |
-| B-601 | Aadhaar numbers refused or cut in free text | Building (batch 1). A full Aadhaar typed into the conversation, a message or a note is not screened | S |
+| B-600 | Personal data masked on every model call | Built locally 15 Dec, not deployed. Every model call goes through a masker; replies and tool inputs are restored. Not masked: names on no record (unless titled), addresses, initials, unlabelled unknown numbers, `/api/mcp` results, browser dictation. The conversation still records no usage. "No real Indian data to a model" is stated in README, not enforced | M |
+| B-601 | Aadhaar numbers refused or cut in free text | Built locally 15 Dec, not deployed. A whole Aadhaar is cut to its last four in text written through the ORM, the ledger and model-bound text. Not covered: bulk or raw SQL, file bytes, numbers in words or dotted, existing rows, numbers labelled account/folio/reference | S |
 | B-602 | One record per model call | Queued (batch 2). Model, prompt and tool-catalogue fingerprint on the message, proposal and ledger; the conversation obeys routing and cost cap | S to M |
-| B-603 | No hard deletes of evidence | Building (batch 1). Disclosure delivery, onboarding party, beneficial owner, held-away asset, vault document and beneficiary are deleted with no ledger entry | S |
+| B-603 | No hard deletes of evidence | Built locally 15 Dec, not deployed. Removals keep the row, need a reason and are ledgered; a session filter hides withdrawn rows. Screen reviewed by UX Refresh, not seen in a browser | S |
 | B-604 | Security and access log | Queued (batch 3). Failed sign-ins and lockout, who opened which household, refusals as entitlement events. Log first; a firm switch to limit later | M |
 | B-605 | Log retention and clock statement | Alongside (paper and host setting). The period waits for counsel | S |
 | B-606 | AI register from the catalogue itself | Queued (batch 2), after B-602 | S to M |
@@ -242,6 +242,8 @@ From `L200-8_gap_analysis.md` (64 requirements: 6 built, 40 partial, 18 missing;
 | B-619 | Evidence files with fingerprints | Deferred until hosting and encryption are settled | M |
 | B-620 | History import and parallel-run parity report | Deferred until there is a client to migrate | L |
 | B-621 | L200-8 anchor map entries | Queued (batch 3) | S |
+| B-622 | A split posted on the statement's day in India can read as comparable | Open, found 15 Dec, on `main` too. `reconciliation.py` compares the UTC date of `posted_at` with the firm's date; `verify_statement_files` "reported, never guessed" fails in some hours of the day. Cause read from code, not proven | S |
+| B-623 | Deleting an admin policy records nothing | Open, seen while building B-603 (`DELETE /api/admin/policies/{id}`) | S |
 
 ### From the 2035 outlook: build plan (12 Dec)
 
