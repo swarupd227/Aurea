@@ -214,6 +214,35 @@ From an analysis on 6 Dec of the L200-6 India document against the code (50 requ
 | B-577 | Retention beyond display | Not proposed to build; counsel first. L200-7 item 21: Legal hold and a firm's disposal rule, if ever wanted | S |
 | B-578 | Trail-tilt analytics | Blocked: needs a distributor client and its statements (shares B-515). Not started. L200-7 item 22: Trail rate per scheme from commission statements; share of high-trail schemes against category | M to L |
 
+### L200-8, wealth technology architecture (gap analysis 14 Dec)
+
+From `L200-8_gap_analysis.md` (64 requirements: 6 built, 40 partial, 18 missing; read from code, nothing run). Owner decision 14 Dec: take the recommendations. Mask everything and allow no real Indian data to a model until counsel reads the route; hosting stays deferred but is written down; an open break shows and holds nothing.
+
+| Id | Item | Status | Size |
+|---|---|---|---|
+| B-600 | Personal data masked on every model call | Building (batch 1). The conversation, tool results and meeting companion are sent unmasked today while the privacy check and panel say otherwise; reversible across tool inputs, PAN and Aadhaar patterns, a name list that refreshes | M |
+| B-601 | Aadhaar numbers refused or cut in free text | Building (batch 1). A full Aadhaar typed into the conversation, a message or a note is not screened | S |
+| B-602 | One record per model call | Queued (batch 2). Model, prompt and tool-catalogue fingerprint on the message, proposal and ledger; the conversation obeys routing and cost cap | S to M |
+| B-603 | No hard deletes of evidence | Building (batch 1). Disclosure delivery, onboarding party, beneficial owner, held-away asset, vault document and beneficiary are deleted with no ledger entry | S |
+| B-604 | Security and access log | Queued (batch 3). Failed sign-ins and lockout, who opened which household, refusals as entitlement events. Log first; a firm switch to limit later | M |
+| B-605 | Log retention and clock statement | Alongside (paper and host setting). The period waits for counsel | S |
+| B-606 | AI register from the catalogue itself | Queued (batch 2), after B-602 | S to M |
+| B-607 | Model evaluation by risk tier | Queued (batch 2). A failed evaluation blocks a change for high-tier uses | M |
+| B-608 | Change control on models, prompts and tools | Queued (batch 2) | S to M |
+| B-609 | DPDP consent and notice | Queued (batch 4). Lawful basis by purpose waits for counsel | M |
+| B-610 | Data-principal request register | Queued (batch 4). Erasure is a restriction, never a delete (counsel to confirm) | M |
+| B-611 | Field encryption for identifiers and secrets | Deferred: required before any real client data | M |
+| B-612 | Incident depth | Queued (batch 3). Includes B-376 | S |
+| B-613 | Architecture and evidence pack | Alongside (paper): data map, location, keys, sub-processors, exit plan, recovery objectives | M |
+| B-614 | India deployment | Deferred: required before any real client data | L |
+| B-615 | Export of client master, transactions and SIP registry | Queued (batch 4) | S |
+| B-616 | Transaction correction and replay | Deferred until a design partner or a feed. The document's demonstration test is not met | L |
+| B-617 | CAS as monthly referee | Deferred until a partner gives CAS samples | S to M |
+| B-618 | Registrar and depository adapters | Not proposed: no real sample files or terms | L |
+| B-619 | Evidence files with fingerprints | Deferred until hosting and encryption are settled | M |
+| B-620 | History import and parallel-run parity report | Deferred until there is a client to migrate | L |
+| B-621 | L200-8 anchor map entries | Queued (batch 3) | S |
+
 ### From the 2035 outlook: build plan (12 Dec)
 
 From McKinsey's "US wealth management in 2035: A transformative decade begins" (January 2026) and the six pieces it links:
