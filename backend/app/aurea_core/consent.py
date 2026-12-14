@@ -27,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.aurea_core import firm_time, licences
 from app.core import decision_rights
 from app.core.db import utcnow
-from app.models.consent import CONSENT_CHANNELS, TradeConsent
+from app.models.consent import CLIENT_PORTAL, CONSENT_CHANNELS, TradeConsent
 from app.models.graph import Mandate
 from app.models.governance import Recommendation
 
@@ -142,8 +142,12 @@ async def waiting_on_mandate(session: AsyncSession, mandate_id) -> TradeConsent 
     )).scalars().first()
 
 
-def check_answer(firm, *, channel: str, evidence_ref: str | None) -> bool:
+def check_answer(firm, *, channel: str, evidence_ref: str | None, by_client: bool = False) -> bool:
     """Validate how the answer was given. Returns whether it is simulated."""
+    if by_client:
+        if channel != CLIENT_PORTAL:
+            raise ConsentError("A client's own answer is recorded as theirs, from their page.")
+        return False
     if channel not in CONSENT_CHANNELS:
         raise ConsentError(f"channel must be one of {', '.join(CONSENT_CHANNELS)}.")
     simulated = channel == "simulated"
@@ -192,9 +196,9 @@ async def prepare_answer(session: AsyncSession, *, firm, rec: Recommendation, ch
 
 async def record(session: AsyncSession, *, firm, rec: Recommendation, given: bool, channel: str,
                  evidence_ref: str | None, recorded_by: str, note: str | None,
-                 wants_changes: bool = False) -> TradeConsent:
+                 wants_changes: bool = False, by_client: bool = False) -> TradeConsent:
     """Write the answer. The caller holds the recommendation's lock (runtime.client_response)."""
-    simulated = check_answer(firm, channel=channel, evidence_ref=evidence_ref)
+    simulated = check_answer(firm, channel=channel, evidence_ref=evidence_ref, by_client=by_client)
     check_changes(given, wants_changes, note)
     row = _answerable((await session.execute(
         select(TradeConsent).where(TradeConsent.recommendation_id == rec.id).with_for_update()

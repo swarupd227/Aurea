@@ -370,7 +370,9 @@ pages are artifact views the agents open. Full guideline, including what is buil
   caps every tier a licensed firm reads, in `policy.resolve_tier`, and no Indian licence reaches Tier 3. On a
   track that needs it, `runtime.decide` places nothing: the orders wait for `runtime.client_response`, bound to
   those exact orders by `aurea_core/consent.py`, and `act()` asks again. Staff record the answer from the
-  evidence, so clients still hold no state-changing tools. `simulated` is for demonstration firms and says so.
+  evidence, so clients still hold no state-changing tools. Where compliance switches `client_portal_consent` on (B-598,
+  `aurea_core/client_consent.py`), a client may instead answer on their own page, only for an account in their own name
+  and only for the orders shown; staff cannot record an answer as the client's own, and it is never a conversation tool. `simulated` is for demonstration firms and says so.
 - **India is taxed per taxpayer, first-in first-out.** `aurea_core/tax_india.py` reads each person, HUF or trust
   alone and never nets across a family. Lots are not chosen: a firm's `lot_method` does not apply to a market
   with `statutory_fifo`. `aurea_core/harvest_guard.py` is India's guard and `wash_sale.py` stays US-only; never

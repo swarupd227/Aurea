@@ -13,7 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel
 
 from app.api.deps import current_firm
-from app.aurea_core import balance_sheet, client_view, goal_tradeoff, ips, markets, messages as message_core, retirement
+from app.atlas import runtime
+from app.aurea_core import client_consent, consent, balance_sheet, client_view, goal_tradeoff, ips, markets, messages as message_core, retirement
 from app.aurea_core.graph import household_brain
 from app.core.db import get_db, utcnow
 from app.core.security import get_current_user
@@ -333,6 +334,46 @@ async def heir_step(body: StepIn, user: User = Depends(get_current_user),
                 else HeirJourneyStatus.IN_PROGRESS)
     await db.flush()
     return {"status": j.status, "progress": round(done / len(steps), 2)}
+
+
+# ── A client's own answer to a trade consent request ──────────────────────────
+# Buttons on the client's page, never a conversation tool (aurea_core/client_consent.py).
+
+class ConsentAnswerIn(BaseModel):
+    given: bool
+    order_digest: str          # the orders the client was shown
+    wants_changes: bool = False
+    note: str | None = None
+
+
+@router.get("/consents")
+async def my_consents(user: User = Depends(get_current_user), firm: Firm = Depends(current_firm),
+                      db: AsyncSession = Depends(get_db)):
+    if user.role != UserRole.CLIENT:
+        raise HTTPException(status_code=403, detail="These are a client's own requests. Staff read them under Licences.")
+    return await client_consent.waiting(db, firm, user)
+
+
+@router.post("/consents/{recommendation_id}")
+async def answer_consent(recommendation_id: uuid.UUID, body: ConsentAnswerIn, user: User = Depends(get_current_user),
+                         firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+    if user.role != UserRole.CLIENT:
+        raise HTTPException(status_code=403, detail="Only the client gives their own answer. Staff record one from the evidence.")
+    try:
+        rec = await client_consent.check(db, firm, user, recommendation_id, body.order_digest)
+        rec = await runtime.client_response(
+            db, firm=firm, recommendation=rec, given=body.given, wants_changes=body.wants_changes,
+            channel=client_consent.CLIENT_PORTAL, evidence_ref=client_consent.evidence(user), note=body.note,
+            actor_label=user.email, by_client=True)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except consent.ConsentError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except runtime.AlreadyDecidedError:
+        raise HTTPException(status_code=409, detail="This request is closed. Speak to your adviser.")
+    await db.commit()
+    state = (rec.payload or {}).get("client_consent") or {}
+    return {"recommendation_id": str(rec.id), "answer": state.get("status")}
 
 
 # ── Client-initiated actions ──────────────────────────────────────────────────

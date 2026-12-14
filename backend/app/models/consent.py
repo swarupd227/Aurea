@@ -21,6 +21,8 @@ from app.core.db import Base
 CONSENT_STATUSES = ("awaiting", "given", "declined", "expired")
 # How the client said it. "simulated" exists for demonstration firms and is never real consent.
 CONSENT_CHANNELS = ("email", "recorded_call", "signed_document", "simulated")
+# The client's own answer, signed in (aurea_core/client_consent.py). Not one staff can record.
+CLIENT_PORTAL = "client_portal"
 
 
 class TradeConsent(Base):

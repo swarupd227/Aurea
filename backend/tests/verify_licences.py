@@ -25,10 +25,13 @@ import app.models  # noqa: F401  - registers every table on Base.metadata
 from app.agents import drift_rebalancing as drift
 from app.atlas import runtime
 from app.atlas.base import Subject
-from app.aurea_core import consent, firm_time, licences, pre_advice, risk_profile
+from fastapi import HTTPException
+
+from app.api import canvas
+from app.aurea_core import client_consent, consent, firm_time, licences, pre_advice, risk_profile, rulebook
 from app.models.consent_registry import ConsentRecord
 from app.models.india_rem_e import AgreementContent
-from app.compliance.rules import CheckContext, client_consent
+from app.compliance.rules import CheckContext, client_consent as consent_rule
 from app.core.db import Base
 from app.llm.executors import ExecutorError, ToolExecutors
 from app.models.consent import TradeConsent
@@ -90,9 +93,9 @@ def pure() -> None:
     print("\n=== The compliance rule ===")
     ctx = lambda lic: CheckContext(agent_key="drift_rebalancing", rationale="", text="", confidence=1,
                                    payload={"licence": lic} if lic else {}, evidence={}, citations=[], mandate_type=None, policy={})
-    check("held for consent passes", client_consent(ctx(licences.describe(ia))).status, "pass")
-    check("no licence, not applicable", client_consent(ctx(None)).status, "na")
-    check("a track that cannot execute fails", client_consent(ctx(licences.describe(licences.LICENCES["research_analyst"]))).status, "fail")
+    check("held for consent passes", consent_rule(ctx(licences.describe(ia))).status, "pass")
+    check("no licence, not applicable", consent_rule(ctx(None)).status, "na")
+    check("a track that cannot execute fails", consent_rule(ctx(licences.describe(licences.LICENCES["research_analyst"]))).status, "fail")
 
 
 async def main() -> int:
@@ -356,6 +359,82 @@ async def main() -> int:
                 check("operations may not", False, True)
             except ExecutorError:
                 check("operations may not", True, True)
+
+            print("\n=== The client's own answer, signed in ===")
+            officer = User(id=uuid.uuid4(), firm_id=firm.id, email="c@x", full_name="C", hashed_password="x", role=UserRole.COMPLIANCE)
+            s.add(officer)
+            await s.flush()
+
+            async def login(person_id, email):
+                u = User(id=uuid.uuid4(), firm_id=firm.id, email=email, full_name=email, hashed_password="x",
+                         role=UserRole.CLIENT, person_id=person_id)
+                s.add(u)
+                await s.flush()
+                return u
+
+            async def reply(user, rec, digest, given=True, **extra):
+                return await canvas.answer_consent(rec.id, canvas.ConsentAnswerIn(given=given, order_digest=digest, **extra),
+                                                   user=user, firm=firm, db=s)
+
+            async def refused(coro):
+                try:
+                    await coro
+                except HTTPException as exc:
+                    return exc.status_code
+                return None
+
+            m10, _ = await book(firm, "Dutta", track="investment_adviser")
+            r10 = await approve(firm, await propose(firm, m10))
+            own = await login(m10.person_id, "dutta@x")
+            relative = Person(id=uuid.uuid4(), firm_id=firm.id, household_id=(await s.get(Person, m10.person_id)).household_id,
+                              full_name="Dutta relative")
+            s.add(relative)
+            await s.flush()
+            kin = await login(relative.id, "kin@x")
+            digest = (await s.execute(select(TradeConsent).where(TradeConsent.recommendation_id == r10.id))).scalar_one().order_digest
+
+            off = await canvas.my_consents(user=own, firm=firm, db=s)
+            check("off until compliance switches it on", (off["switched_on"], off["requests"]), (False, []))
+            check("and an answer is refused", await refused(reply(own, r10, digest)), 422)
+            try:
+                await rulebook.set_setting(s, firm, actor=adviser, key=client_consent.SETTING, value=True, reason="x")
+                check("an adviser cannot switch it on", False, True)
+            except rulebook.RulebookError:
+                check("an adviser cannot switch it on", True, True)
+            await rulebook.set_setting(s, firm, actor=officer, key=client_consent.SETTING, value=True, reason="Trying it on the demonstration firm")
+
+            mine = await canvas.my_consents(user=own, firm=firm, db=s)
+            check("the client sees their own request, with its orders",
+                  ([q["recommendation_id"] for q in mine["requests"]], len(mine["requests"][0]["orders"]) > 0, mine["requests"][0]["order_digest"]),
+                  ([str(r10.id)], True, digest))
+            check("a relative in the household does not", (await canvas.my_consents(user=kin, firm=firm, db=s))["requests"], [])
+            check("nor may they answer it", await refused(reply(kin, r10, digest)), 404)
+            check("staff have no portal route", await refused(reply(adviser, r10, digest)), 403)
+            try:
+                await runtime.client_response(s, firm=firm, recommendation=r10, given=True, channel="client_portal",
+                                              evidence_ref="x", note=None, actor_label="a@x")
+                check("staff cannot record an answer as the client's own", False, True)
+            except consent.ConsentError:
+                check("staff cannot record an answer as the client's own", True, True)
+            check("an answer to other orders is refused", await refused(reply(own, r10, "0" * 64)), 422)
+            check("nothing placed yet", await orders(r10), 0)
+            said = await reply(own, r10, digest)
+            row = (await s.execute(select(TradeConsent).where(TradeConsent.recommendation_id == r10.id))).scalar_one()
+            check("their yes places the orders", (said["answer"], await orders(r10) > 0), ("given", True))
+            check("and is on record as theirs", (row.channel, row.recorded_by, row.simulated), ("client_portal", "dutta@x", False))
+            entry = (await s.execute(select(LedgerEntry).where(LedgerEntry.event_type == "client_consent",
+                                                                LedgerEntry.recommendation_id == r10.id))).scalar_one()
+            check("the ledger says they answered it", (entry.actor, entry.content["channel"]), ("dutta@x", "client_portal"))
+            placed = await orders(r10)
+            check("a second answer is refused", await refused(reply(own, r10, digest)), 409)
+            check("and places nothing", await orders(r10), placed)
+
+            m11, _ = await book(firm, "Pillai", track="investment_adviser")
+            r11 = await approve(firm, await propose(firm, m11))
+            own11 = await login(m11.person_id, "pillai@x")
+            d11 = (await s.execute(select(TradeConsent).where(TradeConsent.recommendation_id == r11.id))).scalar_one().order_digest
+            said = await reply(own11, r11, d11, given=False, wants_changes=True, note="Sell less of the fund")
+            check("a no with changes places nothing", (said["answer"], await orders(r11)), ("declined", 0))
 
             print("\n=== A firm with no licences ===")
             m8, _ = await book(nz, "Chen")

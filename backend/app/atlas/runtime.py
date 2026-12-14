@@ -434,12 +434,13 @@ async def client_response(
     note: str | None,
     actor_label: str,
     wants_changes: bool = False,
+    by_client: bool = False,
 ) -> Recommendation:
     """Record a client's answer to an approved proposal, and place the orders if it is yes.
 
     Exactly once, for the reason decide() is: a consent places orders. The row is locked, its status
-    re-read, and consent.record refuses a second answer. A person records this from the evidence; it
-    is neither a decision (the approval was) nor the client's own action in the platform.
+    re-read, and consent.record refuses a second answer. Staff record it from the evidence, or the client gives it on their own
+    page (by_client, aurea_core/client_consent.py); neither is a decision, because the approval was.
     """
     rec = (await session.execute(
         select(Recommendation)
@@ -451,7 +452,8 @@ async def client_response(
         raise AlreadyDecidedError(rec.status)
 
     row = await consent.record(session, firm=firm, rec=rec, given=given, channel=channel,
-                               evidence_ref=evidence_ref, recorded_by=actor_label, note=note, wants_changes=wants_changes)
+                               evidence_ref=evidence_ref, recorded_by=actor_label, note=note, wants_changes=wants_changes,
+                               by_client=by_client)
     await ledger.append_entry(
         session, firm_id=firm.id, event_type="client_consent", agent_key=rec.agent_key, run_id=rec.run_id,
         recommendation_id=rec.id, actor=actor_label,
