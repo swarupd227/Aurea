@@ -21,6 +21,7 @@ from app.aurea_core import tracks as tracks_core
 from app.aurea_core import transfer_controls
 from app.core.db import get_db, utcnow
 from app.core.security import STAFF_ROLES, get_current_user, staff_user, require_roles
+from app.api.withdrawals import WithdrawalIn, take_off
 from app.models.enums import AgentKey, PartyRole, UserRole
 from app.models.governance import Recommendation
 from app.models.identity import User
@@ -453,14 +454,14 @@ async def add_beneficial_owner(
 
 @router.delete("/cases/{case_id}/beneficial-owners/{bo_id}", status_code=204)
 async def delete_beneficial_owner(
-    case_id: uuid.UUID, bo_id: uuid.UUID,
+    case_id: uuid.UUID, bo_id: uuid.UUID, body: WithdrawalIn | None = None,
     user: User = Depends(require_roles(*STAFF_ROLES)),
     firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db),
 ):
     bo = await db.get(OnboardingParty, bo_id)
     if not bo or bo.case_id != case_id or bo.firm_id != firm.id:
         raise HTTPException(status_code=404, detail="Beneficial owner not found")
-    await db.delete(bo)
+    await take_off(db, bo, firm, user, body)
 
 
 # ── AML risk rating ───────────────────────────────────────────────────────────
@@ -765,7 +766,7 @@ async def declare_no_held_away(
 
 @router.delete("/cases/{case_id}/held-away/{asset_id}", status_code=204)
 async def delete_held_away(
-    case_id: uuid.UUID, asset_id: uuid.UUID,
+    case_id: uuid.UUID, asset_id: uuid.UUID, body: WithdrawalIn | None = None,
     user: User = Depends(require_roles(*STAFF_ROLES)),
     firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db),
 ):
@@ -773,7 +774,7 @@ async def delete_held_away(
     row = await db.get(HeldAwayAsset, asset_id)
     if not row or row.case_id != case_id or row.firm_id != firm.id:
         raise HTTPException(status_code=404, detail="Held-away asset not found")
-    await db.delete(row)
+    await take_off(db, row, firm, user, body)
     await db.commit()
 
 
@@ -993,7 +994,7 @@ async def add_party(
 
 @router.delete("/cases/{case_id}/parties/{party_id}", status_code=204)
 async def delete_party(
-    case_id: uuid.UUID, party_id: uuid.UUID,
+    case_id: uuid.UUID, party_id: uuid.UUID, body: WithdrawalIn | None = None,
     user: User = Depends(require_roles(*STAFF_ROLES)),
     firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db),
 ):
@@ -1001,7 +1002,7 @@ async def delete_party(
     row = await db.get(OnboardingParty, party_id)
     if not row or row.case_id != case_id or row.firm_id != firm.id:
         raise HTTPException(status_code=404, detail="Party not found")
-    await db.delete(row)
+    await take_off(db, row, firm, user, body)
     await db.commit()
 
 
@@ -1072,21 +1073,16 @@ async def record_disclosure(
 
 @router.delete("/cases/{case_id}/disclosures/{delivery_id}", status_code=204)
 async def delete_disclosure(
-    case_id: uuid.UUID, delivery_id: uuid.UUID,
+    case_id: uuid.UUID, delivery_id: uuid.UUID, body: WithdrawalIn | None = None,
     user: User = Depends(require_roles(*STAFF_ROLES)),
     firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db),
 ):
-    """Remove a delivery record entered in error.
-
-    Deliberately a hard delete rather than a status flag: a delivery log that contains
-    retracted entries is worse evidence than one that does not, and the decision ledger
-    already records who changed what.
-    """
+    """Withdraw a delivery record entered in error: the row is kept and marked, and the ledger records it."""
     await _case_or_404(db, case_id, firm)
     row = await db.get(DisclosureDelivery, delivery_id)
     if not row or row.case_id != case_id or row.firm_id != firm.id:
         raise HTTPException(status_code=404, detail="Delivery record not found")
-    await db.delete(row)
+    await take_off(db, row, firm, user, body)
     await db.commit()
 
 

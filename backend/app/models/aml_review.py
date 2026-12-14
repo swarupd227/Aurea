@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import JSON, ForeignKey, String, Text
+from sqlalchemy import JSON, ForeignKey, String, Text, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
+from app.models.onboarding import OnboardingParty
+from app.models.withdrawal import hide
 
 DECISION_KINDS = ("disposition", "confirmation", "qa")
 DISPOSITIONS = ("true_match", "false_positive", "needs_info")
@@ -35,6 +37,11 @@ class ScreeningDecision(Base):
     rationale: Mapped[str] = mapped_column(Text)
     decided_by: Mapped[str] = mapped_column(String(200))
     decided_by_role: Mapped[str] = mapped_column(String(32))
+
+
+# A decision stands behind its party: one withdrawn takes its decisions out of every read, as deleting it used to (B-603).
+_party = OnboardingParty.__table__
+hide(ScreeningDecision, ScreeningDecision.party_id.not_in(select(_party.c.id).where(_party.c.withdrawn_at.is_not(None))))
 
 
 class EddReview(Base):

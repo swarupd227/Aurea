@@ -405,6 +405,12 @@ async def bootstrap() -> None:
         await conn.execute(text("ALTER TABLE complaint_event ADD COLUMN IF NOT EXISTS link_kind VARCHAR(16)"))
         await conn.execute(text("ALTER TABLE complaint_event ADD COLUMN IF NOT EXISTS link_id VARCHAR(36)"))
 
+    # B-603: evidence is withdrawn, never deleted. Empty on every row before: not withdrawn.
+    async with engine.begin() as conn:
+        for table in ("disclosure_delivery", "onboarding_party", "held_away_asset", "client_document", "account_beneficiary"):
+            for column in ("withdrawn_at TIMESTAMPTZ", "withdrawn_by VARCHAR(200)", "withdrawal_reason TEXT"):
+                await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column}"))
+
     log.info("schema_bootstrapped", tables=len(Base.metadata.tables))
 
 

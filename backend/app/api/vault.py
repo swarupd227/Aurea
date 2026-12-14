@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_firm
+from app.api.withdrawals import WithdrawalIn, take_off
 from app.core.db import get_db
 from app.core.security import get_current_user, staff_user
 from app.models.enums import UserRole
@@ -118,11 +119,13 @@ async def update_document(
 @router.delete("/documents/{doc_id}", dependencies=[Depends(staff_user)])
 async def delete_document(
     doc_id: uuid.UUID,
+    body: WithdrawalIn | None = None,
+    user: User = Depends(get_current_user),
     firm: Firm = Depends(current_firm),
     db: AsyncSession = Depends(get_db),
 ):
     doc = await db.get(ClientDocument, doc_id)
     if not doc or doc.firm_id != firm.id:
         raise HTTPException(status_code=404, detail="Not found")
-    await db.delete(doc)
+    await take_off(db, doc, firm, user, body)
     return {"ok": True}

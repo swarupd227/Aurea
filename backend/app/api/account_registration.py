@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_firm
+from app.api.withdrawals import WithdrawalIn, take_off
 from app.aurea_core import registration as engine
 from app.core.db import get_db
 from app.core.decision_rights import STAFF
@@ -156,7 +157,8 @@ async def update_beneficiary(account_id: uuid.UUID, beneficiary_id: uuid.UUID, b
 
 
 @router.delete("/{account_id}/beneficiaries/{beneficiary_id}", status_code=204)
-async def delete_beneficiary(account_id: uuid.UUID, beneficiary_id: uuid.UUID, user: User = ServicingDep,
+async def delete_beneficiary(account_id: uuid.UUID, beneficiary_id: uuid.UUID, body: WithdrawalIn | None = None,
+                              user: User = ServicingDep,
                               firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
     row = (await db.execute(
         select(AccountBeneficiary).where(
@@ -166,8 +168,7 @@ async def delete_beneficiary(account_id: uuid.UUID, beneficiary_id: uuid.UUID, u
     )).scalar_one_or_none()
     if row is None:
         raise HTTPException(status_code=404, detail="Beneficiary not found.")
-    await db.delete(row)
-    await db.flush()
+    await take_off(db, row, firm, user, body)
 
 
 registration_audit_router = APIRouter(prefix="/api/registration", tags=["account-registration"])

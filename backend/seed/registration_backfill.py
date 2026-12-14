@@ -117,6 +117,7 @@ async def backfill() -> None:
             account, owner = demo_clean
             existing = (await s.execute(
                 select(AccountBeneficiary).where(AccountBeneficiary.account_id == account.id)
+                .execution_options(include_withdrawn=True)
             )).scalars().all()
             if not existing:
                 s.add(AccountBeneficiary(
