@@ -63,6 +63,8 @@ from app.llm.fee_review_executors import FeeReviewExecutors
 from app.llm.ad_library_executors import AdLibraryExecutors
 from app.llm.audit_findings_executors import AuditFindingExecutors
 from app.llm.audit_binder_executors import AuditBinderExecutors
+from app.llm.advice_proof_executors import AdviceProofExecutors
+from app.llm.ledger_seal_executors import LedgerSealExecutors
 from app.llm.pmla_supervision_executors import PmlaSupervisionExecutors
 from app.llm.india_gates_executors import IndiaGatesExecutors
 from app.llm.india_batch_b_executors import IndiaBatchBExecutors
@@ -169,7 +171,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors, CategoryCheckExecutors, SecuritiesLoanExecutors, DebtFactsExecutors, PmsTaxDragExecutors, InternationalRoutesExecutors, EtfFactsExecutors, ProductFileExecutors, ComplianceProgramExecutors, AuditFindingExecutors, AuditBinderExecutors, PmlaSupervisionExecutors, RegulatoryChangeExecutors, CapacityRegisterExecutors, AssociationExecutors, AdLibraryExecutors, SurveillanceCaseExecutors, CommunicationsExecutors, ComplianceScoreboardExecutors, DistributorNumberExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors, CategoryCheckExecutors, SecuritiesLoanExecutors, DebtFactsExecutors, PmsTaxDragExecutors, InternationalRoutesExecutors, EtfFactsExecutors, ProductFileExecutors, ComplianceProgramExecutors, AuditFindingExecutors, AuditBinderExecutors, AdviceProofExecutors, LedgerSealExecutors, PmlaSupervisionExecutors, RegulatoryChangeExecutors, CapacityRegisterExecutors, AssociationExecutors, AdLibraryExecutors, SurveillanceCaseExecutors, CommunicationsExecutors, ComplianceScoreboardExecutors, DistributorNumberExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -332,6 +334,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             # Audits, inspections and findings (B-561): app/llm/audit_findings_executors.py.
             **self._audit_findings_map(),
             **self._audit_binder_map(),  # B-562: app/llm/audit_binder_executors.py
+            **self._advice_proof_map(),  # app/llm/advice_proof_executors.py
+            **self._ledger_seal_map(),  # app/llm/ledger_seal_executors.py
             # The advertisement library (B-565): app/llm/ad_library_executors.py.
             **self._ad_library_map(),
             # AML supervision records (B-573): app/llm/pmla_supervision_executors.py.
