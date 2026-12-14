@@ -38,7 +38,7 @@ async def _generate(ctx: AgentContext, *, task: str, system: str, prompt: str, f
         creds=firm_llm_creds(firm),
         max_tokens=gp["max_tokens"],
         fallback=lambda: fallback,
-        pii_terms=gp["pii_terms"], pii_categories=gp["pii_categories"], redact=gp["redact"],
+        mask=gp["mask"],
         allow_fallback=gp["allow_fallback"], force_fallback=gp["force_fallback"],
     )
     try:

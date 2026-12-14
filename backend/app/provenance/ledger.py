@@ -18,6 +18,7 @@ import uuid
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import aadhaar
 from app.core.logging import get_logger
 from app.models.governance import LedgerEntry
 
@@ -59,6 +60,7 @@ async def append_entry(
     actor: str | None = None,
 ) -> LedgerEntry:
     """Append a new ledger entry, chained to the firm's latest entry."""
+    content = aadhaar.cut_value(content)      # before it is hashed, so the chain covers what is kept
     await _serialise(session, firm_id)
     last = (
         await session.execute(

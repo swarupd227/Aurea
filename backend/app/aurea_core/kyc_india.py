@@ -54,6 +54,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aurea_core import firm_time, law_figures, markets
 from app.aurea_core.reviews import add_months
+from app.core import aadhaar
 from app.core.db import utcnow
 from app.core.security import UserRole
 from app.models.enums import PartyRole
@@ -103,7 +104,7 @@ LABELS = {
     "beneficial_owners": "Beneficial owners",
 }
 DATE_FIELDS = ("kyc_completed_on", "ipv_on", "aadhaar_xml_dated", "id_proof_valid_to", "address_proof_dated", "address_proof_valid_to")
-AADHAAR_NUMBER = re.compile(r"(?<!\d)\d{4}[\s-]?\d{4}[\s-]?\d{4}(?!\d)")
+AADHAAR_NUMBER = aadhaar.NUMBER
 CITATION = "SEBI Master Circular on KYC (12 Oct 2023) as amended; the research report section 3.3. Real KRA and CKYC lookups are not connected."
 
 

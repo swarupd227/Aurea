@@ -37,7 +37,7 @@ from app.models.thread import (
     PendingAction, PendingActionStatus,
 )
 from app.atlas import narration
-from app.llm import follow_ups
+from app.llm import follow_ups, redaction
 from app.llm.executors import ExecutorError, ToolExecutors
 from app.llm.service import firm_llm_creds, llm_service
 
@@ -216,6 +216,7 @@ class Gateway:
         self.user_id = user_id
         self.role = role
         self.firm_id = firm_id
+        self._masker: redaction.Masker | None = None     # one turn's placeholders (llm/redaction.py)
 
     async def send_message(
         self,
@@ -567,11 +568,13 @@ class Gateway:
         system_prompt = (CLIENT_PROMPT_TEMPLATE.format(firm=firm.name, today=today) if self.role == UserRole.CLIENT
                          else SYSTEM_PROMPT_TEMPLATE.format(role=str(self.role), today=today))
         tools = anthropic_tools_for_role(self.role)
+        # The names are read again each round: a tool may have just recorded one.
+        self._masker = await redaction.for_firm(self.session, firm, self._masker)
 
         tool_uses: list[dict[str, Any]] = []
         content_blocks: list[dict[str, Any]] = []
         async for event in llm_service.stream(
-            task="advice", system=system_prompt, messages=messages, tools=tools,
+            task="advice", system=system_prompt, messages=messages, tools=tools, mask=self._masker,
             creds=firm_llm_creds(firm), max_tokens=1500, temperature=0.5,
         ):
             if event["type"] == "text":

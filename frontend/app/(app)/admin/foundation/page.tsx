@@ -106,7 +106,7 @@ export default function Foundation() {
           </Group>
 
           <Group title="Security & compliance" icon={Lock}>
-            <Toggle label="PII redaction before model calls" v={cfg.pii_redaction} on={(b) => set("pii_redaction", b)} locked={lock("pii_redaction")} />
+            <Toggle label="Mask recognised personal data before model calls" v={cfg.pii_redaction} on={(b) => set("pii_redaction", b)} locked={lock("pii_redaction")} />
             <div>
               <div className="label">Mask categories <Owner who={lock("pii_categories")} /></div>
               <div className="flex flex-wrap gap-2 mt-1">
@@ -158,7 +158,7 @@ export default function Foundation() {
           </div>
           <Mix title="By model" data={usage.by_model} total={usage.calls} />
           <Mix title="By agent" data={usage.by_agent} total={usage.calls} />
-          <div className="mt-3 text-xs text-ink-muted">Fallback {(((usage.fallback_rate ?? 0) * 100)).toFixed(0)}% · {usage.redacted_entities ?? 0} PII entities masked. Prices indicative.</div>
+          <div className="mt-3 text-xs text-ink-muted">Fallback {(((usage.fallback_rate ?? 0) * 100)).toFixed(0)}% · {usage.redacted_entities ?? 0} values masked in agent calls. Prices indicative.</div>
         </Card>
         <Card>
           <div className="flex items-center justify-between mb-3">

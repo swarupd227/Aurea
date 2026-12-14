@@ -36,7 +36,7 @@ SETTINGS: dict[str, tuple[str, str, UserRole]] = {
     "max_turnover_pct": ("Rebalances above this turnover are flagged (0 is no cap)", "share", UserRole.COMPLIANCE),
     "default_cgt_budget": ("Tax budget where a mandate sets none", "money", UserRole.COMPLIANCE),
     "require_grounding": ("Advice must cite firm research, or it is a high breach", "bool", UserRole.COMPLIANCE),
-    "pii_redaction": ("Personal data is masked before any model call", "bool", UserRole.COMPLIANCE),
+    "pii_redaction": ("Names on file and recognised identifiers are masked before model calls", "bool", UserRole.COMPLIANCE),
     "pii_categories": ("What is masked: names, accounts, emails, ids", "list", UserRole.COMPLIANCE),
     # A persona from public sources (B-202, aurea_core/persona.py): profiling needs a lawful basis, so it is off until
     # compliance switches it on with the basis in the privacy notice's words.

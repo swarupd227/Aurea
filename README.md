@@ -143,7 +143,7 @@ Six governance pillars, all wired to live behaviour and configurable per firm AN
 | Pillar | Controls |
 |---|---|
 | **Model Gateway** | Model per task, cost cap, fallback policy |
-| **PII Redaction** | Fields redacted before leaving the platform |
+| **Masking** | Names on the firm's file and recognised identifiers (email, account and folio numbers, PAN, Aadhaar, phone, ID numbers) are replaced by placeholders before a model call and put back in the reply. A name on no record, an unlabelled number, initials and addresses are not recognised; money, dates and instrument names are sent as written. A firm can switch it off. Not masked: what an outside agent reads over `/api/mcp`, and browser speech recognition. No real Indian client data is to reach a model until counsel has read the route (a policy, not enforced by code). |
 | **Cost Controls** | Monthly token budget, alert threshold |
 | **Eval Gates** | Minimum quality score before autonomy grants |
 | **Grounding** | RAG requirements, citation enforcement |
