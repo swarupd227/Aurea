@@ -21,6 +21,8 @@ function Part({ label, children, testid }: { label: string; children: React.Reac
 
 const Chips = ({ children }: { children: React.ReactNode }) => <div className="flex flex-wrap gap-1.5">{children}</div>;
 
+const CHECK_TEXT: Record<string, string> = { pass: "met", fail: "short", "n/a": "does not apply" };
+
 const CONSENT_TONE: Record<string, string> = { given: "text-ok", awaiting: "text-warn", declined: "text-warn", expired: "text-crit" };
 
 export function AdviceProofCard({ result }: { result: any }) {
@@ -61,8 +63,8 @@ export function AdviceProofCard({ result }: { result: any }) {
             : <>
                 <Chip tone={p.met ? "text-ink-muted" : "text-warn"}>{p.met ? "nothing missing today" : "short today"}</Chip>
                 {(p.checks ?? []).map((k: any) => (
-                  <Chip key={k.label} tone={(p.missing ?? []).some((m: string) => m.includes(k.label)) ? "text-warn" : "text-ink-muted"} title={k.source ?? undefined}>
-                    {k.label}: {String(k.state).replace(/_/g, " ")}
+                  <Chip key={k.label} tone={k.state === "fail" ? "text-warn" : "text-ink-muted"} title={k.source ?? undefined}>
+                    {k.label}: {CHECK_TEXT[k.state] ?? k.state}
                   </Chip>
                 ))}
               </>}
