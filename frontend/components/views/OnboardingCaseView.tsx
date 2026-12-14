@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { FileText, ShieldCheck, ShieldAlert, Play, Check, X, Plus, ArrowRight, CheckCircle2, Users, AlertTriangle, Activity, ClipboardList, Fingerprint, Building2, ArrowDownUp, ChevronRight, Wallet } from "lucide-react";
 import { Card, Spinner, Segment, ConfidenceBar, SeverityBadge, ErrorState } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
@@ -29,11 +29,13 @@ function RemoveWithReason({ label, testId, trigger = "×", onRemove }:
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const close = () => { setOpen(false); setReason(""); setErr(null); };
+  const opener = useRef<HTMLButtonElement>(null);
+  // Cancelling hands focus back to the button that opened the form.
+  const close = () => { setOpen(false); setReason(""); setErr(null); setTimeout(() => opener.current?.focus(), 0); };
 
   if (!open) {
     return (
-      <button type="button" className="text-ink-faint hover:text-crit text-xs shrink-0" aria-label={label} data-testid={testId}
+      <button type="button" ref={opener} className="text-ink-faint hover:text-crit text-xs shrink-0" aria-label={label} data-testid={testId}
               onClick={() => setOpen(true)}>{trigger}</button>
     );
   }
@@ -46,8 +48,9 @@ function RemoveWithReason({ label, testId, trigger = "×", onRemove }:
     finally { setBusy(false); }
   }
   return (
-    <form className="flex flex-wrap items-center justify-end gap-1.5 shrink-0" onSubmit={submit}>
-      <input className="input text-xs w-36" aria-label="Reason for removing" placeholder="Reason" autoFocus maxLength={500}
+    <form className="flex basis-full flex-wrap items-center justify-end gap-1.5" onSubmit={submit}
+          onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } }}>
+      <input className="input text-xs min-w-0 flex-1" aria-label={`Reason: ${label}`} placeholder="Reason for removing" autoFocus maxLength={500}
              value={reason} data-testid={`${testId}-reason`} onChange={(e) => setReason(e.target.value)} />
       <button type="submit" className="btn-outline text-[10px] py-1 px-2" disabled={busy || !reason.trim()}
               data-testid={`${testId}-confirm`}>Remove</button>
@@ -666,8 +669,8 @@ function HeldAwayPanel({ caseId, status }: { caseId: string; status: string }) {
             {data.assets.length > 0 && (
               <div className="space-y-1.5 mb-2">
                 {data.assets.map((a: any) => (
-                  <div key={a.id} className="rounded-lg border border-border-soft p-2 flex items-start justify-between gap-2">
-                    <div className="min-w-0">
+                  <div key={a.id} className="rounded-lg border border-border-soft p-2 flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
                       <div className="text-sm text-ink">{a.institution}</div>
                       <div className="text-[11px] text-ink-muted">
                         {titleCase(a.account_type || "—")}
@@ -1250,8 +1253,8 @@ function Parties({ caseId, status }: { caseId: string; status: string }) {
         <>
           <div className="space-y-2 mb-3">
             {(data.parties || []).map((p: any) => (
-              <div key={p.id} className="rounded-lg border border-border-soft p-2.5 flex items-start justify-between gap-2">
-                <div className="min-w-0">
+              <div key={p.id} className="rounded-lg border border-border-soft p-2.5 flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium text-ink flex items-center gap-1.5 flex-wrap">
                     {p.legal_name}
                     <span className="chip bg-border-soft text-ink-muted text-[10px]">{p.role_label}</span>
@@ -1407,8 +1410,8 @@ function BeneficialOwners({ caseId, registrationType, status }: { caseId: string
       )}
       <div className="space-y-2 mb-3">
         {(bos || []).map((b: any) => (
-          <div key={b.id} className="rounded-lg border border-border-soft p-2.5 flex items-start justify-between gap-2">
-            <div>
+          <div key={b.id} className="rounded-lg border border-border-soft p-2.5 flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
               <div className="text-sm font-medium text-ink">{b.legal_name}</div>
               <div className="text-xs text-ink-muted mt-0.5">
                 {b.ownership_pct != null ? `${b.ownership_pct}% ownership` : "Ownership % not set"}
@@ -1505,7 +1508,7 @@ function DisclosureTracker({ caseId, status }: { caseId: string; status: string 
         <div className="space-y-1.5">
           {(data?.items || []).map((d: any) => (
             <div key={d.doc_type} className="rounded-lg border border-border-soft p-2.5">
-              <div className="flex items-start gap-2">
+              <div className="flex flex-wrap items-start gap-2">
                 {d.delivered
                   ? <CheckCircle2 size={14} className="text-ok mt-0.5 shrink-0" aria-hidden="true" />
                   : <AlertTriangle size={14} className="text-warn mt-0.5 shrink-0" aria-hidden="true" />}
