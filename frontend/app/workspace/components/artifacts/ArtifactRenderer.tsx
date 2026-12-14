@@ -76,6 +76,8 @@ import { AdvertisingCard, ComplaintsCard } from "./ComplaintsCard";
 import { ErrorRegisterCard } from "./ErrorRegisterCard";
 import { AuditFindingsCard } from "./AuditFindingsCard";
 import { AuditBinderCard } from "./AuditBinderCard";
+import { AdviceProofCard } from "./AdviceProofCard";
+import { LedgerSealCard } from "./LedgerSealCard";
 import { PmlaSupervisionCard } from "./PmlaSupervisionCard";
 import { IncidentsCard } from "./IncidentsCard";
 import { RegulatoryChangesCard } from "./RegulatoryChangesCard";
@@ -1109,6 +1111,12 @@ export function artifactCard(artifact: Artifact) {
       case "record_regulator_action":
         if (!Array.isArray(artifact.result?.findings)) return null;
         return <AuditFindingsCard result={artifact.result as any} />;
+      case "read_advice_proof":
+        if (!Array.isArray(artifact.result?.gaps) || !artifact.result?.ledger) return null;
+        return <AdviceProofCard result={artifact.result as any} />;
+      case "read_ledger_seal":
+        if (typeof artifact.result?.state !== "string" && typeof artifact.result?.empty !== "boolean") return null;
+        return <LedgerSealCard result={artifact.result as any} />;
       case "read_audit_binder":
       case "freeze_audit_binder":
         if (!Array.isArray(artifact.result?.sections)) return null;

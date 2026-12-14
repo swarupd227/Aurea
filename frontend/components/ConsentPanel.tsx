@@ -12,6 +12,7 @@ const CHANNELS = [
 const RECORDERS = ["adviser", "paraplanner"];
 export const CHANNEL_TEXT: Record<string, string> = {
   email: "Email", recorded_call: "Recorded call", signed_document: "Signed document", simulated: "Simulated",
+  client_portal: "Client, signed in",
 };
 
 /** How a client's answer stands, once there is one. */
