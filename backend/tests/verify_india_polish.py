@@ -78,8 +78,10 @@ async def main() -> int:
             titles = sorted(t.title for t in seeded)
             check("the seed raised one task for each near or overdue date", len(seeded) >= 6, True)
             check("the overdue cyber policy review is compliance's", next(t for t in seeded if "Cybersecurity" in t.title).assigned_to, users[UserRole.COMPLIANCE].id)
-            check("a month's filing falling due within 14 days is compliance's", any(t.title.startswith("India: Complaint data") and t.assigned_to == users[UserRole.COMPLIANCE].id
-                                                                                       for t in seeded), True)
+            # The complaint data falls due on the 7th, so whether one is within 14 days depends on the day this runs.
+            seventh = today.replace(day=7) if today.day <= 7 else (today.replace(day=28) + timedelta(days=4)).replace(day=7)
+            check("a month's filing is compliance's task only when it falls due within 14 days", any(t.title.startswith("India: Complaint data") and t.assigned_to == users[UserRole.COMPLIANCE].id
+                                                                                       for t in seeded), (seventh - today).days <= 14)
             lakshmi_t = next(t for t in seeded if "Lakshmi Iyer" in t.title)
             check("a client's KYC goes to the household's recorded adviser, on the household", (lakshmi_t.household_id is not None, lakshmi_t.assigned_to is not None), (True, True))
             check("a policy not yet due raises none (outsourcing has no day, conflict of interest is a month off)",
