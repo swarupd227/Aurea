@@ -117,6 +117,7 @@ async def _backfill_track_a(s, firm) -> list[str]:
             have = {
                 a.institution for a in (await s.execute(
                     select(HeldAwayAsset).where(HeldAwayAsset.case_id == case.id)
+                    .execution_options(include_withdrawn=True)
                 )).scalars().all()
             }
             for institution, acct_type, value, note in ha:

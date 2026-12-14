@@ -12,6 +12,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
 from app.models.foundation import Sourced  # where a row came from (B-161)
+from app.models.withdrawal import Withdrawable  # removed rows are kept, marked (B-603)
 from app.models.enums import ClientSegment, EntityType, MandateType
 
 
@@ -154,7 +155,7 @@ class Account(Sourced, Base):
     )
 
 
-class AccountBeneficiary(Base):
+class AccountBeneficiary(Withdrawable, Base):
     """A primary or contingent beneficiary designation on an account (L200-1 §4).
 
     Real structured data — the prior state of the art was a free-text truthy check on

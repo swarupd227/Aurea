@@ -57,6 +57,7 @@ async def backfill() -> None:
         for case in cases:
             current = (await s.execute(
                 select(OnboardingParty).where(OnboardingParty.case_id == case.id)
+                .execution_options(include_withdrawn=True)    # one a person took off is not put back
             )).scalars().all()
             existing = {(p.role, p.legal_name) for p in current}
             # Also track names regardless of role: a person already on the case as a

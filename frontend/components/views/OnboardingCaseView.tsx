@@ -22,6 +22,41 @@ const REGISTRATION_LABELS: Record<string, string> = {
   joint_all: "Joint (all sign)", joint_anyone: "Joint (anyone or survivor)", entity_llp: "LLP",
 };
 
+/** A removal keeps the record, marked with who and why, so it asks why first (B-603). */
+function RemoveWithReason({ label, testId, trigger = "×", onRemove }:
+  { label: string; testId: string; trigger?: string; onRemove: (reason: string) => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const close = () => { setOpen(false); setReason(""); setErr(null); };
+
+  if (!open) {
+    return (
+      <button type="button" className="text-ink-faint hover:text-crit text-xs shrink-0" aria-label={label} data-testid={testId}
+              onClick={() => setOpen(true)}>{trigger}</button>
+    );
+  }
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!reason.trim()) return;
+    setBusy(true); setErr(null);
+    try { await onRemove(reason.trim()); close(); }
+    catch (x: any) { setErr(x.message); }
+    finally { setBusy(false); }
+  }
+  return (
+    <form className="flex flex-wrap items-center justify-end gap-1.5 shrink-0" onSubmit={submit}>
+      <input className="input text-xs w-36" aria-label="Reason for removing" placeholder="Reason" autoFocus maxLength={500}
+             value={reason} data-testid={`${testId}-reason`} onChange={(e) => setReason(e.target.value)} />
+      <button type="submit" className="btn-outline text-[10px] py-1 px-2" disabled={busy || !reason.trim()}
+              data-testid={`${testId}-confirm`}>Remove</button>
+      <button type="button" className="text-[10px] text-ink-faint" onClick={close}>Cancel</button>
+      {err && <div className="w-full text-[11px] text-crit text-right" role="alert">{err}</div>}
+    </form>
+  );
+}
+
 /** The firm's market, for the words a case page uses (the same reading as the New prospect form). */
 const inIndia = () => (getUser()?.firm?.jurisdiction || "").toUpperCase() === "IN";
 const registrationLabel = (type: string) =>
@@ -641,9 +676,8 @@ function HeldAwayPanel({ caseId, status }: { caseId: string; status: string }) {
                       </div>
                     </div>
                     {!isClosed && (
-                      <button className="text-ink-faint hover:text-crit text-xs shrink-0"
-                              aria-label={`Remove ${a.institution}`}
-                              onClick={async () => { await api(`/api/onboarding/cases/${caseId}/held-away/${a.id}`, { method: "DELETE" }); refetch(); }}>×</button>
+                      <RemoveWithReason label={`Remove ${a.institution}`} testId="remove-held-away"
+                        onRemove={async (reason) => { await api(`/api/onboarding/cases/${caseId}/held-away/${a.id}`, { method: "DELETE", body: { reason } }); await refetch(); }} />
                     )}
                   </div>
                 ))}
@@ -1188,12 +1222,10 @@ function Parties({ caseId, status }: { caseId: string; status: string }) {
     } catch (e: any) { setErr(e.message); } finally { setBusy(null); }
   }
 
-  async function remove(partyId: string, name: string) {
-    setBusy(partyId); setErr(null);
-    try {
-      await api(`/api/onboarding/cases/${caseId}/parties/${partyId}`, { method: "DELETE" });
-      await refetch();
-    } catch (e: any) { setErr(e.message); } finally { setBusy(null); }
+  async function remove(partyId: string, reason: string) {
+    setErr(null);
+    await api(`/api/onboarding/cases/${caseId}/parties/${partyId}`, { method: "DELETE", body: { reason } });
+    await refetch();
   }
 
   return (
@@ -1240,14 +1272,8 @@ function Parties({ caseId, status }: { caseId: string; status: string }) {
                   </div>
                 </div>
                 {!isClosed && (
-                  <button
-                    className="text-ink-faint hover:text-crit text-xs shrink-0"
-                    aria-label={`Remove ${p.legal_name} from this case`}
-                    disabled={busy === p.id}
-                    onClick={() => remove(p.id, p.legal_name)}
-                  >
-                    ×
-                  </button>
+                  <RemoveWithReason label={`Remove ${p.legal_name} from this case`} testId="remove-party"
+                    onRemove={(reason) => remove(p.id, reason)} />
                 )}
               </div>
             ))}
@@ -1360,9 +1386,9 @@ function BeneficialOwners({ caseId, registrationType, status }: { caseId: string
     } finally { setBusy(false); }
   }
 
-  async function removeBO(boId: string) {
-    await api(`/api/onboarding/cases/${caseId}/beneficial-owners/${boId}`, { method: "DELETE" });
-    refetch();
+  async function removeBO(boId: string, reason: string) {
+    await api(`/api/onboarding/cases/${caseId}/beneficial-owners/${boId}`, { method: "DELETE", body: { reason } });
+    await refetch();
   }
 
   return (
@@ -1390,7 +1416,8 @@ function BeneficialOwners({ caseId, registrationType, status }: { caseId: string
               </div>
             </div>
             {!isClosed && (
-              <button className="text-ink-faint hover:text-crit text-xs" onClick={() => removeBO(b.id)}>×</button>
+              <RemoveWithReason label={`Remove ${b.legal_name}`} testId="remove-beneficial-owner"
+                onRemove={(reason) => removeBO(b.id, reason)} />
             )}
           </div>
         ))}
@@ -1450,12 +1477,10 @@ function DisclosureTracker({ caseId, status }: { caseId: string; status: string 
     } catch (e: any) { setErr(e.message); } finally { setBusy(null); }
   }
 
-  async function undo(deliveryId: string) {
-    setBusy(deliveryId); setErr(null);
-    try {
-      await api(`/api/onboarding/cases/${caseId}/disclosures/${deliveryId}`, { method: "DELETE" });
-      await refetch();
-    } catch (e: any) { setErr(e.message); } finally { setBusy(null); }
+  async function undo(deliveryId: string, reason: string) {
+    setErr(null);
+    await api(`/api/onboarding/cases/${caseId}/disclosures/${deliveryId}`, { method: "DELETE", body: { reason } });
+    await refetch();
   }
 
   return (
@@ -1503,14 +1528,8 @@ function DisclosureTracker({ caseId, status }: { caseId: string; status: string 
                 </div>
                 {!isClosed && (
                   d.delivered ? (
-                    <button
-                      className="text-[10px] text-ink-faint hover:text-crit shrink-0"
-                      aria-label={`Remove delivery record for ${d.label}`}
-                      disabled={busy === d.delivery_id}
-                      onClick={() => undo(d.delivery_id)}
-                    >
-                      Undo
-                    </button>
+                    <RemoveWithReason label={`Remove delivery record for ${d.label}`} testId="remove-disclosure" trigger="Undo"
+                      onRemove={(reason) => undo(d.delivery_id, reason)} />
                   ) : (
                     <button
                       className="btn-outline text-[10px] py-1 px-2 shrink-0"

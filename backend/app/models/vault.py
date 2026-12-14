@@ -7,9 +7,10 @@ from sqlalchemy import Boolean, ForeignKey, JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
+from app.models.withdrawal import Withdrawable  # removed rows are kept, marked (B-603)
 
 
-class ClientDocument(Base):
+class ClientDocument(Withdrawable, Base):
     __tablename__ = "client_document"
 
     firm_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("firm.id", ondelete="CASCADE"), index=True)

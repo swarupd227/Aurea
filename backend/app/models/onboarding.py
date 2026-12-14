@@ -13,6 +13,7 @@ from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, Numeric, St
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
+from app.models.withdrawal import Withdrawable  # removed rows are kept, marked (B-603)
 from app.models.enums import BookBatchStatus, ClientSegment, OnboardingStatus
 
 
@@ -179,7 +180,7 @@ class FeeSchedule(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
-class DisclosureDelivery(Base):
+class DisclosureDelivery(Withdrawable, Base):
     """Evidence that a required disclosure was delivered to the prospect.
 
     L200 §5 names this as the control for its first failure mode — "disclosure not
@@ -209,7 +210,7 @@ class DisclosureDelivery(Base):
     case: Mapped["OnboardingCase"] = relationship(back_populates="disclosures")
 
 
-class OnboardingParty(Base):
+class OnboardingParty(Withdrawable, Base):
     """Any person or entity holding a role on the account.
 
     The single party model for a case. L200's control for the sanctions-breach failure
@@ -329,7 +330,7 @@ class TransferRequest(Base):
     case: Mapped["OnboardingCase"] = relationship(back_populates="transfers")
 
 
-class HeldAwayAsset(Base):
+class HeldAwayAsset(Withdrawable, Base):
     """Assets the client holds elsewhere (L200 §5).
 
     Failure mode: "off-platform assets forgotten -> incomplete advice picture". Control:
