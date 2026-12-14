@@ -42,7 +42,7 @@ function Request({ r, onAnswered }: { r: any; onAnswered: (kind: string | null) 
   }
 
   return (
-    <div className="space-y-2 px-4 py-3" data-testid="client-consent-request">
+    <div className="space-y-2 py-3 last:pb-0" data-testid="client-consent-request">
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="mr-auto text-sm font-medium text-ink">{r.account}</span>
         {r.asked_on && <span className="chip tabular-nums text-ink-muted">asked {reviewDay(r.asked_on)}</span>}
@@ -111,13 +111,13 @@ export function ClientConsent() {
   if (error) return <Card className="mb-4"><ErrorState what="requests waiting for your answer" message={error} onRetry={refetch} /></Card>;
   if (!data?.switched_on || (!requests.length && !answered && !failed)) return null;
   return (
-    <Card className="mb-4 overflow-hidden p-0" data-testid="canvas-consents">
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-border-soft px-4 py-2.5">
+    <Card className="mb-4" data-testid="canvas-consents">
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-border-soft pb-2.5">
         <span className="mr-auto text-sm font-medium text-ink">Waiting for your answer</span>
         <span className="chip text-ink-muted" title={data.note}>accounts in your own name only</span>
       </div>
-      {answered && <div className="px-4 py-2"><span className="chip text-ok" role="status" data-testid="client-consent-answered">{ANSWERED[answered]}</span></div>}
-      {failed && <div className="px-4 py-2 text-xs text-crit" role="alert">{failed}</div>}
+      {answered && <div className="pt-3"><span className="chip text-ok" role="status" data-testid="client-consent-answered">{ANSWERED[answered]}</span></div>}
+      {failed && <div className="pt-3 text-xs text-crit" role="alert">{failed}</div>}
       <div className="divide-y divide-border-soft">
         {requests.map((r) => (
           <Request key={r.recommendation_id} r={r} onAnswered={(kind) => {
