@@ -7633,6 +7633,19 @@ TOOLS: dict[str, Tool] = {
     ),
 
     # B-586: a household's advice team, as a person recorded it. The lead stays the adviser assign_adviser sets.
+    # B-587: an adviser's book laid out for succession. It reads; each hand-over is assign_adviser, by a person.
+    "read_succession": Tool(
+        key="read_succession",
+        name="Read Succession",
+        speaking_agent="astra",
+        description="A retiring or leaving adviser's households, each with who could take it: the advisers already recorded on that household's team (a co-adviser first), with how many households each already leads, or 'no adviser on the team' so a person names someone. Never worked out from activity, and nothing ranks them. Also the households already handed over from this adviser, each with a drafted introduction for the new adviser to send in their own name with send_client_message. Each hand-over is decided by a person with assign_adviser and a reason; this changes nothing. Another adviser sees only the households where they are a candidate and those handed to them.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("adviser", "string", "The departing adviser's name or user id", required=True)],
+        output=ToolOutput("object", "The book, its candidates and the hand-overs made"),
+        roles_required={UserRole.ADVISER, UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.COMPLIANCE, UserRole.ADMIN},
+    ),
+
     "read_household_team": Tool(
         key="read_household_team",
         name="Read Household Team",

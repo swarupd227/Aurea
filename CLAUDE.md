@@ -612,6 +612,11 @@ pages are artifact views the agents open. Full guideline, including what is buil
   lead adviser, operations, a branch leader or an administrator, on the audit log; an ended member stays on file. A task to
   a role goes to its one holder, two are named and none is refused. The cockpit lists households served on a team and
   counts none of them. Nothing works a team out from activity; no team on file means none recorded.
+- **A book is handed over by a person, household by household.** `aurea_core/succession.py` lays out a departing adviser's
+  households, each with the advisers already on its team (a co-adviser first) and the book each leads, or no adviser on the
+  team; nothing is worked out from activity and nothing ranks them. Each hand-over is `assign_adviser` with a reason; no
+  agent assigns. A household handed over carries an introduction drafted for the new adviser to send in their own name with
+  `send_client_message`, which they may change. Another adviser reads only their own candidacies and hand-overs.
 - **A guardrail is a control only if something enforces it.** `aurea_core/autonomy.py` sets an agent's tier per mandate
   type with a reason on the audit log, and a licence caps it. A Tier 3 agent acts alone only inside `policy.GUARDRAILS`:
   `held_by_guardrails` holds a proposal for a person in both run paths. A stored key nothing reads is shown as not
