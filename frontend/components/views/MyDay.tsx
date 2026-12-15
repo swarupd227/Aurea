@@ -14,6 +14,8 @@ export interface MyDay {
   };
   money: { count: number; payments: number; deposits_held: number; value: number; items: { kind: string; what: string; amount: number }[] };
   meetings: { count: number; briefed: number; items: { id: string; title: string; household: string | null; on: string; briefed: boolean }[] };
+  /** Households served on a team (B-586): listed beside the book, counted in none of the figures. */
+  team?: { count: number; items: { household_id: string; household: string; role: string; specialty: string | null }[] };
 }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -44,6 +46,15 @@ export function MyDayTiles({ day }: { day: MyDay | null | undefined }) {
       <StatTile label="Meetings this week" value={d ? d.meetings.count : "—"}
         accent={d && d.meetings.count > d.meetings.briefed ? "warn" : undefined}
         hint={d && d.meetings.count ? `${d.meetings.briefed} of ${d.meetings.count} briefed` : undefined} />
+      {d?.team?.count ? (
+        <div className="col-span-full flex flex-wrap items-center gap-1.5" data-testid="my-day-team">
+          <span className="chip tabular-nums text-ink-muted">On a team · {d.team.count}</span>
+          {d.team.items.map((t) => (
+            <span key={t.household_id + t.role} className="chip">{t.household} · {t.specialty ? `${t.specialty} ` : ""}{t.role.replace(/_/g, " ")}</span>
+          ))}
+          {d.team.count > d.team.items.length && <span className="chip text-ink-muted">+{d.team.count - d.team.items.length} more</span>}
+        </div>
+      ) : null}
     </div>
   );
 }

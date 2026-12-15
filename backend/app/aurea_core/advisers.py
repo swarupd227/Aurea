@@ -236,21 +236,27 @@ async def day(session: AsyncSession, firm: Firm, user: User) -> dict:
     account_ids = list(accounts)
     requests = (await session.execute(select(CashRequest).where(CashRequest.account_id.in_(account_ids),
                                                                 CashRequest.status == "requested"))).scalars().all() if account_ids else []
-    held = [d for d in (await session.execute(select(IncomingDeposit).where(IncomingDeposit.account_id.in_(account_ids)))).scalars().all()
-            if not d.returned_on and d.hold_until and d.hold_until > today] if account_ids else []
+    on_hold = [d for d in (await session.execute(select(IncomingDeposit).where(IncomingDeposit.account_id.in_(account_ids)))).scalars().all()
+               if not d.returned_on and d.hold_until and d.hold_until > today] if account_ids else []
     money_items = ([{"kind": "payment", "what": f"{names.get(owners.get(accounts[r.account_id].mandate_id))} · {r.kind}", "amount": float(r.amount)}
                     for r in requests]
                    + [{"kind": "deposit_hold", "what": f"{names.get(owners.get(accounts[d.account_id].mandate_id))} · held to {d.hold_until.isoformat()}",
-                       "amount": float(d.amount)} for d in held])
+                       "amount": float(d.amount)} for d in on_hold])
 
     # Meetings in the next seven days, and whether each has a brief.
     meetings = [m for m in (await session.execute(select(Meeting).where(
         Meeting.firm_id == firm.id, Meeting.scheduled_at >= now, Meeting.scheduled_at < now + timedelta(days=WEEK_DAYS),
         Meeting.status != MeetingStatus.COMPLETED).order_by(Meeting.scheduled_at))).scalars().all() if m.household_id in ids]
 
+    # The households this person serves on a team (B-586): listed beside the book, counted in none of the four figures.
+    from app.aurea_core import teams
+
+    team = await teams.served_by(session, firm.id, user.id)
+
     return {
         "as_of": today.isoformat(), "currency": firm.base_currency,
         "scope": "yours" if mine else "firm",
+        "team": {"count": len(team), "items": team[:SHOWN]},
         "households": len(book), "unassigned": sum(1 for h in everyone if h.id not in held),
         "waiting": {"count": len(asked), "oldest_days": (now - _aware(oldest.created_at)).days if oldest and oldest.created_at else None,
                     "items": [{"id": str(r.id), "title": r.title, "agent_key": str(r.agent_key)} for r in asked[:SHOWN]]},
@@ -260,7 +266,7 @@ async def day(session: AsyncSession, firm: Firm, user: User) -> dict:
                 # which does not mean no review. Shown beside the count so the adviser can put the record right.
                 "unrecorded_meetings": sum(1 for r in review_rows if r["unrecorded_meeting"]),
                 "no_review_on_record": sum(1 for r in review_rows if r["status"] == "no_record")},
-        "money": {"count": len(money_items), "payments": len(requests), "deposits_held": len(held),
+        "money": {"count": len(money_items), "payments": len(requests), "deposits_held": len(on_hold),
                   "value": round(sum(i["amount"] for i in money_items), 2), "items": money_items[:SHOWN]},
         "meetings": {"count": len(meetings), "briefed": sum(1 for m in meetings if m.brief),
                      "items": [{"id": str(m.id), "title": m.title, "household": names.get(m.household_id),

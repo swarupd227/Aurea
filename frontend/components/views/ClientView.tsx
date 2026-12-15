@@ -231,6 +231,19 @@ function NetWorthChip({ householdId }: { householdId: string }) {
   );
 }
 
+/** The lead adviser and the team on record (B-586). Renders nothing for a role that does not read it. */
+function TeamChip({ householdId }: { householdId: string }) {
+  const { data } = useApi<any>(`/api/advisers/households/${householdId}/team`, [householdId]);
+  if (!data) return null;
+  const n = data.members?.length ?? 0;
+  return (
+    <span className={`${chip} ${data.lead ? "" : "text-warn"}`} data-testid="client-team"
+      title={(data.members ?? []).map((m: any) => `${m.name} · ${m.role.replace(/_/g, " ")}`).join("\n") || undefined}>
+      {data.lead ? `Lead ${data.lead.name}` : "No adviser on record"}{n ? ` · team of ${n + (data.lead ? 1 : 0)}` : ""}
+    </span>
+  );
+}
+
 /** Renders nothing for a role that does not read IPS monitoring, or a household with no mandate. */
 function IpsChip({ householdId }: { householdId: string }) {
   const { data } = useApi<any>(`/api/ips/households/${householdId}`, [householdId]);
@@ -296,6 +309,7 @@ export function ClientView({ id }: { id: string }) {
           <>
             {brain.household.segment && <span className={chip}>{titleCase(brain.household.segment)}</span>}
             <span className={`${chip} tabular-nums`}>Data confidence {Math.round(t.data_confidence * 100)}%</span>
+            <TeamChip householdId={id} />
             <NextReviewChip householdId={id} />
             <IpsChip householdId={id} />
             <NetWorthChip householdId={id} />

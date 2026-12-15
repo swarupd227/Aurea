@@ -516,6 +516,10 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "read_advisers":
     case "assign_adviser":
       return "/studio/clients";
+    // A household's advice team (B-586): the client's page, whose header shows it.
+    case "read_household_team":
+    case "change_household_team":
+      return typeof r.household_id === "string" ? `/studio/clients/${r.household_id}` : "/studio/clients";
     case "read_onboarding_scoreboard":
     case "record_onboarding_feedback":
       return "/studio/onboarding-scoreboard";
