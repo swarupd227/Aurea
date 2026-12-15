@@ -387,6 +387,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             "assign_task": self.assign_task,
             "create_task": self.create_task,
             "read_household_team": self.read_household_team,
+            "read_succession": self.read_succession,
             "change_household_team": self.change_household_team,
             "refer_proposal": self.refer_proposal,
             "read_reports": self.read_reports,
@@ -5719,6 +5720,22 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                             for m in out["members"])
         out["message"] = (f"{out['household']}: lead {lead}. " + (f"On the team: {members}." if members else "No team recorded beyond the lead.")
                           + (f" {len(out['ended'])} no longer on it." if out["ended"] else ""))
+        return out
+
+    async def read_succession(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import succession
+        from app.models.identity import User
+
+        try:
+            plan = await succession.for_adviser(self.session, self.firm_id, inputs.get("adviser"))
+            out = succession.for_reader(plan, await self.session.get(User, self.user_id))
+        except succession.SuccessionError as exc:
+            raise ExecutorError(str(exc))
+        s = out["summary"]
+        out["message"] = (f"{out['adviser']['name']}: {s['to_hand_over']} household(s) to hand over, {s['with_candidates']} with an adviser "
+                          f"already on the team and {s['no_adviser_on_team']} with none, so a person names someone; {s['handed_over']} "
+                          "handed over, each with an introduction drafted for the new adviser to send. Each hand-over is assign_adviser "
+                          "with a reason; nothing has been reassigned.")
         return out
 
     async def _team_change(self, inputs: dict[str, Any]) -> dict[str, Any]:

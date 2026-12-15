@@ -149,7 +149,7 @@ async def set_adviser(session: AsyncSession, firm_id: uuid.UUID, household: Hous
         session.add(RelationshipEdge(firm_id=firm_id, kind="adviser", from_type="user", from_id=to.id,
                                      to_type="household", to_id=household.id, attributes={}))
     session.add(AuditEvent(firm_id=firm_id, actor_id=actor.id, actor_email=actor.email, event_type="client.adviser_assigned",
-                           subject=household.name, detail={"from": was, "to": to.full_name if to else None, "reason": reason}))
+                           subject=household.name, detail={"from": was, "to": to.full_name if to else None, "reason": reason, "household_id": str(household.id)}))
 
 
 async def assign(session: AsyncSession, firm_id: uuid.UUID, *, actor: User, **terms) -> dict:

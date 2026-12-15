@@ -153,6 +153,7 @@ import { AnchorMapCard } from "./AnchorMapCard";
 import { RepaperingCard } from "./RepaperingCard";
 import { MyDayCard } from "./MyDayCard";
 import { TeamCard } from "./TeamCard";
+import { SuccessionCard } from "./SuccessionCard";
 import { AdvisersCard } from "./AdvisersCard";
 import { PoliciesCard } from "./PoliciesCard";
 import { RulebookCard } from "./RulebookCard";
@@ -483,6 +484,9 @@ export function artifactCard(artifact: Artifact) {
       case "set_autonomy_policy":
         if (!Array.isArray(artifact.result?.policies)) return null;
         return <PoliciesCard result={artifact.result as any} />;
+      case "read_succession":
+        if (!Array.isArray(artifact.result?.households)) return null;
+        return <SuccessionCard result={artifact.result as any} />;
       case "read_household_team":
       case "change_household_team":
         if (!Array.isArray(artifact.result?.members)) return null;

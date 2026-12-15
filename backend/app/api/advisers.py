@@ -40,6 +40,20 @@ async def household_team(household_id: uuid.UUID, user: User = Depends(require_r
         raise HTTPException(404, str(exc))
 
 
+@router.get("/{adviser_id}/succession")
+async def succession_plan(adviser_id: uuid.UUID, user: User = Depends(require_roles(*STAFF)), firm: Firm = Depends(current_firm),
+                          session: AsyncSession = Depends(get_db)) -> dict:
+    """An adviser's book laid out for succession (B-587). Each hand-over is assign_adviser and its Confirm card."""
+    from fastapi import HTTPException
+
+    from app.aurea_core import succession
+
+    try:
+        return succession.for_reader(await succession.for_adviser(session, firm.id, str(adviser_id)), user)
+    except succession.SuccessionError as exc:
+        raise HTTPException(403 if "is read by" in str(exc) else 404, str(exc))
+
+
 @router.get("/my-day")
 async def my_day(user: User = Depends(require_roles(*STAFF)), firm: Firm = Depends(current_firm),
                  session: AsyncSession = Depends(get_db)) -> dict:
