@@ -109,6 +109,20 @@ async def main() -> int:
               (True, True))
         check("it is sent with send_client_message, in the new adviser's name", "send_client_message" in done[0]["send_with"], True)
 
+        check("the new adviser has not written yet", done[0]["wrote_since"], None)
+        letter_read = await ToolExecutors(s, incoming.id, incoming.role, firm.id).read_succession({"adviser": outgoing.full_name})
+        check("the new adviser is quoted the letter, with the send to offer", ("Draft introduction" in letter_read["message"],
+              "send_client_message" in letter_read["message"], incoming.full_name in letter_read["message"]), (True, True, True))
+        ops_read = await ToolExecutors(s, ops.id, ops.role, firm.id).read_succession({"adviser": outgoing.full_name})
+        check("operations is not quoted another person's letter", "Draft introduction" in ops_read["message"], False)
+        from app.models.client_experience import Message
+        s.add(Message(firm_id=firm.id, household_id=a.id, author_role="adviser", author_name=incoming.full_name, body="Hello"))
+        await s.flush()
+        plan = await succession.for_adviser(s, firm.id, outgoing.full_name)
+        check("once they write to the client, the hand-over says when", plan["handed_over"][0]["wrote_since"] is not None, True)
+        letter_read = await ToolExecutors(s, incoming.id, incoming.role, firm.id).read_succession({"adviser": outgoing.full_name})
+        check("and the letter is no longer offered", "Draft introduction" in letter_read["message"], False)
+
         print("\n=== Who reads what ===")
         mine = succession.for_reader(plan, incoming)
         check("another adviser sees only hand-overs to them", ([d["household"] for d in mine["handed_over"]], mine.get("scoped_to_you")), ([a.name], True))

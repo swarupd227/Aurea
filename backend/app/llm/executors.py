@@ -5736,6 +5736,12 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                           f"already on the team and {s['no_adviser_on_team']} with none, so a person names someone; {s['handed_over']} "
                           "handed over, each with an introduction drafted for the new adviser to send. Each hand-over is assign_adviser "
                           "with a reason; nothing has been reassigned.")
+        # The letters for the person reading, if the hand-over was to them: quote it, and offer to send it in their name with
+        # send_client_message, whose Confirm card shows the exact words. Nothing is sent from here.
+        mine = [r for r in out["handed_over"] if r["to_user_id"] == str(self.user_id) and not r["wrote_since"]]
+        for r in mine[:3]:
+            out["message"] += (f"\n\nDraft introduction for {r['household']}, for you to send in your own name if you want "
+                               f"(send_client_message with household_id {r['household_id']}; change any words first):\n{r['draft_letter']}")
         return out
 
     async def _team_change(self, inputs: dict[str, Any]) -> dict[str, Any]:

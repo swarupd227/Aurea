@@ -68,7 +68,9 @@ export function SuccessionCard({ result }: { result: any }) {
                   <td className="whitespace-nowrap px-3 py-1.5 font-mono text-xs tabular-nums text-ink-soft">{reviewDay(r.on)}</td>
                   <td className="min-w-[12rem] px-3 py-1.5 text-xs text-ink-muted">{r.reason || "not recorded"}</td>
                   {/* The record cannot say whether it was sent, so the chip says only that it is drafted. */}
-                  <td className="px-3 py-1.5"><span className="chip text-ink-muted" title="Goes only when the new adviser sends it">letter drafted</span></td>
+                  <td className="px-3 py-1.5">{r.wrote_since
+                    ? <span className="chip text-ok" title="A message in the new adviser's name since the hand-over">wrote {reviewDay(r.wrote_since)}</span>
+                    : <span className="chip text-ink-muted" title="Goes only when the new adviser sends it">letter drafted</span>}</td>
                 </tr>
               ))}
             </tbody>

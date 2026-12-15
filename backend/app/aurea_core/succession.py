@@ -49,6 +49,12 @@ async def _adviser(session: AsyncSession, firm_id: uuid.UUID, ref: str | None) -
     raise SuccessionError(f"{ref!r} matches {', '.join(u.full_name for u in hit)}. Name one.")
 
 
+def _aware(at):
+    from datetime import timezone
+
+    return at if at is None or at.tzinfo else at.replace(tzinfo=timezone.utc)
+
+
 def letter(household: str, outgoing: str, incoming: str, on: date) -> str:
     """The introduction a new adviser may send in their own name. A draft: they change what they like before it goes."""
     return (f"Dear {household},\n\n"
@@ -103,16 +109,27 @@ async def for_adviser(session: AsyncSession, firm_id: uuid.UUID, adviser: str | 
         if hid is None or hid not in active:
             continue
         if d.get("from") == outgoing.full_name and d.get("to"):
-            handed[hid] = {"to": d["to"], "reason": d.get("reason"), "on": firm_time.today(firm, e.created_at)}
+            handed[hid] = {"to": d["to"], "reason": d.get("reason"), "on": firm_time.today(firm, e.created_at), "at": e.created_at}
         elif hid in handed and d.get("from") == handed[hid]["to"]:
             handed.pop(hid)           # moved on again since: no longer this hand-over's to introduce
+    # Whether the new adviser has written to the client since the hand-over, from the message log: any message in their
+    # name, not withdrawn. Not whether that message was this letter, which nothing here can know.
+    from app.models.client_experience import Message
+
+    wrote = {}
+    if handed:
+        for m in (await session.execute(select(Message).where(Message.firm_id == firm_id, Message.household_id.in_(list(handed)),
+                                                               Message.withdrawn_at.is_(None)).order_by(Message.created_at))).scalars().all():
+            x = handed.get(m.household_id)
+            if x and m.author_name == x["to"] and _aware(m.created_at) >= _aware(x["at"]) and m.household_id not in wrote:
+                wrote[m.household_id] = firm_time.today(firm, m.created_at).isoformat()
     done = []
     for hid, x in handed.items():
         lead = users.get(held.get(hid)) if held.get(hid) else None
         if lead is None or lead.full_name != x["to"]:
             continue
         done.append({"household_id": str(hid), "household": active[hid].name, "to": lead.full_name, "to_user_id": str(lead.id),
-                     "on": x["on"].isoformat(), "reason": x["reason"],
+                     "on": x["on"].isoformat(), "reason": x["reason"], "wrote_since": wrote.get(hid),
                      "draft_letter": letter(active[hid].name, outgoing.full_name, lead.full_name, x["on"]),
                      "send_with": "send_client_message, by the new adviser, in their own name"})
     done.sort(key=lambda r: r["household"])
