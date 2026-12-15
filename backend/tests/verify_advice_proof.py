@@ -202,6 +202,15 @@ async def main() -> int:
             v2 = await advice_proof.for_recommendation(s, firm, r2.id)
             check("it says it is simulated", (v2["consent"]["simulated"], any("simulated" in g for g in v2["gaps"])), (True, True))
 
+            print("\n=== A consent request that expired ===")
+            me = await book("Lapsed")
+            re_ = await approve(await propose(me))
+            row = (await s.execute(select(TradeConsent).where(TradeConsent.recommendation_id == re_.id))).scalar_one()
+            row.status = "expired"
+            await s.flush()
+            ve = await advice_proof.for_recommendation(s, firm, re_.id)
+            check("the gap says it cannot be sent again", any("cannot be sent again" in g and "fresh run" in g for g in ve["gaps"]), True)
+
             print("\n=== No paperwork ===")
             m3 = await book("Bare", paperwork=False)
             r3 = await propose(m3)

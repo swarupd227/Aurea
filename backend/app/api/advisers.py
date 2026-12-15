@@ -3,6 +3,8 @@ tool, behind a Confirm card, with its reason.
 """
 from __future__ import annotations
 
+import uuid
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,6 +24,20 @@ STAFF = (UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRo
 async def read(user: User = Depends(require_roles(*STAFF)), firm: Firm = Depends(current_firm),
                session: AsyncSession = Depends(get_db)) -> dict:
     return await advisers.for_firm(session, firm.id)
+
+
+@router.get("/households/{household_id}/team")
+async def household_team(household_id: uuid.UUID, user: User = Depends(require_roles(*STAFF)), firm: Firm = Depends(current_firm),
+                         session: AsyncSession = Depends(get_db)) -> dict:
+    """A household's lead and advice team (B-586). Changing it is the change_household_team tool and its Confirm card."""
+    from fastapi import HTTPException
+
+    from app.aurea_core import teams
+
+    try:
+        return await teams.of_household(session, firm.id, household_id)
+    except teams.TeamError as exc:
+        raise HTTPException(404, str(exc))
 
 
 @router.get("/my-day")

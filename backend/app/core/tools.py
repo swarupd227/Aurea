@@ -7632,11 +7632,45 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER},
     ),
 
+    # B-586: a household's advice team, as a person recorded it. The lead stays the adviser assign_adviser sets.
+    "read_household_team": Tool(
+        key="read_household_team",
+        name="Read Household Team",
+        speaking_agent="astra",
+        description="A household's advice team: its lead adviser (the one on record, changed only by assign_adviser) and the colleagues recorded on its team, each with a role (co-adviser, paraplanner, service associate, or a specialist and what they cover), from when, and why; and who has left the team, when and why. No team on file means none recorded, not that nobody helps.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("household_id", "uuid", "The household (from search_households)", required=True)],
+        output=ToolOutput("object", "The lead and the team"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.RESEARCH_CIO, UserRole.COMPLIANCE,
+                        UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.ADMIN},
+    ),
+
+    "change_household_team": Tool(
+        key="change_household_team",
+        name="Change Household Team",
+        speaking_agent="astra",
+        description="Add a colleague to a household's advice team in a role (co_adviser, paraplanner, service_associate, or specialist with what they cover), from a date, or end their place on it, always with the person's reason, on the audit log. An ended member stays on file. The lead adviser is not changed here (use assign_adviser), so nothing that reads the adviser moves. For the household's own lead adviser, operations, a branch leader or an administrator.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Change this household's team?",
+        inputs=[
+            ToolInput("household_id", "uuid", "The household (from search_households)", required=True),
+            ToolInput("action", "string", "add or end", required=True),
+            ToolInput("member", "string", "The colleague's name", required=True),
+            ToolInput("role", "string", "co_adviser, paraplanner, service_associate or specialist. For end, only if they hold more than one", required=False),
+            ToolInput("specialty", "string", "What a specialist covers, for example tax, estate, insurance or lending", required=False),
+            ToolInput("since", "string", "For add, the date they joined as YYYY-MM-DD; leave out for today", required=False),
+            ToolInput("reason", "string", "Why, in the person's words", required=True),
+        ],
+        output=ToolOutput("object", "The team after the change"),
+        roles_required={UserRole.ADVISER, UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.ADMIN},
+    ),
+
     "create_task": Tool(
         key="create_task",
         name="Create Task",
         speaking_agent="astra",
-        description="Add a follow-up, for a client or for the firm. It goes to the person asking unless they name someone else.",
+        description="Add a follow-up, for a client or for the firm. It goes to the person asking unless they name someone else, or a role on the client's team (adviser, co_adviser, paraplanner, service_associate, specialist): the role goes to whoever holds it on record, and two in one role are named, never chosen between.",
         change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
         confirmation="Add this task?",
         inputs=[
@@ -7644,6 +7678,7 @@ TOOLS: dict[str, Tool] = {
             ToolInput("household_id", "uuid", "The client it is for (from search_households)", required=False),
             ToolInput("due_date", "string", "When it is due, as YYYY-MM-DD. Leave out if no date was given", required=False),
             ToolInput("assignee_name", "string", "A colleague's name, or 'nobody'. Leave out to give it to the person asking", required=False),
+            ToolInput("assignee_role", "string", "Instead of a name, a role on the client's team: adviser, co_adviser, paraplanner, service_associate or specialist. Needs household_id", required=False),
         ],
         output=ToolOutput("object", "The new task"),
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER},

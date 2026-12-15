@@ -132,7 +132,9 @@ def _gaps(rec: Recommendation, licence: dict | None, paperwork: dict, consent: d
         if consent["status"] == "awaiting":
             gaps.append("The client's consent is awaited; nothing has been placed on it.")
         elif consent["status"] == "expired":
-            gaps.append("The consent request expired unanswered.")
+            # Said here because the model otherwise offers to send the request again, which nothing can do.
+            gaps.append("The consent request expired unanswered. It cannot be sent again: a fresh run of the agent raises a new "
+                        "proposal, whose consent is asked afresh.")
         elif consent["status"] == "declined":
             gaps.append("The client declined.")
         if consent["status"] == "given" and consent["simulated"]:

@@ -386,6 +386,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             "complete_task": self.complete_task,
             "assign_task": self.assign_task,
             "create_task": self.create_task,
+            "read_household_team": self.read_household_team,
+            "change_household_team": self.change_household_team,
             "refer_proposal": self.refer_proposal,
             "read_reports": self.read_reports,
             "withdraw_report": self.withdraw_report,
@@ -5684,13 +5686,73 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
         from app.aurea_core import tasks
 
         household = await self._own_household(inputs["household_id"]) if inputs.get("household_id") else None
-        assignee = await self._task_assignee(inputs.get("assignee_name") or "me")
+        if inputs.get("assignee_role") and not inputs.get("assignee_name"):
+            # A role on the client's team (B-586): whoever holds it on record, never a guess between two.
+            from app.aurea_core import teams
+
+            if household is None:
+                raise ExecutorError("A task for a role needs the client whose team it is.")
+            try:
+                assignee = await teams.holder(self.session, self.firm_id, household.id, str(inputs["assignee_role"]))
+            except teams.TeamError as exc:
+                raise ExecutorError(str(exc))
+        else:
+            assignee = await self._task_assignee(inputs.get("assignee_name") or "me")
         due = await self._task_due(inputs.get("due_date"))
         try:
             return tasks.new(self.firm_id, str(inputs.get("title") or ""), household=household,
                              due_date=due, assignee=assignee, by=self.user_id), assignee
         except tasks.TaskError as exc:
             raise ExecutorError(str(exc))
+
+    # ── A household's advice team (B-586) ─────────────────────────────────────────────────────
+
+    async def read_household_team(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import teams
+
+        try:
+            out = await teams.of_household(self.session, self.firm_id, _parse_uuid(inputs.get("household_id") or "", "household_id"))
+        except teams.TeamError as exc:
+            raise ExecutorError(str(exc))
+        lead = out["lead"]["name"] if out["lead"] else "no adviser on record"
+        members = "; ".join(f"{m['name']} ({(m['specialty'] + ' ') if m['specialty'] else ''}{m['role'].replace('_', ' ')}, since {m['since']})"
+                            for m in out["members"])
+        out["message"] = (f"{out['household']}: lead {lead}. " + (f"On the team: {members}." if members else "No team recorded beyond the lead.")
+                          + (f" {len(out['ended'])} no longer on it." if out["ended"] else ""))
+        return out
+
+    async def _team_change(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import teams
+        from app.models.identity import User
+
+        try:
+            return await teams.prepare_change(self.session, self.firm_id, actor=await self.session.get(User, self.user_id),
+                                              household_id=_parse_uuid(inputs.get("household_id") or "", "household_id"),
+                                              action=inputs.get("action"), member=inputs.get("member"), role=inputs.get("role"),
+                                              specialty=inputs.get("specialty"), since=inputs.get("since"), reason=inputs.get("reason"),
+                                              today=await self._today())
+        except teams.TeamError as exc:
+            raise ExecutorError(str(exc))
+
+    async def change_household_team(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import teams
+        from app.models.identity import User
+
+        p = await self._team_change(inputs)
+        out = await teams.apply(self.session, self.firm_id, p, actor=await self.session.get(User, self.user_id))
+        role = p["role"].replace("_", " ")
+        out["message"] = (f"{p['member'].full_name} is on {p['household'].name}'s team as {role}." if p["action"] == "add"
+                          else f"{p['member'].full_name} is no longer on {p['household'].name}'s team as {role}; kept on file.")
+        return out
+
+    async def _team_preview(self, inputs: dict[str, Any]) -> list[tuple[str, Any]]:
+        p = await self._team_change(inputs)
+        role = p["role"].replace("_", " ") + (f" ({p['specialty']})" if p.get("specialty") else "")
+        if p["action"] == "add":
+            return [("Client", p["household"].name), ("Add", p["member"].full_name), ("Role", role),
+                    ("Since", p["since"].isoformat()), ("Reason", p["reason"]), ("Lead adviser", "Unchanged")]
+        return [("Client", p["household"].name), ("End", p["member"].full_name), ("Role", role), ("Reason", p["reason"]),
+                ("Record", "Kept on file, with when and why")]
 
     async def create_task(self, inputs: dict[str, Any]) -> dict[str, Any]:
         task, _ = await self._new_task(inputs)
@@ -6443,6 +6505,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._repapering_step_preview(inputs))
         if tool_key == "assign_adviser":
             return rows(*await self._adviser_preview(inputs))
+        if tool_key == "change_household_team":
+            return rows(*await self._team_preview(inputs))
         if tool_key == "set_autonomy_policy":
             return rows(*await self._autonomy_preview(inputs))
         if tool_key == "set_compliance_rule":

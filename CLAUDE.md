@@ -606,6 +606,12 @@ pages are artifact views the agents open. Full guideline, including what is buil
   unassigned says so. `assign_adviser` changes it with a reason, replacing every earlier edge, on the audit log. An
   adviser's cockpit counts their own households only; other roles see the firm's. Hours reclaimed count decided
   proposals, never runs. Supervision proposals are compliance's and the branch leader's (`decision_rights.SUPERVISION_AGENTS`).
+- **A household's team is what a person recorded, and the lead is still the adviser.** `aurea_core/teams.py`: beside the
+  adviser `advisers.py` reads (changed only by `assign_adviser`), a team holds colleagues as a co-adviser, paraplanner,
+  service associate or a specialist in what they cover, each from a date, added or ended with a reason by the household's
+  lead adviser, operations, a branch leader or an administrator, on the audit log; an ended member stays on file. A task to
+  a role goes to its one holder, two are named and none is refused. The cockpit lists households served on a team and
+  counts none of them. Nothing works a team out from activity; no team on file means none recorded.
 - **A guardrail is a control only if something enforces it.** `aurea_core/autonomy.py` sets an agent's tier per mandate
   type with a reason on the audit log, and a licence caps it. A Tier 3 agent acts alone only inside `policy.GUARDRAILS`:
   `held_by_guardrails` holds a proposal for a person in both run paths. A stored key nothing reads is shown as not

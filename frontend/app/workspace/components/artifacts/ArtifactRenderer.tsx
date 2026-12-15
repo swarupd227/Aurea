@@ -152,6 +152,7 @@ import { ComplianceScoreboardCard } from "./ComplianceScoreboardCard";
 import { AnchorMapCard } from "./AnchorMapCard";
 import { RepaperingCard } from "./RepaperingCard";
 import { MyDayCard } from "./MyDayCard";
+import { TeamCard } from "./TeamCard";
 import { AdvisersCard } from "./AdvisersCard";
 import { PoliciesCard } from "./PoliciesCard";
 import { RulebookCard } from "./RulebookCard";
@@ -482,6 +483,10 @@ export function artifactCard(artifact: Artifact) {
       case "set_autonomy_policy":
         if (!Array.isArray(artifact.result?.policies)) return null;
         return <PoliciesCard result={artifact.result as any} />;
+      case "read_household_team":
+      case "change_household_team":
+        if (!Array.isArray(artifact.result?.members)) return null;
+        return <TeamCard result={artifact.result as any} />;
       case "read_advisers":
       case "assign_adviser":
         if (!Array.isArray(artifact.result?.advisers)) return null;
