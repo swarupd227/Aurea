@@ -1,5 +1,6 @@
 import { StatTile } from "@/components/ui";
 import { money } from "@/lib/format";
+import { ViewLink } from "./ViewNav";
 
 /** `/api/advisers/my-day` and the `read_my_day` tool (backend `aurea_core/advisers.day`). */
 export interface MyDay {
@@ -50,7 +51,10 @@ export function MyDayTiles({ day }: { day: MyDay | null | undefined }) {
         <div className="col-span-full flex flex-wrap items-center gap-1.5" data-testid="my-day-team">
           <span className="chip tabular-nums text-ink-muted">On a team · {d.team.count}</span>
           {d.team.items.map((t) => (
-            <span key={t.household_id + t.role} className="chip">{t.household} · {t.specialty ? `${t.specialty} ` : ""}{t.role.replace(/_/g, " ")}</span>
+            <ViewLink key={`${t.household_id}:${t.role}:${t.specialty ?? ""}`} href={`/studio/clients/${t.household_id}`}
+              className="chip text-ink hover:bg-border-soft">
+              {t.household} · {t.specialty ? `${t.specialty} ` : ""}{t.role.replace(/_/g, " ")}
+            </ViewLink>
           ))}
           {d.team.count > d.team.items.length && <span className="chip text-ink-muted">+{d.team.count - d.team.items.length} more</span>}
         </div>

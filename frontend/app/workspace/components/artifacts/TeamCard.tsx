@@ -1,5 +1,6 @@
 /** A household's advice team (aurea_core/teams.py, B-586): the lead adviser on record and each colleague recorded on the
  * team with a role and a date, and who has left it. Tables and chips; the reasons are what a person recorded. */
+import { reviewDay } from "./ReviewsCard";
 
 const roleLabel = (r: string | null | undefined, specialty?: string | null) =>
   `${specialty ? `${specialty} ` : ""}${(r ?? "").replace(/_/g, " ")}`;
@@ -12,7 +13,7 @@ export function TeamCard({ result }: { result: any }) {
       <div className="flex flex-wrap items-center gap-2 border-b border-border-soft px-3 py-2">
         <div className="text-sm font-medium text-ink">Team · {result.household}</div>
         {result.lead
-          ? <span className="chip">Lead {result.lead.name}</span>
+          ? <span className="chip text-ink">Lead {result.lead.name}</span>
           : <span className="chip text-warn">no adviser on record</span>}
         <span className="chip tabular-nums text-ink-muted">{members.length} on the team</span>
       </div>
@@ -34,8 +35,8 @@ export function TeamCard({ result }: { result: any }) {
                     {m.name}{!m.active_user && <span className="chip ml-2 text-warn">inactive user</span>}
                   </td>
                   <td className="px-3 py-1.5 text-ink">{roleLabel(m.role, m.specialty)}</td>
-                  <td className="whitespace-nowrap px-3 py-1.5 font-mono text-xs tabular-nums text-ink-soft">{m.since}</td>
-                  <td className="px-3 py-1.5 text-xs text-ink-muted">{m.reason}</td>
+                  <td className="whitespace-nowrap px-3 py-1.5 font-mono text-xs tabular-nums text-ink-soft">{m.since ? reviewDay(m.since) : "not recorded"}</td>
+                  <td className="min-w-[12rem] px-3 py-1.5 text-xs text-ink-muted">{m.reason}</td>
                 </tr>
               ))}
             </tbody>
@@ -45,11 +46,14 @@ export function TeamCard({ result }: { result: any }) {
         <div className="px-3 py-2"><span className="chip text-ink-muted">no team recorded beyond the lead</span></div>
       )}
       {ended.length > 0 && (
-        <div className="flex flex-wrap gap-1 border-t border-border-soft px-3 py-2" data-testid="team-ended">
+        <ul className="divide-y divide-border-soft border-t border-border-soft" data-testid="team-ended">
           {ended.map((m) => (
-            <span key={m.id} className="chip text-ink-muted">{m.name} · {roleLabel(m.role, m.specialty)} · to {m.ended_on}</span>
+            <li key={m.id} className="flex flex-wrap items-center gap-1.5 px-3 py-1.5">
+              <span className="chip text-ink-muted">{m.name} · {roleLabel(m.role, m.specialty)} · to {reviewDay(m.ended_on)}</span>
+              {m.end_reason && <span className="min-w-0 text-xs text-ink-muted">{m.end_reason}</span>}
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );

@@ -234,13 +234,20 @@ function NetWorthChip({ householdId }: { householdId: string }) {
 /** The lead adviser and the team on record (B-586). Renders nothing for a role that does not read it. */
 function TeamChip({ householdId }: { householdId: string }) {
   const { data } = useApi<any>(`/api/advisers/households/${householdId}/team`, [householdId]);
+  const nav = useViewNav();
   if (!data) return null;
   const n = data.members?.length ?? 0;
-  return (
-    <span className={`${chip} ${data.lead ? "" : "text-warn"}`} data-testid="client-team"
-      title={(data.members ?? []).map((m: any) => `${m.name} · ${m.role.replace(/_/g, " ")}`).join("\n") || undefined}>
-      {data.lead ? `Lead ${data.lead.name}` : "No adviser on record"}{n ? ` · team of ${n + (data.lead ? 1 : 0)}` : ""}
-    </span>
+  const tone = `${chip} ${data.lead ? "" : "text-warn"}`;
+  const text = `${data.lead ? `Lead ${data.lead.name}` : "No adviser on record"}${n ? ` · team of ${n + (data.lead ? 1 : 0)}` : ""}`;
+  const names = (data.members ?? []).map((m: any) => `${m.name} · ${m.role.replace(/_/g, " ")}`).join("\n") || undefined;
+  // Beside the conversation the chip asks for the team, so who is on it is read on a card and not from a tooltip.
+  return nav.say ? (
+    <button type="button" className={`${tone} hover:text-ink`} data-testid="client-team" title={names}
+      onClick={() => nav.say?.(withRef(`Who is on the team for ${data.household}?`, "household", householdId))}>
+      {text}
+    </button>
+  ) : (
+    <span className={tone} data-testid="client-team" title={names}>{text}</span>
   );
 }
 
