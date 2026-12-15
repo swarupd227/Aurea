@@ -2,12 +2,13 @@
 import { useEffect, useState } from "react";
 import { Check, Pencil, X, FileText, ShieldAlert, ChevronDown, ChevronUp, Undo2, Bot,
   Scissors, Scale, Landmark, Target, TrendingDown, Wand2, Mail, Copy } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, getUser } from "@/lib/api";
+import { withRef } from "@/lib/refs";
 import { money, titleCase, firmLocale } from "@/lib/format";
 import { Markdown } from "@/app/workspace/components/Markdown";
 import { ConfidenceBar, StatusBadge, TierBadge } from "./ui";
 import { DriftBars } from "./Charts";
-import { ViewLink } from "./views/ViewNav";
+import { ViewLink, useViewNav } from "./views/ViewNav";
 import { ConsentPanel, ConsentChips } from "./ConsentPanel";
 import { MeetingBrief } from "./MeetingBrief";
 import { DecisionMemory } from "./DecisionMemory";
@@ -222,6 +223,7 @@ export default function RecommendationCard({
   // meeting's or a report's, or the one a link focuses) is passed defaultOpen. Every open proposal used to start
   // expanded, so a list of a hundred read as a hundred memos (usability review, 22 Nov).
   const [open, setOpen] = useState(defaultOpen);
+  const nav = useViewNav();
   const [mode, setMode] = useState<null | "approve" | "modify" | "dismiss" | "revise">(null);
   const [note, setNote] = useState("");
   const needsReason = ["ips_breach", "scheme_watch"].includes(rec.payload?.signal) && mode === "approve";
@@ -732,6 +734,13 @@ export default function RecommendationCard({
               <ConsentChips consent={payload.client_consent} />
             </span>
             <div className="flex flex-wrap items-center gap-2">
+              {/* Beside the conversation, what is on file for this proposal is read by its tool (B-596). */}
+              {nav.say && !["client", "admin", "superadmin"].includes(getUser()?.role ?? "") && (
+                <button className="btn-ghost text-xs" data-testid="rec-proof"
+                  onClick={() => nav.say?.(withRef(`What is on file for the proposal "${rec.title}"?`, "recommendation", rec.id))}>
+                  <FileText size={13} /> Proof
+                </button>
+              )}
               <button className="btn-ghost text-xs" onClick={() => { setDraftOpen(!draftOpen); setDraft(null); }}>
                 <Mail size={13} /> Draft client letter
               </button>

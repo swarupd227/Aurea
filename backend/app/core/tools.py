@@ -3050,6 +3050,34 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE, UserRole.BRANCH_LEADER},
     ),
 
+    "read_advice_proof": Tool(
+        key="read_advice_proof",
+        name="Read Advice Proof",
+        speaking_agent="astra",
+        description="The proof of one agent proposal, from what is on file: the advice and what it cited, the licence track it was put under, the pre-advice paperwork as it reads today, who decided it and when, the client's consent (how, on what evidence, who recorded it, whether it covers the orders as they now stand), the orders placed and their venue, and the ledger entries about it each rechecked against its hash, with the firm's chain. It lists gaps as facts and never says the advice was suitable or the firm compliant. Use it for 'prove this advice', 'what is on file for this proposal' or an inspector's question about one recommendation. A consent a person typed from a document proves what was typed; the chain is not anchored outside the firm's database.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[
+            ToolInput("recommendation_id", "uuid", "The proposal, from read_recommendations or read_licences this turn", required=True),
+        ],
+        output=ToolOutput("object", "The proof in the order it happened, and the gaps listed"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE, UserRole.BRANCH_LEADER, UserRole.OPERATIONS},
+    ),
+
+    "read_ledger_seal": Tool(
+        key="read_ledger_seal",
+        name="Read Ledger Seal",
+        speaking_agent="astra",
+        description="Take a seal on the firm's decision ledger (the head entry's number and hash, today) to keep outside Astra, or check a seal kept earlier (give it back as held_seal): whether the entry at that number still has its hash and the chain still holds to the head, that is, whether anything before the seal changed. Nothing is stored here, because a copy in the firm's own database would prove nothing. A seal is not a certificate: it never says the entries are true or that anyone did what they record.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[
+            ToolInput("held_seal", "string", "A seal taken earlier, as 'number:hash'. Leave out to take a new seal", required=False),
+        ],
+        output=ToolOutput("object", "A new seal and the chain's state, or whether the held seal still holds"),
+        roles_required={UserRole.COMPLIANCE, UserRole.BRANCH_LEADER},
+    ),
+
     "record_recommendation": Tool(
         key="record_recommendation",
         name="Record Recommendation",

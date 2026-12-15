@@ -8,6 +8,7 @@ import {
 import { AllocationDonut } from "@/components/Charts";
 import { Card, Empty, ErrorState, SkeletonList } from "@/components/ui";
 import MessageThread from "@/components/MessageThread";
+import { ClientConsent } from "@/components/ClientConsent";
 import { API_BASE, api, getToken, getUser } from "@/lib/api";
 import { money, pct, titleCase, firmLocale } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -202,6 +203,8 @@ function Page({ householdId }: { householdId: string | null }) {
           </div>
         </div>
       </Card>
+
+      {client && <ClientConsent />}
 
       {nextGen.length > 0 && (
         <ViewLink href={client ? "/canvas/next-gen" : `/canvas/next-gen${hidQs}`} data-testid="canvas-next-gen"
