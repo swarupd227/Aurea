@@ -37,6 +37,11 @@ export function SuccessionCard({ result }: { result: any }) {
                         ? r.candidates.map((c: any) => (
                           <span key={c.user_id} className="chip tabular-nums text-ink">
                             {c.name} · {c.role_on_team.replace(/_/g, " ")} · leads {c.leads} {c.leads === 1 ? "household" : "households"}
+                            {c.headroom != null && (
+                              <span className={`ml-1 ${c.headroom < 0 ? "text-warn" : "text-ink-muted"}`}>
+                                · {c.headroom >= 0 ? `${c.headroom} headroom` : `${-c.headroom} over`}
+                              </span>
+                            )}
                           </span>
                         ))
                         : <span className="chip text-warn">no adviser on the team</span>}

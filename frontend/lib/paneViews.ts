@@ -518,6 +518,9 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "assign_adviser":
     // An adviser's book laid out for succession (B-587): the Clients page, where advisers are assigned.
     case "read_succession":
+    // Adviser capacity (B-588): the Clients page, where advisers are assigned.
+    case "read_adviser_capacity":
+    case "set_adviser_capacity":
       return "/studio/clients";
     // A household's advice team (B-586): the client's page, whose header shows it.
     case "read_household_team":

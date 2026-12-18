@@ -7714,6 +7714,32 @@ TOOLS: dict[str, Tool] = {
 
     # B-586: a household's advice team, as a person recorded it. The lead stays the adviser assign_adviser sets.
     # B-587: an adviser's book laid out for succession. It reads; each hand-over is assign_adviser, by a person.
+    # B-588: adviser capacity against the firm's own number. Reading assigns nobody; the number is the administrator's.
+    "read_adviser_capacity": Tool(
+        key="read_adviser_capacity",
+        name="Read Adviser Capacity",
+        speaking_agent="astra",
+        description="Per adviser, from what is on file: households they lead and serve on a team, the reviews their households' cadences owe from today to the end of the year (a household with no review on record counted apart), open and overdue tasks, and open plan triggers on the households they lead; against the households per adviser the firm states, with headroom and load. With no capacity stated it is not assessed, and no default is supplied. Figures for succession and routing a new client; it assigns nobody. An adviser reads their own row.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[],
+        output=ToolOutput("object", "Each adviser's load and the firm's capacity"),
+        roles_required={UserRole.ADVISER, UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.COMPLIANCE, UserRole.ADMIN},
+    ),
+
+    "set_adviser_capacity": Tool(
+        key="set_adviser_capacity",
+        name="Set Adviser Capacity",
+        speaking_agent="astra",
+        description="States how many households one adviser leads at this firm (1 to 2000), or clears it with 'none', with the administrator's reason on the audit log. Capacity is then read against it; nobody is assigned or moved.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Change the firm's adviser capacity?",
+        inputs=[ToolInput("households", "string", "Households one adviser leads, as a whole number, or none to clear it", required=True),
+                ToolInput("reason", "string", "Why, in the administrator's words", required=True)],
+        output=ToolOutput("object", "Capacity after the change"),
+        roles_required={UserRole.ADMIN},
+    ),
+
     "read_succession": Tool(
         key="read_succession",
         name="Read Succession",

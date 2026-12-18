@@ -79,6 +79,9 @@ async def for_adviser(session: AsyncSession, firm_id: uuid.UUID, adviser: str | 
         if hid in active:
             book_size[uid] = book_size.get(uid, 0) + 1
     users = {u.id: u for u in (await session.execute(select(User).where(User.firm_id == firm_id))).scalars().all()}
+    from app.aurea_core import adviser_capacity
+
+    cap = adviser_capacity.stated(firm)       # B-588: headroom beside each candidate, only against the firm's own number
 
     rows = []
     for hid, h in active.items():
@@ -91,7 +94,8 @@ async def for_adviser(session: AsyncSession, firm_id: uuid.UUID, adviser: str | 
             if not u or not u.is_active or u.id == outgoing.id or UserRole(u.role) != UserRole.ADVISER:
                 continue
             candidates.append({"user_id": str(u.id), "name": u.full_name, "role_on_team": m["role"], "since": m["since"],
-                               "leads": book_size.get(u.id, 0)})
+                               "leads": book_size.get(u.id, 0),
+                               "headroom": cap["households"] - book_size.get(u.id, 0) if cap else None})
         candidates.sort(key=lambda c: (c["role_on_team"] != "co_adviser", c["name"]))
         rows.append({"household_id": str(hid), "household": h.name, "candidates": candidates,
                      "status": "candidates_on_team" if candidates else "no_adviser_on_team",
