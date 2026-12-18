@@ -388,6 +388,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             "create_task": self.create_task,
             "read_household_team": self.read_household_team,
             "read_succession": self.read_succession,
+            "read_adviser_capacity": self.read_adviser_capacity,
+            "set_adviser_capacity": self.set_adviser_capacity,
             "change_household_team": self.change_household_team,
             "refer_proposal": self.refer_proposal,
             "read_reports": self.read_reports,
@@ -5722,6 +5724,49 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                           + (f" {len(out['ended'])} no longer on it." if out["ended"] else ""))
         return out
 
+    # ── Adviser capacity (B-588) ──────────────────────────────────────────────────────────────
+
+    def _capacity_message(self, out: dict) -> str:
+        if out["capacity"] is None:
+            return (f"Capacity is not assessed: the firm has stated no households per adviser. On file: "
+                    + "; ".join(f"{r['name']} leads {r['leads']}, {r['reviews_owed_this_year']} review(s) owed this year, {r['open_tasks']} open task(s)"
+                                for r in out["advisers"]) + ".")
+        return (f"Against {out['capacity']['households']} households per adviser: "
+                + "; ".join(f"{r['name']} leads {r['leads']} ({r['headroom']} headroom), {r['reviews_owed_this_year']} review(s) owed this year"
+                            for r in out["advisers"]) + f". {out['unassigned_households']} household(s) have no adviser. Nobody is assigned from this.")
+
+    async def read_adviser_capacity(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import adviser_capacity
+        from app.models.identity import User
+
+        try:
+            out = adviser_capacity.for_reader(await adviser_capacity.for_firm(self.session, self.firm_id), await self.session.get(User, self.user_id))
+        except adviser_capacity.CapacityError as exc:
+            raise ExecutorError(str(exc))
+        out["message"] = self._capacity_message(out)
+        return out
+
+    async def _capacity_plan(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import adviser_capacity
+        from app.models.identity import User
+
+        try:
+            return adviser_capacity.prepare_set(await self._firm(), await self.session.get(User, self.user_id),
+                                                households=inputs.get("households"), reason=inputs.get("reason"))
+        except adviser_capacity.CapacityError as exc:
+            raise ExecutorError(str(exc))
+
+    async def set_adviser_capacity(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import adviser_capacity
+        from app.models.identity import User
+
+        await self._capacity_plan(inputs)
+        out = await adviser_capacity.set_capacity(self.session, await self._firm(), await self.session.get(User, self.user_id),
+                                                  households=inputs.get("households"), reason=inputs.get("reason"))
+        out["message"] = ("Capacity cleared: it is not assessed until one is stated." if out["capacity"] is None
+                          else f"Capacity is {out['capacity']['households']} households per adviser. Nobody was assigned or moved.")
+        return out
+
     async def read_succession(self, inputs: dict[str, Any]) -> dict[str, Any]:
         from app.aurea_core import succession
         from app.models.identity import User
@@ -6530,6 +6575,11 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._adviser_preview(inputs))
         if tool_key == "change_household_team":
             return rows(*await self._team_preview(inputs))
+        if tool_key == "set_adviser_capacity":
+            p = await self._capacity_plan(inputs)
+            return rows(("Households per adviser", "none: not assessed" if p["households"] is None else str(p["households"])),
+                        ("Currently", str(p["before"]) if p["before"] else "none stated"), ("Reason", p["reason"]),
+                        ("Effect", "Capacity is read against it; nobody is assigned or moved"))
         if tool_key == "set_autonomy_policy":
             return rows(*await self._autonomy_preview(inputs))
         if tool_key == "set_compliance_rule":

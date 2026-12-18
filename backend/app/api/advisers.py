@@ -54,6 +54,20 @@ async def succession_plan(adviser_id: uuid.UUID, user: User = Depends(require_ro
         raise HTTPException(403 if "is read by" in str(exc) else 404, str(exc))
 
 
+@router.get("/capacity")
+async def capacity(user: User = Depends(require_roles(*STAFF)), firm: Firm = Depends(current_firm),
+                   session: AsyncSession = Depends(get_db)) -> dict:
+    """Adviser capacity against the firm's stated number (B-588). Setting it is set_adviser_capacity and its Confirm card."""
+    from fastapi import HTTPException
+
+    from app.aurea_core import adviser_capacity
+
+    try:
+        return adviser_capacity.for_reader(await adviser_capacity.for_firm(session, firm.id), user)
+    except adviser_capacity.CapacityError as exc:
+        raise HTTPException(403, str(exc))
+
+
 @router.get("/my-day")
 async def my_day(user: User = Depends(require_roles(*STAFF)), firm: Firm = Depends(current_firm),
                  session: AsyncSession = Depends(get_db)) -> dict:
