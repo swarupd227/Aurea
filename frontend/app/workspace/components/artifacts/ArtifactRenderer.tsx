@@ -162,6 +162,7 @@ import { InvoiceCard } from "./InvoiceCard";
 import { AccountRegistrationCard } from "./AccountRegistrationCard";
 import { BeneficiaryAuditCard } from "./BeneficiaryAuditCard";
 import { AIGovernanceCard } from "./AIGovernanceCard";
+import { AiRegisterCard } from "./AiRegisterCard";
 import { CompositesCard } from "./CompositesCard";
 import { CompositeReportCard } from "./CompositeReportCard";
 import { FirmDefinitionCheckCard } from "./FirmDefinitionCheckCard";
@@ -1210,6 +1211,14 @@ export function artifactCard(artifact: Artifact) {
       case "read_ai_governance_summary":
         if (!Array.isArray(artifact.result?.overdue_review)) return null;
         return <AIGovernanceCard result={artifact.result as any} />;
+      case "read_ai_register":
+      case "set_ai_use":
+      case "record_ai_evaluation":
+      case "withdraw_ai_evaluation":
+      case "accept_ai_change":
+        // The AI register, its evaluations and change control (B-606 to B-608).
+        if (!Array.isArray(artifact.result?.uses) || !artifact.result?.measures) return null;
+        return <AiRegisterCard result={artifact.result as any} />;
       case "read_composites":
         if (!Array.isArray(artifact.result?.composites)) return null;
         return <CompositesCard result={artifact.result as any} />;

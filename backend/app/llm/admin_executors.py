@@ -479,7 +479,13 @@ class AdminToolExecutors:
         if tool_key == "set_cmas":
             return pa.prepare_cma(firm, **a)
         if tool_key == "set_model_routing":
-            return pa.prepare_model_routing(firm, a["task"], a["model"])
+            plan = pa.prepare_model_routing(firm, a["task"], a["model"])
+            # Held to the evaluations a high-tier use needs, on the card as at Confirm (B-607).
+            rests_on = await pa.model_change_rests_on(s, firm, await self._me(), {plan.values["task"]: plan.values["model"]})
+            plan.notes = [*plan.notes, ("Evaluations relied on", "; ".join(
+                f"{r['name']} on {r['evaluated_on']} by {r['recorded_by']}" for r in rests_on) or "None: no high-tier use is reached"),
+                ("Change log", "Adds an entry with this reason")]
+            return plan
         if tool_key == "set_foundation_owner":
             return await pa.prepare_foundation_owner(s, firm, domain=a["domain"], owner=a["owner"])
         if tool_key == "sync_foundation_source":

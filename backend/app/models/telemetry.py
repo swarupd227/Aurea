@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import Boolean, Float, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Float, ForeignKey, Integer, String, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
 
 
 class LlmUsage(Base):
+    """One row per model call (B-602): which use made it, the model that answered, and fingerprints of the instructions,
+    the tool catalogue and what was sent. Fingerprints and counts only: no words of a prompt, a reply or a tool result."""
+
     __tablename__ = "llm_usage"
 
     firm_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("firm.id", ondelete="CASCADE"), index=True)
@@ -23,3 +26,13 @@ class LlmUsage(Base):
     est_cost: Mapped[float] = mapped_column(Float, default=0.0)  # USD, indicative
     is_fallback: Mapped[bool] = mapped_column(Boolean, default=False)
     redacted_count: Mapped[int] = mapped_column(Integer, default=0)
+    # B-602. `agent` above is the use's key (an agent, "conversation", "client_conversation", "skill", "persona", "llm_test").
+    surface: Mapped[str | None] = mapped_column(String(24), default=None)        # conversation / agent / skill / persona / admin_test
+    prompt_fp: Mapped[str | None] = mapped_column(String(64), default=None)      # llm/fingerprint.py
+    tools_fp: Mapped[str | None] = mapped_column(String(64), default=None)
+    request_fp: Mapped[str | None] = mapped_column(String(64), default=None)
+    stop_reason: Mapped[str | None] = mapped_column(String(24), default=None)
+    thread_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
+    message_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None, index=True)
+    run_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None, index=True)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)

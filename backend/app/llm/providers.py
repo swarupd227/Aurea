@@ -82,9 +82,12 @@ class AnthropicProvider:
                 content_blocks.append({"type": "tool_use", "id": b.id, "name": b.name, "input": b.input})
                 tool_uses.append({"id": b.id, "name": b.name, "input": b.input})
 
+        usage = getattr(final, "usage", None)
         yield {
             "type": "done", "tool_uses": tool_uses, "content_blocks": content_blocks,
             "stop_reason": final.stop_reason,
+            "usage": {"input_tokens": int(getattr(usage, "input_tokens", 0) or 0),
+                      "output_tokens": int(getattr(usage, "output_tokens", 0) or 0)},
         }
 
 

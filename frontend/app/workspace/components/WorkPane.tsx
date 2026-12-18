@@ -86,6 +86,7 @@ import { BehaviouralView } from "@/components/views/BehaviouralView";
 import { RegulatoryCountdownView } from "@/components/views/RegulatoryCountdownView";
 import { WorkforceView } from "@/components/views/WorkforceView";
 import { SkillsView } from "@/components/views/SkillsView";
+import { AiRegisterView } from "@/components/views/AiRegisterView";
 import { RulebookView } from "@/components/views/RulebookView";
 import { BookIntegrationView } from "@/components/views/BookIntegrationView";
 import { BookBatchView } from "@/components/views/BookBatchView";
@@ -254,6 +255,8 @@ function ViewBody({ pane }: { pane: PaneMatch }) {
       return <WorkforceView />;
     case "skills":
       return <SkillsView />;
+    case "ai_register":
+      return <AiRegisterView />;
     case "rulebook":
       return <RulebookView />;
     case "book_integration":

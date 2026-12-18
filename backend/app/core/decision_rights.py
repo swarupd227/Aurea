@@ -52,6 +52,19 @@ PRODUCT_TIERS_NEEDING_SIGNOFF: tuple[int, ...] = (3, 4)
 # operations and compliance for the parts that are theirs. A memo part is a recorded fact, not a sign-off.
 PRODUCT_APPROVAL_RECORDERS: frozenset[UserRole] = frozenset({UserRole.RESEARCH_CIO, UserRole.PORTFOLIO_TEAM, UserRole.OPERATIONS, UserRole.COMPLIANCE})
 
+# AI governance (B-606 to B-608: aurea_core/ai_register.py, ai_evaluation.py, ai_changes.py). The register is read by
+# compliance and the administrator. A use's risk tier decides what a change to it needs, so it is compliance's alone; its
+# named owner and its review are compliance's or the administrator's. An evaluation is recorded from its evidence by either,
+# and a change that rests on one is made or accepted by somebody else. Which model a task runs on stays the administrator's
+# (api/admin.AdminOnly); accepting a change the product detected in instructions, tools or a default model is compliance's.
+AI_REGISTER_READERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE, UserRole.ADMIN})
+AI_USE_TIER_OWNERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE})
+AI_USE_KEEPERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE, UserRole.ADMIN})
+AI_EVALUATION_RECORDERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE, UserRole.ADMIN})
+AI_CHANGE_ACCEPTERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE})
+# The tiers at which a missing or failed evaluation holds a change (owner decision 7 on L200-8: high-tier uses).
+AI_TIERS_HELD: frozenset[str] = frozenset({"high"})
+
 # Who records a new version of the firm's planning assumptions (aurea_core/assumptions.py, B-174): research and the
 # portfolio team, as with the house view and the model portfolios. The administrator's capital market table writes a
 # version through the same record.

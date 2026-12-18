@@ -141,7 +141,7 @@ export function MessageView({
           <ConfirmationCard action={message.pending_action} onConfirm={onConfirm} onReject={onReject} />
         )}
 
-        <ProofStrip tools={message.sources} artifacts={message.artifacts} />
+        <ProofStrip tools={message.sources} artifacts={message.artifacts} model={message.model} />
       </div>
     </div>
   );

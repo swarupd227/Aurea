@@ -26,8 +26,7 @@ from app.aurea_core import markets
 from app.aurea_core.graph import household_brain, list_households
 from app.core.db import utcnow
 from app.core.logging import get_logger
-from app.llm import usage as usage_mod
-from app.llm.service import firm_llm_creds, llm_service
+from app.llm import fingerprint, usage as usage_mod
 from app.models.enums import ActivityKind, AgentRunStatus, AutonomyTier, RecommendationStatus
 from app.models.governance import AgentRun, Recommendation
 from app.provenance import ledger, surveillance
@@ -115,18 +114,10 @@ async def _ask(session, firm, skill, brain) -> dict:
     system = _SYSTEM.format(firm=firm.name, reg=firm.regulator or "the local regulator")
     prompt = (f"Adviser's skill instruction:\n\"{skill.instruction}\"\n\n"
               f"Client household: {brain['household']['name']}\nSnapshot:\n{snapshot}")
-    gp = await usage_mod.gateway_params(session, firm, base_max_tokens=500, agent_key=SKILL_AGENT_KEY)
-    result = await llm_service.generate(
-        task="advice", system=system, prompt=prompt,
-        firm_model_config=firm.model_config_json or {}, creds=firm_llm_creds(firm),
-        fallback=lambda: '{"applies": false}', max_tokens=gp["max_tokens"],
-        mask=gp["mask"],
-        allow_fallback=gp["allow_fallback"], force_fallback=gp["force_fallback"],
-    )
-    try:
-        await usage_mod.record(session, firm.id, agent=SKILL_AGENT_KEY, task="advice", result=result)
-    except Exception:
-        pass
+    result = await usage_mod.generate(
+        session, firm, use=SKILL_AGENT_KEY, surface="skill", task="advice", system=system, prompt=prompt, max_tokens=500,
+        fallback=lambda: '{"applies": false}', agent_key=SKILL_AGENT_KEY,
+        prompt_fp=fingerprint.of(_SYSTEM))      # the instructions as written, before the firm's name is filled in
     m = re.search(r"\{.*\}", result.text or "", re.S)
     if m:
         try:
@@ -151,7 +142,7 @@ def _rec_dict(r) -> dict:
             "created_at": r.created_at.isoformat() if r.created_at else None}
 
 
-async def _persist_rec(session, firm, skill, run, tier, item) -> Recommendation:
+async def _persist_rec(session, firm, skill, run, tier, item, calls: list | None = None) -> Recommendation:
     rec = Recommendation(
         firm_id=firm.id, run_id=run.id, agent_key=SKILL_AGENT_KEY, tier=tier,
         status=RecommendationStatus.PROPOSED, title=item["title"], summary=item["summary"],
@@ -162,6 +153,7 @@ async def _persist_rec(session, firm, skill, run, tier, item) -> Recommendation:
         citations=[])
     session.add(rec)
     await session.flush()
+    rec.model_stamp = usage_mod.stamp(calls or [])      # the call that read this household (B-602)
     await ledger.append_entry(session, firm_id=firm.id, event_type="recommendation",
                               agent_key=SKILL_AGENT_KEY, run_id=run.id, recommendation_id=rec.id,
                               actor="skill", content=_ledger_content(rec, tier, "skill"))
@@ -237,7 +229,11 @@ async def stream_skill(session, firm, skill, *, subject_type: str | None = None,
     for i, brain in enumerate(brains):
         hh = brain["household"]
         yield {"phase": "scan", "index": i + 1, "total": len(brains), "household": hh["name"]}
+        at = usage_mod.mark(session)
         res = await _ask(session, firm, skill, brain)
+        calls = usage_mod.since(session, at)      # the call that read this household, tied to the run (B-602)
+        for call in calls:
+            call.run_id = run.id if run else None
         applies = bool(res.get("applies"))
         item = _build_item(res, hh, skill) if applies else None
         yield {"phase": "result", "index": i + 1, "total": len(brains), "household": hh["name"],
@@ -251,7 +247,7 @@ async def stream_skill(session, firm, skill, *, subject_type: str | None = None,
                     await _refresh_rec(session, skill, run, rec, item)
                     refreshed.append(str(rec.id))
                 else:
-                    rec = await _persist_rec(session, firm, skill, run, tier, item)
+                    rec = await _persist_rec(session, firm, skill, run, tier, item, calls)
                 rec_ids.append(str(rec.id))
                 recs.append(_rec_dict(rec))
 

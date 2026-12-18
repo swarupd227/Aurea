@@ -174,6 +174,8 @@ async def for_recommendation(session: AsyncSession, firm, recommendation_id) -> 
                    "subject": rec.subject_label, "proposed_at": _iso(rec.created_at),
                    "sources_named": sorted((rec.evidence or {}).keys()), "citations": len(rec.citations or []),
                    "orders_proposed": len(final)},
+        # The model calls of the run that raised it (B-602): models and fingerprints. None: raised before calls were recorded.
+        "model_calls": rec.model_stamp,
         "licence": licence,
         "paperwork": paper,
         "decision": {"decided_by": await _person(session, rec.decided_by), "decided_at": _iso(rec.decided_at),

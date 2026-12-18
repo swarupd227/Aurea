@@ -22,6 +22,12 @@ class LLMResult:
     is_fallback: bool = False
     # Number of PII entities masked before the prompt was sent (0 if redaction off).
     redacted_count: int = 0
+    # What the call ran on (B-602, llm/fingerprint.py): the instructions, the tools offered and what was sent. Never words.
+    prompt_fp: str | None = None
+    tools_fp: str | None = None
+    request_fp: str | None = None
+    # The row that records this call (llm/usage.py), once written.
+    record: object | None = None
 
 
 class LLMProvider(Protocol):
