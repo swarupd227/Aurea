@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_firm
 from app.aurea_core import ai_governance as engine
+from app.core import decision_rights
 from app.core.db import get_db, utcnow
 from app.core.security import UserRole, require_roles
 from app.models.ai_governance import (
@@ -34,6 +35,19 @@ def _use_case_out(uc: AIUseCase) -> dict:
 @router.get("/summary")
 async def get_summary(user: User = AdminDep, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
     return await engine.inventory_summary(db, firm.id)
+
+
+@router.get("/register")
+async def get_register(use: str | None = None, user: User = AdminDep, firm: Firm = Depends(current_firm),
+                       db: AsyncSession = Depends(get_db)):
+    """The AI register, read from the code (B-606). Read-only: every change to it is a conversation tool behind a Confirm
+    card (set_ai_use, record_ai_evaluation, withdraw_ai_evaluation, accept_ai_change)."""
+    from app.aurea_core import ai_register
+
+    try:
+        return await ai_register.register(db, firm, use=use)
+    except ai_register.RegisterError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
 
 @router.get("/use-cases")
@@ -61,6 +75,13 @@ async def create_use_case(body: UseCaseIn, user: User = AdminDep, firm: Firm = D
         raise HTTPException(status_code=422, detail=f"category must be one of {USE_CASE_CATEGORIES}.")
     if body.risk_tier not in RISK_TIERS:
         raise HTTPException(status_code=422, detail=f"risk_tier must be one of {RISK_TIERS}.")
+    # One row per use, and a tier is compliance's (B-606): a second row for a use must not stand over the tier it has.
+    taken = (await db.execute(select(AIUseCase.id).where(AIUseCase.firm_id == firm.id, AIUseCase.use_case_key == body.use_case_key,
+                                                         AIUseCase.status == "active"))).first()
+    if taken is not None:
+        raise HTTPException(status_code=409, detail="That use is already on the inventory; change it instead of adding it again.")
+    if UserRole(user.role) not in decision_rights.AI_USE_TIER_OWNERS:
+        raise HTTPException(status_code=403, detail="A use is added to the inventory by compliance, because adding it sets its risk tier.")
     row = AIUseCase(firm_id=firm.id, status="active", **body.model_dump())
     db.add(row)
     await db.flush()
@@ -72,6 +93,7 @@ class UseCaseUpdate(BaseModel):
     risk_tier: str | None = None
     status: str | None = None
     mark_reviewed: bool = False
+    reason: str | None = None      # required with a risk tier (B-606)
 
 
 @router.patch("/use-cases/{use_case_id}")
@@ -84,6 +106,12 @@ async def update_use_case(use_case_id: uuid.UUID, body: UseCaseUpdate, user: Use
         raise HTTPException(status_code=404, detail="Use case not found.")
     if body.risk_tier is not None and body.risk_tier not in RISK_TIERS:
         raise HTTPException(status_code=422, detail=f"risk_tier must be one of {RISK_TIERS}.")
+    # A tier decides what a change to the use needs (B-607), so it is compliance's on this route as on the tool, with a reason.
+    tier_moves = body.risk_tier is not None and body.risk_tier != row.risk_tier
+    if tier_moves and UserRole(user.role) not in decision_rights.AI_USE_TIER_OWNERS:
+        raise HTTPException(status_code=403, detail="A use's risk tier is compliance's to set, because it decides what a change to the use needs.")
+    if tier_moves and not (body.reason or "").strip():
+        raise HTTPException(status_code=422, detail="Give the reason for the tier; it goes on the change log.")
 
     changed = []
     if body.owner is not None and body.owner != row.owner:
@@ -101,6 +129,7 @@ async def update_use_case(use_case_id: uuid.UUID, body: UseCaseUpdate, user: Use
         await engine.log_change(
             db, firm.id, use_case_id=row.id, change_type="risk_tier",
             description=f"{row.name}: " + "; ".join(changed), changed_by=user.email,
+            use_key=row.use_case_key, reason=(body.reason or "").strip() or None, actor_user_id=user.id,
         )
     await db.flush()
     return _use_case_out(row)

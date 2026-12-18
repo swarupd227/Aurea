@@ -39,10 +39,16 @@ async def record_violation(
 async def log_change(
     session: AsyncSession, firm_id: uuid.UUID, *, use_case_id: uuid.UUID | None, change_type: str,
     description: str, changed_by: str, previous_value: str | None = None, new_value: str | None = None,
+    use_key: str | None = None, origin: str | None = None, reason: str | None = None, actor_user_id: uuid.UUID | None = None,
+    answers_id: uuid.UUID | None = None, evaluation_ids: list | None = None,
 ) -> AIChangeLogEntry:
+    """One entry on the change log, added and never edited. The fields after `new_value` are change control's (B-608,
+    aurea_core/ai_changes.py); an entry typed by hand carries none of them."""
     row = AIChangeLogEntry(
         firm_id=firm_id, use_case_id=use_case_id, change_type=change_type, description=description,
         previous_value=previous_value, new_value=new_value, changed_by=changed_by, changed_at=utcnow(),
+        use_key=use_key, origin=origin, reason=reason, actor_user_id=actor_user_id, answers_id=answers_id,
+        evaluation_ids=evaluation_ids,
     )
     session.add(row)
     await session.flush()

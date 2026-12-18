@@ -168,6 +168,7 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
     "record_finding_step": lambda i, r: [("read_audit_findings", "Which findings are open?")],
     "record_audit": lambda i, r: [("read_audit_findings", "What is on the audit register?")],
     "read_audit_binder": lambda i, r: [("freeze_audit_binder", "Freeze this binder."), ("read_audit_findings", "Which findings are open?")],
+    "read_ai_register": lambda i, r: [("read_ai_governance_summary", "Show the AI governance summary.")],
     "read_ledger_seal": lambda i, r: [("read_audit_binder", "Show the audit binder for this year.")],
     "read_advice_proof": lambda i, r: [("read_audit_binder", "Show the audit binder for this year."), ("read_licences", "What is waiting for client consent?")],
     "freeze_audit_binder": lambda i, r: [("read_audit_findings", "Which findings are open?")],

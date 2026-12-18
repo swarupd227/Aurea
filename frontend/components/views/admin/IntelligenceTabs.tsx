@@ -388,7 +388,9 @@ export function ModelsTab() {
       setForm(null); setReason("");
       return;
     }
-    await api("/api/admin/firm", { method: "PATCH", body: { model_config_json: cfg } });
+    // A change of model goes on the change log with its reason (B-608), on the page as in the conversation.
+    await api("/api/admin/firm", { method: "PATCH", body: { model_config_json: cfg, reason: reason.trim() } });
+    setReason("");
     setSaved(true); setTimeout(() => setSaved(false), 1500); refetch();
   }
   async function saveKey() {
@@ -461,8 +463,8 @@ export function ModelsTab() {
           ))}
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          {ask && <ReasonInput value={reason} onChange={setReason} />}
-          <button className="btn-primary" onClick={saveModels} disabled={!!ask && (!routing || !reason.trim())} data-testid="admin-models-save">
+          <ReasonInput value={reason} onChange={setReason} />
+          <button className="btn-primary" onClick={saveModels} disabled={ask ? (!routing || !reason.trim()) : (!!routing && !reason.trim())} data-testid="admin-models-save">
             <Save size={16} /> {ask ? "Ask Astra" : "Save models"}
           </button>
           <span className={chip}>blank · platform default</span>

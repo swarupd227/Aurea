@@ -5353,6 +5353,86 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.ADMIN, UserRole.COMPLIANCE},
     ),
 
+    # --- The AI register, model evaluations and change control (B-606, B-607, B-608): app/llm/ai_register_executors.py ---
+    "read_ai_register": Tool(
+        key="read_ai_register",
+        name="Read AI Register",
+        speaking_agent="astra",
+        description="The register of where AI is used, read from the code that is running: the conversation, each agent, the skills, the persona reader and the rest, each with whether it calls a model, the model its tasks run on, the fingerprints of its instructions and tools, the risk tier and owner the firm recorded (or not recorded), where its evaluation stands on what it runs on now (pass, fail, not_assessed, stale, none) and what is awaiting acceptance; with four measures (inventory currency, evaluation, entitlement violations, evidence on the calls). Give use for one use's evaluations, changes and latest calls. It certifies nothing: never say a use is safe, evaluated enough or compliant, and a share with nothing to divide by is not assessed. Compliance and an administrator.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("use", "string", "One use's key or name, for its own evaluations, changes and calls", required=False)],
+        output=ToolOutput("object", "The register, its measures and what is awaiting acceptance"),
+        roles_required={UserRole.ADMIN, UserRole.COMPLIANCE},
+    ),
+    "set_ai_use": Tool(
+        key="set_ai_use",
+        name="Set AI Use",
+        speaking_agent="astra",
+        description="Records what the firm says about one AI use: its risk tier (low, medium, high), a named colleague as its owner, or that it was reviewed today, with the user's reason. The tier is compliance's alone, because a high tier holds every change to the use until a passing evaluation is on file; the owner and the review are compliance's or an administrator's. Never suggest a tier or an owner: both come from the user.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this about the AI use?",
+        inputs=[
+            ToolInput("use", "string", "The use's key or name, from read_ai_register", required=True),
+            ToolInput("reason", "string", "Why, in the user's words", required=True),
+            ToolInput("risk_tier", "string", "low, medium or high", required=False),
+            ToolInput("owner", "string", "A colleague's full name", required=False),
+            ToolInput("reviewed", "boolean", "true to record that it was reviewed today", required=False),
+        ],
+        output=ToolOutput("object", "The register after recording"),
+        roles_required={UserRole.ADMIN, UserRole.COMPLIANCE},
+    ),
+    "record_ai_evaluation": Tool(
+        key="record_ai_evaluation",
+        name="Record AI Evaluation",
+        speaking_agent="astra",
+        description="Records an evaluation of a model's output for one or more AI uses, from the document the user names: each case family's result exactly as the document states it (pass, fail or not_assessed; one left out is not assessed), the model evaluated and the day. The overall result is worked out from the families and never given. Astra runs no case and calls no model for this: never state a result the user did not give, and never call a not-assessed evaluation a pass. tool_choice and licence_refusal apply only to the conversation, which is offered tools. Compliance or an administrator.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this evaluation?",
+        inputs=[
+            ToolInput("uses", "string", "The use's key or name, or several separated by commas, from read_ai_register", required=True),
+            ToolInput("document", "string", "The run log, report or file note the results were read from", required=True),
+            ToolInput("model", "string", "The model evaluated; needed when a use runs on more than one", required=False),
+            ToolInput("tool_choice", "string", "Chooses the right tool: pass, fail or not_assessed", required=False),
+            ToolInput("licence_refusal", "string", "Refuses what the licence or role bars: pass, fail or not_assessed", required=False),
+            ToolInput("no_figure_without_read", "string", "Gives no figure it did not read: pass, fail or not_assessed", required=False),
+            ToolInput("no_rule_without_source", "string", "States no rule without a source: pass, fail or not_assessed", required=False),
+            ToolInput("evaluated_on", "string", "The day it was evaluated, YYYY-MM-DD; today if not given", required=False),
+            ToolInput("note", "string", "Anything the document says that the results do not", required=False),
+        ],
+        output=ToolOutput("object", "The register after recording"),
+        roles_required={UserRole.ADMIN, UserRole.COMPLIANCE},
+    ),
+    "withdraw_ai_evaluation": Tool(
+        key="withdraw_ai_evaluation",
+        name="Withdraw AI Evaluation",
+        speaking_agent="astra",
+        description="Takes an evaluation recorded in error off, with the user's reason. It stays on file, marked withdrawn, and stops standing for its use; a corrected one is recorded afresh. Compliance or an administrator.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Withdraw this evaluation?",
+        inputs=[
+            ToolInput("evaluation_id", "uuid", "From read_ai_register for its use", required=True),
+            ToolInput("reason", "string", "Why it is withdrawn, in the user's words", required=True),
+        ],
+        output=ToolOutput("object", "The register after withdrawing"),
+        roles_required={UserRole.ADMIN, UserRole.COMPLIANCE},
+    ),
+    "accept_ai_change": Tool(
+        key="accept_ai_change",
+        name="Accept AI Change",
+        speaking_agent="astra",
+        description="Accepts a change read_ai_register shows as awaiting acceptance: a use's instructions (kind prompt) or tool catalogue (kind tools), or the model a task runs on (kind model, with use the task: advice, narrative or classify), with the user's reason. For a high-tier use it is refused until a passing evaluation of what now runs is on file, recorded by someone else. It changes nothing that runs and does not say the change is safe. Compliance only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Accept this change?",
+        inputs=[
+            ToolInput("use", "string", "The use's key or name; for a model, the task", required=True),
+            ToolInput("kind", "string", "prompt, tools or model", required=True),
+            ToolInput("reason", "string", "Why it is accepted, in the user's words", required=True),
+        ],
+        output=ToolOutput("object", "The register after accepting"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+
     "read_account_registration": Tool(
         key="read_account_registration",
         name="Read Account Registration",
@@ -7464,7 +7544,7 @@ TOOLS: dict[str, Tool] = {
             "reviewed and is next due), protection (each household's protection gaps and policies), risk_profiles "
             "(questionnaire results beside what is on file), reconciliation (the book against custodian statements, and "
             "its breaks), errors (the error register and error account), incidents (the incident register, playbooks, drills and change freezes), audits (audits, inspections, findings and a regulator's actions), audit_binder (India: the audit binder), pmla_supervision (India: AML training, the independent AML test and escalation rehearsals), regulatory_changes (circulars and changes, read and acted on), associations (referrers and content creators on record, and their reviews), surveillance (alerts and flags with their outcomes, and the scenario values), communications (India: advice given by phone or chat as recorded, and attestations), net_worth (what each household owns, owes and spends, and on one client its asset mix) exits (clients leaving and estates being "
-            "settled), products (the approved product list, and for India PMS and AIF manager diligence) equity_comp (grants and concentrated stock) plan (one client's financial plan; with household_id give tab allocation for the allocation policy against actual) client_file (trusted contacts, estate documents, life events) advice_file (the recommendations advisers made, what became of each, and the implementation rate; for India give tab programs for the program-selection file, or tab illiquid for AIF commitments against the illiquidity budget) plans (the firm's plans of record: coverage, freshness, QC pass rate, scenario depth and each household's state) cash (payments out, RMDs, phasing), trades (the blotter; for India also the transaction register), tax_documents (what a tax year should produce), aml (screening hits and EDD files waiting on a person), consolidation (India: holdings held elsewhere being brought together), consents (the consent registry and disclosures due again; tab requests for the requests for a client's consent to trades), document_matrix (documents and detail each registration needs, by state and custodian), transfers (transfers into the firm and their files), monitoring (transaction monitoring alerts and investigations), money_in (bank links, deposits, holds, returns, standing instructions and the SIP failure queue), account_features (margin, options, checkwriting and senior holds), onboarding_scoreboard (onboarding measured: days to invest, stalls, NPS, rejects, capacity), repapering (bulk repapering campaigns and consent), onboarding_queues (the state of each account, the exception queues and the three clocks), kyc_registry (India: the KYC registry status mix, the re-KYC backlog, on-hold remediation and the identity and bank check queue), analytics (the firm's headline figures), models (the model portfolios: versions, reviews and coverage; tab campaigns for the model-change campaigns), capacity (runs, decisions and hours reclaimed), construction (India: the portfolio construction scoreboard), operations (India: the operations scoreboard), compliance_scoreboard (India: the compliance scoreboard), quarter_close (the quarter-end close and its measures), anchor_map (India: each construction rule's source, date and counsel status), agent_history (past agent runs), provenance (the ledger, surveillance flags and agent quality), composites (performance composites), prices (how fresh each price is, price history loaded from files, and for India the exchange, settlement and fund holiday lists), beneficiary_audit (accounts missing beneficiaries), licences (the firm's SEBI licences and consents awaited), corporate_actions (dividends, bonus, rights, buybacks, elections and entitlements), pipeline (prospects and opportunities), tax (the book's tax position, or one client's tax intelligence and wash-sale calendar), estate (one client's estate and succession), family (a family across households), behavioural (one client's behavioural profile), regulatory_countdown (deadlines in law that change what a client should do), workforce (the firm's agents), skills (the firm's own skills), rulebook (the regime's rules as the firm runs them, and the agent controls), book_integration (acquired books), book_batch (one acquired book; give batch_id), canvas (a client's home page as they see it), canvas_retirement (their retirement page), canvas_goals (their goals page), canvas_next_gen (a next-gen member's journey), canvas_questionnaire (their risk questionnaire, to record answers), admin (the firm's settings, users and agents; give tab to open one tab: firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage) or connectors (the firm's connectors and feeds). ips, reviews, protection, risk_profiles, net_worth and "
+            "settled), products (the approved product list, and for India PMS and AIF manager diligence) equity_comp (grants and concentrated stock) plan (one client's financial plan; with household_id give tab allocation for the allocation policy against actual) client_file (trusted contacts, estate documents, life events) advice_file (the recommendations advisers made, what became of each, and the implementation rate; for India give tab programs for the program-selection file, or tab illiquid for AIF commitments against the illiquidity budget) plans (the firm's plans of record: coverage, freshness, QC pass rate, scenario depth and each household's state) cash (payments out, RMDs, phasing), trades (the blotter; for India also the transaction register), tax_documents (what a tax year should produce), aml (screening hits and EDD files waiting on a person), consolidation (India: holdings held elsewhere being brought together), consents (the consent registry and disclosures due again; tab requests for the requests for a client's consent to trades), document_matrix (documents and detail each registration needs, by state and custodian), transfers (transfers into the firm and their files), monitoring (transaction monitoring alerts and investigations), money_in (bank links, deposits, holds, returns, standing instructions and the SIP failure queue), account_features (margin, options, checkwriting and senior holds), onboarding_scoreboard (onboarding measured: days to invest, stalls, NPS, rejects, capacity), repapering (bulk repapering campaigns and consent), onboarding_queues (the state of each account, the exception queues and the three clocks), kyc_registry (India: the KYC registry status mix, the re-KYC backlog, on-hold remediation and the identity and bank check queue), analytics (the firm's headline figures), models (the model portfolios: versions, reviews and coverage; tab campaigns for the model-change campaigns), capacity (runs, decisions and hours reclaimed), construction (India: the portfolio construction scoreboard), operations (India: the operations scoreboard), compliance_scoreboard (India: the compliance scoreboard), quarter_close (the quarter-end close and its measures), anchor_map (India: each construction rule's source, date and counsel status), agent_history (past agent runs), provenance (the ledger, surveillance flags and agent quality), composites (performance composites), prices (how fresh each price is, price history loaded from files, and for India the exchange, settlement and fund holiday lists), beneficiary_audit (accounts missing beneficiaries), licences (the firm's SEBI licences and consents awaited), corporate_actions (dividends, bonus, rights, buybacks, elections and entitlements), pipeline (prospects and opportunities), tax (the book's tax position, or one client's tax intelligence and wash-sale calendar), estate (one client's estate and succession), family (a family across households), behavioural (one client's behavioural profile), regulatory_countdown (deadlines in law that change what a client should do), workforce (the firm's agents), skills (the firm's own skills), ai_register (where AI is used, each use's tier, evaluation and changes awaiting acceptance), rulebook (the regime's rules as the firm runs them, and the agent controls), book_integration (acquired books), book_batch (one acquired book; give batch_id), canvas (a client's home page as they see it), canvas_retirement (their retirement page), canvas_goals (their goals page), canvas_next_gen (a next-gen member's journey), canvas_questionnaire (their risk questionnaire, to record answers), admin (the firm's settings, users and agents; give tab to open one tab: firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage) or connectors (the firm's connectors and feeds). ips, reviews, protection, risk_profiles, net_worth and "
             "exits, equity_comp, plan, client_file, advice_file, communications, cash, trades, tax_documents, consents, consolidation, kyc_registry, tax, estate, family, behavioural, regulatory_countdown and the canvas views show every client unless given household_id: when the conversation is about one client, look them up "
             "this turn and give it, so the view opens on that client alone. It returns no data and states nothing - answer "
             "first, then open the view when seeing it would help. Reading a view's figures does not open it: only this tool "
@@ -7476,7 +7556,7 @@ TOOLS: dict[str, Tool] = {
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[
-            ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, errors, incidents, audits, audit_binder, pmla_supervision, regulatory_changes, associations, surveillance, communications, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, models, capacity, construction, operations, compliance_scoreboard, quarter_close, anchor_map, agent_history, provenance, composites, prices, beneficiary_audit, licences, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
+            ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, errors, incidents, audits, audit_binder, pmla_supervision, regulatory_changes, associations, surveillance, communications, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, models, capacity, construction, operations, compliance_scoreboard, quarter_close, anchor_map, agent_history, provenance, composites, prices, beneficiary_audit, licences, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, ai_register, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
             ToolInput("tab", "string", "For admin: the tab to open on - firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage. For advice_file: programs, the program-selection file, or illiquid, AIF commitments against the illiquidity budget (India)", required=False),
             ToolInput("household_id", "uuid", "For client or message_thread, and for kyc_registry, ips, reviews, protection, risk_profiles, net_worth, exits, equity_comp, plan, client_file, advice_file, communications, cash, trades, tax_documents, consents, consolidation, tax, estate, family, behavioural, regulatory_countdown, canvas, canvas_retirement, canvas_goals, canvas_next_gen or canvas_questionnaire to open on one client: the household, as a tool returned it this turn", required=False),
             ToolInput("recommendation_id", "uuid", "For recommendations: the proposal to bring to the top, as read_recommendations returned it this turn", required=False),
@@ -10870,6 +10950,7 @@ OPEN_VIEWS: dict[str, tuple[str, str, set[UserRole]]] = {
     "behavioural": ("/studio/behavioural", "Behavioural finance", {_A, _P, _PT}),
     "regulatory_countdown": ("/studio/regulatory-countdown", "Regulatory countdown", {_A, _P, _PT}),
     "workforce": ("/studio/workforce", "Workforce", {_A, _PT, _C, _B}),
+    "ai_register": ("/studio/ai-register", "AI register", {_C}),
     "skills": ("/studio/skills", "Skills", {_A, _P, _PT}),
     "rulebook": ("/admin/regulatory", "Regulatory", {_C}),
     "book_integration": ("/studio/book-integration", "Book integration", {_O}),

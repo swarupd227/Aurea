@@ -134,6 +134,7 @@ export const VIEWS: View[] = [
   { href: "/studio/agent-history", label: "Agent history", icon: History, roles: [A, PT, C, B], intent: "govern", keywords: ["runs", "activity"] },
   { href: "/studio/workforce", label: "Workforce", icon: Workflow, roles: [A, PT, C, B], intent: "govern", keywords: ["agents", "autonomy", "tier", "kill switch"] },
   { href: "/studio/skills", label: "Skills", icon: Wand2, roles: [A, P, PT], intent: "govern", keywords: ["playbooks"] },
+  { href: "/studio/ai-register", label: "AI register", icon: ShieldCheck, roles: [C], intent: "govern", keywords: ["ai inventory", "model evaluation", "risk tier", "prompt change", "change control", "fingerprint"] },
 
   // Configure
   { href: "/admin", label: "Firm & agents", icon: Settings, roles: [], intent: "configure", keywords: ["users", "branding", "settings", "models", "schedules"] },
@@ -191,7 +192,7 @@ export const SECTIONS: Section[] = [
   { key: "compliance", label: "Compliance", icon: ShieldCheck, intent: "govern", members: [
     "/provenance", "/studio/monitoring", "/studio/surveillance", "/studio/repapering", "/admin/regulatory", "/studio/anchor-map", "/studio/incidents", "/studio/audits", "/studio/audit-binder", "/studio/regulatory-changes", "/studio/associations", "/studio/pmla-supervision", "/studio/compliance-scoreboard"] },
   { key: "agents", label: "Agents", icon: Workflow, intent: "govern", members: [
-    "/studio/workforce", "/studio/agent-history", "/studio/skills"] },
+    "/studio/workforce", "/studio/agent-history", "/studio/skills", "/studio/ai-register"] },
   { key: "settings", label: "Settings", icon: Settings, intent: "configure", members: [
     "/admin", "/admin/foundation", "/admin/connectors"] },
 ];

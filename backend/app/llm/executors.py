@@ -65,6 +65,7 @@ from app.llm.audit_findings_executors import AuditFindingExecutors
 from app.llm.audit_binder_executors import AuditBinderExecutors
 from app.llm.advice_proof_executors import AdviceProofExecutors
 from app.llm.ledger_seal_executors import LedgerSealExecutors
+from app.llm.ai_register_executors import AiRegisterExecutors
 from app.llm.pmla_supervision_executors import PmlaSupervisionExecutors
 from app.llm.india_gates_executors import IndiaGatesExecutors
 from app.llm.india_batch_b_executors import IndiaBatchBExecutors
@@ -165,7 +166,7 @@ def _parse_uuid(value: Any, field: str) -> uuid.UUID:
 _PROPOSAL_NOISE = {"the", "a", "an", "of", "for", "and", "on", "proposal", "proposals", "recommendation", "recommendations"}
 
 
-class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors, PlanRecordExecutors, IndiaDataExecutors, IndiaExecutors,
+class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, EstateCareExecutors, AdviceFileExecutors, PlanRecordExecutors, IndiaDataExecutors, IndiaExecutors,
                     IndiaFamilyExecutors, IndiaGovernanceExecutors, IndiaPolishExecutors, IndiaGatesExecutors, IndiaBatchBExecutors, IndiaBatchAExecutors, IndiaBatchCExecutors,
                     IndiaRemEExecutors, IndiaRemDExecutors, PlanningFixExecutors, ConsolidationExecutors,
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
@@ -344,6 +345,7 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             "read_composite_report": self.read_composite_report,
             "read_firm_definition_check": self.read_firm_definition_check,
             "read_ai_governance_summary": self.read_ai_governance_summary,
+            **self._ai_register_map(),  # B-606, B-607, B-608: app/llm/ai_register_executors.py
             "read_account_registration": self.read_account_registration,
             "set_account_registration": self.set_account_registration,
             "add_account_beneficiary": self.add_account_beneficiary,
@@ -6386,6 +6388,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._ad_library_preview(tool_key, inputs))
         if tool_key in ("record_audit", "record_audit_step", "record_audit_finding", "record_finding_step", "record_regulator_action"):   # B-561
             return rows(*await self._audit_findings_preview(tool_key, inputs))
+        if tool_key in ("set_ai_use", "record_ai_evaluation", "withdraw_ai_evaluation", "accept_ai_change"):   # B-606 to B-608
+            return rows(*await self._ai_register_preview(tool_key, inputs))
         if tool_key == "freeze_audit_binder":      # B-562
             return rows(*await self._audit_binder_preview(tool_key, inputs))
         if tool_key in ("record_compliance_training", "record_escalation_rehearsal", "record_aml_test_plan"):   # B-573

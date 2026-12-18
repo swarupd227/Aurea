@@ -16,7 +16,7 @@ export type PaneViewKey =
   | "analytics" | "capacity" | "agent_history" | "provenance" | "composites" | "prices" | "beneficiary_audit" | "licences"
   | "models" | "errors" | "incidents" | "audits" | "audit_binder" | "pmla_supervision" | "regulatory_changes" | "associations" | "surveillance" | "communications" | "operations" | "compliance_scoreboard" | "quarter_close"
   | "corporate_actions" | "pipeline" | "tax" | "estate" | "family" | "behavioural" | "regulatory_countdown" | "workforce"
-  | "skills" | "book_integration" | "book_batch" | "rulebook"
+  | "skills" | "ai_register" | "book_integration" | "book_batch" | "rulebook"
   | "canvas" | "canvas_retirement" | "canvas_goals" | "canvas_next_gen" | "canvas_questionnaire"
   | "admin" | "connectors";
 
@@ -106,6 +106,7 @@ export const PANE_VIEWS: PaneViewDef[] = [
   { key: "regulatory_countdown", pattern: /^\/studio\/regulatory-countdown\/?$/, base: "/studio/regulatory-countdown", label: "Regulatory countdown" },
   { key: "workforce", pattern: /^\/studio\/workforce\/?$/, base: "/studio/workforce", label: "Workforce" },
   { key: "skills", pattern: /^\/studio\/skills\/?$/, base: "/studio/skills", label: "Skills" },
+  { key: "ai_register", pattern: /^\/studio\/ai-register\/?$/, base: "/studio/ai-register", label: "AI register" },
   { key: "rulebook", pattern: /^\/admin\/regulatory\/?$/, base: "/admin/regulatory", label: "Rulebook" },
   // The platform's settings: the Admin page, one tab at a time through `?tab=`, and the connectors catalogue (B-96).
   { key: "admin", pattern: /^\/admin\/?$/, base: "/admin", label: "Firm & agents" },
@@ -754,6 +755,13 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
       return "/studio/capacity";
     case "read_agent_history":
       return "/studio/agent-history";
+    // The AI register, its evaluations and change control (B-606 to B-608).
+    case "read_ai_register":
+    case "set_ai_use":
+    case "record_ai_evaluation":
+    case "withdraw_ai_evaluation":
+    case "accept_ai_change":
+      return "/studio/ai-register";
     case "read_provenance":
     case "resolve_surveillance_flag":
     case "escalate_surveillance_flag":

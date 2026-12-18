@@ -13,17 +13,22 @@ that had no home at all: change control and entitlement-violation logging.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
+from app.models.withdrawal import Withdrawable
 
 RISK_TIERS = ("low", "medium", "high")
-USE_CASE_CATEGORIES = ("agent", "tool", "narration", "model")   # model: a planning engine (B-189)
+# model: a planning engine (B-189). call_point: somewhere a language model is called that is not an agent (B-606).
+USE_CASE_CATEGORIES = ("agent", "tool", "narration", "model", "call_point")
 USE_CASE_STATUSES = ("active", "retired")
 CHANGE_TYPES = ("prompt", "model", "tool_definition", "risk_tier", "other")
+# Where a change entry came from (B-608). None on an entry typed by hand before change control read fingerprints.
+CHANGE_ORIGINS = ("first_seen", "detected", "accepted", "routing")
+EVALUATION_RESULTS = ("pass", "fail", "not_assessed")
 
 
 class AIUseCase(Base):
@@ -42,6 +47,8 @@ class AIUseCase(Base):
     status: Mapped[str] = mapped_column(String(16), default="active")
     review_cadence_days: Mapped[int] = mapped_column(Integer, default=180)
     last_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The named person who owns it (B-606). `owner` above is a role title from the seed; None here means no person is named.
+    owner_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"), nullable=True, default=None)
 
 
 class AIChangeLogEntry(Base):
@@ -62,6 +69,40 @@ class AIChangeLogEntry(Base):
     new_value: Mapped[str | None] = mapped_column(Text, nullable=True)
     changed_by: Mapped[str] = mapped_column(String(200))
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # B-608: change control read from fingerprints (aurea_core/ai_changes.py). An entry is added and never edited.
+    # `use_key` is the use it is about ("task:advice" for the model a task runs on); `previous_value` and `new_value` hold
+    # the fingerprints or the model names. `answers_id` is the detection an acceptance answers, `evaluation_ids` the
+    # evaluations it rested on.
+    use_key: Mapped[str | None] = mapped_column(String(64), nullable=True, default=None, index=True)
+    origin: Mapped[str | None] = mapped_column(String(16), nullable=True, default=None)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True, default=None)
+    answers_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True, default=None)
+    evaluation_ids: Mapped[list | None] = mapped_column(JSON, nullable=True, default=None)
+
+
+class AIEvaluation(Base, Withdrawable):
+    """One evaluation of one AI use, as a person recorded it from its evidence (B-607, aurea_core/ai_evaluation.py): the
+    model and the fingerprints of the instructions and tools it was run on, each case family's result, and the document.
+    Added and never edited; withdrawn with a reason, never deleted. `result` is worked out from `cases`, never typed."""
+
+    __tablename__ = "ai_evaluation"
+
+    firm_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("firm.id", ondelete="CASCADE"), index=True)
+    use_key: Mapped[str] = mapped_column(String(64), index=True)
+    model: Mapped[str] = mapped_column(String(100))
+    prompt_fp: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    tools_fp: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    cases: Mapped[dict] = mapped_column(JSON, default=dict)          # family -> pass | fail | not_assessed
+    result: Mapped[str] = mapped_column(String(16))
+    risk_tier_at: Mapped[str | None] = mapped_column(String(8), nullable=True)   # the use's tier when recorded, if any
+    document: Mapped[str] = mapped_column(String(300))
+    evaluated_on: Mapped[date] = mapped_column(Date)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    recorded_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    recorded_by_name: Mapped[str] = mapped_column(String(200))
+    # The instant it was recorded, to the microsecond: of two evaluations dated the same day the later recorded stands.
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class EntitlementViolation(Base):

@@ -191,6 +191,36 @@ def model_gate_refusal(firm: Firm) -> str | None:
     return None
 
 
+def models_moved(firm: Firm, model_config: dict | None) -> dict[str, tuple[str, str]]:
+    """task -> (the model it runs on now, the model it would run on), for each routing task a change would move. A task
+    given no model runs on the platform's default."""
+    from app.llm.service import TASK_DEFAULTS
+
+    stored, out = firm.model_config_json or {}, {}
+    for task, model in (model_config or {}).items():
+        if task not in MODEL_TASKS:
+            continue
+        before, after = stored.get(task) or TASK_DEFAULTS[task], (model or "").strip() or TASK_DEFAULTS[task]
+        if before != after:
+            out[task] = (before, after)
+    return out
+
+
+async def model_change_rests_on(session: AsyncSession, firm: Firm, actor: User, model_config: dict | None) -> list[dict]:
+    """The evaluations a change of model rests on (aurea_core/ai_evaluation.py, B-607): every AI use whose recorded tier is
+    high and which the changed task routes needs a standing pass on the new model, recorded by someone other than the
+    person making the change. AdminError (409) naming what is missing; an empty list where no held use is reached."""
+    from app.aurea_core import ai_evaluation
+
+    moved = models_moved(firm, model_config)
+    if not moved:
+        return []
+    try:
+        return await ai_evaluation.model_change(session, firm, actor, {task: after for task, (_, after) in moved.items()})
+    except ai_evaluation.EvaluationError as exc:
+        raise AdminError(str(exc), 409) from None
+
+
 def prepare_firm(firm: Firm, *, fields: dict | None = None, branding: dict | None = None, settings: dict | None = None,
                  model_config: dict | None = None) -> Plan:
     changes: list[dict] = []
@@ -228,6 +258,12 @@ async def update_firm(session: AsyncSession, firm: Firm, actor: User, *, fields:
     """The firm's profile, branding, generic settings and model routing (PATCH /api/admin/firm)."""
     plan = prepare_firm(firm, fields=fields, branding=branding, settings=settings, model_config=model_config)
     branding, settings = plan.values["branding"], plan.values["settings"]   # as checked: domains cleaned, URLs stripped
+    # A change of model is change-controlled (B-608): it needs a reason, the evaluations a held use needs (B-607), and
+    # leaves an entry on the change log in this transaction.
+    moved = models_moved(firm, model_config)
+    if moved and not (reason or "").strip():
+        raise AdminError("Say why the model is changing: the reason goes on the change log and the audit log.")
+    rests_on = await model_change_rests_on(session, firm, actor, model_config)
     given = {k: v for k, v in (fields or {}).items() if v is not None}
     for name, value in given.items():
         setattr(firm, name, value)
@@ -241,6 +277,12 @@ async def update_firm(session: AsyncSession, firm: Firm, actor: User, *, fields:
               **({"model_config_json": model_config} if model_config is not None else {}),
               **({"settings_keys": sorted(settings)} if settings else {})}
     audit(session, firm.id, actor, "firm.updated", subject=firm.name, detail=_with_reason(detail, reason))
+    if moved:
+        from app.aurea_core import ai_changes
+
+        for task, (before, after) in moved.items():
+            await ai_changes.record_routing(session, firm, actor, task=task, before=before, after=after,
+                                            reason=reason.strip(), rests_on=rests_on)
     await session.flush()
     return _done(plan)
 
