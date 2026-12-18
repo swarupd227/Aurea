@@ -216,22 +216,15 @@ async def _model_points(session: AsyncSession, firm: Firm, who: str, texts: list
 
     if not texts or not llm_service.enabled(firm_llm_creds(firm)):
         return None
-    gp = await usage_mod.gateway_params(session, firm, base_max_tokens=900)
     numbered = "\n\n".join(f"[{i}] {a.title} ({a.publisher}, {a.published_on.isoformat()})\n{t}" for i, (a, t) in enumerate(texts))
     system = ("You list conversation talking points about a person from articles. Use only the articles' words. For each "
               "point give the article number, a short label (a few words), the domain (work or beyond), and the exact "
               "words from the article it rests on, copied verbatim. Nothing about health, religion, politics, sex life, "
               "ethnicity, union membership, crime, or anything adverse. Answer with a JSON array only: "
               '[{"article": 0, "point": "...", "domain": "work", "quote": "..."}].')
-    result = await llm_service.generate(task="classify", system=system, prompt=f"Person: {who}\n\nArticles:\n{numbered}",
-                                        firm_model_config=(firm.model_config_json or {}), creds=firm_llm_creds(firm),
-                                        max_tokens=gp["max_tokens"], temperature=0.0, fallback=lambda: "",
-                                        mask=gp["mask"],
-                                        allow_fallback=gp["allow_fallback"], force_fallback=gp["force_fallback"])
-    try:
-        await usage_mod.record(session, firm.id, agent="persona", task="classify", result=result)
-    except Exception:   # telemetry never breaks a read
-        pass
+    result = await usage_mod.generate(session, firm, use="persona", surface="persona", task="classify", system=system,
+                                      prompt=f"Person: {who}\n\nArticles:\n{numbered}", max_tokens=900, temperature=0.0,
+                                      fallback=lambda: "")
     if result.is_fallback or not result.text.strip():
         return None
     raw = result.text[result.text.find("["): result.text.rfind("]") + 1]

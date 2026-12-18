@@ -101,13 +101,16 @@ async def refresh(
                                  "last_at": utcnow().isoformat()}}
     rec.evidence = draft.evidence
     rec.citations = draft.citations
+    from app.llm import usage as llm_usage
+
+    rec.model_stamp = await llm_usage.stamp_for_run(session, run_id)      # the run that last wrote it (B-602)
     await ledger.append_entry(
         session, firm_id=rec.firm_id, event_type="recommendation_refreshed",
         agent_key=rec.agent_key, run_id=run_id, recommendation_id=rec.id, actor="agent",
         content={"trigger": trigger, "agent": rec.agent_key, "subject": rec.subject_label,
                  "recommendation": rec.title, "summary": rec.summary, "rationale": rec.rationale,
                  "confidence": rec.confidence, "data_used": rec.evidence, "payload": rec.payload,
-                 "refreshed": True, "times_seen": seen},
+                 "refreshed": True, "times_seen": seen, "model_calls": rec.model_stamp},
     )
 
 

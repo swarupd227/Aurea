@@ -56,6 +56,7 @@ class FirmUpdate(BaseModel):
     branding: dict | None = None
     settings: dict | None = None
     model_config_json: dict | None = None
+    reason: str | None = None      # required when a model changes: it goes on the change log (B-608)
 
 
 @router.get("/firm")
@@ -399,7 +400,7 @@ async def foundation(user: User = AdminDep, firm: Firm = Depends(current_firm),
          "metrics": {"LLM connected": "Yes" if llm["enabled"] else "No", "Fallback rate": f"{usage['fallback_rate']:.0%}", "Calls metered": usage["calls"]}},
         {"key": "security", "title": "Security & compliance", "status": "strong" if pii else "partial",
          "summary": "Masking before model calls, access control, secret handling, regulatory alignment.",
-         "detail": f"RBAC on every staff route · masking before model calls {'ON: names on file and recognised identifiers, not a name on no record or a number in no known form' if pii else 'OFF: names and identifiers reach the model'} ({usage['redacted_entities']} values masked in agent calls; conversation calls are not counted) · secrets & keys write-only/redacted · {firm.regulator}/{firm.jurisdiction} conduct alignment.",
+         "detail": f"RBAC on every staff route · masking before model calls {'ON: names on file and recognised identifiers, not a name on no record or a number in no known form' if pii else 'OFF: names and identifiers reach the model'} ({usage['redacted_entities']} values masked across the model calls on record) · secrets & keys write-only/redacted · {firm.regulator}/{firm.jurisdiction} conduct alignment.",
          "metrics": {"RBAC": "On", "PII redaction": "On" if pii else "Off", "Entities masked": usage["redacted_entities"]}},
         {"key": "telemetry", "title": "Telemetry & ROI", "status": "strong" if usage["calls"] else "partial",
          "summary": "Adoption, throughput and outcome measurement, in the open.",
@@ -411,18 +412,21 @@ async def foundation(user: User = AdminDep, firm: Firm = Depends(current_firm),
             "policy": foundation_policy(firm)}
 
 
+LLM_TEST_SYSTEM = "You are a connectivity test. Reply with one short word."
+
+
 @router.post("/llm/test")
 async def test_llm(user: User = Depends(require_roles(UserRole.ADMIN)),
-                   firm: Firm = Depends(current_firm)):
+                   firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
     """Make a tiny real call to confirm the configured key works."""
     creds = firm_llm_creds(firm)
     if not llm_service.enabled(creds):
         return {"ok": False, "message": "No API key configured."}
-    result = await llm_service.generate(
-        task="classify", system="You are a connectivity test. Reply with one short word.",
+    result = await llm_usage.generate(
+        db, firm, use="llm_test", surface="admin_test", task="classify",
+        system=LLM_TEST_SYSTEM,
         prompt="Reply with the single word: connected", mask=Masker.off(),     # no client's data in it
-        firm_model_config=firm.model_config_json or {},
-        creds=creds, max_tokens=20, fallback=lambda: "")
+        max_tokens=20, fallback=lambda: "", user_id=user.id)
     if result.is_fallback or not result.text.strip():
         return {"ok": False, "message": "Call failed — check the key is valid."}
     return {"ok": True, "provider": result.provider, "model": result.model,
@@ -443,7 +447,7 @@ async def update_firm(
     try:
         await platform_admin.update_firm(
             db, firm, user, fields={f: getattr(body, f) for f in platform_admin.FIRM_FIELDS},
-            branding=body.branding, settings=body.settings, model_config=body.model_config_json)
+            branding=body.branding, settings=body.settings, model_config=body.model_config_json, reason=body.reason)
     except AdminError as exc:
         raise _refused(exc)
     return {"ok": True}

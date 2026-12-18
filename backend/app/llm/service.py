@@ -13,6 +13,7 @@ from typing import Any, AsyncGenerator, Callable
 
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.llm import fingerprint
 from app.llm.base import LLMMessage, LLMResult
 from app.llm.providers import get_provider
 from app.llm.redaction import NOTE, Masker, StreamRestorer
@@ -24,6 +25,11 @@ TASK_DEFAULTS = {
     "narrative": settings.model_narrative,
     "classify": settings.model_classify,
 }
+
+
+def route_of(task: str) -> str:
+    """The routing task a caller's task is routed as: itself if it is one of the three, else advice."""
+    return task if task in TASK_DEFAULTS else "advice"
 
 
 def firm_llm_creds(firm) -> dict:
@@ -41,9 +47,13 @@ class LLMService:
         self.secondary = "openai"
 
     def model_for(self, task: str, firm_model_config: dict | None = None) -> str:
+        """The model a task runs on: the firm's routing, else the platform's default. A caller's own label for its work
+        ("client_comms", "glide_path_memo") is not a route, so it runs as advice, on the firm's model for advice: before
+        B-602 such a call took the platform's default and passed the firm's routing by."""
+        task = route_of(task)
         if firm_model_config and firm_model_config.get(task):
             return firm_model_config[task]
-        return TASK_DEFAULTS.get(task, settings.model_advice)
+        return TASK_DEFAULTS[task]
 
     def _keys(self, creds: dict | None) -> dict:
         creds = creds or {}
@@ -70,9 +80,13 @@ class LLMService:
         fallback: Callable[[], str] | None = None,
         allow_fallback: bool = True,
         force_fallback: bool = False,
+        prompt_fp: str | None = None,
     ) -> LLMResult:
+        """`prompt_fp` is the fingerprint of the caller's instructions as written, where it has a template; without one
+        the system text as given is fingerprinted, before masking, so the same instructions read the same every call."""
         model = self.model_for(task, firm_model_config)
         keys = self._keys(creds)
+        prompt_fp = prompt_fp or fingerprint.of(system)
 
         # Personal data is masked before anything leaves the process (llm/redaction.py). `mask` has no default, so a
         # new caller cannot send text without saying what is hidden in it.
@@ -80,6 +94,7 @@ class LLMService:
         if mask.count:
             system += NOTE
         messages = [LLMMessage(role="user", content=prompt)]
+        request_fp = fingerprint.request(system, prompt)      # what would leave the process, already masked
 
         # Cost cap reached → don't call a live model; fall through to the deterministic path.
         providers = () if force_fallback else (
@@ -97,13 +112,15 @@ class LLMService:
                 )
                 result.text = mask.restore(result.text)
                 result.redacted_count = mask.count
+                result.prompt_fp, result.request_fp = prompt_fp, request_fp
                 return result
             except Exception as exc:  # pragma: no cover - network dependent
                 log.warning("llm_provider_failed", provider=provider_name, error=str(exc))
                 continue
 
         text = fallback() if fallback else _generic_fallback(system, prompt)
-        return LLMResult(text=text, model="deterministic-fallback", provider="none", is_fallback=True)
+        return LLMResult(text=text, model="deterministic-fallback", provider="none", is_fallback=True,
+                         stop_reason="cost_cap" if force_fallback else "fallback", prompt_fp=prompt_fp)
 
     async def stream(
         self,
@@ -117,6 +134,8 @@ class LLMService:
         creds: dict | None = None,
         max_tokens: int = 1500,
         temperature: float = 0.4,
+        force_fallback: bool = False,
+        prompt_fp: str | None = None,
     ) -> AsyncGenerator[dict[str, Any], None]:
         """Stream a completion with optional native tool-use. Anthropic only — streaming
         multi-provider fallback isn't worth the complexity while it's the only configured
@@ -130,17 +149,26 @@ class LLMService:
 
         What goes out is masked (llm/redaction.py) and what comes back is restored: the text as it streams, and the
         inputs of the tools asked for, so a tool runs on the real values.
+
+        The final "done" event says what the call ran on (B-602): the model, the provider, the tokens, and fingerprints
+        of the instructions, the tools offered and what was sent. `force_fallback` is the firm's cost cap reached: no
+        model is called, and the reply says so.
         """
         model = self.model_for(task, firm_model_config)
         key = self._keys(creds)["anthropic"]
-        if not key:
-            yield {"type": "text", "text": _generic_fallback(system, "")}
-            yield {"type": "done", "tool_uses": [], "content_blocks": [], "stop_reason": "fallback"}
+        ran_on = {"prompt_fp": prompt_fp or fingerprint.of(system), "tools_fp": fingerprint.tools(tools)}
+        if force_fallback or not key:
+            yield {"type": "text", "text": COST_CAP_REACHED if force_fallback else _generic_fallback(system, "")}
+            yield {"type": "done", "tool_uses": [], "content_blocks": [], "stop_reason": "cost_cap" if force_fallback else "fallback",
+                   "model": "deterministic-fallback", "provider": "none", "is_fallback": True, "usage": {},
+                   "redacted_count": 0, "request_fp": None, **ran_on}
             return
 
         system, messages = mask.system(system), mask.mask_messages(messages)
         if mask.count:
             system += NOTE
+        ran_on = {**ran_on, "model": model, "provider": "anthropic", "is_fallback": False,
+                  "request_fp": fingerprint.request(system, messages, tools)}
         restorer = StreamRestorer(mask)
         provider = get_provider("anthropic")
         try:
@@ -157,11 +185,18 @@ class LLMService:
                 if rest:
                     yield {"type": "text", "text": rest}
                 yield {**event, "tool_uses": [{**t, "input": mask.restore_value(t["input"])} for t in event["tool_uses"]],
-                       "content_blocks": mask.restore_blocks(event["content_blocks"])}
+                       "content_blocks": mask.restore_blocks(event["content_blocks"]),
+                       "redacted_count": mask.count, **ran_on}
         except Exception as exc:  # pragma: no cover - network dependent
             log.warning("llm_stream_failed", error=str(exc))
             yield {"type": "text", "text": f"I hit an error talking to the model ({exc}). Please try again."}
-            yield {"type": "done", "tool_uses": [], "content_blocks": [], "stop_reason": "error"}
+            yield {"type": "done", "tool_uses": [], "content_blocks": [], "stop_reason": "error", "usage": {},
+                   "redacted_count": mask.count, **ran_on}
+
+
+# Said in place of a reply when the firm's monthly model cost cap is reached (core/foundation.py, rulebook.SETTINGS).
+COST_CAP_REACHED = ("The firm's monthly model cost cap has been reached, so I can't answer in words until an administrator "
+                    "raises it. Nothing was read or changed.")
 
 
 def _generic_fallback(system: str, prompt: str) -> str:

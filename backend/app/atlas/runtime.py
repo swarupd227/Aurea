@@ -16,6 +16,7 @@ from app.atlas.registry import get_agent
 from app.aurea_core import consent, fee_gates, pre_advice
 from app.core.db import utcnow
 from app.core.logging import get_logger
+from app.llm import usage as llm_usage
 from app.models.enums import (
     ActivityKind,
     AgentKey,
@@ -170,6 +171,8 @@ async def run_agent(
             )
             session.add(rec)
             await session.flush()
+            # Which model calls this run had made when it raised this (B-602). None made means no model wrote it.
+            rec.model_stamp = await llm_usage.stamp_for_run(session, run.id)
 
             await ledger.append_entry(
                 session, firm_id=firm.id, event_type="recommendation",
@@ -251,6 +254,8 @@ def _ledger_content(rec: Recommendation, tier: AutonomyTier, trigger: str) -> di
         "research_cited": rec.citations,
         "payload": rec.payload,
         "human_action": None,
+        # Models and fingerprints of the calls behind it, never their words (B-602).
+        "model_calls": rec.model_stamp,
     }
 
 

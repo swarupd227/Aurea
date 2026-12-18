@@ -48,7 +48,19 @@ export interface Message {
   pending_action: PendingActionRef | null;
   card?: MessageCard | null;
   suggestions: string[];
+  /** Which model calls made this reply: models and fingerprints, never words. Null where none was recorded. */
+  model?: ModelStamp | null;
   created_at: string;
+}
+
+export interface ModelStamp {
+  calls: number;
+  fallback_calls: number;
+  models: string[];
+  providers: string[];
+  prompt_fps: string[];
+  tools_fps: string[];
+  call_ids: string[];
 }
 
 export type ThreadStatus = "idle" | "awaiting_confirmation";

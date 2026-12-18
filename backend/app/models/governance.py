@@ -74,6 +74,9 @@ class Recommendation(Base):
     evidence: Mapped[dict] = mapped_column(JSON, default=dict)
     # Firm research / house views cited.
     citations: Mapped[list] = mapped_column(JSON, default=list)
+    # The model calls of the run that raised it (B-602, llm/usage.stamp): models and fingerprints, never words. Calls 0 means
+    # no model wrote any of it; None means it was raised before calls were recorded.
+    model_stamp: Mapped[dict | None] = mapped_column(JSON, nullable=True, default=None)
 
     # Human action record.
     decided_by: Mapped[uuid.UUID | None] = mapped_column()

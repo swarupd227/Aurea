@@ -37,7 +37,7 @@ from app.models.thread import (
     PendingAction, PendingActionStatus,
 )
 from app.atlas import narration
-from app.llm import follow_ups, redaction
+from app.llm import fingerprint, follow_ups, redaction, usage as llm_usage
 from app.llm.executors import ExecutorError, ToolExecutors
 from app.llm.service import firm_llm_creds, llm_service
 
@@ -45,6 +45,8 @@ from app.llm.service import firm_llm_creds, llm_service
 # in one turn before the gateway stops chaining and just answers with what it has —
 # a guardrail against a confused model looping, not a limit anyone should normally hit.
 MAX_TOOL_ROUNDS = 6
+# The task the conversation is routed by (the firm's model for it is set in Admin, platform_admin.set_model_routing).
+CONVERSATION_TASK = "advice"
 
 # A reply whose last sentence says what Astra is about to do. The history it reads holds its words and
 # not its tool calls, so it can copy an earlier such line and stop there, with nothing done. Asked once.
@@ -217,6 +219,23 @@ class Gateway:
         self.role = role
         self.firm_id = firm_id
         self._masker: redaction.Masker | None = None     # one turn's placeholders (llm/redaction.py)
+        self._calls: list = []                           # this turn's model calls, one record each (B-602)
+        self._thread_id: uuid.UUID | None = None
+
+    @property
+    def use_key(self) -> str:
+        """The use this conversation is, on the record of its model calls and on the AI register."""
+        return llm_usage.CLIENT_CONVERSATION if self.role == UserRole.CLIENT else llm_usage.CONVERSATION
+
+    async def _stamp(self, message: ThreadMessage | None) -> None:
+        """Put this turn's model calls on the reply: which models, and the fingerprints of the instructions and tools they
+        ran on. The reply's id goes on each call's record, so either leads to the other."""
+        if message is None or not self._calls:
+            return
+        await self.session.flush()
+        for call in self._calls:
+            call.message_id = message.id
+        message.model_stamp = llm_usage.stamp(self._calls)
 
     async def send_message(
         self,
@@ -246,6 +265,7 @@ class Gateway:
         from app.llm import pending as pending_mod
 
         await pending_mod.lapse(self.session, thread_ids=[thread_id])
+        self._calls, self._thread_id = [], thread_id
         user_msg = ThreadMessage(thread_id=thread_id, role=MessageRole.USER, text=text)
         self.session.add(user_msg)
         # Committed at once: the question is on the thread however the turn ends, including a browser
@@ -333,6 +353,7 @@ class Gateway:
                                 subject_key=tool_key, detail=error_msg,
                             )
                         astra_msg.text = "\n\n".join(accumulated_text)
+                        await self._stamp(astra_msg)
                         await self.session.commit()
                         yield {"type": "error", "message": error_msg}
                         return
@@ -340,6 +361,7 @@ class Gateway:
                     tool = get_tool(tool_key)
                     if not tool:
                         astra_msg.text = "\n\n".join(accumulated_text)
+                        await self._stamp(astra_msg)
                         await self.session.commit()
                         yield {"type": "error", "message": f"Tool '{tool_key}' does not exist"}
                         return
@@ -390,6 +412,7 @@ class Gateway:
                         self.session.add(pending)
                         await self.session.flush()
                         astra_msg.text = "\n\n".join(accumulated_text)
+                        await self._stamp(astra_msg)
                         await self.session.commit()
 
                         yield {
@@ -464,6 +487,7 @@ class Gateway:
             astra_msg.text = final_text
             astra_msg.suggestions = suggestions
 
+        await self._stamp(astra_msg)
         await self.session.commit()
         yield {"type": "done", "message_id": str(astra_msg.id)}
 
@@ -565,23 +589,36 @@ class Gateway:
 
         firm = await self.session.get(Firm, self.firm_id)
         today = firm_time.spoken(firm_time.today(firm))
-        system_prompt = (CLIENT_PROMPT_TEMPLATE.format(firm=firm.name, today=today) if self.role == UserRole.CLIENT
-                         else SYSTEM_PROMPT_TEMPLATE.format(role=str(self.role), today=today))
+        template = CLIENT_PROMPT_TEMPLATE if self.role == UserRole.CLIENT else SYSTEM_PROMPT_TEMPLATE
+        system_prompt = (template.format(firm=firm.name, today=today) if self.role == UserRole.CLIENT
+                         else template.format(role=str(self.role), today=today))
         tools = anthropic_tools_for_role(self.role)
         # The names are read again each round: a tool may have just recorded one.
         self._masker = await redaction.for_firm(self.session, firm, self._masker)
+        # The conversation is held to what every other caller is (B-602): the firm's model routing, its monthly cost cap
+        # and its token ceiling (llm/usage.gateway_params), and each round leaves one record.
+        gp = await llm_usage.gateway_params(self.session, firm, base_max_tokens=1500, mask=self._masker)
 
         tool_uses: list[dict[str, Any]] = []
         content_blocks: list[dict[str, Any]] = []
         async for event in llm_service.stream(
-            task="advice", system=system_prompt, messages=messages, tools=tools, mask=self._masker,
-            creds=firm_llm_creds(firm), max_tokens=1500, temperature=0.5,
+            task=CONVERSATION_TASK, system=system_prompt, messages=messages, tools=tools, mask=gp["mask"],
+            firm_model_config=(firm.model_config_json or {}), creds=firm_llm_creds(firm),
+            max_tokens=gp["max_tokens"], temperature=0.5, force_fallback=gp["force_fallback"],
+            prompt_fp=fingerprint.of(template),      # the instructions as written, before the day and the role
         ):
             if event["type"] == "text":
                 yield {"type": "token", "text": event["text"]}
             elif event["type"] == "done":
                 tool_uses = event.get("tool_uses", [])
                 content_blocks = event.get("content_blocks", [])
+                try:
+                    self._calls.append(await llm_usage.record_stream(
+                        self.session, self.firm_id, agent=self.use_key, task=CONVERSATION_TASK, done=event,
+                        thread_id=self._thread_id, user_id=self.user_id))
+                except Exception:      # the record must never break the reply it records
+                    pass
+                await llm_usage.note_changes(self.session, firm, self.use_key)
 
         yield {"type": "_final", "tool_uses": tool_uses, "content_blocks": content_blocks}
 

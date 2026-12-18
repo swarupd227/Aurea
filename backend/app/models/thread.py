@@ -108,6 +108,9 @@ class ThreadMessage(Base):
     # Suggestions for what to say next
     suggestions: Mapped[list[str]] = mapped_column(JSON, default=list)  # e.g., ["Approve", "Revise", "Dismiss"]
 
+    # Which model calls made this reply (B-602, llm/usage.stamp): models and fingerprints, never words. None: not recorded.
+    model_stamp: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True, default=None)
+
     created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow, index=True)
 
     # Relationship back to thread

@@ -411,6 +411,22 @@ async def bootstrap() -> None:
             for column in ("withdrawn_at TIMESTAMPTZ", "withdrawn_by VARCHAR(200)", "withdrawal_reason TEXT"):
                 await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column}"))
 
+    # B-602: one record per model call, and its stamp on the reply and the proposal. Empty on every row before: not recorded.
+    async with engine.begin() as conn:
+        for column in ("surface VARCHAR(24)", "prompt_fp VARCHAR(64)", "tools_fp VARCHAR(64)", "request_fp VARCHAR(64)",
+                       "stop_reason VARCHAR(24)", "thread_id UUID", "message_id UUID", "run_id UUID", "user_id UUID"):
+            await conn.execute(text(f"ALTER TABLE llm_usage ADD COLUMN IF NOT EXISTS {column}"))
+        await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_llm_usage_message_id ON llm_usage (message_id)"))
+        await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_llm_usage_run_id ON llm_usage (run_id)"))
+        await conn.execute(text("ALTER TABLE messages ADD COLUMN IF NOT EXISTS model_stamp JSON"))
+        await conn.execute(text("ALTER TABLE recommendation ADD COLUMN IF NOT EXISTS model_stamp JSON"))
+        # B-606: a use's owner as a named person. B-608: change control read from fingerprints.
+        await conn.execute(text("ALTER TABLE ai_use_case ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES app_user(id) ON DELETE SET NULL"))
+        for column in ("use_key VARCHAR(64)", "origin VARCHAR(16)", "reason TEXT", "actor_user_id UUID", "answers_id UUID",
+                       "evaluation_ids JSON"):
+            await conn.execute(text(f"ALTER TABLE ai_change_log_entry ADD COLUMN IF NOT EXISTS {column}"))
+        await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_ai_change_log_entry_use_key ON ai_change_log_entry (use_key)"))
+
     log.info("schema_bootstrapped", tables=len(Base.metadata.tables))
 
 

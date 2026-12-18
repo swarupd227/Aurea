@@ -13,7 +13,7 @@ import re
 from datetime import date, timedelta
 
 from app.agents._common import firm_voice, narrate
-from app.llm import redaction
+from app.llm import usage as usage_mod
 from app.llm.service import firm_llm_creds, llm_service
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
 from app.aurea_core import firm_time
@@ -154,10 +154,11 @@ class MeetingCompanionAgent(BaseAgent):
             "Use kind from: retirement, education, property, legacy, other.\n\n"
             f"Transcript:\n{transcript}"
         )
-        res = await llm_service.generate(task="advice", system=system, prompt=prompt,
-                                         mask=await redaction.for_firm(ctx.session, ctx.firm),
-                                         firm_model_config=(ctx.firm.model_config_json or {}),
-                                         creds=creds, max_tokens=700, fallback=lambda: "")
+        # Through the one recorded path (B-602): the firm's routing, cost cap and masker, and a record tied to this run.
+        run = getattr(ctx, "run", None)
+        res = await usage_mod.generate(ctx.session, ctx.firm, use=str(self.key), surface="agent", task="advice",
+                                       system=system, prompt=prompt, max_tokens=700, fallback=lambda: "",
+                                       agent_key=self.key, run_id=getattr(run, "id", None))
         if res.is_fallback or not res.text.strip():
             return None
         try:

@@ -98,6 +98,8 @@ def _serialize_message(
             if m.card_kind and m.card_data else None
         ),
         "suggestions": m.suggestions or [],
+        # Which model calls made this reply (B-602): models and fingerprints, never words. None: not recorded.
+        "model": m.model_stamp,
         "created_at": m.created_at.isoformat(),
     }
 
