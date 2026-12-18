@@ -54,7 +54,7 @@ export function AdviceProofCard({ result }: { result: any }) {
           <Chip title={a.sources_named.join(", ")}>{a.sources_named.length} evidence fields</Chip>
           <Chip>{licence?.name ?? "no licence stamped"}</Chip>
           {result.model_calls == null
-            ? <Chip>model calls not recorded</Chip>
+            ? <Chip tone="text-warn">model calls not recorded</Chip>
             : result.model_calls.calls === 0
               ? <Chip>no model call</Chip>
               : <Chip title={[`instructions ${result.model_calls.prompt_fps.join(", ")}`, result.model_calls.tools_fps.length ? `tool catalogue ${result.model_calls.tools_fps.join(", ")}` : null].filter(Boolean).join("\n")}>
