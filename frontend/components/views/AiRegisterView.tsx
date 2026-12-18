@@ -3,6 +3,7 @@
 import { Card, ErrorState, SkeletonList } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { AiAwaiting, AiChanges, AiMeasures, AiUses } from "@/app/workspace/components/artifacts/AiRegisterCard";
+import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 import { ViewHeader } from "./ViewHeader";
 
 /** The AI register: every AI use the code holds, beside what the firm recorded about it. Read only: a tier, an
@@ -14,7 +15,7 @@ export function AiRegisterView() {
   const box = "overflow-hidden rounded-lg border border-border bg-surface";
   return (
     <div className="view-container" data-testid="ai-register-view">
-      <ViewHeader title="AI register" meta={<span className="chip text-ink-muted">as of {data.as_of}</span>} />
+      <ViewHeader title="AI register" meta={<span className="chip tabular-nums text-ink-muted">as of {reviewDay(String(data.as_of).slice(0, 10))}</span>} />
       <div className="flex flex-col gap-3">
         <div className={`${box} px-3 py-2`}><AiMeasures measures={data.measures} /></div>
         {data.awaiting_acceptance.length > 0 && <div className={box}><AiAwaiting rows={data.awaiting_acceptance} /></div>}
