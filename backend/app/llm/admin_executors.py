@@ -479,11 +479,16 @@ class AdminToolExecutors:
         if tool_key == "set_cmas":
             return pa.prepare_cma(firm, **a)
         if tool_key == "set_model_routing":
+            from app.aurea_core import ai_bar, ai_register
+
             plan = pa.prepare_model_routing(firm, a["task"], a["model"])
             # Held to the evaluations a high-tier use needs, on the card as at Confirm (B-607).
             rests_on = await pa.model_change_rests_on(s, firm, await self._me(), {plan.values["task"]: plan.values["model"]})
             plan.notes = [*plan.notes, ("Evaluations relied on", "; ".join(
                 f"{r['name']} on {r['evaluated_on']} by {r['recorded_by']}" for r in rests_on) or "None: no high-tier use is reached"),
+                # Shown beside the evaluations, on what runs before this change; a bar holds nothing (aurea_core/ai_bar.py).
+                ("Against their bars now", "; ".join(await ai_bar.for_uses(s, firm, [
+                    u.key for u in ai_register.catalogue() if plan.values["task"] in u.tasks])) or None),
                 ("Change log", "Adds an entry with this reason")]
             return plan
         if tool_key == "set_foundation_owner":

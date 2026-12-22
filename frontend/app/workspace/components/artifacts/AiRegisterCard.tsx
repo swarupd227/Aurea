@@ -21,6 +21,71 @@ const pct = (v: number | null | undefined) => (v === null || v === undefined ? "
 const fp = (v: string | null | undefined) => (v ? v.slice(0, 12) : "—");
 const day = (v: string | null | undefined) => (v ? reviewDay(v.slice(0, 10)) : "—");
 
+const BAR: Record<string, [string, string]> = {
+  met: ["Meets bar", "text-ok"], not_met: ["Below bar", "text-crit"], not_assessed: ["Not assessed", "text-warn"],
+};
+const ms = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${v.toLocaleString()} ms`);
+const usd = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `$${v.toFixed(4)}`);
+
+/** A use against its stated bar. With no bar it reads "no bar": nothing is compared with a figure nobody stated. */
+export function BarChip({ use }: { use: any }) {
+  if (!use.against_bar) return <span className="text-ink-muted">—</span>;
+  if (!use.bar) return <span className="chip text-ink-muted" data-testid="ai-use-bar" title="not assessed">no bar</span>;
+  const [label, tone] = BAR[use.against_bar.state] ?? [use.against_bar.state, "text-ink-muted"];
+  return <span className={`chip ${tone}`} data-testid="ai-use-bar">{label}</span>;
+}
+
+/** One use's bar, part by part: what was stated, what was measured over the window, and how the one reads against the other. */
+export function AiBar({ use, bars }: { use: any; bars?: any[] }) {
+  const m = use.measured;
+  if (!m) return null;
+  const parts: any[] = use.against_bar?.parts ?? [];
+  const shown = (p: any) => (p.measured === null || p.measured === undefined ? "not assessed"
+    : p.key === "cost" ? usd(p.measured) : typeof p.measured === "number" ? ms(p.measured) : String(p.measured).replace(/_/g, " "));
+  return (
+    <div className="border-t border-border-soft" data-testid="ai-bar">
+      <div className="flex flex-wrap items-center gap-1.5 px-3 py-2">
+        <span className="mr-auto text-xs text-ink">Good-enough bar</span>
+        <BarChip use={use} />
+        <span className="chip tabular-nums text-ink-muted" data-testid="ai-bar-window">last {m.window_days} days · {m.calls} calls · {m.timed_calls} timed</span>
+        <span className="chip tabular-nums text-ink-muted" data-testid="ai-bar-latency">median {ms(m.p50_ms)} · p95 {ms(m.p95_ms)}</span>
+        <span className="chip tabular-nums text-ink-muted" data-testid="ai-bar-first-token">first token {ms(m.first_token_p50_ms)}</span>
+        <span className={`chip tabular-nums ${m.unpriced_models.length ? "text-warn" : "text-ink-muted"}`} data-testid="ai-bar-cost">
+          {m.unpriced_models.length ? `no price for ${m.unpriced_models.join(", ")}` : `${usd(m.cost_per_call_usd)} a call`}
+        </span>
+        <span className="chip tabular-nums text-ink-muted" data-testid="ai-bar-approval">{m.approval_rate === null ? `${m.decided} decided` : `${Math.round(m.approval_rate * 100)}% approved of ${m.decided}`}</span>
+        <span className="chip tabular-nums text-ink-muted">needs {m.min_calls} calls · {m.min_decided} decided</span>
+      </div>
+      {parts.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs" data-testid="ai-bar-parts">
+            <thead><tr className={head}><th className={th}>Measure</th><th className={th}>Stated</th><th className={th}>Measured</th><th className={th}>Reads</th></tr></thead>
+            <tbody className="divide-y divide-border-soft">
+              {parts.map((p) => (
+                <tr key={p.key} data-testid="ai-bar-part">
+                  <td className={`${td} text-ink`}>{p.label}</td>
+                  <td className={`${td} tabular-nums text-ink-muted`}>{p.bar}</td>
+                  <td className={`${td} tabular-nums text-ink-muted`} title={p.why ?? undefined}>{shown(p)}</td>
+                  <td className={td}><span className={`chip ${(BAR[p.state] ?? ["", "text-ink-muted"])[1]}`} title={p.why ?? undefined}>{(BAR[p.state] ?? [p.state])[0]}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {bars && bars.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 px-3 py-2" data-testid="ai-bar-history">
+          {bars.map((b) => (
+            <span key={b.id} className={`chip tabular-nums ${b.stands ? "text-ink" : "text-ink-muted"}`} title={b.reason}>
+              {b.stands ? "stands" : "replaced"} · {b.stated_by} · {day(b.stated_at)}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function StateChip({ state }: { state: string }) {
   const [label, tone] = STATE[state] ?? [state, "text-ink-muted"];
   return <span className={`chip ${tone}`} data-testid="ai-evaluation-state">{label}</span>;
@@ -41,6 +106,11 @@ export function AiMeasures({ measures }: { measures: any }) {
       </span>
       <span className={`chip tabular-nums ${vi.in_window ? "text-crit" : "text-ink-muted"}`} data-testid="ai-measure-violations">{vi.in_window} violations · {vi.total} ever</span>
       <span className="chip tabular-nums text-ink-muted" data-testid="ai-measure-evidence">calls with fingerprint {evd.calls_with_fingerprint}/{evd.calls} · {pct(evd.calls_share)}</span>
+      {measures.bars && (
+        <span className={`chip tabular-nums ${measures.bars.not_met ? "text-crit" : "text-ink-muted"}`} data-testid="ai-measure-bars">
+          bars {measures.bars.stated}/{measures.bars.uses_calling_a_model} · {measures.bars.met} met · {measures.bars.not_met} below · {measures.bars.not_assessed} not assessed
+        </span>
+      )}
       <span className="chip tabular-nums text-ink-muted" data-testid="ai-measure-proposals">proposals stamped {evd.proposals_stamped}/{evd.proposals} · {pct(evd.proposals_share)}</span>
       <span className="chip text-ink-muted" data-testid="ai-register-certifies">certifies nothing</span>
     </div>
@@ -86,7 +156,7 @@ export function AiUses({ uses, onlyModel = false }: { uses: any[]; onlyModel?: b
         <thead>
           <tr className={head}>
             <th className={th}>Use</th><th className={th}>Kind</th><th className={th}>Model</th><th className={th}>Tier</th><th className={th}>Owner</th>
-            <th className={th}>Evaluation</th><th className={th}>Instructions</th><th className={th}>Tools</th><th className={`${th} text-right`}>Calls</th><th className={th}>Review due</th>
+            <th className={th}>Evaluation</th><th className={th}>Bar</th><th className={th}>Instructions</th><th className={th}>Tools</th><th className={`${th} text-right`}>Calls</th><th className={th}>Review due</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border-soft">
@@ -107,13 +177,14 @@ export function AiUses({ uses, onlyModel = false }: { uses: any[]; onlyModel?: b
               </td>
               <td className={`${td} text-ink-muted`} title={u.owner_title ?? undefined}>{u.owner ?? <span className="chip text-ink-muted">not named</span>}</td>
               <td className={td}>{u.evaluation ? <StateChip state={u.evaluation.state} /> : <span className="text-ink-muted">—</span>}</td>
+              <td className={td}><BarChip use={u} /></td>
               <td className={`${td} whitespace-nowrap font-mono text-ink-muted`} title={u.prompt_basis ?? undefined}>{fp(u.prompt_fp)}</td>
               <td className={`${td} whitespace-nowrap font-mono text-ink-muted`}>{u.tools_fp ? `${fp(u.tools_fp)} · ${u.tools}` : "—"}</td>
               <td className={`${td} text-right tabular-nums text-ink-muted`}>{u.calls}</td>
               <td className={`${td} whitespace-nowrap tabular-nums ${u.review_overdue ? "text-warn" : "text-ink-muted"}`}>{day(u.review_due_on)}</td>
             </tr>
           ))}
-          {rows.length === 0 && <tr><td className={td} colSpan={10}><span className="chip text-ink-muted">no AI use found</span></td></tr>}
+          {rows.length === 0 && <tr><td className={td} colSpan={11}><span className="chip text-ink-muted">no AI use found</span></td></tr>}
         </tbody>
       </table>
     </div>
@@ -185,11 +256,12 @@ export function AiUseDetail({ detail }: { detail: any }) {
           </table>
         </div>
       ) : <div className="px-3 py-2"><span className="chip text-ink-muted" data-testid="ai-evaluations-none">no evaluation on file</span></div>}
+      <AiBar use={u} bars={detail.bars} />
       <AiChanges rows={detail.changes} />
       {detail.recent_calls.length > 0 && (
         <div className="overflow-x-auto border-t border-border-soft">
           <table className="w-full text-xs" data-testid="ai-recent-calls">
-            <thead><tr className={head}><th className={th}>Call</th><th className={th}>Task</th><th className={th}>Model</th><th className={th}>Instructions</th><th className={th}>Tools</th><th className={`${th} text-right`}>Tokens in · out</th><th className={`${th} text-right`}>Masked</th></tr></thead>
+            <thead><tr className={head}><th className={th}>Call</th><th className={th}>Task</th><th className={th}>Model</th><th className={th}>Instructions</th><th className={th}>Tools</th><th className={`${th} text-right`}>Tokens in · out</th><th className={`${th} text-right`}>Whole answer</th><th className={`${th} text-right`}>First token</th><th className={`${th} text-right`}>Masked</th></tr></thead>
             <tbody className="divide-y divide-border-soft">
               {detail.recent_calls.map((c: any) => (
                 <tr key={c.id} data-testid="ai-call-row">
@@ -199,6 +271,8 @@ export function AiUseDetail({ detail }: { detail: any }) {
                   <td className={`${td} font-mono text-ink-muted`}>{fp(c.prompt_fp)}</td>
                   <td className={`${td} font-mono text-ink-muted`}>{fp(c.tools_fp)}</td>
                   <td className={`${td} text-right tabular-nums text-ink-muted`}>{c.input_tokens} · {c.output_tokens}</td>
+                  <td className={`${td} text-right tabular-nums text-ink-muted`} data-testid="ai-call-latency">{c.latency_ms === null || c.latency_ms === undefined ? (c.is_fallback ? "—" : "not recorded") : ms(c.latency_ms)}</td>
+                  <td className={`${td} text-right tabular-nums text-ink-muted`} data-testid="ai-call-first-token">{ms(c.first_token_ms)}</td>
                   <td className={`${td} text-right tabular-nums text-ink-muted`}>{c.masked ?? 0}</td>
                 </tr>
               ))}

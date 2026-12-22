@@ -761,6 +761,7 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     // The AI register, its evaluations and change control (B-606 to B-608).
     case "read_ai_register":
     case "set_ai_use":
+    case "set_ai_use_bar":
     case "record_ai_evaluation":
     case "withdraw_ai_evaluation":
     case "accept_ai_change":

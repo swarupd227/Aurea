@@ -62,6 +62,9 @@ AI_USE_TIER_OWNERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE})
 AI_USE_KEEPERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE, UserRole.ADMIN})
 AI_EVALUATION_RECORDERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE, UserRole.ADMIN})
 AI_CHANGE_ACCEPTERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE})
+# What is good enough for a use (aurea_core/ai_bar.py) is stated by whoever sets its tier: both are a judgement of the use,
+# and the administrator who runs the models does not mark their own work.
+AI_BAR_OWNERS: frozenset[UserRole] = AI_USE_TIER_OWNERS
 # The tiers at which a missing or failed evaluation holds a change (owner decision 7 on L200-8: high-tier uses).
 AI_TIERS_HELD: frozenset[str] = frozenset({"high"})
 

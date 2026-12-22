@@ -44,7 +44,8 @@ NOT_COVERED = (
     "through another module is seen once it has happened.",
     "An agent's instructions are fingerprinted as its module's source, so any change to that file reads as a change.",
     "Speech typed by the browser's dictation and an outside agent's own model are not Astra's calls and are not on record.",
-    "Calls made before the record began carry no fingerprint.",
+    "Calls made before the record began carry no fingerprint, and those before latency was recorded carry no time.",
+    "A bar is what a person stated; the two floors under a measured figure (calls, decided proposals) are the product's own.",
 )
 _CALLS = re.compile(r"\b(?:narrate|written|_generate|usage_mod\.generate|llm_usage\.generate)\(")
 _TASK = re.compile(r"""task\s*=\s*["'](\w+)["']""")
@@ -198,7 +199,7 @@ def _share(part: int, whole: int) -> float | None:
 async def register(session: AsyncSession, firm: Firm, *, use: str | None = None) -> dict:
     """The register: every use in the catalogue with what the firm recorded beside it, and the four measures. With
     `use`, that use's own evaluations, changes and recent calls as well. Reading writes nothing."""
-    from app.aurea_core import ai_changes, ai_evaluation, firm_time
+    from app.aurea_core import ai_bar, ai_changes, ai_evaluation, firm_time
 
     cat = catalogue()
     rows = await recorded(session, firm.id)
@@ -206,6 +207,7 @@ async def register(session: AsyncSession, firm: Firm, *, use: str | None = None)
     by_use, totals = await _call_figures(session, firm.id)
     evaluations = await ai_evaluation.standing_all(session, firm)
     awaiting = await ai_changes.awaiting(session, firm)
+    bars = await ai_bar.readings(session, firm, evaluations)
     awaiting_by_use: dict[str, list[dict]] = {}
     for a in awaiting:
         awaiting_by_use.setdefault(a["use_key"], []).append(a)
@@ -231,6 +233,8 @@ async def register(session: AsyncSession, firm: Firm, *, use: str | None = None)
             "review_due_on": firm_time.today(firm, due).isoformat() if due else None,
             "review_overdue": bool(due and now > due),
             "evaluation": ev, "held": bool(tier in decision_rights.AI_TIERS_HELD and calls_model),
+            # What a person said is good enough, what was measured, and the one against the other (aurea_core/ai_bar.py).
+            **(bars[u.key] if calls_model else {"bar": None, "measured": None, "against_bar": None}),
             "awaiting_acceptance": [a["kind"] for a in awaiting_by_use.get(u.key, [])],
             **{k: v for k, v in (by_use.get(u.key) or {"calls": 0, "last_call_at": None, "fallback_calls": 0}).items()
                if k in ("calls", "last_call_at", "fallback_calls")},
@@ -270,6 +274,11 @@ async def register(session: AsyncSession, firm: Firm, *, use: str | None = None)
                 "held_uses": len(held), "held_without_a_pass": sum(1 for u in held if not (u["evaluation"] and u["evaluation"]["state"] == "pass")),
             },
             "violations": {"total": sum(n for _, n in violations), "in_window": recent, "by_type": {t: n for t, n in violations}},
+            # A use with no bar is not assessed against one, and is counted as that, never as meeting it.
+            "bars": {"uses_calling_a_model": len(model_uses), "stated": sum(1 for u in model_uses if u["bar"]),
+                     **{state: sum(1 for u in model_uses if u["bar"] and u["against_bar"]["state"] == state)
+                        for state in ("met", "not_met", "not_assessed")},
+                     "window_days": ai_bar.WINDOW_DAYS, "min_calls": ai_bar.MIN_CALLS, "min_decided": ai_bar.MIN_DECIDED},
             "evidence": {
                 "calls": totals["calls"], "calls_with_fingerprint": totals["calls_with_fingerprint"],
                 "calls_share": _share(totals["calls_with_fingerprint"], totals["calls"]),
@@ -279,7 +288,7 @@ async def register(session: AsyncSession, firm: Firm, *, use: str | None = None)
         },
         "uses": uses,
         "awaiting_acceptance": awaiting,
-        "who": {"reads": "compliance and an administrator", "sets_a_tier": "compliance", "records_an_evaluation": "compliance or an administrator",
+        "who": {"reads": "compliance and an administrator", "sets_a_tier": "compliance", "states_a_bar": "compliance", "records_an_evaluation": "compliance or an administrator",
                 "accepts_a_change": "compliance", "changes_a_model": "an administrator"},
         "certifies": CERTIFIES, "not_covered": list(NOT_COVERED),
     }
@@ -291,6 +300,7 @@ async def register(session: AsyncSession, firm: Firm, *, use: str | None = None)
             "use": next(x for x in uses if x["key"] == u.key),
             "families": ai_evaluation.families_for(u),
             "evaluations": await ai_evaluation.history(session, firm, u.key),
+            "bars": await ai_bar.history(session, firm, u.key),
             "changes": await ai_changes.log(session, firm, use_key=u.key),
             "recent_calls": await recent_calls(session, firm, u.key),
         }
@@ -306,7 +316,10 @@ async def recent_calls(session: AsyncSession, firm: Firm, use_key: str, limit: i
     return [{"id": str(r.id), "at": r.created_at.isoformat() if r.created_at else None,
              "task": r.task, "model": r.model, "provider": r.provider, "is_fallback": bool(r.is_fallback),
              "stop_reason": r.stop_reason, "input_tokens": r.input_tokens, "output_tokens": r.output_tokens,
-             "masked": r.redacted_count, "prompt_fp": r.prompt_fp, "tools_fp": r.tools_fp, "request_fp": r.request_fp,
+             "masked": r.redacted_count,
+             # Milliseconds, or None: a call from before latency was recorded, one no model answered, one not streamed.
+             "latency_ms": r.latency_ms, "first_token_ms": r.first_token_ms, "streamed": r.surface == "conversation",
+             "prompt_fp": r.prompt_fp, "tools_fp": r.tools_fp, "request_fp": r.request_fp,
              "on_a_reply": r.message_id is not None, "in_a_run": r.run_id is not None} for r in rows]
 
 

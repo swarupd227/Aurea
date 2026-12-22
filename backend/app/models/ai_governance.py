@@ -15,7 +15,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, Uuid
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -103,6 +103,29 @@ class AIEvaluation(Base, Withdrawable):
     recorded_by_name: Mapped[str] = mapped_column(String(200))
     # The instant it was recorded, to the microsecond: of two evaluations dated the same day the later recorded stands.
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+BAR_QUALITY_MEASURES = ("approval_rate", "evaluation")
+
+
+class AIUseBar(Base):
+    """What a person said is good enough for one AI use (B-606, aurea_core/ai_bar.py): a quality measure, latency and cost
+    a call, with their reason. Added and never edited: a new bar is a new row and the latest stands. A part left empty
+    was not stated, and nothing here is ever a default."""
+
+    __tablename__ = "ai_use_bar"
+
+    firm_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("firm.id", ondelete="CASCADE"), index=True)
+    use_key: Mapped[str] = mapped_column(String(64), index=True)
+    quality_measure: Mapped[str | None] = mapped_column(String(16), nullable=True)     # approval_rate | evaluation
+    min_approval_rate: Mapped[float | None] = mapped_column(Float, nullable=True)      # 0..1, with approval_rate
+    max_p50_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_p95_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_cost_usd: Mapped[float | None] = mapped_column(Float, nullable=True)           # a model call
+    reason: Mapped[str] = mapped_column(Text)
+    stated_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    stated_by_name: Mapped[str] = mapped_column(String(200))
+    stated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class EntitlementViolation(Base):
