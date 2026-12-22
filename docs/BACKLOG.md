@@ -238,6 +238,7 @@ From `L200-8_gap_analysis.md` (64 requirements: 6 built, 40 partial, 18 missing;
 | B-615 | Export of client master, transactions and SIP registry | Queued (batch 4) | S |
 | B-616 | Transaction correction and replay | Deferred until a design partner or a feed. The document's demonstration test is not met | L |
 | B-617 | CAS as monthly referee | Deferred until a partner gives CAS samples | S to M |
+| B-624 | Current model ids and a sourced price table | Queued, after B-608 and B-607 (AI Engineering, ch. 1). `core/config.py` defaults to claude-opus-4-8 and haiku-4-5; `llm/usage.PRICES` covers only those and prices an unknown model at a made-up 5/15. Each price carries its source and as-of date, and an unpriced model reads "not priced", never a guess. Moving to current models goes through B-608 change control and B-607 evaluation, never a quiet config edit. Latency per call and each use's stated bar went to B-602 and B-606 | S |
 | B-618 | Registrar and depository adapters | Not proposed: no real sample files or terms | L |
 | B-619 | Evidence files with fingerprints | Deferred until hosting and encryption are settled | M |
 | B-620 | History import and parallel-run parity report | Deferred until there is a client to migrate | L |
