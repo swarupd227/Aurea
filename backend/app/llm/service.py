@@ -9,6 +9,8 @@ Responsibilities:
     deterministic, clearly-labelled fallback so regulated workflows still produce an artefact."""
 from __future__ import annotations
 
+import time
+
 from typing import Any, AsyncGenerator, Callable
 
 from app.core.config import settings
@@ -99,6 +101,7 @@ class LLMService:
         # Cost cap reached → don't call a live model; fall through to the deterministic path.
         providers = () if force_fallback else (
             (self.primary,) if not allow_fallback else (self.primary, self.secondary))
+        began = time.perf_counter()      # the caller's wait for the whole answer, a provider that failed first included
         for provider_name in providers:
             key = keys["anthropic"] if provider_name == "anthropic" else keys["openai"]
             if not key:
@@ -113,6 +116,7 @@ class LLMService:
                 result.text = mask.restore(result.text)
                 result.redacted_count = mask.count
                 result.prompt_fp, result.request_fp = prompt_fp, request_fp
+                result.latency_ms = _ms(began)
                 return result
             except Exception as exc:  # pragma: no cover - network dependent
                 log.warning("llm_provider_failed", provider=provider_name, error=str(exc))
@@ -161,7 +165,7 @@ class LLMService:
             yield {"type": "text", "text": COST_CAP_REACHED if force_fallback else _generic_fallback(system, "")}
             yield {"type": "done", "tool_uses": [], "content_blocks": [], "stop_reason": "cost_cap" if force_fallback else "fallback",
                    "model": "deterministic-fallback", "provider": "none", "is_fallback": True, "usage": {},
-                   "redacted_count": 0, "request_fp": None, **ran_on}
+                   "redacted_count": 0, "request_fp": None, "latency_ms": None, "first_token_ms": None, **ran_on}
             return
 
         system, messages = mask.system(system), mask.mask_messages(messages)
@@ -171,12 +175,17 @@ class LLMService:
                   "request_fp": fingerprint.request(system, messages, tools)}
         restorer = StreamRestorer(mask)
         provider = get_provider("anthropic")
+        # Timed from the request leaving (B-602): to the first words the model streamed, and to the whole answer. A round
+        # that streamed no words (it only asked for tools) has no first-token time.
+        began, first_token_ms = time.perf_counter(), None
         try:
             async for event in provider.stream(
                 system=system, messages=messages, model=model, api_key=key,
                 tools=tools, max_tokens=max_tokens, temperature=temperature,
             ):
                 if event["type"] == "text":
+                    if first_token_ms is None:
+                        first_token_ms = _ms(began)
                     text = restorer.feed(event["text"])
                     if text:
                         yield {"type": "text", "text": text}
@@ -186,17 +195,21 @@ class LLMService:
                     yield {"type": "text", "text": rest}
                 yield {**event, "tool_uses": [{**t, "input": mask.restore_value(t["input"])} for t in event["tool_uses"]],
                        "content_blocks": mask.restore_blocks(event["content_blocks"]),
-                       "redacted_count": mask.count, **ran_on}
+                       "redacted_count": mask.count, "latency_ms": _ms(began), "first_token_ms": first_token_ms, **ran_on}
         except Exception as exc:  # pragma: no cover - network dependent
             log.warning("llm_stream_failed", error=str(exc))
             yield {"type": "text", "text": f"I hit an error talking to the model ({exc}). Please try again."}
             yield {"type": "done", "tool_uses": [], "content_blocks": [], "stop_reason": "error", "usage": {},
-                   "redacted_count": mask.count, **ran_on}
+                   "redacted_count": mask.count, "latency_ms": None, "first_token_ms": first_token_ms, **ran_on}
 
 
 # Said in place of a reply when the firm's monthly model cost cap is reached (core/foundation.py, rulebook.SETTINGS).
 COST_CAP_REACHED = ("The firm's monthly model cost cap has been reached, so I can't answer in words until an administrator "
                     "raises it. Nothing was read or changed.")
+
+
+def _ms(began: float) -> int:
+    return int(round((time.perf_counter() - began) * 1000))
 
 
 def _generic_fallback(system: str, prompt: str) -> str:

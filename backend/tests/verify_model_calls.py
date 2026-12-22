@@ -49,6 +49,7 @@ def check(label: str, got, want) -> None:
 
 # ---- a fake provider client ------------------------------------------------------------------------------------
 SENT: list[dict] = []
+WAIT = {"first": 0.0, "rest": 0.0}      # how long the faked model takes to its first words, and from there to the end
 REPLIES: list = []
 
 
@@ -66,10 +67,12 @@ class _Stream:
     def text_stream(self):
         async def gen():
             if self.text:
+                await asyncio.sleep(WAIT["first"])
                 yield self.text
         return gen()
 
     async def get_final_message(self):
+        await asyncio.sleep(WAIT["rest"])
         return SimpleNamespace(content=[SimpleNamespace(**b) for b in self.blocks], stop_reason="end_turn",
                                usage=SimpleNamespace(input_tokens=1000, output_tokens=200))
 
@@ -81,6 +84,7 @@ class _Messages:
 
     async def create(self, **kwargs):
         SENT.append(json.loads(json.dumps(kwargs, default=str)))
+        await asyncio.sleep(WAIT["rest"])
         _, blocks = REPLIES.pop(0) if REPLIES else say("Noted.")
         return SimpleNamespace(content=[SimpleNamespace(**b) for b in blocks], stop_reason="end_turn",
                                usage=SimpleNamespace(input_tokens=400, output_tokens=100))
@@ -278,6 +282,39 @@ async def main() -> int:
         check("it still answers", out["ok"], True)
         check("and is on record as its own use", [(r.surface, r.user_id) for r in await calls(agent="llm_test")],
               [("admin_test", admin.id)])
+
+        print("\n=== How long each call took ===")
+        every = await calls()
+        check("every call a model answered carries the time to its whole answer",
+              [r.agent for r in every if not r.is_fallback and not isinstance(r.latency_ms, int)], [])
+        check("a call no model answered has no time, not a nought", (capped.latency_ms, capped.first_token_ms), (None, None))
+        check("a call that was not streamed has no first-token time",
+              {r.first_token_ms for r in every if r.surface != "conversation"}, {None})
+        first_round, second_round = (await calls(thread_id=t.id))[:2]
+        check("a streamed round that only asked for a tool streamed no words, so it has none either", first_round.first_token_ms, None)
+        check("  but its whole answer is timed", isinstance(first_round.latency_ms, int), True)
+        check("a streamed round with words has both", isinstance(second_round.first_token_ms, int), True)
+        WAIT.update(first=0.08, rest=0.12)
+        t5 = await thread(adviser)
+        REPLIES[:] = [say("Here it is.")]
+        await turn(t5, "Say something.", adviser)
+        timed = (await calls(thread_id=t5.id))[0]
+        check("the first token is timed from the request leaving", 60 <= timed.first_token_ms < 2000, True)
+        check("the whole answer takes at least as long, and is measured", timed.first_token_ms + 90 <= timed.latency_ms < 4000, True)
+        REPLIES[:] = [say("connected")]
+        await admin_api.test_llm(user=admin, firm=firm, db=s)
+        plain = (await calls(agent="llm_test"))[-1]
+        check("a call that is not streamed is timed to its answer alone", (90 <= plain.latency_ms < 4000, plain.first_token_ms), (True, None))
+        WAIT.update(first=0.0, rest=0.0)
+        old = LlmUsage(firm_id=firm.id, agent="persona", task="classify", model="claude-haiku-4-5", provider="anthropic")
+        s.add(old)
+        await s.commit()
+        SENT.append({})      # the row above stands for a call from before latency was recorded
+        check("a call from before reads as not recorded: empty", (old.latency_ms, old.first_token_ms), (None, None))
+        from app.aurea_core import ai_register
+        shown = {c["id"]: c for c in await ai_register.recent_calls(s, firm, "llm_test")}[str(plain.id)]
+        check("the register shows a call's times as its record holds them", (shown["latency_ms"], shown["first_token_ms"]),
+              (plain.latency_ms, None))
 
         print("\n=== No caller can skip the record ===")
         callers = sorted(str(p.relative_to(APP)).replace("\\", "/") for p in APP.rglob("*.py")
