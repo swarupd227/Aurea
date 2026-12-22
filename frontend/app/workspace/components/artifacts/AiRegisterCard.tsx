@@ -2,6 +2,7 @@
  * evaluation stands on what it runs on now, and what is awaiting acceptance. Figures, tables and chips only. */
 
 import { useViewNav } from "@/components/views/ViewNav";
+import { money } from "@/lib/format";
 import { reviewDay } from "./ReviewsCard";
 
 const th = "px-3 py-1.5 font-medium";
@@ -25,12 +26,12 @@ const BAR: Record<string, [string, string]> = {
   met: ["Meets bar", "text-ok"], not_met: ["Below bar", "text-crit"], not_assessed: ["Not assessed", "text-warn"],
 };
 const ms = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `${v.toLocaleString()} ms`);
-const usd = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `$${v.toFixed(4)}`);
+const usd = (v: number | null | undefined) => (v === null || v === undefined ? "—" : money(v, "USD", 4));
 
 /** A use against its stated bar. With no bar it reads "no bar": nothing is compared with a figure nobody stated. */
 export function BarChip({ use }: { use: any }) {
   if (!use.against_bar) return <span className="text-ink-muted">—</span>;
-  if (!use.bar) return <span className="chip text-ink-muted" data-testid="ai-use-bar" title="not assessed">no bar</span>;
+  if (!use.bar) return <span className="chip text-ink-muted" data-testid="ai-use-bar">no bar stated</span>;
   const [label, tone] = BAR[use.against_bar.state] ?? [use.against_bar.state, "text-ink-muted"];
   return <span className={`chip ${tone}`} data-testid="ai-use-bar">{label}</span>;
 }
@@ -54,7 +55,7 @@ export function AiBar({ use, bars }: { use: any; bars?: any[] }) {
           {m.unpriced_models.length ? `no price for ${m.unpriced_models.join(", ")}` : `${usd(m.cost_per_call_usd)} a call`}
         </span>
         <span className="chip tabular-nums text-ink-muted" data-testid="ai-bar-approval">{m.approval_rate === null ? `${m.decided} decided` : `${Math.round(m.approval_rate * 100)}% approved of ${m.decided}`}</span>
-        <span className="chip tabular-nums text-ink-muted">needs {m.min_calls} calls · {m.min_decided} decided</span>
+        <span className="chip tabular-nums text-ink-muted">needs at least {m.min_calls} calls · {m.min_decided} decided</span>
       </div>
       {parts.length > 0 && (
         <div className="overflow-x-auto">
@@ -64,9 +65,12 @@ export function AiBar({ use, bars }: { use: any; bars?: any[] }) {
               {parts.map((p) => (
                 <tr key={p.key} data-testid="ai-bar-part">
                   <td className={`${td} text-ink`}>{p.label}</td>
-                  <td className={`${td} tabular-nums text-ink-muted`}>{p.bar}</td>
-                  <td className={`${td} tabular-nums text-ink-muted`} title={p.why ?? undefined}>{shown(p)}</td>
-                  <td className={td}><span className={`chip ${(BAR[p.state] ?? ["", "text-ink-muted"])[1]}`} title={p.why ?? undefined}>{(BAR[p.state] ?? [p.state])[0]}</span></td>
+                  <td className={`${td} min-w-[9rem] text-ink-muted`}>{p.bar}</td>
+                  <td className={`${td} tabular-nums text-ink-muted`}>{shown(p)}</td>
+                  <td className={td}>
+                    <span className={`chip ${(BAR[p.state] ?? ["", "text-ink-muted"])[1]}`}>{(BAR[p.state] ?? [p.state])[0]}</span>
+                    {p.why && <span className="ml-1.5 text-ink-muted">{p.why}</span>}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -74,13 +78,16 @@ export function AiBar({ use, bars }: { use: any; bars?: any[] }) {
         </div>
       )}
       {bars && bars.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 px-3 py-2" data-testid="ai-bar-history">
+        <ul className="divide-y divide-border-soft border-t border-border-soft" data-testid="ai-bar-history">
           {bars.map((b) => (
-            <span key={b.id} className={`chip tabular-nums ${b.stands ? "text-ink" : "text-ink-muted"}`} title={b.reason}>
-              {b.stands ? "stands" : "replaced"} · {b.stated_by} · {day(b.stated_at)}
-            </span>
+            <li key={b.id} className="flex flex-wrap items-center gap-1.5 px-3 py-1.5">
+              <span className={`chip tabular-nums ${b.stands ? "text-ink" : "text-ink-muted"}`}>
+                {b.stands ? "stands" : "replaced"} · {b.stated_by} · {day(b.stated_at)}
+              </span>
+              {b.reason && <span className="min-w-0 text-xs text-ink-muted">{b.reason}</span>}
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );
@@ -271,8 +278,8 @@ export function AiUseDetail({ detail }: { detail: any }) {
                   <td className={`${td} font-mono text-ink-muted`}>{fp(c.prompt_fp)}</td>
                   <td className={`${td} font-mono text-ink-muted`}>{fp(c.tools_fp)}</td>
                   <td className={`${td} text-right tabular-nums text-ink-muted`}>{c.input_tokens} · {c.output_tokens}</td>
-                  <td className={`${td} text-right tabular-nums text-ink-muted`} data-testid="ai-call-latency">{c.latency_ms === null || c.latency_ms === undefined ? (c.is_fallback ? "—" : "not recorded") : ms(c.latency_ms)}</td>
-                  <td className={`${td} text-right tabular-nums text-ink-muted`} data-testid="ai-call-first-token">{ms(c.first_token_ms)}</td>
+                  <td className={`${td} whitespace-nowrap text-right tabular-nums text-ink-muted`} data-testid="ai-call-latency">{c.latency_ms === null || c.latency_ms === undefined ? (c.is_fallback ? "—" : "not recorded") : ms(c.latency_ms)}</td>
+                  <td className={`${td} whitespace-nowrap text-right tabular-nums text-ink-muted`} data-testid="ai-call-first-token">{ms(c.first_token_ms)}</td>
                   <td className={`${td} text-right tabular-nums text-ink-muted`}>{c.masked ?? 0}</td>
                 </tr>
               ))}
