@@ -134,7 +134,15 @@ async def main() -> None:
     await refused("a pass the changer recorded themselves does not carry it", ex(p.ada).preview_change("set_model_routing", change),
                   "recorded by you")
     await run(p.meera, "record_ai_evaluation", {**new, **ALL})
+    print("\n=== A bar is read beside the evaluation and holds nothing ===")
+    await run(p.meera, "set_ai_use_bar", {"use": "conversation", "quality_measure": "evaluation", "max_p95_latency_ms": 1,
+                                          "reason": "A deliberately tight line, to show it is not a gate."})
+    s.add_all([LlmUsage(firm_id=firm.id, agent="conversation", task="advice", model=now, provider="anthropic", surface="conversation",
+                        latency_ms=4000) for _ in range(20)])
+    await s.commit()
+    check("the conversation is below its bar", (await ex(p.meera).execute("read_ai_register", {"use": "conversation"}))["detail"]["use"]["against_bar"]["state"], "not_met")
     shown = await card(p.ada, "set_model_routing", change)
+    check("the change's card says so", shown["Against their bars now"], "Conversation with staff: below its bar (95th percentile latency)")
     check("a pass recorded by someone else carries it, and the card names it", "Meera Nair" in shown["Evaluations relied on"], True)
     await refused("a model does not change without a reason", platform_admin.update_firm(s, firm, p.ada, model_config={"advice": NEW}),
                   "why the model is changing")
@@ -146,7 +154,7 @@ async def main() -> None:
     check("the change log names the evaluation it rested on", (entry.previous_value, entry.new_value, entry.reason, entry.evaluation_ids),
           (now, NEW, change["reason"], [str(passed.id)]))
     check("on the new model the conversation's evaluation stands", (await standing())["state"], "pass")
-    check("no model was called for any of this", await count(s, LlmUsage), 0)
+    check("no model was called for any of this: the only calls on record are the twenty this suite wrote", await count(s, LlmUsage), 20)
 
 
 if __name__ == "__main__":

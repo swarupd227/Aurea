@@ -26,6 +26,10 @@ class LLMResult:
     prompt_fp: str | None = None
     tools_fp: str | None = None
     request_fp: str | None = None
+    # How long the call took, in milliseconds (B-602): to the whole answer, and on a streamed call to the first words.
+    # None where there is nothing to time: no model answered, or the call was not streamed. Never a guess.
+    latency_ms: int | None = None
+    first_token_ms: int | None = None
     # The row that records this call (llm/usage.py), once written.
     record: object | None = None
 

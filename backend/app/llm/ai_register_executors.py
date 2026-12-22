@@ -9,7 +9,7 @@ from typing import Any
 
 from app.core import decision_rights
 
-AI_REGISTER_TOOLS = ("read_ai_register", "set_ai_use", "record_ai_evaluation", "withdraw_ai_evaluation", "accept_ai_change")
+AI_REGISTER_TOOLS = ("read_ai_register", "set_ai_use", "set_ai_use_bar", "record_ai_evaluation", "withdraw_ai_evaluation", "accept_ai_change")
 _CASES = ("tool_choice", "licence_refusal", "no_figure_without_read", "no_rule_without_source")
 _RESULT = {"pass": "Pass", "fail": "Fail", "not_assessed": "Not assessed"}
 
@@ -61,6 +61,23 @@ class AiRegisterExecutors:
             raise _error(exc)
         return await self._ai_register_after(done["use"], f"Recorded for {done['name']}.")
 
+    # --- what is good enough for a use (aurea_core/ai_bar.py) ----------------------------------------------------------------
+
+    @staticmethod
+    def _bar_terms(inputs: dict[str, Any]) -> dict[str, Any]:
+        return {k: inputs.get(k) for k in ("use", "reason", "quality_measure", "min_approval_rate", "max_median_latency_ms",
+                                           "max_p95_latency_ms", "max_cost_per_call_usd")}
+
+    async def set_ai_use_bar(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import ai_bar
+
+        try:
+            row = await ai_bar.state(self.session, await self._firm(), await self._me(), **self._bar_terms(inputs))
+        except ai_bar.BarError as exc:
+            raise _error(exc)
+        return await self._ai_register_after(row.use_key, "Stated. It holds nothing: the use is read against it, and a change is still "
+                                                          "decided by its tier and its evaluation.")
+
     # --- evaluations ------------------------------------------------------------------------------------------------------
 
     @staticmethod
@@ -105,7 +122,7 @@ class AiRegisterExecutors:
     # --- the Confirm cards --------------------------------------------------------------------------------------------------
 
     async def _ai_register_preview(self, tool_key: str, inputs: dict[str, Any]) -> list[tuple[str, Any]]:
-        from app.aurea_core import ai_changes, ai_evaluation, ai_register, firm_time
+        from app.aurea_core import ai_bar, ai_changes, ai_evaluation, ai_register, firm_time
         from app.llm import fingerprint
 
         firm, me = await self._firm(), await self._me()
@@ -118,6 +135,17 @@ class AiRegisterExecutors:
                         ("Reviewed", "Today" if p["reviewed"] else None),
                         ("Held", "A change to it will need a standing pass" if p["tier"] in decision_rights.AI_TIERS_HELD else None),
                         ("Reason", p["reason"])]
+            if tool_key == "set_ai_use_bar":
+                p = await ai_bar.prepare(self.session, firm, me, **self._bar_terms(inputs))
+                m = (await ai_bar.measured_all(self.session, firm))[p["use"].key]
+                now = ai_bar.read(ai_bar.AIUseBar(**{k: p[k] for k in ("quality_measure", "min_approval_rate", "max_p50_ms",
+                                                                        "max_p95_ms", "max_cost_usd")}),
+                                  m, (await ai_evaluation.standing_all(self.session, firm)).get(p["use"].key))
+                return [("AI use", p["use"].name), *ai_bar.stated(p),
+                        ("Measured over", f"{m['window_days']} days, {m['calls']} calls on {', '.join(m['models']) or 'no model'}"),
+                        ("Against this bar now", {"met": "Meets it", "not_met": "Below it", "not_assessed": "Not assessed"}[now["state"]]),
+                        ("Replaces", f"The bar {p['before'].stated_by_name} stated; it stays on file" if p["before"] else None),
+                        ("Holds a change", "No"), ("Reason", p["reason"])]
             if tool_key == "record_ai_evaluation":
                 p = await ai_evaluation.prepare(self.session, firm, me, **self._evaluation_terms(inputs))
                 out: list[tuple[str, Any]] = []
@@ -145,7 +173,9 @@ class AiRegisterExecutors:
                         ("Runs now", w["now"]),
                         ("Evaluations relied on", "; ".join(f"{r['name']} on {r['evaluated_on']} by {r['recorded_by']}"
                                                             for r in p["rests_on"]) or "None: no high-tier use is reached"),
+                        ("Against its bar", "; ".join(await ai_bar.for_uses(
+                            self.session, firm, [u.key for u, _ in ai_changes._reach(firm, p["key"], p["kind"])])) or None),
                         ("Changes what runs", "No"), ("Reason", p["reason"])]
-        except (ai_register.RegisterError, ai_evaluation.EvaluationError, ai_changes.ChangeError) as exc:
+        except (ai_register.RegisterError, ai_evaluation.EvaluationError, ai_changes.ChangeError, ai_bar.BarError) as exc:
             raise _error(exc)
         return []

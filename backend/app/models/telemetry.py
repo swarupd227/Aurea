@@ -36,3 +36,7 @@ class LlmUsage(Base):
     message_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None, index=True)
     run_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None, index=True)
     user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
+    # Milliseconds (B-602): to the whole answer, and on a streamed call to the first words. Empty where there is nothing to
+    # time (no model answered, the call was not streamed, the round streamed no words) and on every row before: not recorded.
+    latency_ms: Mapped[int | None] = mapped_column(Integer, default=None)
+    first_token_ms: Mapped[int | None] = mapped_column(Integer, default=None)

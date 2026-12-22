@@ -15,6 +15,10 @@ from app.api import ai_governance as routes
 from app.atlas.registry import all_agents
 from app.aurea_core import ai_register
 from app.core.db import utcnow
+from app.llm.service import TASK_DEFAULTS
+from app.models.ai_governance import AIUseBar
+from app.models.enums import AgentRunStatus, RecommendationStatus
+from app.models.governance import AgentRun, Recommendation
 from app.core.tools import OPEN_VIEWS, TOOLS, ToolChangeState, anthropic_tools_for_role
 from app.llm import fingerprint, gateway
 from app.models.ai_governance import AIChangeLogEntry, AIEvaluation, AIUseCase, EntitlementViolation
@@ -163,6 +167,121 @@ async def main() -> None:
     check("its case families are the two for a use with no tools", [x["key"] for x in reg["detail"]["families"]],
           ["no_figure_without_read", "no_rule_without_source"])
     check("the conversation's are all four", len((await ex(p.meera).execute("read_ai_register", {"use": "conversation"}))["detail"]["families"]), 4)
+
+    print("\n=== A good-enough bar is what a person stated, never a default ===")
+    haiku = TASK_DEFAULTS["classify"]
+
+    async def persona():
+        return (await ex(p.meera).execute("read_ai_register", {"use": "persona"}))["detail"]
+
+    check("the tool pauses for a Confirm card and is compliance's alone",
+          (TOOLS["set_ai_use_bar"].change_state, TOOLS["set_ai_use_bar"].roles_required), (ToolChangeState.PAUSE_FOR_CONFIRMATION, {R.COMPLIANCE}))
+    d = await persona()
+    check("with no bar stated the use is not assessed against one", (d["use"]["bar"], d["use"]["against_bar"]["state"], d["use"]["against_bar"]["why"]),
+          (None, "not_assessed", "no bar stated"))
+    check("  and no firm-wide count calls it met", (reg["measures"]["bars"]["stated"], reg["measures"]["bars"]["met"]), (0, 0))
+    check("one call is too few to measure", (d["use"]["measured"]["calls"], d["use"]["measured"]["p50_ms"], d["use"]["measured"]["cost_per_call_usd"]),
+          (1, None, None))
+    check("a use that calls no model has no bar to read", by["retirement_engine"]["against_bar"], None)
+    bar = {"use": "persona", "quality_measure": "evaluation", "max_median_latency_ms": 1000, "max_p95_latency_ms": 3000,
+           "max_cost_per_call_usd": 0.01, "reason": "Talking points are read before a meeting, not during one."}
+    await refused("an administrator states none", ex(p.ada).preview_change("set_ai_use_bar", bar), "compliance's to state")
+    await refused("  nor at Confirm", ex(p.ada).execute("set_ai_use_bar", bar), "compliance's to state")
+    await refused("an adviser states none", ex(p.sunita).preview_change("set_ai_use_bar", bar), "compliance's to state")
+    await refused("no reason, no bar", ex(p.meera).preview_change("set_ai_use_bar", {**bar, "reason": " "}), "reason")
+    await refused("a bar states something", ex(p.meera).preview_change("set_ai_use_bar", {"use": "persona", "reason": "x"}), "at least one", "None is assumed")
+    await refused("a figure is more than nought", ex(p.meera).preview_change("set_ai_use_bar", {**bar, "max_cost_per_call_usd": 0}), "more than nought")
+    await refused("the 95th percentile is not under the median", ex(p.meera).preview_change("set_ai_use_bar", {**bar, "max_p95_latency_ms": 500}), "under the median")
+    await refused("an approval rate needs its figure", ex(p.meera).preview_change(
+        "set_ai_use_bar", {"use": "drift_rebalancing", "quality_measure": "approval_rate", "reason": "x"}), "none is assumed")
+    await refused("the conversation raises no proposals to approve", ex(p.meera).preview_change(
+        "set_ai_use_bar", {"use": "conversation", "quality_measure": "approval_rate", "min_approval_rate": 80, "reason": "x"}), "no proposals")
+    await refused("a planning engine has no call to hold to a bar", ex(p.meera).preview_change(
+        "set_ai_use_bar", {"use": "retirement_engine", "max_p95_latency_ms": 100, "reason": "x"}), "calls no language model")
+    check("no refusal or card wrote a bar", await count(s, AIUseBar), 0)
+    shown = await card(p.meera, "set_ai_use_bar", bar)
+    check("the card names each part as stated", (shown["Quality"], shown["Median latency"], shown["95th percentile latency"], shown["Cost a model call"]),
+          ("A standing evaluation that passed", "At most 1000 ms", "At most 3000 ms", "At most $0.01"))
+    check("  the window and the calls it is measured over", shown["Measured over"], f"90 days, 1 calls on {haiku}")
+    check("  that it reads not assessed now, and holds no change", (shown["Against this bar now"], shown["Holds a change"]), ("Not assessed", "No"))
+    out = await run(p.meera, "set_ai_use_bar", bar)
+    first = (await s.execute(select(AIUseBar))).scalars().one()
+    check("the bar is on file with who stated it and why", (first.use_key, first.max_p50_ms, first.stated_by, first.reason),
+          ("persona", 1000, p.meera.id, bar["reason"]))
+    event = (await s.execute(select(AuditEvent).where(AuditEvent.event_type == "ai.bar_stated"))).scalars().one()
+    check("  and on the audit log", (event.actor_id, event.detail["reason"], event.detail["bar"]["max_p95_ms"]), (p.meera.id, bar["reason"], 3000))
+    check("too few calls: every part is not assessed, none is met", {x["state"] for x in out["detail"]["use"]["against_bar"]["parts"]}, {"not_assessed"})
+
+    print("\n=== Measured from the calls on record ===")
+    for i in range(1, 26):
+        s.add(LlmUsage(firm_id=firm.id, agent="persona", task="classify", model=haiku, provider="anthropic", surface="persona",
+                       input_tokens=1000, output_tokens=200, est_cost=99.0, latency_ms=100 * i))
+    s.add(LlmUsage(firm_id=firm.id, agent="persona", task="classify", model=haiku, provider="anthropic", input_tokens=1000, output_tokens=200))
+    s.add(LlmUsage(firm_id=firm.id, agent="persona", task="classify", model="deterministic-fallback", provider="none", is_fallback=True))
+    await s.commit()
+    times = [r for (r,) in (await s.execute(select(LlmUsage.latency_ms).where(
+        LlmUsage.firm_id == firm.id, LlmUsage.agent == "persona", LlmUsage.latency_ms.is_not(None)))).all()]
+    d = await persona()
+    m = d["use"]["measured"]
+    check("a call from before latency was recorded is counted as a call and not as a time", (m["calls"], m["timed_calls"]), (27, 26))
+    check("the median and the 95th percentile are values that were measured", (m["p50_ms"], m["p95_ms"]), (sorted(times)[12], 2400))
+    check("no first-token time for a use that does not stream", m["first_token_p50_ms"], None)
+    check("the cost is worked from the tokens and the price list, not the stored estimate", 0.0015 < m["cost_per_call_usd"] < 0.0017, True)
+    parts = {x["key"]: x["state"] for x in d["use"]["against_bar"]["parts"]}
+    check("each part reads against what was stated", parts, {"quality": "not_assessed", "p50": "not_met", "p95": "met", "cost": "met"})
+    check("one part below is the use below its bar", d["use"]["against_bar"]["state"], "not_met")
+    check("the firm-wide count says so", (await ex(p.meera).execute("read_ai_register", {}))["measures"]["bars"]["not_met"], 1)
+
+    print("\n=== Added and never edited ===")
+    await run(p.meera, "set_ai_use_bar", {**bar, "max_median_latency_ms": 2000, "reason": "The median was set too tight."})
+    await s.refresh(first)
+    check("a new bar is a new row; the first is as it was", (await count(s, AIUseBar), first.max_p50_ms), (2, 1000))
+    d = await persona()
+    check("the latest stands", (d["use"]["bar"]["max_p50_ms"], [b["stands"] for b in d["bars"]]), (2000, [True, False]))
+    check("no evaluation on file leaves it not assessed, never met", d["use"]["against_bar"]["state"], "not_assessed")
+    await run(p.meera, "record_ai_evaluation", {"uses": "persona", "document": "Persona run log", "no_figure_without_read": "pass",
+                                                "no_rule_without_source": "pass"})
+    check("with a standing pass it meets its bar", (await persona())["use"]["against_bar"]["state"], "met")
+    check("the other firm has no bar", {u["bar"] for u in (await ex(p.zed, f.other).execute("read_ai_register", {}))["uses"]}, {None})
+
+    print("\n=== A model with no price is given no cost ===")
+    firm.model_config_json = {"classify": "mystery-model"}
+    for i in range(20):
+        s.add(LlmUsage(firm_id=firm.id, agent="persona", task="classify", model="mystery-model", provider="anthropic",
+                       input_tokens=1000, output_tokens=200, est_cost=0.008, latency_ms=500))
+    await s.commit()
+    d = await persona()
+    m = d["use"]["measured"]
+    check("it is measured on the model it runs on now", (m["models"], m["calls"]), (["mystery-model"], 20))
+    check("the cost is not assessed, and says which model has no price", (m["cost_per_call_usd"], m["unpriced_models"]), (None, ["mystery-model"]))
+    cost = next(x for x in d["use"]["against_bar"]["parts"] if x["key"] == "cost")
+    check("  so that part of the bar is not assessed", (cost["state"], cost["why"]), ("not_assessed", "no price for mystery-model"))
+    check("latency is still measured", m["p95_ms"], 500)
+    firm.model_config_json = {}
+    await s.commit()
+
+    print("\n=== The approval rate of an agent's decided proposals ===")
+    agent_run = AgentRun(firm_id=firm.id, agent_key="drift_rebalancing", status=AgentRunStatus.COMPLETED, tier="tier_2", trigger="manual", context={})
+    s.add(agent_run)
+    await s.flush()
+
+    def proposal(status):
+        return Recommendation(firm_id=firm.id, run_id=agent_run.id, agent_key="drift_rebalancing", tier="tier_2", status=status, title="t",
+                              summary="s", rationale="r", confidence=0.9, priority=1, payload={}, evidence={}, citations=[],
+                              decided_at=None if status == RecommendationStatus.PROPOSED else utcnow())
+    s.add_all([proposal(RecommendationStatus.APPROVED) for _ in range(5)] + [proposal(RecommendationStatus.PROPOSED) for _ in range(4)])
+    await s.commit()
+    rate = {"use": "drift_rebalancing", "quality_measure": "approval_rate", "min_approval_rate": 80, "reason": "Four in five is the desk's own line."}
+    out = await run(p.meera, "set_ai_use_bar", rate)
+    quality = out["detail"]["use"]["against_bar"]["parts"][0]
+    check("five decided is too few: not assessed, and a proposal still waiting is not counted", (quality["state"], out["detail"]["use"]["measured"]["decided"]),
+          ("not_assessed", 5))
+    s.add_all([proposal(RecommendationStatus.EXECUTED) for _ in range(4)] + [proposal(RecommendationStatus.DISMISSED) for _ in range(2)]
+              + [proposal(RecommendationStatus.ROLLED_BACK)])
+    await s.commit()
+    d = (await ex(p.meera).execute("read_ai_register", {"use": "drift_rebalancing"}))["detail"]["use"]
+    check("nine approved of twelve decided is 75%", (d["measured"]["approved"], d["measured"]["decided"], d["measured"]["approval_rate"]), (9, 12, 0.75))
+    check("  below a bar of 80%", (d["bar"]["min_approval_rate"], d["against_bar"]["state"]), (0.8, "not_met"))
 
 
 if __name__ == "__main__":

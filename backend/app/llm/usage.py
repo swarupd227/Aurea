@@ -48,6 +48,7 @@ async def record(session: AsyncSession, firm_id, *, agent: str, task: str, resul
         surface=surface, prompt_fp=getattr(result, "prompt_fp", None), tools_fp=getattr(result, "tools_fp", None),
         request_fp=getattr(result, "request_fp", None), stop_reason=(result.stop_reason or None) and str(result.stop_reason)[:24],
         thread_id=thread_id, message_id=message_id, run_id=run_id, user_id=user_id,
+        latency_ms=getattr(result, "latency_ms", None), first_token_ms=getattr(result, "first_token_ms", None),
     )
     session.add(row)
     session.info.setdefault(_SEEN, []).append(row)
@@ -71,7 +72,8 @@ async def record_stream(session: AsyncSession, firm_id, *, agent: str, task: str
     result = LLMResult(text="", model=done.get("model") or "unknown", provider=done.get("provider") or "none",
                        stop_reason=done.get("stop_reason"), usage=done.get("usage") or {},
                        is_fallback=bool(done.get("is_fallback")), redacted_count=int(done.get("redacted_count") or 0),
-                       prompt_fp=done.get("prompt_fp"), tools_fp=done.get("tools_fp"), request_fp=done.get("request_fp"))
+                       prompt_fp=done.get("prompt_fp"), tools_fp=done.get("tools_fp"), request_fp=done.get("request_fp"),
+                       latency_ms=done.get("latency_ms"), first_token_ms=done.get("first_token_ms"))
     return await record(session, firm_id, agent=agent, task=task, result=result, surface="conversation", **where)
 
 
