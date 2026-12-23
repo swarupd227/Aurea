@@ -21,7 +21,7 @@ export function PrivateMarketsCard({ result }: { result: any }) {
       </div>
       {rows.length ? (
         <>
-          <div className="grid grid-cols-2 gap-px border-b border-border-soft bg-border-soft sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-px border-b border-border-soft bg-border-soft cq-md:grid-cols-4">
             {[["Committed", t.committed], ["Called", t.called], ["Distributed", t.distributed], ["Unfunded", t.unfunded]].map(([label, v]) => (
               <div key={label as string} className="bg-surface px-3 py-2">
                 <div className="text-xs text-ink-muted">{label}</div>
@@ -61,13 +61,13 @@ export function PrivateMarketsCard({ result }: { result: any }) {
                     <td className="whitespace-nowrap px-3 py-1.5 text-right font-mono text-xs tabular-nums">
                       {r.nav ? <>{money(r.nav.amount, r.currency)}<span className="ml-1 text-ink-muted">{reviewDay(r.nav.as_of)}</span></>
                         : <span className="chip text-warn">not assessed</span>}
-                      {r.multiple != null && <div className="text-ink-muted">{r.multiple}×</div>}
+                      {r.multiple != null && <div className="text-ink-muted" title="value plus distributions, over what was called">{r.multiple}×</div>}
                     </td>
                     <td className="px-3 py-1.5">
                       <div className="flex flex-wrap gap-1">
                         {(r.open_calls ?? []).map((c: any) => (
                           <span key={c.id} className={`chip tabular-nums ${c.overdue ? "text-crit" : "text-ink-soft"}`}>
-                            {money(c.amount, r.currency)} · {c.due_on ? reviewDay(c.due_on) : "no date"}
+                            {c.overdue ? "overdue · " : ""}{money(c.amount, r.currency)} · {c.due_on ? reviewDay(c.due_on) : "no date"}
                           </span>
                         ))}
                         {!(r.open_calls ?? []).length && <span className="chip text-ink-muted">none</span>}
@@ -81,6 +81,7 @@ export function PrivateMarketsCard({ result }: { result: any }) {
           <div className="flex flex-wrap items-center gap-1.5 border-t border-border-soft px-3 py-2" data-testid="private-markets-pacing">
             <span className="text-xs text-ink-muted">Calls by year</span>
             {pace.map((p) => <span key={p.year} className="chip tabular-nums text-ink-soft">{p.year} · {money(p.need, ccy)}</span>)}
+            {pace.length === 0 && !(result.pacing?.unscheduled > 0) && <span className="chip text-ink-muted">no call scheduled</span>}
             {result.pacing?.unscheduled > 0 && <span className="chip tabular-nums text-warn">{money(result.pacing.unscheduled, ccy)} callable · no schedule stated</span>}
           </div>
           <div className="flex flex-wrap items-center gap-1.5 border-t border-border-soft px-3 py-2" data-testid="private-markets-liquidity">
@@ -89,7 +90,7 @@ export function PrivateMarketsCard({ result }: { result: any }) {
             <span className="chip tabular-nums text-ink-soft">{money(y.available, ccy)} available</span>
             <span className="chip tabular-nums text-ink-muted">{money(result.liquidity?.held_back, ccy)} held back</span>
             {y.short_by > 0 ? <span className="chip tabular-nums text-warn">short by {money(y.short_by, ccy)}</span>
-              : <span className="chip text-ok">covered</span>}
+              : y.need > 0 ? <span className="chip text-ok">covered</span> : <span className="chip text-ink-muted">no call due this year</span>}
           </div>
         </>
       ) : (
