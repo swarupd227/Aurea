@@ -253,10 +253,17 @@ async def day(session: AsyncSession, firm: Firm, user: User) -> dict:
 
     team = await teams.served_by(session, firm.id, user.id)
 
+    # Facts on file that may be a life event (B-589), on these households: listed, counted in none of the four figures.
+    from app.aurea_core import life_signals
+
+    signals = [s for s in (await life_signals.for_households(session, firm, ids))["signals"] if s["status"] == "open"]
+
     return {
         "as_of": today.isoformat(), "currency": firm.base_currency,
         "scope": "yours" if mine else "firm",
         "team": {"count": len(team), "items": team[:SHOWN]},
+        "life_signals": {"count": len(signals), "items": [{"key": s["key"], "household_id": s["household_id"], "household": s["household"],
+                                                           "label": s["label"], "on": s["on"]} for s in signals[:SHOWN]]},
         "households": len(book), "unassigned": sum(1 for h in everyone if h.id not in held),
         "waiting": {"count": len(asked), "oldest_days": (now - _aware(oldest.created_at)).days if oldest and oldest.created_at else None,
                     "items": [{"id": str(r.id), "title": r.title, "agent_key": str(r.agent_key)} for r in asked[:SHOWN]]},

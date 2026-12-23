@@ -54,6 +54,20 @@ async def succession_plan(adviser_id: uuid.UUID, user: User = Depends(require_ro
         raise HTTPException(403 if "is read by" in str(exc) else 404, str(exc))
 
 
+@router.get("/life-signals")
+async def life_signals_route(household: uuid.UUID | None = None, user: User = Depends(require_roles(*STAFF)), firm: Firm = Depends(current_firm),
+                             session: AsyncSession = Depends(get_db)) -> dict:
+    """Facts on file that may be a life event (B-589). Dismissing one is dismiss_life_signal and its Confirm card."""
+    from fastapi import HTTPException
+
+    from app.aurea_core import life_signals
+
+    try:
+        return await life_signals.for_reader(session, firm, user, household)
+    except life_signals.LifeSignalError as exc:
+        raise HTTPException(404 if "not found" in str(exc) else 403, str(exc))
+
+
 @router.get("/capacity")
 async def capacity(user: User = Depends(require_roles(*STAFF)), firm: Firm = Depends(current_firm),
                    session: AsyncSession = Depends(get_db)) -> dict:

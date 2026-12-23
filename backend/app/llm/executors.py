@@ -389,6 +389,8 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             "read_household_team": self.read_household_team,
             "read_succession": self.read_succession,
             "read_adviser_capacity": self.read_adviser_capacity,
+            "read_life_signals": self.read_life_signals,
+            "dismiss_life_signal": self.dismiss_life_signal,
             "set_adviser_capacity": self.set_adviser_capacity,
             "change_household_team": self.change_household_team,
             "refer_proposal": self.refer_proposal,
@@ -5724,6 +5726,56 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                           + (f" {len(out['ended'])} no longer on it." if out["ended"] else ""))
         return out
 
+    # ── Life event signals (B-589) ─────────────────────────────────────────────────────────────
+
+    def _signals_message(self, out: dict) -> str:
+        from app.aurea_core import markets
+
+        open_ = [s for s in out["signals"] if s["status"] == "open"]
+        where = out.get("household") or ("your households" if out.get("scope") == "yours" else "the firm")
+        if not open_:
+            text = f"No open signals for {where} since {out['since']}."
+        else:
+            text = f"{len(open_)} open signal(s) for {where}: " + "; ".join(
+                f"{s['label'].lower()} on {s['on']}" + (f" for {s['household']}" if out.get("scope") != "household" and s.get("household") else "")
+                + (f", {markets.money(s['amount'], out['currency'])}" if s.get("amount") is not None else "")
+                + f", may be {' or '.join(k.replace('_', ' ') for k in s['may_be'])}" for s in open_[:5]) + "."
+            text += " Record one with record_life_event, or dismiss it with a reason; nothing is recorded from this."
+        return text + " Not watched: " + "; ".join(out["not_watched"]) + "."
+
+    async def read_life_signals(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import life_signals
+        from app.models.identity import User
+
+        hid = inputs.get("household_id")
+        try:
+            out = await life_signals.for_reader(self.session, await self._firm(), await self.session.get(User, self.user_id),
+                                                uuid.UUID(str(hid)) if hid else None)
+        except (life_signals.LifeSignalError, ValueError) as exc:
+            raise ExecutorError(str(exc) if isinstance(exc, life_signals.LifeSignalError) else "Give the household's id.")
+        out["message"] = self._signals_message(out)
+        return out
+
+    async def _signal_plan(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import life_signals
+        from app.models.identity import User
+
+        try:
+            return await life_signals.prepare_dismiss(self.session, await self._firm(), await self.session.get(User, self.user_id),
+                                                      household_id=inputs.get("household_id"), signal_key=inputs.get("signal_key"), reason=inputs.get("reason"))
+        except life_signals.LifeSignalError as exc:
+            raise ExecutorError(str(exc))
+
+    async def dismiss_life_signal(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import life_signals
+        from app.models.identity import User
+
+        p = await self._signal_plan(inputs)
+        out = await life_signals.dismiss(self.session, await self._firm(), await self.session.get(User, self.user_id),
+                                         household_id=inputs.get("household_id"), signal_key=inputs.get("signal_key"), reason=inputs.get("reason"))
+        out["message"] = f"Dismissed: {p['signal']['label'].lower()} on {p['signal']['on']}, with your reason on file. Nothing else changed."
+        return out
+
     # ── Adviser capacity (B-588) ──────────────────────────────────────────────────────────────
 
     def _capacity_message(self, out: dict) -> str:
@@ -6575,6 +6627,12 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._adviser_preview(inputs))
         if tool_key == "change_household_team":
             return rows(*await self._team_preview(inputs))
+        if tool_key == "dismiss_life_signal":
+            p = await self._signal_plan(inputs)
+            s = p["signal"]
+            return rows(("Household", p["household"] or ""), ("Signal", f"{s['label']} · {s['on']}"), ("Evidence", s["evidence"]),
+                        ("May have been", ", ".join(k.replace("_", " ") for k in s["may_be"])), ("Reason", p["reason"]),
+                        ("Effect", "Stays on file as dismissed; no event is recorded and nothing else changes"))
         if tool_key == "set_adviser_capacity":
             p = await self._capacity_plan(inputs)
             return rows(("Households per adviser", "none: not assessed" if p["households"] is None else str(p["households"])),

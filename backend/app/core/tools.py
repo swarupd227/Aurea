@@ -7635,6 +7635,33 @@ TOOLS: dict[str, Tool] = {
     # B-586: a household's advice team, as a person recorded it. The lead stays the adviser assign_adviser sets.
     # B-587: an adviser's book laid out for succession. It reads; each hand-over is assign_adviser, by a person.
     # B-588: adviser capacity against the firm's own number. Reading assigns nobody; the number is the administrator's.
+    # B-589: facts on file that may be a life event, put to the adviser. Reading records nothing; recording stays record_life_event.
+    "read_life_signals": Tool(
+        key="read_life_signals",
+        name="Read Life Event Signals",
+        speaking_agent="astra",
+        description="Facts on file in the last 180 days that often mean a life event: a deposit or payment out at or over the firm's deposit-hold threshold, a new employer or an employer benefit ended, a beneficiary designated or taken off, a minor added to a household, a death on file. Each names the kinds of event it may mean, and reads open, recorded (a life event of such a kind was recorded near it) or dismissed (with the reason). A change of address cannot be seen and is listed as not watched. With a household, that household; without, an adviser's own book or the firm's. It records no event and changes nothing.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("household_id", "uuid", "The household; leave out for your book", required=False)],
+        output=ToolOutput("object", "Signals with their evidence and status"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.COMPLIANCE, UserRole.ADMIN},
+    ),
+
+    "dismiss_life_signal": Tool(
+        key="dismiss_life_signal",
+        name="Dismiss Life Event Signal",
+        speaking_agent="astra",
+        description="Record that a signal from read_life_signals was not a life event worth recording, with the reason. It stays dismissed and on file; nothing else changes. To record the event instead, use record_life_event.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Dismiss this signal? It stays on file with your reason.",
+        inputs=[ToolInput("household_id", "uuid", "The household", required=True),
+                ToolInput("signal_key", "string", "The signal's key, from read_life_signals", required=True),
+                ToolInput("reason", "string", "Why it was not a life event worth recording", required=True)],
+        output=ToolOutput("object", "The household's signals after the dismissal"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.BRANCH_LEADER},
+    ),
+
     "read_adviser_capacity": Tool(
         key="read_adviser_capacity",
         name="Read Adviser Capacity",

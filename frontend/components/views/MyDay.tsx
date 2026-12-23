@@ -17,6 +17,8 @@ export interface MyDay {
   meetings: { count: number; briefed: number; items: { id: string; title: string; household: string | null; on: string; briefed: boolean }[] };
   /** Households served on a team (B-586): listed beside the book, counted in none of the figures. */
   team?: { count: number; items: { household_id: string; household: string; role: string; specialty: string | null }[] };
+  /** Facts on file that may be a life event (B-589): listed, counted in none of the figures. */
+  life_signals?: { count: number; items: { key: string; household_id: string; household: string; label: string; on: string }[] };
 }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -57,6 +59,17 @@ export function MyDayTiles({ day }: { day: MyDay | null | undefined }) {
             </ViewLink>
           ))}
           {d.team.count > d.team.items.length && <span className="chip text-ink-muted">+{d.team.count - d.team.items.length} more</span>}
+        </div>
+      ) : null}
+      {d?.life_signals?.count ? (
+        <div className="col-span-full flex flex-wrap items-center gap-1.5" data-testid="my-day-life-signals">
+          <span className="chip tabular-nums text-ink-muted">May be a life event · {d.life_signals.count}</span>
+          {d.life_signals.items.map((s) => (
+            <ViewLink key={s.key} href={`/studio/clients/${s.household_id}`} className="chip text-ink hover:bg-border-soft">
+              {s.household} · {s.label.toLowerCase()}
+            </ViewLink>
+          ))}
+          {d.life_signals.count > d.life_signals.items.length && <span className="chip text-ink-muted">+{d.life_signals.count - d.life_signals.items.length} more</span>}
         </div>
       ) : null}
     </div>
