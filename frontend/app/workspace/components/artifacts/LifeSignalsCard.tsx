@@ -16,6 +16,7 @@ export function LifeSignalsCard({ result }: { result: any }) {
         {result.household && <span className="chip text-ink-soft">{result.household}</span>}
         <span className={`chip tabular-nums ${result.open ? "text-warn" : "text-ink-muted"}`}>{result.open} open</span>
         <span className="chip tabular-nums text-ink-muted">since {reviewDay(result.since)}</span>
+        {result.threshold != null && <span className="chip tabular-nums text-ink-muted">money watched from {money(result.threshold, result.currency)}</span>}
         {result.scope === "yours" && <span className="chip text-ink-muted">yours only</span>}
       </div>
       {rows.length ? (
@@ -37,7 +38,7 @@ export function LifeSignalsCard({ result }: { result: any }) {
                   <td className="whitespace-nowrap px-3 py-1.5 text-ink">{s.label}</td>
                   {many && <td className="px-3 py-1.5 text-ink-soft">{s.household}</td>}
                   <td className="whitespace-nowrap px-3 py-1.5 font-mono text-xs tabular-nums text-ink-soft">{reviewDay(s.on)}</td>
-                  <td className="px-3 py-1.5 text-ink-soft">
+                  <td className="min-w-[14rem] px-3 py-1.5 text-ink-soft">
                     {s.person && <span className="mr-1 text-ink">{s.person} ·</span>}
                     {s.amount != null && <span className="mr-1 font-mono text-xs tabular-nums text-ink">{money(s.amount, result.currency)}</span>}
                     {s.evidence}
@@ -47,11 +48,15 @@ export function LifeSignalsCard({ result }: { result: any }) {
                       {(s.may_be ?? []).map((k: string) => <span key={k} className="chip text-ink-soft">{k.replace(/_/g, " ")}</span>)}
                     </div>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-1.5">
-                    <span className={`chip ${STATUS[s.status] ?? ""}`}
-                      title={s.status === "dismissed" ? s.answer?.reason : undefined}>
+                  <td className="px-3 py-1.5">
+                    <span className={`chip whitespace-nowrap ${STATUS[s.status] ?? ""}`}>
                       {s.status === "recorded" ? `recorded · ${String(s.answer?.kind ?? "").replace(/_/g, " ")}` : s.status}
                     </span>
+                    {s.status === "dismissed" && s.answer && (
+                      <div className="mt-1 min-w-[10rem] text-xs text-ink-muted">
+                        {s.answer.by ?? "someone"}{s.answer.on ? ` · ${reviewDay(s.answer.on)}` : ""}{s.answer.reason ? ` · ${s.answer.reason}` : ""}
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -59,13 +64,20 @@ export function LifeSignalsCard({ result }: { result: any }) {
           </table>
         </div>
       ) : (
-        <div className="px-3 py-2 text-sm text-ink-muted">No signals in the window</div>
+        <div className="px-3 py-2"><span className="chip text-ink-muted" data-testid="life-signals-none">no signals in the window</span></div>
       )}
       {(result.not_watched ?? []).length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-border-soft px-3 py-2">
-          <span className="text-xs text-ink-muted">Not watched</span>
-          {result.not_watched.map((w: string) => <span key={w} className="chip text-ink-muted">{w.split(":")[0]}</span>)}
-        </div>
+        <ul className="divide-y divide-border-soft border-t border-border-soft" data-testid="life-signals-not-watched">
+          {result.not_watched.map((w: string) => {
+            const [what, ...why] = w.split(":");
+            return (
+              <li key={w} className="flex flex-wrap items-center gap-1.5 px-3 py-1.5">
+                <span className="chip text-ink-muted">not watched · {what}</span>
+                {why.length > 0 && <span className="min-w-0 text-xs text-ink-muted">{why.join(":").trim()}</span>}
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );
