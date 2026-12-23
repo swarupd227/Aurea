@@ -79,3 +79,18 @@ class DiscoveryNote(Base):
     source_document: Mapped[str] = mapped_column(String(300))
     recorded_by: Mapped[str] = mapped_column(String(200))
 
+
+
+class LifeSignalDismissal(Base):
+    """A person's answer that a fact on file was not a life event worth recording (B-589). Added and never edited: the
+    signal it names stays dismissed, with who said so and why."""
+
+    __tablename__ = "life_signal_dismissal"
+
+    firm_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("firm.id", ondelete="CASCADE"), index=True)
+    household_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("household.id", ondelete="CASCADE"), index=True)
+    signal_key: Mapped[str] = mapped_column(String(80), index=True)   # kind:source row id
+    kind: Mapped[str] = mapped_column(String(24))
+    reason: Mapped[str] = mapped_column(Text)
+    dismissed_by: Mapped[str] = mapped_column(String(200))
+    dismissed_by_user: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"), nullable=True)
