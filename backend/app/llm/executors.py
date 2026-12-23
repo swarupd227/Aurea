@@ -390,6 +390,9 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             "read_succession": self.read_succession,
             "read_adviser_capacity": self.read_adviser_capacity,
             "read_life_signals": self.read_life_signals,
+            "read_private_commitments": self.read_private_commitments,
+            "record_private_commitment": self.record_private_commitment,
+            "record_private_fund_event": self.record_private_fund_event,
             "dismiss_life_signal": self.dismiss_life_signal,
             "set_adviser_capacity": self.set_adviser_capacity,
             "change_household_team": self.change_household_team,
@@ -5726,6 +5729,78 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
                           + (f" {len(out['ended'])} no longer on it." if out["ended"] else ""))
         return out
 
+    # ── Private market commitments (B-590) ────────────────────────────────────────────────────
+
+    def _private_message(self, out: dict) -> str:
+        from app.aurea_core import markets
+
+        m = lambda v: markets.money(v, out["currency"])
+        if not out["commitments"]:
+            return f"No private fund commitment is on file for {out['household']}. Not on file does not mean none."
+        t, y = out["totals"], out["this_year"]
+        text = (f"{out['household']}: {len(out['commitments'])} commitment(s), {m(t['committed'])} committed, {m(t['called'])} called, "
+                f"{m(t['unfunded'])} unfunded.")
+        if t["not_valued"]:
+            text += f" {t['not_valued']} not valued: no NAV statement on file."
+        text += (f" This year's calls need {m(y['need'])} against {m(y['available'])} available after cash held back"
+                 + (f", short by {m(y['short_by'])}; what to sell is a person's decision." if y["short_by"] else "."))
+        if out["pacing"]["unscheduled"]:
+            text += f" {m(out['pacing']['unscheduled'])} is callable with no schedule stated."
+        return text
+
+    async def read_private_commitments(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import private_markets
+
+        try:
+            private_markets.check_reader(self.role)
+            out = await private_markets.for_household(self.session, uuid.UUID(str(inputs.get("household_id"))), firm_id=self.firm_id)
+        except private_markets.PrivateMarketsError as exc:
+            raise ExecutorError(str(exc))
+        except ValueError:
+            raise ExecutorError("Give the household's id.")
+        if out is None:
+            raise ExecutorError("Household not found.")
+        out["message"] = self._private_message(out)
+        return out
+
+    def _private_terms(self, inputs: dict[str, Any], keys: tuple) -> dict:
+        return {k: inputs.get(k) for k in keys if inputs.get(k) not in (None, "")}
+
+    _COMMITMENT_KEYS = ("household_id", "fund", "committed", "signed_on", "source_document", "currency", "manager", "vintage", "person_id", "investment_period_ends")
+    _EVENT_KEYS = ("commitment_id", "kind", "on", "source_document", "amount", "due_on", "call_id", "by_year", "note")
+
+    async def _private_plan(self, tool_key: str, inputs: dict[str, Any]) -> dict:
+        from app.aurea_core import private_markets
+
+        try:
+            if tool_key == "record_private_commitment":
+                return await private_markets.prepare_commitment(self.session, await self._firm(), role=self.role, **self._private_terms(inputs, self._COMMITMENT_KEYS))
+            return await private_markets.prepare_event(self.session, await self._firm(), role=self.role, **self._private_terms(inputs, self._EVENT_KEYS))
+        except private_markets.PrivateMarketsError as exc:
+            raise ExecutorError(str(exc))
+        except TypeError:
+            raise ExecutorError("Some required details are missing; read the tool's inputs.")
+
+    async def record_private_commitment(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import private_markets
+
+        await self._private_plan("record_private_commitment", inputs)
+        user = await self._me()
+        out = await private_markets.record_commitment(self.session, await self._firm(), role=self.role, recorded_by=user.email if user else "unknown",
+                                                      **self._private_terms(inputs, self._COMMITMENT_KEYS))
+        out["message"] = "Recorded. " + self._private_message(out)
+        return out
+
+    async def record_private_fund_event(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import private_markets
+
+        await self._private_plan("record_private_fund_event", inputs)
+        user = await self._me()
+        out = await private_markets.record_event(self.session, await self._firm(), role=self.role, recorded_by=user.email if user else "unknown",
+                                                 **self._private_terms(inputs, self._EVENT_KEYS))
+        out["message"] = "Recorded. No money moved. " + self._private_message(out)
+        return out
+
     # ── Life event signals (B-589) ─────────────────────────────────────────────────────────────
 
     def _signals_message(self, out: dict) -> str:
@@ -6627,6 +6702,20 @@ class ToolExecutors(AdminToolExecutors, EstateCareExecutors, AdviceFileExecutors
             return rows(*await self._adviser_preview(inputs))
         if tool_key == "change_household_team":
             return rows(*await self._team_preview(inputs))
+        if tool_key in ("record_private_commitment", "record_private_fund_event"):
+            from app.aurea_core import markets
+
+            p = await self._private_plan(tool_key, inputs)
+            m = lambda v: markets.money(v, p["currency"]) if v is not None else ""
+            if tool_key == "record_private_commitment":
+                return rows(("Household", p["household"].name), ("Fund", p["fund"]), ("Committed", m(p["committed"])), ("Signed", p["signed_on"].isoformat()),
+                            ("Holder", p["person"].full_name if p["person"] else "the household"), ("Document", p["document"]),
+                            ("Effect", "Recorded as the document states it; no money moves"))
+            what = {"call": "Call", "call_funded": "Call funded", "distribution": "Distribution", "nav": "NAV statement", "expected_calls": "Expected calls"}[p["kind"]]
+            detail = (", ".join(f"{y}: {m(a)}" for y, a in p["detail"]["by_year"].items()) if p["kind"] == "expected_calls"
+                      else m(p["amount"]) + (f", due {p['due_on'].isoformat()}" if p["due_on"] else ""))
+            return rows(("Fund", p["fund"]), ("Event", what), ("Amount", detail), ("Dated", p["on"].isoformat()), ("Document", p["document"]),
+                        ("Effect", "Recorded on the commitment; no money moves"))
         if tool_key == "dismiss_life_signal":
             p = await self._signal_plan(inputs)
             s = p["signal"]

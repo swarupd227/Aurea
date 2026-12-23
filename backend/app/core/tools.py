@@ -7636,6 +7636,60 @@ TOOLS: dict[str, Tool] = {
     # B-587: an adviser's book laid out for succession. It reads; each hand-over is assign_adviser, by a person.
     # B-588: adviser capacity against the firm's own number. Reading assigns nobody; the number is the administrator's.
     # B-589: facts on file that may be a life event, put to the adviser. Reading records nothing; recording stays record_life_event.
+    # B-590: private fund commitments, from their documents, and the cash their calls need. Moves no money.
+    "read_private_commitments": Tool(
+        key="read_private_commitments",
+        name="Read Private Commitments",
+        speaking_agent="astra",
+        description="A household's commitments to private funds as their documents state them: committed, called, distributed, unfunded, open calls and their due dates, value from the latest NAV statement (none is not assessed), and the manager's expected calls by year (what no schedule covers is callable, no schedule stated). This year's calls are laid out against liquid assets less cash held back; a shortfall is shown, not solved. A commitment in another currency is listed and left out of sums. Not added to net worth.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("household_id", "uuid", "The household", required=True)],
+        output=ToolOutput("object", "Commitments, pacing by year and this year's cash against liquidity"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.COMPLIANCE, UserRole.ADMIN, UserRole.PORTFOLIO_TEAM},
+    ),
+
+    "record_private_commitment": Tool(
+        key="record_private_commitment",
+        name="Record Private Commitment",
+        speaking_agent="astra",
+        description="Record a commitment to a private fund from its subscription document: the fund, the amount committed, its currency (the firm's if left out), the date signed, and optionally the manager, vintage, holder and end of the investment period. It moves no money.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this commitment?",
+        inputs=[ToolInput("household_id", "uuid", "The household", required=True),
+                ToolInput("fund", "string", "The fund, as the document names it", required=True),
+                ToolInput("committed", "number", "The amount committed", required=True),
+                ToolInput("signed_on", "string", "YYYY-MM-DD", required=True),
+                ToolInput("source_document", "string", "The subscription document", required=True),
+                ToolInput("currency", "string", "Three-letter code; the firm's if left out", required=False),
+                ToolInput("manager", "string", "The manager or general partner", required=False),
+                ToolInput("vintage", "string", "The vintage year", required=False),
+                ToolInput("person_id", "uuid", "Who holds it, if one person", required=False),
+                ToolInput("investment_period_ends", "string", "YYYY-MM-DD", required=False)],
+        output=ToolOutput("object", "The household's commitments"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS},
+    ),
+
+    "record_private_fund_event": Tool(
+        key="record_private_fund_event",
+        name="Record Private Fund Event",
+        speaking_agent="astra",
+        description="Record on a commitment, from its document: a call (amount and due date, never more than is unfunded), a call funded (the call's id, from the confirmation), a distribution, a NAV statement, or the manager's expected calls by year (by_year, never more than is unfunded). It moves no money.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this on the commitment?",
+        inputs=[ToolInput("commitment_id", "uuid", "The commitment, from read_private_commitments", required=True),
+                ToolInput("kind", "string", "call, call_funded, distribution, nav or expected_calls", required=True),
+                ToolInput("on", "string", "The notice's or statement's date, YYYY-MM-DD", required=True),
+                ToolInput("source_document", "string", "The notice, confirmation or statement", required=True),
+                ToolInput("amount", "number", "For a call, distribution or NAV", required=False),
+                ToolInput("due_on", "string", "For a call: YYYY-MM-DD", required=False),
+                ToolInput("call_id", "string", "For call_funded: the open call's id", required=False),
+                ToolInput("by_year", "object", "For expected_calls: year to amount", required=False),
+                ToolInput("note", "string", "A short note", required=False)],
+        output=ToolOutput("object", "The household's commitments"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS},
+    ),
+
     "read_life_signals": Tool(
         key="read_life_signals",
         name="Read Life Event Signals",

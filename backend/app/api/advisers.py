@@ -54,6 +54,24 @@ async def succession_plan(adviser_id: uuid.UUID, user: User = Depends(require_ro
         raise HTTPException(403 if "is read by" in str(exc) else 404, str(exc))
 
 
+@router.get("/households/{household_id}/private-markets")
+async def private_markets_route(household_id: uuid.UUID, user: User = Depends(require_roles(*STAFF)), firm: Firm = Depends(current_firm),
+                                session: AsyncSession = Depends(get_db)) -> dict:
+    """A household's private fund commitments and their pacing (B-590). Recording is the conversation's tools behind Confirm cards."""
+    from fastapi import HTTPException
+
+    from app.aurea_core import private_markets
+
+    try:
+        private_markets.check_reader(user.role)
+    except private_markets.PrivateMarketsError as exc:
+        raise HTTPException(403, str(exc))
+    out = await private_markets.for_household(session, household_id, firm_id=firm.id)
+    if out is None:
+        raise HTTPException(404, "Household not found.")
+    return out
+
+
 @router.get("/life-signals")
 async def life_signals_route(household: uuid.UUID | None = None, user: User = Depends(require_roles(*STAFF)), firm: Firm = Depends(current_firm),
                              session: AsyncSession = Depends(get_db)) -> dict:

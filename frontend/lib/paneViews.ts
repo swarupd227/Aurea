@@ -518,6 +518,10 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     // An adviser's book laid out for succession (B-587): the Clients page, where advisers are assigned.
     case "read_succession":
     // Adviser capacity (B-588): the Clients page, where advisers are assigned.
+    // Private fund commitments (B-590): the Clients page, beside the household's balance sheet.
+    case "read_private_commitments":
+    case "record_private_commitment":
+    case "record_private_fund_event":
     // Life event signals (B-589): the Clients page, where the client file and its events are.
     case "read_life_signals":
     case "dismiss_life_signal":
