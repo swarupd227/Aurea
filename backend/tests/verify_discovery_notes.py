@@ -133,7 +133,9 @@ async def main() -> int:
             await refused("another firm's household", ex().execute("record_discovery_note", {**base, "household_id": str(oh.id)}), "not found")
 
             print("\n=== Nothing else moves, and the ledger keeps no words ===")
-            check("no task was raised", (await s.execute(select(func.count(Task.id)))).scalar(), tasks_before)
+            # The refused read of another firm's household is the access log's to flag (B-604); a note itself raises nothing.
+            check("no task was raised", (await s.execute(select(func.count(Task.id)).where(Task.source != "access_log"))).scalar(), tasks_before)
+            check("the refused read of another firm's household is flagged once", (await s.execute(select(func.count(Task.id)).where(Task.source == "access_log"))).scalar(), 1)
             check("no goal changed", [(g.name, float(g.target_amount)) for g in (await s.execute(select(Goal))).scalars().all()], goals_before)
             ledger = (await s.execute(select(LedgerEntry).where(LedgerEntry.event_type == "discovery_note_recorded"))).scalars().all()
             check("each note is on the ledger", len(ledger), 5)
