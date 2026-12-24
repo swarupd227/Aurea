@@ -124,10 +124,14 @@ async def main() -> int:
             for _ in range(14):
                 ends.append(day)
                 day = day.replace(day=1) - timedelta(days=1)
+            # Each sits near the instrument's own latest price, so the trades the demonstration redated into the window (B-630)
+            # are not priced against a figure a hundred times away; a flat 120 for every instrument gave a loss beyond all of it.
             for inst in (await s.execute(select(Instrument).where(Instrument.firm_id == firm.id, Instrument.symbol.in_(symbols)))).scalars().all():
+                last = (await s.execute(select(Price.close).where(Price.instrument_id == inst.id).order_by(Price.as_of.desc()).limit(1))).scalar()
+                anchor = float(last) if last else 120.0
                 await s.execute(delete(Price).where(Price.instrument_id == inst.id, Price.as_of < today))
                 for i, end in enumerate(ends):
-                    s.add(Price(firm_id=firm.id, instrument_id=inst.id, as_of=end, close=120 - i, currency="INR",
+                    s.add(Price(firm_id=firm.id, instrument_id=inst.id, as_of=end, close=round(anchor * (1 - 0.008 * i), 4), currency="INR",
                                 source="synthetic", is_real=False))
             # And one invented fee taken from cash inside the quarter, so the fees section has something to state.
             account = uuid.UUID(str(brain["accounts"][0]["id"]))

@@ -151,10 +151,11 @@ export default function Foundation() {
       <div className="grid lg:grid-cols-2 gap-5">
         <Card>
           <div className="font-semibold text-ink mb-3 flex items-center gap-2"><BarChart3 size={17} /> AI usage & cost</div>
-          <div className="grid grid-cols-3 gap-3 mb-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
             <Stat label="Model calls" value={usage.calls ?? 0} />
             <Stat label="Tokens" value={(usage.total_tokens ?? 0).toLocaleString(firmLocale())} />
-            <Stat label="Est. cost" value={`$${(usage.est_cost ?? 0).toFixed(2)}`} />
+            <Stat label="Est. cost, all time" value={`$${(usage.est_cost ?? 0).toFixed(2)}`} />
+            <Stat label={usage.monthly_cap ? `This month, cap $${usage.monthly_cap}` : "This month, no cap"} value={`$${(usage.month_cost ?? 0).toFixed(2)}`} />
           </div>
           <Mix title="By model" data={usage.by_model} total={usage.calls} />
           <Mix title="By agent" data={usage.by_agent} total={usage.calls} />

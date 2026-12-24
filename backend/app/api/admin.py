@@ -338,8 +338,15 @@ async def get_branding(user: User = AdminDep, firm: Firm = Depends(current_firm)
 @router.get("/usage")
 async def ai_usage(user: User = AdminDep, firm: Firm = Depends(current_firm),
                    db: AsyncSession = Depends(get_db)):
-    """AI-usage telemetry — calls, tokens, est. cost, model & agent mix, fallback rate."""
-    return await llm_usage.summary(db, firm.id)
+    """AI-usage telemetry — calls, tokens, est. cost, model & agent mix, fallback rate. `month_cost` is what the monthly
+    cap reads: this calendar month on the firm's clock (B-629)."""
+    from app.core.foundation import policy as foundation_policy
+
+    out = await llm_usage.summary(db, firm.id)
+    out["month_cost"] = round(await llm_usage.month_cost(db, firm), 4)
+    out["month_start"] = llm_usage.month_start(firm).isoformat()
+    out["monthly_cap"] = float(foundation_policy(firm).get("monthly_cost_cap_usd") or 0)
+    return out
 
 
 @router.get("/eval-gates")

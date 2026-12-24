@@ -189,6 +189,11 @@ async def hand_worked(Session) -> None:
           (("XIRR, a year", "TWRR, a year", "CAGR, a year"),
            ("Absolute return, money-weighted (not annualised)", "TWRR (not annualised)", "Absolute return")))
     check("a sharp short window still prices", return_measures.money_weighted([(D0, -100.0), (D0 + timedelta(days=20), 140.0)], 20), 0.4)
+    # B-630: a window chaining to a total loss or worse is not a figure, and says why, rather than raising.
+    check("a loss beyond all of it is no figure", (return_measures.over_window(-1.2, 400), return_measures.over_window(-1.0, 100)), (None, None))
+    lost = return_measures.window_figure("TWRR, a year", -1.2, 400)
+    check("  and the figure says why", (lost["status"], lost["reasons"]), (return_measures.NOT_ASSESSED, [return_measures.BELOW_TOTAL_LOSS]))
+    check("  an ordinary loss still annualises", return_measures.over_window(-0.19, 730), 0.9 ** 1 - 1.0)
 
     async with Session() as s:
         b = await Book.new(s, "twoyears")

@@ -87,9 +87,25 @@ def money_weighted(flows: list[tuple[date, float]], days: int) -> float | None:
     return None if rate is None else round(rate, 6)
 
 
-def over_window(total: float, days: int) -> float:
-    """A return for the whole window as it is shown: a year's rate from a year up, else as it is."""
+# A chained return at or below -100% cannot happen when the prices agree with the money that moved: a month whose
+# prices are far from what its trades paid (a wrong or invented price) can produce one. It is not a figure (B-630).
+BELOW_TOTAL_LOSS = "the return chains to a loss of all of it or more: a price disagrees with what the trades paid"
+
+
+def over_window(total: float, days: int) -> float | None:
+    """A return for the whole window as it is shown: a year's rate from a year up, else as it is. None where the window
+    chains to a total loss or worse, which no price agreeing with its trades gives (`BELOW_TOTAL_LOSS`)."""
+    if 1.0 + total <= 0:
+        return None
     return round((1.0 + total) ** (YEAR_DAYS / days) - 1.0, 6) if annualises(days) else round(total, 6)
+
+
+def window_figure(label: str, total: float | None, days: int, *, suppressed: list[str] | None = None) -> dict:
+    """A whole-window return as a figure, or why there is none."""
+    if total is None:
+        return figure(label, None, suppressed=suppressed)
+    value = over_window(total, days)
+    return figure(label, value, None if value is not None else [BELOW_TOTAL_LOSS], suppressed=suppressed)
 
 
 def labels(days: int | None) -> tuple[str, str, str]:
@@ -260,7 +276,7 @@ def window_returns(perf: dict, policy: ReturnPolicy | None, firm: Firm, *, scale
     money = figure(money_name, rate, part or (None if rate is not None else ["no single rate prices these dated amounts"]),
                    suppressed=held_back)
     total = perf["twr"]
-    time = figure(time_name, None if total is None else over_window(total, days), suppressed=held_back)
+    time = window_figure(time_name, total, days, suppressed=held_back)
     return {"from": perf["start"], "to": perf["end"], "days": days, "months": months_in(days), "annualised": annualises(days),
             "money": money, "time": time, "gap": gap(money, time), "moved": None if held_back else money_moved(flows),
             "suppressed": held_back}
@@ -380,7 +396,7 @@ def _scheme_row(inst: Instrument, led, series, *, today: date, policy: ReturnPol
                                               f"history held starts {first}"])
         start = None
     else:
-        scheme = figure(scheme_name, over_window(end.value / start.value - 1.0, days))
+        scheme = window_figure(scheme_name, end.value / start.value - 1.0, days)
     if any(amount for d, amount in income if d >= since):
         row["notes"].append("NAV only: income paid is not added to the scheme's figure")
     if (today - end.on).days > STALE_DAYS:
