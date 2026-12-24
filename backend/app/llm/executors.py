@@ -66,6 +66,7 @@ from app.llm.audit_binder_executors import AuditBinderExecutors
 from app.llm.advice_proof_executors import AdviceProofExecutors
 from app.llm.ledger_seal_executors import LedgerSealExecutors
 from app.llm.ai_register_executors import AiRegisterExecutors
+from app.llm.access_log_executors import AccessLogExecutors
 from app.llm.pmla_supervision_executors import PmlaSupervisionExecutors
 from app.llm.india_gates_executors import IndiaGatesExecutors
 from app.llm.india_batch_b_executors import IndiaBatchBExecutors
@@ -166,7 +167,7 @@ def _parse_uuid(value: Any, field: str) -> uuid.UUID:
 _PROPOSAL_NOISE = {"the", "a", "an", "of", "for", "and", "on", "proposal", "proposals", "recommendation", "recommendations"}
 
 
-class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, EstateCareExecutors, AdviceFileExecutors, PlanRecordExecutors, IndiaDataExecutors, IndiaExecutors,
+class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors, EstateCareExecutors, AdviceFileExecutors, PlanRecordExecutors, IndiaDataExecutors, IndiaExecutors,
                     IndiaFamilyExecutors, IndiaGovernanceExecutors, IndiaPolishExecutors, IndiaGatesExecutors, IndiaBatchBExecutors, IndiaBatchAExecutors, IndiaBatchCExecutors,
                     IndiaRemEExecutors, IndiaRemDExecutors, PlanningFixExecutors, ConsolidationExecutors,
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
@@ -346,6 +347,7 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, EstateCareExecutors
             "read_firm_definition_check": self.read_firm_definition_check,
             "read_ai_governance_summary": self.read_ai_governance_summary,
             **self._ai_register_map(),  # B-606, B-607, B-608: app/llm/ai_register_executors.py
+            **self._access_log_map(),   # B-604: app/llm/access_log_executors.py
             "read_account_registration": self.read_account_registration,
             "set_account_registration": self.set_account_registration,
             "add_account_beneficiary": self.add_account_beneficiary,
@@ -656,11 +658,32 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, EstateCareExecutors
                 from app.aurea_core import counsel_review
 
                 await counsel_review.annotate(self.session, await self._firm(), result)
+            await self._note_household(tool_key, inputs, refused=False)
             return result
         except ExecutorError:
+            await self._note_household(tool_key, inputs, refused=True)
             raise
         except Exception as e:
             raise ExecutorError(f"Tool '{tool_key}' failed: {e}")
+
+    async def _note_household(self, tool_key: str, inputs: dict[str, Any], *, refused: bool) -> None:
+        """Who opened which household (B-604, aurea_core/access_log.py): a tool given a household's id that answered is a read
+        by this person; one refused for a household of another firm is an entitlement event. The log's own tool is not a
+        read of the household. Never raises, so the log cannot fail the tool."""
+        household_id = inputs.get("household_id") if isinstance(inputs, dict) else None
+        if not household_id or tool_key == "read_access_log":
+            return
+        try:
+            from app.aurea_core import access_log
+
+            if not refused:
+                await access_log.note_read(self.session, firm_id=self.firm_id, user_id=self.user_id, role=self.role,
+                                           household_id=household_id, surface="tool", what=tool_key)
+            elif await access_log.outside_firm(self.session, self.firm_id, household_id):
+                await access_log.note_refusal(self.session, firm_id=self.firm_id, user_id=self.user_id, role=self.role,
+                                              kind=access_log.FIRM_SCOPE, subject=tool_key, own_commit=False)
+        except Exception:
+            pass
 
     # ─────────────────────────────────────────────────────────────────────
     # Read-only tools

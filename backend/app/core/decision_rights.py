@@ -58,6 +58,11 @@ PRODUCT_APPROVAL_RECORDERS: frozenset[UserRole] = frozenset({UserRole.RESEARCH_C
 # and a change that rests on one is made or accepted by somebody else. Which model a task runs on stays the administrator's
 # (api/admin.AdminOnly); accepting a change the product detected in instructions, tools or a default model is compliance's.
 AI_REGISTER_READERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE, UserRole.ADMIN})
+
+# The security and access log (B-604, aurea_core/access_log.py): failed sign-ins, who opened which household, refusals. Read by
+# compliance, whose supervision it serves, and the administrator, who keeps the users. No adviser, branch leader or client
+# reads who looked at what. The lockout line is a platform setting, so it is the administrator's (rulebook.SETTINGS).
+ACCESS_LOG_READERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE, UserRole.ADMIN})
 AI_USE_TIER_OWNERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE})
 AI_USE_KEEPERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE, UserRole.ADMIN})
 AI_EVALUATION_RECORDERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE, UserRole.ADMIN})

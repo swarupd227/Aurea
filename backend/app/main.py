@@ -5,12 +5,13 @@ import time
 from collections import deque
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from app.api.router import api_router
+from app.core.access_note import note_access
 from app.core.config import settings
 from app.core.db import engine
 from app.core.logging import configure_logging, get_logger
@@ -74,7 +75,8 @@ async def rate_limit_and_headers(request: Request, call_next):
     return response
 
 
-app.include_router(api_router)
+# Who opened which household, and each refusal (B-604): app/core/access_note.py. It never fails the request it records.
+app.include_router(api_router, dependencies=[Depends(note_access)])
 
 
 @app.get("/health", tags=["meta"])

@@ -33,6 +33,9 @@ DEFAULTS: dict = {
     # Outside agents calling Astra's tools through MCP (B-166, aurea_core/outside_agents.py): off until the administrator
     # switches them on. Off, no key is made and every key already made is refused.
     "outside_agents": False,
+    # Sign-in lockout (B-604, aurea_core/access_log.py): no line is assumed. 0 is none, and both must be set for a lockout.
+    "signin_lockout_failures": 0,
+    "signin_lockout_minutes": 0,
 }
 
 

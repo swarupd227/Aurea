@@ -48,6 +48,9 @@ SETTINGS: dict[str, tuple[str, str, UserRole]] = {
     # A client answers their own consent request, signed in (aurea_core/client_consent.py). Off until counsel has been asked.
     "client_portal_consent": ("Clients may answer a trade consent request on their own page", "bool", UserRole.COMPLIANCE),
     "outside_agents": ("Outside agents may call Astra's tools through MCP, with a person's key", "bool", UserRole.ADMIN),
+    # Sign-in lockout (B-604, aurea_core/access_log.py). No figure is assumed: both are 0 until the administrator sets them.
+    "signin_lockout_failures": ("Failed sign-ins on one account before it is locked (0 is no lockout)", "number", UserRole.ADMIN),
+    "signin_lockout_minutes": ("Minutes those failures are counted over, and the lock lasts (0 is no lockout)", "number", UserRole.ADMIN),
     "fallback_enabled": ("Fall back to the second model provider", "bool", UserRole.ADMIN),
     "monthly_cost_cap_usd": ("Monthly model cost cap, USD (0 is none)", "number", UserRole.ADMIN),
     "max_tokens_default": ("Most tokens per model call", "number", UserRole.ADMIN),

@@ -27,6 +27,9 @@ from app.core import decision_rights
 from app.core.db import utcnow
 from app.llm import fingerprint
 from app.models.ai_governance import RISK_TIERS, AIUseCase, EntitlementViolation
+
+# A page route refused for a role, or a household of another firm asked for, is the access log's (B-604), not an AI use's.
+ACCESS_KINDS = ("route_forbidden", "firm_scope_refused")
 from app.models.enums import UserRole
 from app.models.governance import Recommendation
 from app.models.identity import AuditEvent, User
@@ -250,11 +253,13 @@ async def register(session: AsyncSession, firm: Firm, *, use: str | None = None)
     passed = [u for u in evaluated if u["evaluation"]["state"] == "pass"]
     held = [u for u in model_uses if u["held"]]
     violations = (await session.execute(
-        select(EntitlementViolation.violation_type, func.count()).where(EntitlementViolation.firm_id == firm.id)
+        select(EntitlementViolation.violation_type, func.count()).where(
+            EntitlementViolation.firm_id == firm.id, EntitlementViolation.violation_type.notin_(ACCESS_KINDS))
         .group_by(EntitlementViolation.violation_type))).all()
     recent = (await session.execute(
         select(func.count()).select_from(EntitlementViolation).where(
-            EntitlementViolation.firm_id == firm.id, EntitlementViolation.occurred_at >= now - timedelta(days=WINDOW_DAYS)))).scalar_one()
+            EntitlementViolation.firm_id == firm.id, EntitlementViolation.violation_type.notin_(ACCESS_KINDS),
+            EntitlementViolation.occurred_at >= now - timedelta(days=WINDOW_DAYS)))).scalar_one()
     out = {
         "as_of": firm_time.today(firm).isoformat(), "window_days": WINDOW_DAYS,
         "measures": {

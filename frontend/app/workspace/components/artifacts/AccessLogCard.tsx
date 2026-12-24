@@ -1,0 +1,179 @@
+/** The security and access log (B-604): failed sign-ins and lockouts, who opened which household, refusals as
+ * entitlement events, and what is not recorded. Figures, tables and chips only. */
+
+const th = "px-3 py-1.5 font-medium";
+const td = "px-3 py-1.5 align-top";
+const head = "text-left text-[10px] uppercase tracking-wide text-ink-muted";
+const title = "border-b border-border-soft px-3 py-1.5 text-xs font-medium text-ink";
+
+function Empty({ label }: { label: string }) {
+  return <div className="px-3 py-2"><span className="chip text-ink-muted">{label}</span></div>;
+}
+
+function Person({ row }: { row: any }) {
+  return (
+    <>
+      <span className="text-ink">{row.name ?? "No longer on file"}</span>
+      {row.role && <span className="chip ml-1 text-ink-muted">{String(row.role).replace(/_/g, " ")}</span>}
+    </>
+  );
+}
+
+/** The counts, the firm's lockout line and the two things the log never claims. */
+export function AccessCounts({ result }: { result: any }) {
+  const s = result.signins, r = result.reads, x = result.refusals;
+  return (
+    <>
+      <span className={`chip tabular-nums ${s.failed ? "text-warn" : "text-ink-muted"}`} data-testid="access-count-failed">{s.failed} failed sign-ins</span>
+      <span className={`chip tabular-nums ${s.locked_out ? "text-crit" : "text-ink-muted"}`} data-testid="access-count-locked">{s.locked_out} lockouts</span>
+      <span className="chip tabular-nums text-ink-muted" data-testid="access-count-reads">{r.total} household reads</span>
+      <span className={`chip tabular-nums ${x.total ? "text-warn" : "text-ink-muted"}`} data-testid="access-count-refusals">{x.total} refusals</span>
+      <span className={`chip tabular-nums ${result.lockout.state === "set" ? "text-ink-muted" : "text-warn"}`} data-testid="access-lockout">Lockout: {result.lockout.label}</span>
+      <span className="chip text-warn" data-testid="access-retention">Kept for: not assessed</span>
+      <span className="chip text-warn" data-testid="access-not-complete">Not complete</span>
+    </>
+  );
+}
+
+export function AccessSignins({ signins }: { signins: any }) {
+  return (
+    <div data-testid="access-signins">
+      <div className={`${title} flex flex-wrap items-center gap-1.5`}>
+        <span className="mr-auto">Sign-ins</span>
+        {signins.locked_now.map((p: any) => (
+          <span key={p.user_id} className="chip text-crit" data-testid="access-locked-now">{p.name} locked until {p.until_said}</span>
+        ))}
+      </div>
+      {signins.rows.length === 0 ? <Empty label="None recorded in the window" /> : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead><tr className={head}><th className={th}>When</th><th className={th}>Account</th><th className={th}>Event</th><th className={th}>Reason</th></tr></thead>
+            <tbody className="divide-y divide-border-soft">
+              {signins.rows.map((r: any, i: number) => (
+                <tr key={i} data-testid="access-signin-row">
+                  <td className={`${td} whitespace-nowrap tabular-nums text-ink-muted`}>{r.at_said}</td>
+                  <td className={td}><Person row={r} /></td>
+                  <td className={td}><span className={`chip ${r.event === "auth.locked_out" ? "text-crit" : "text-warn"}`}>{r.event_label}</span></td>
+                  <td className={`${td} text-ink-muted`}>{r.reason_label ?? r.reason}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function AccessReads({ reads }: { reads: any }) {
+  return (
+    <div data-testid="access-reads">
+      <div className={`${title} flex flex-wrap items-center gap-1.5`}>
+        <span className="mr-auto">Who opened which household</span>
+        {reads.household && <span className="chip text-ink-muted">{reads.household.name}</span>}
+        <span className="chip tabular-nums text-ink-muted">{reads.people} people</span>
+        <span className="chip tabular-nums text-ink-muted">{reads.households} households</span>
+        <span className="chip tabular-nums text-ink-muted">one row per {reads.same_read_minutes} min</span>
+      </div>
+      {reads.rows.length === 0 ? <Empty label="None recorded in the window" /> : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead><tr className={head}><th className={th}>When</th><th className={th}>Who</th><th className={th}>Household</th><th className={th}>Through</th></tr></thead>
+            <tbody className="divide-y divide-border-soft">
+              {reads.rows.map((r: any, i: number) => (
+                <tr key={i} data-testid="access-read-row">
+                  <td className={`${td} whitespace-nowrap tabular-nums text-ink-muted`}>{r.at_said}</td>
+                  <td className={td}><Person row={r} /></td>
+                  <td className={`${td} text-ink`}>{r.household ?? "No longer on file"}</td>
+                  <td className={td}>
+                    <span className="chip mr-1 text-ink-muted">{r.surface_label}</span>
+                    <span className="break-all font-mono text-[11px] text-ink-muted">{r.what}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function AccessRefusals({ refusals }: { refusals: any }) {
+  return (
+    <div data-testid="access-refusals">
+      <div className={`${title} flex flex-wrap items-center gap-1.5`}>
+        <span className="mr-auto">Refusals</span>
+        {refusals.by_kind.map((k: any) => (
+          <span key={k.kind} className={`chip tabular-nums ${k.kind === "firm_scope_refused" ? "text-crit" : "text-ink-muted"}`}>{k.count} {k.label}</span>
+        ))}
+      </div>
+      {refusals.rows.length === 0 ? <Empty label="None recorded in the window" /> : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead><tr className={head}><th className={th}>When</th><th className={th}>Who</th><th className={th}>Kind</th><th className={th}>Route or tool</th></tr></thead>
+            <tbody className="divide-y divide-border-soft">
+              {refusals.rows.map((r: any, i: number) => (
+                <tr key={i} data-testid="access-refusal-row">
+                  <td className={`${td} whitespace-nowrap tabular-nums text-ink-muted`}>{r.at_said}</td>
+                  <td className={td}><Person row={r} /></td>
+                  <td className={td}><span className={`chip ${r.kind === "firm_scope_refused" ? "text-crit" : "text-warn"}`}>{r.kind_label}</span></td>
+                  <td className={`${td} break-all font-mono text-[11px] text-ink-muted`}>{r.subject}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function AccessNotLogged({ rows }: { rows: any[] }) {
+  return (
+    <div className="overflow-x-auto" data-testid="access-not-logged">
+      <table className="w-full text-xs">
+        <thead><tr className={head}><th className={th}>Not recorded</th><th className={th}>What happens</th></tr></thead>
+        <tbody className="divide-y divide-border-soft">
+          {rows.map((n: any) => (
+            <tr key={n.what} data-testid="access-not-logged-row">
+              <td className={`${td} text-warn`}>{n.what}</td>
+              <td className={`${td} text-ink-muted`}>{n.instead}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** What a read shows beside the answer: the counts, then each table opened on demand. */
+export function AccessLogCard({ result }: { result: any }) {
+  return (
+    <div className="overflow-hidden rounded-lg border border-border bg-surface" data-testid="access-log-card">
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-border-soft px-3 py-2">
+        <span className="mr-auto text-sm font-medium text-ink">Security and access log</span>
+        <span className="chip tabular-nums text-ink-muted">last {result.window_days} days</span>
+        <AccessCounts result={result} />
+      </div>
+      <div className="divide-y divide-border-soft">
+        <details open={result.signins.rows.length > 0 && result.signins.rows.length <= 8}>
+          <summary className="cursor-pointer px-3 py-1.5 text-xs text-ink">Sign-ins <span className="tabular-nums text-ink-muted">{result.signins.rows.length}</span></summary>
+          <AccessSignins signins={result.signins} />
+        </details>
+        <details open={!!result.reads.household}>
+          <summary className="cursor-pointer px-3 py-1.5 text-xs text-ink">Household reads <span className="tabular-nums text-ink-muted">{result.reads.total}</span></summary>
+          <AccessReads reads={result.reads} />
+        </details>
+        <details>
+          <summary className="cursor-pointer px-3 py-1.5 text-xs text-ink">Refusals <span className="tabular-nums text-ink-muted">{result.refusals.total}</span></summary>
+          <AccessRefusals refusals={result.refusals} />
+        </details>
+        <details>
+          <summary className="cursor-pointer px-3 py-1.5 text-xs text-ink">Not recorded <span className="tabular-nums text-ink-muted">{result.not_logged.length}</span></summary>
+          <AccessNotLogged rows={result.not_logged} />
+        </details>
+      </div>
+    </div>
+  );
+}

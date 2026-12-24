@@ -16,7 +16,7 @@ export type PaneViewKey =
   | "analytics" | "capacity" | "agent_history" | "provenance" | "composites" | "prices" | "beneficiary_audit" | "licences"
   | "models" | "errors" | "incidents" | "audits" | "audit_binder" | "pmla_supervision" | "regulatory_changes" | "associations" | "surveillance" | "communications" | "operations" | "compliance_scoreboard" | "quarter_close"
   | "corporate_actions" | "pipeline" | "tax" | "estate" | "family" | "behavioural" | "regulatory_countdown" | "workforce"
-  | "skills" | "ai_register" | "book_integration" | "book_batch" | "rulebook"
+  | "skills" | "ai_register" | "access_log" | "book_integration" | "book_batch" | "rulebook"
   | "canvas" | "canvas_retirement" | "canvas_goals" | "canvas_next_gen" | "canvas_questionnaire"
   | "admin" | "connectors";
 
@@ -107,6 +107,7 @@ export const PANE_VIEWS: PaneViewDef[] = [
   { key: "workforce", pattern: /^\/studio\/workforce\/?$/, base: "/studio/workforce", label: "Workforce" },
   { key: "skills", pattern: /^\/studio\/skills\/?$/, base: "/studio/skills", label: "Skills" },
   { key: "ai_register", pattern: /^\/studio\/ai-register\/?$/, base: "/studio/ai-register", label: "AI register" },
+  { key: "access_log", pattern: /^\/studio\/access-log\/?$/, base: "/studio/access-log", label: "Security and access log" },
   { key: "rulebook", pattern: /^\/admin\/regulatory\/?$/, base: "/admin/regulatory", label: "Rulebook" },
   // The platform's settings: the Admin page, one tab at a time through `?tab=`, and the connectors catalogue (B-96).
   { key: "admin", pattern: /^\/admin\/?$/, base: "/admin", label: "Firm & agents" },
@@ -765,6 +766,9 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
       return "/studio/capacity";
     case "read_agent_history":
       return "/studio/agent-history";
+    // The security and access log (B-604).
+    case "read_access_log":
+      return "/studio/access-log";
     // The AI register, its evaluations and change control (B-606 to B-608).
     case "read_ai_register":
     case "set_ai_use":

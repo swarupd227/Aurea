@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import markets
+from app.aurea_core import access_log, markets
 from app.core.config import settings
 from app.core.db import get_db, utcnow
 from app.core.security import (
@@ -32,6 +32,7 @@ async def _audit(
         actor_id=actor.id if actor else None,
         actor_email=actor.email if actor else "system",
         event_type=event_type, subject=subject, detail=detail,
+        created_at=utcnow(),        # the application's clock, as the failed sign-ins beside it are (B-604)
     ))
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -55,13 +56,34 @@ async def _authenticate(db: AsyncSession, email: str, password: str) -> User:
     user = (
         await db.execute(select(User).where(User.email == email.lower().strip()))
     ).scalar_one_or_none()
-    if not user or not verify_password(password, user.hashed_password):
+    if not user:
+        access_log.unknown_account()        # counted in the server log; the address typed is not kept (B-604)
+        raise HTTPException(status_code=401, detail="Incorrect email or password")
+    # Failed and refused sign-ins on an account go on the audit log, each in its own commit (B-604, aurea_core/access_log.py).
+    # The lockout line is the firm's own; with none set nothing locks.
+    await _refuse_if_locked(db, user)
+    if not verify_password(password, user.hashed_password):
+        await access_log.signin_failed(db, user, reason="password")
         raise HTTPException(status_code=401, detail="Incorrect email or password")
     if not user.is_active:
+        await access_log.signin_refused(db, user, reason="deactivated")
         raise HTTPException(status_code=401, detail="Account is deactivated.")
     if user.role != UserRole.SUPERADMIN and not await firm_is_active(db, user.firm_id):
+        await access_log.signin_refused(db, user, reason="firm_off")
         raise HTTPException(status_code=401, detail="This firm's access has been switched off.")
     return user
+
+
+async def _refuse_if_locked(db: AsyncSession, user: User) -> None:
+    """Refuse a sign-in on an account past the firm's lockout line, whatever was typed. A failure to read the line or the
+    log never refuses anyone."""
+    try:
+        locked = (await access_log.signin_state(db, await db.get(Firm, user.firm_id), user))["locked"]
+    except Exception:
+        locked = False
+    if locked:
+        await access_log.signin_refused(db, user, reason="locked")
+        raise HTTPException(status_code=401, detail=access_log.LOCKED_SAID)
 
 
 def _user_dict(user: User, firm: Firm | None) -> dict:
@@ -172,8 +194,10 @@ async def mfa_verify(body: MfaVerifyIn, db: AsyncSession = Depends(get_db)):
         raise HTTPException(400, "MFA not configured for this account.")
 
     import pyotp
+    await _refuse_if_locked(db, user)
     totp = pyotp.TOTP(user.mfa_secret)
     if not totp.verify(body.code, valid_window=1):
+        await access_log.signin_failed(db, user, reason="mfa_code")
         raise HTTPException(400, "Invalid verification code.")
 
     firm = await db.get(Firm, user.firm_id)

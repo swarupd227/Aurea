@@ -120,7 +120,10 @@ async def inventory_summary(session: AsyncSession, firm_id: uuid.UUID) -> dict:
     usage = await llm_usage.summary(session, firm_id)
 
     violations = (
-        await session.execute(select(EntitlementViolation).where(EntitlementViolation.firm_id == firm_id))
+        await session.execute(select(EntitlementViolation).where(
+            EntitlementViolation.firm_id == firm_id,
+            # A page route refused, or a household of another firm asked for, is the access log's (B-604).
+            EntitlementViolation.violation_type.notin_(("route_forbidden", "firm_scope_refused"))))
     ).scalars().all()
 
     recent_changes = (
