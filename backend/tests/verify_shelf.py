@@ -176,7 +176,7 @@ async def main() -> int:
             check("certified, it may be bought", "Order 1" in await card(ex, "execute_orders", buy("PVT")), True)
             check("B-125: the client list reads the certification on file", await listed_class(), "accredited")
             check("and the client page's detail reads the same", (await __import__("app.api.core", fromlist=["x"]).household_detail(
-                h.id, firm=firm, db=s))["investor_class"], "accredited")
+                h.id, firm=firm, db=s, user=adviser))["investor_class"], "accredited")
             await research.record_product_decision({**gate, "minimum_class": "qualified_purchaser", "document": "Research note 51"})
             await refused("a higher gate still stops it", ex.preview_change("execute_orders", buy("PVT")), "qualified purchaser")
             await ex.record_investor_status({**cert, "investor_class": "qualified_purchaser", "as_of": (today - timedelta(days=40)).isoformat(), "expires_on": (today - timedelta(days=1)).isoformat()})
