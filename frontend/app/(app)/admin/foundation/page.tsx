@@ -151,10 +151,13 @@ export default function Foundation() {
       <div className="grid lg:grid-cols-2 gap-5">
         <Card>
           <div className="font-semibold text-ink mb-3 flex items-center gap-2"><BarChart3 size={17} /> AI usage & cost</div>
-          <div className="grid grid-cols-3 gap-3 mb-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
             <Stat label="Model calls" value={usage.calls ?? 0} />
             <Stat label="Tokens" value={(usage.total_tokens ?? 0).toLocaleString(firmLocale())} />
-            <Stat label="Est. cost" value={`$${(usage.est_cost ?? 0).toFixed(2)}`} />
+            <Stat label="Est. cost, all time" value={`$${(usage.est_cost ?? 0).toFixed(2)}`} />
+            <Stat label="This month" value={`$${(usage.month_cost ?? 0).toFixed(2)}`}
+              note={usage.monthly_cap ? `cap $${Number(usage.monthly_cap).toLocaleString(firmLocale())}` : "no cap"}
+              over={usage.monthly_cap > 0 && (usage.month_cost ?? 0) >= usage.monthly_cap} />
           </div>
           <Mix title="By model" data={usage.by_model} total={usage.calls} />
           <Mix title="By agent" data={usage.by_agent} total={usage.calls} />
@@ -463,11 +466,12 @@ function Num({ label, v, on, step = 1, locked, blank }: { label: string; v: numb
     </div>
   );
 }
-function Stat({ label, value }: { label: string; value: any }) {
+function Stat({ label, value, note, over }: { label: string; value: any; note?: string; over?: boolean }) {
   return (
     <div className="rounded-lg border border-border bg-surface p-3">
       <div className="text-[11px] uppercase tracking-wide text-ink-muted">{label}</div>
-      <div className="text-lg font-semibold text-ink tabular-nums">{value}</div>
+      <div className={`text-lg font-semibold tabular-nums ${over ? "text-crit" : "text-ink"}`}>{value}</div>
+      {note && <div className={`text-xs tabular-nums ${over ? "text-crit" : "text-ink-muted"}`}>{over ? `at or over ${note}` : note}</div>}
     </div>
   );
 }

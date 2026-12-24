@@ -189,11 +189,21 @@ async def main() -> int:
             check("it covers the orders as they stand", c["covers_the_orders_as_they_stand"], True)
             check("orders are on file with a venue named", (v["orders"]["count"] > 0, bool(v["orders"]["venues"])), (True, True))
             check("the ledger holds the client's answer", "client_consent" in [e["event"] for e in v["ledger"]["entries"]], True)
+            ex = [e for e in v["ledger"]["entries"] if e["event"] == "execution"]
+            check("and the execution after it, once", ([e["event"] for e in v["ledger"]["entries"]][-2:], len(ex)), (["client_consent", "execution"], 1))
+            entry = (await s.execute(select(LedgerEntry).where(LedgerEntry.recommendation_id == rec.id, LedgerEntry.event_type == "execution"))).scalar_one()
+            check("the entry lists the orders placed", (entry.content["executed"], len(entry.content["orders"])), (True, v["orders"]["count"]))
             check("no gap is listed", v["gaps"], [])
             n = await counts()
             await advice_proof.for_recommendation(s, firm, rec.id)
             await advice_proof.for_recommendation(s, firm, rec.id)
             check("reading it changes no row", await counts(), n)
+
+            print("\n=== Orders from before the ledger carried an execution entry ===")
+            await s.delete(entry)
+            await s.flush()
+            vo = await advice_proof.for_recommendation(s, firm, rec.id)
+            check("a gap says the entry is missing", any("no 'execution' entry" in g for g in vo["gaps"]), True)
 
             print("\n=== A simulated yes ===")
             m2 = await book("Rao")

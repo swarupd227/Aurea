@@ -214,3 +214,5 @@ from app.models import audit_binder  # noqa: F401,E402
 from app.models import distributor_numbers  # noqa: F401,E402
 # Commitments to private funds, their calls, distributions and NAV (B-590).
 from app.models import private_markets  # noqa: F401,E402
+# Which role opened a client's file, and on which day (B-591).
+from app.models import file_access  # noqa: F401,E402

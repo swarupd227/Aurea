@@ -133,8 +133,28 @@ async def note_changes(session: AsyncSession, firm, use: str) -> None:
         get_logger("aurea.llm").warning("ai_change_observe_failed", use=use, error=str(exc))
 
 
+def month_start(firm, now=None):
+    """The first instant of the firm's current calendar month, on its own clock, as a UTC instant. The cost cap is
+    monthly (B-629): spend before this does not count against it."""
+    from datetime import datetime, timezone
+
+    from app.aurea_core import firm_time
+
+    day = firm_time.today(firm, now)
+    return datetime(day.year, day.month, 1, tzinfo=firm_time.zone(firm)).astimezone(timezone.utc)
+
+
+async def month_cost(session: AsyncSession, firm, agent: str | None = None, now=None) -> float:
+    """Estimated spend this calendar month on the firm's clock, the firm's or one agent's, as the cap reads it."""
+    q = select(func.coalesce(func.sum(LlmUsage.est_cost), 0.0)).where(
+        LlmUsage.firm_id == firm.id, LlmUsage.created_at >= month_start(firm, now))
+    if agent is not None:
+        q = q.where(LlmUsage.agent == agent)
+    return float((await session.execute(q)).scalar_one() or 0.0)
+
+
 async def agent_cost(session: AsyncSession, firm_id, agent: str) -> float:
-    """Estimated spend for a single agent (for per-agent cost caps)."""
+    """Estimated spend for a single agent, over all time (reporting). The cap reads `month_cost`."""
     total = (await session.execute(
         select(func.coalesce(func.sum(LlmUsage.est_cost), 0.0))
         .where(LlmUsage.firm_id == firm_id, LlmUsage.agent == agent)
@@ -151,9 +171,8 @@ async def gateway_params(session: AsyncSession, firm, *, base_max_tokens: int, a
     pol = merge(base, ov)
     cap = float(pol.get("monthly_cost_cap_usd") or 0)
     force_fb = False
-    if cap > 0:  # an agent-specific cap measures that agent's spend; a firm cap measures total
-        spend = (await agent_cost(session, firm.id, str(agent_key))) \
-            if ov.get("monthly_cost_cap_usd") is not None else (await summary(session, firm.id))["est_cost"]
+    if cap > 0:  # an agent-specific cap measures that agent's spend this month; a firm cap the firm's
+        spend = await month_cost(session, firm, str(agent_key) if ov.get("monthly_cost_cap_usd") is not None else None)
         force_fb = spend >= cap
     return {
         "mask": mask if mask is not None else await redaction.for_firm(session, firm),

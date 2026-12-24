@@ -50,7 +50,7 @@ PASS, FAIL = [], []
 R = UserRole
 ROOT = Path(__file__).resolve().parents[2]
 CLIENT_READS = ("read_my_wealth", "read_my_net_worth", "read_my_ips", "read_my_retirement", "read_my_goals", "read_my_fees", "read_my_report", "read_my_kyc_status",
-                "read_my_onboarding_status", "read_my_securities_loans")
+                "read_my_onboarding_status", "read_my_securities_loans", "read_my_decisions", "read_my_file_access")
 ANSWERS = [{"question": "investment_horizon", "answer": "long"}, {"question": "loss_tolerance", "answer": "medium"},
            {"question": "income_stability", "answer": "stable"}, {"question": "liquidity_needs", "answer": "5+ years"},
            {"question": "esg_priority", "answer": "somewhat"}, {"question": "experience", "answer": "Intermediate"}]

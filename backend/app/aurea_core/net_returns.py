@@ -228,7 +228,7 @@ def net_figures(perf: dict, rows: list[dict], gross: dict) -> dict:
         if lost:
             time = return_measures.figure(time_name, reasons=["a fee falls in a month that measures no return"])
         else:
-            time = return_measures.figure(time_name, return_measures.over_window(round(factor - 1.0, 4), days))
+            time = return_measures.window_figure(time_name, round(factor - 1.0, 4), days)
     if money["status"] == ASSESSED:
         drag["money"] = return_measures.gap(gross["money"], money)
     if time["status"] == ASSESSED:

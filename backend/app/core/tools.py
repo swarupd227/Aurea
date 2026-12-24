@@ -9718,6 +9718,30 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.CLIENT},
     ),
 
+    "read_my_decisions": Tool(
+        key="read_my_decisions",
+        name="Read My Decisions",
+        speaking_agent="astra",
+        description="The decided changes to the client's own portfolio and what each rested on: when it was proposed and decided, what became of it, the orders, each asset class's weight before and the target, and the model version. Never the reasoning behind it or who worked on it: those stay with the adviser.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[],
+        output=ToolOutput("object", "Decided changes and what each rested on"),
+        roles_required={UserRole.CLIENT},
+    ),
+
+    "read_my_file_access": Tool(
+        key="read_my_file_access",
+        name="Read My File Access",
+        speaking_agent="astra",
+        description="Which roles at the firm opened the client's file, and on which day, over the last 90 days, only where the firm's compliance has switched it on. Roles only, never names; recorded from the day it started.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[],
+        output=ToolOutput("object", "Roles and days, or that it is not switched on"),
+        roles_required={UserRole.CLIENT},
+    ),
+
     "read_my_net_worth": Tool(
         key="read_my_net_worth",
         name="Read My Net Worth",
