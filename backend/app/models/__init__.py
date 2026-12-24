@@ -210,3 +210,5 @@ from app.models import segregation_control  # noqa: F401,E402
 from app.models import audit_binder  # noqa: F401,E402
 # A distributor's ARN and each person's EUIN (B-569).
 from app.models import distributor_numbers  # noqa: F401,E402
+# Commitments to private funds, their calls, distributions and NAV (B-590).
+from app.models import private_markets  # noqa: F401,E402

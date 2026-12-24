@@ -156,6 +156,7 @@ import { TeamCard } from "./TeamCard";
 import { SuccessionCard } from "./SuccessionCard";
 import { AdviserCapacityCard } from "./AdviserCapacityCard";
 import { LifeSignalsCard } from "./LifeSignalsCard";
+import { PrivateMarketsCard } from "./PrivateMarketsCard";
 import { AdvisersCard } from "./AdvisersCard";
 import { PoliciesCard } from "./PoliciesCard";
 import { RulebookCard } from "./RulebookCard";
@@ -487,6 +488,11 @@ export function artifactCard(artifact: Artifact) {
       case "set_autonomy_policy":
         if (!Array.isArray(artifact.result?.policies)) return null;
         return <PoliciesCard result={artifact.result as any} />;
+      case "read_private_commitments":
+      case "record_private_commitment":
+      case "record_private_fund_event":
+        if (!Array.isArray(artifact.result?.commitments) || !artifact.result?.pacing) return null;
+        return <PrivateMarketsCard result={artifact.result as any} />;
       case "read_life_signals":
       case "dismiss_life_signal":
         if (!Array.isArray(artifact.result?.signals) || !Array.isArray(artifact.result?.not_watched)) return null;
