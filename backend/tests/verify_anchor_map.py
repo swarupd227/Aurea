@@ -52,9 +52,13 @@ APP = ROOT / "backend" / "app"
 READ_ROLES = {R.COMPLIANCE, R.BRANCH_LEADER, R.ADMIN}
 ANCHOR_KEYS = ["investment_adviser", "mutual_funds", "portfolio_managers", "aif_sif", "income_tax", "platforms",
                "insurance", "bonds_deposits", "reit_invit", "loans_against_securities",
-               "ia_program", "advertising", "complaints", "pmla", "enforcement"]
+               "ia_program", "advertising", "complaints", "pmla", "enforcement",
+               "cyber_resilience", "data_protection", "evidence_artefacts", "aa_exchange_norms"]
 L200_6 = ANCHOR_KEYS[6:10]
-L200_7 = ANCHOR_KEYS[10:]
+L200_7 = ANCHOR_KEYS[10:15]
+L200_8 = ANCHOR_KEYS[15:]
+# The architecture modules whose Indian figures are L200-8's (B-621).
+ARCHITECTURE_MODULES = ("incidents",)
 # The compliance modules whose Indian figures are L200-7's (B-575); the same rule as the construction ones. KYC document ages are L200-1's, so kyc_india is not one.
 COMPLIANCE_MODULES = ("ad_approval", "advice_practice", "adviser_certification", "complaints", "fiu_reports", "india_scoreboard",
                       "parties", "txn_monitoring")
@@ -115,7 +119,7 @@ def map_checks() -> None:
 
     print("\n=== What the construction modules read is on the map ===")
     missing = {}
-    for name in CONSTRUCTION_MODULES + COMPLIANCE_MODULES:
+    for name in CONSTRUCTION_MODULES + COMPLIANCE_MODULES + ARCHITECTURE_MODULES:
         source = (APP / "aurea_core" / f"{name}.py").read_text(encoding="utf-8")
         found = {k for k in re.findall(r"\"(in_[a-z0-9_]+)\"", source) if k in law_figures.VERSIONS}
         if found - set(am.KEYS):
@@ -165,6 +169,36 @@ def map_checks() -> None:
            any("due-diligence" in u.topic for u in by["platforms"].unread)), (True, True))
     check("the day the advertising check works to is the figure's",
           advertising.CODE_OPERATIVE, law_figures.get("in_ad_code_start", today).applies_from)
+    print("\n=== The L200-8 anchors: cyber, data protection, evidence artefacts, Account Aggregator and exchange norms (B-621) ===")
+    check("two assumed figures are rules, and the other two anchors hold none", {k: [(r.key, r.applied_in) for r in by[k].rules] for k in L200_8}, {
+        "cyber_resilience": [("in_cert_in_report_hours", ("Incident register", "Drill timing"))],
+        "data_protection": [("in_dpdp_duties_start", ("Deadlines",))],
+        "evidence_artefacts": [], "aa_exchange_norms": []})
+    check("both say they are assumed, in the figure and on the map",
+          ([k for k in ("in_cert_in_report_hours", "in_dpdp_duties_start") if "assumed" not in f"{law_figures.get(k, today).label} {law_figures.get(k, today).source}".lower()],
+           "assumed" in by["data_protection"].rules[0].topic), ([], True))
+    check("each is read where the map says it is applied",
+          ("in_cert_in_report_hours" in (APP / "aurea_core" / "incidents.py").read_text(encoding="utf-8"),
+           "in_dpdp_duties_start" in (APP / "aurea_core" / "india_deadlines.py").read_text(encoding="utf-8")), (True, True))
+    topics = " | ".join(u.topic for k in L200_8 for u in by[k].unread)
+    check("what section 12 names and nothing holds is listed unread",
+          [t for t in ("Cyber Resilience Framework", "CERT-In Directions", "log retention", "cloud", "System audit", "Data Protection Act 2023", "Aadhaar",
+                       "payment system data", "Advice files", "suspicious-transaction", "EUIN", "SCORES", "Advertisement approval", "ReBIT",
+                       "Consent artefact", "Exchange-platform") if t not in topics], [])
+    check("every L200-8 point says what stands in for it", [u.topic for k in L200_8 for u in by[k].unread if len(u.instead) < 20], [])
+    instead = " | ".join(u.instead for k in L200_8 for u in by[k].unread)
+    check("what is built is named: masking, withdrawal, model-call records, the AI register, evaluation, change control, the access log, the incident register",
+          [w for w in ("masked on each model call", "withdrawn with a reason, never deleted", "each model call writes one record", "AI register is read from the running code",
+                       "an evaluation is a person's record", "changed prompt, model or tool list is recorded", "Failed sign-ins, staff reads of a household and refusals are logged",
+                       "in the incident register") if w not in instead], [])
+    check("and what is not: said as not built or not assessed, never as done",
+          (instead.count("Not built") + instead.count("not built") >= 4, instead.count("not assessed") >= 3, "Astra runs none" in instead,
+           re.findall(r"\bcompliant\b|\bcomplies\b|\bcomplete\b|\bfully\b", instead, re.I)), (True, True, True, []))
+    check("the modules those words point at exist",
+          [p for p in ("llm/redaction.py", "aurea_core/withdrawal.py", "llm/usage.py", "aurea_core/ai_register.py", "aurea_core/ai_evaluation.py",
+                       "aurea_core/ai_changes.py", "aurea_core/access_log.py", "aurea_core/incidents.py", "aurea_core/account_aggregator.py") if not (APP / p).exists()], [])
+    check("no cyber framework, cloud, localisation, retention or Account Aggregator figure is invented",
+          [k for k in law_figures.VERSIONS if re.search(r"^in_(cscrf|cloud|localis|log_retention|rebit|aa_|uidai|dpdp_(breach|notice|erasure))", k)], [])
     described = TOOLS["read_anchor_map"]
     check("the tool names every anchor it takes (the L200-6 four were missing)",
           [k for k in ANCHOR_KEYS if k not in described.description or k not in described.inputs[0].description], [])

@@ -1,4 +1,5 @@
-"""India's anchor map (B-450, L200-3 India section 11; extended for L200-6 and, by B-575, for L200-7 section 11): each
+"""India's anchor map (B-450, L200-3 India section 11; extended for L200-6, by B-575 for L200-7 section 11 and by B-621 for
+L200-8 section 12): each
 construction, product and compliance rule the product reads, with its source, as-of date and counsel's review, beside the
 anchors nobody has read yet.
 
@@ -9,6 +10,11 @@ recorded nowhere, is listed under its anchor as "not yet read" with what stands 
 
 `applied_in` names the parts of the product that work to a rule. Empty means the rule is recorded and nothing applies it.
 A module that starts reading an Indian figure of these kinds adds it here (`tests.verify_anchor_map` fails until it does).
+
+The L200-8 anchors are architecture and evidence anchors, and almost nothing under them was read: two assumed figures are rules
+(the CERT-In hours and the data protection start day), and every other point is listed as not yet read with what the product
+really does beside it, which is often "not built" or "not assessed". What stands in is a description of the code, not a
+reading of the law, and none of it was checked against the text it sits under.
 
 Reads only. Nothing here says a rule is right, or that the firm is compliant.
 
@@ -69,7 +75,8 @@ _GUARD, _CARDS, _NAV = "Harvest guard", "Order and proposal cards", "Fund order 
 _COMPLAINTS, _MONITOR, _FIU, _BO = "Complaints register", "Transaction monitoring", "FIU-IND reporting", "Beneficial owners"
 
 # The documents' anchors, in their order: the L200-3 six, the L200-6 insurance, bond and deposit, REIT and LAS anchors, then the
-# L200-7 compliance anchors. Its distributor anchor (AMFI, ARN, EUIN, commission disclosure) is `platforms`: a rule is listed once.
+# L200-7 compliance anchors, then the four of L200-8 section 12 (B-621). L200-7's distributor anchor (AMFI, ARN, EUIN, commission
+# disclosure) is `platforms`: a rule is listed once.
 ANCHORS: tuple[Anchor, ...] = (
     Anchor("investment_adviser", "Investment Adviser Regulations: suitability, risk profile, fees", (
         _r("in_ia_risk_profile_rule", "Risk profile and consent before advice", "Before-advice gate", "Risk profile"),
@@ -266,6 +273,65 @@ ANCHORS: tuple[Anchor, ...] = (
         Unread("Published enforcement orders", "No feed is held and nothing is searched"),
         Unread("Insider trading (PIT) Regulations, where insiders are clients or unpublished price-sensitive information is handled",
                "No rule is applied: there is no restricted list, pre-clearance or staff trading declaration"),
+    )),
+    Anchor("cyber_resilience", "SEBI cyber resilience framework, CERT-In directions, cloud adoption and system audit", (
+        _r("in_cert_in_report_hours", "Cyber incident reported to CERT-In within", "Incident register", "Drill timing"),
+    ), (
+        Unread("SEBI Cybersecurity and Cyber Resilience Framework (2024) and the cyber circulars before it",
+               "No rule is held and no clock is worked under it; the cyber policy, playbooks, notification trees and drills are what compliance recorded"),
+        Unread("CERT-In Directions, in their own text: which incidents are reported, and the six hours",
+               "The six hours are one assumed figure; a person classifies an incident as cyber, and Astra files nothing"),
+        Unread("CERT-In log retention",
+               "No period is held: nothing is removed from the audit log, the decision ledger, the model-call records or the access log, and how long each is kept is not assessed"),
+        Unread("SEBI framework for adoption of cloud services",
+               "No rule is held; where the product is hosted, who holds its keys and its sub-processors are not assessed in the product"),
+        Unread("System audit requirements by registration class",
+               "No rule is held; an audit is an engagement a person records with its findings, and none is scheduled from a rule"),
+        Unread("Access control and sign-in records, as the frameworks require them",
+               "Not read. Failed sign-ins, staff reads of a household and refusals are logged for compliance and the administrator; "
+               "the log lists what it does not record, and a lockout applies only where the administrator set its two figures"),
+    )),
+    Anchor("data_protection", "Digital Personal Data Protection Act and Rules, Aadhaar and UIDAI rules, RBI data localisation", (
+        _r("in_dpdp_duties_start", "Data protection rules: main duties start (the day is assumed)", "Deadlines"),
+    ), (
+        Unread("Digital Personal Data Protection Act 2023 and its Rules, in their own text and current status",
+               "Only the assumed start day is held. Personal data is masked on each model call and evidence is withdrawn with a reason, never deleted; "
+               "neither was read against the Act"),
+        Unread("Notice, consent by purpose and lawful basis",
+               "Not built: the consents on file are those a person recorded for other rules, and no notice or purpose register is held"),
+        Unread("Data-principal rights: access, correction, erasure and grievance",
+               "Not built: a client saying a figure is wrong raises a task, and there is no request register; whether erasure may be a restriction is for counsel"),
+        Unread("Personal data breach notice to the Data Protection Board and the people affected",
+               "No clock is worked; a report to either is recorded as made, in the incident register"),
+        Unread("Aadhaar Act and UIDAI regulations for the identity tier",
+               "No rule is held here; a whole Aadhaar number is cut to its last four in text, and identifiers are not encrypted field by field"),
+        Unread("RBI storage of payment system data",
+               "No rule is held; whether any payments data is handled, and where it is stored, is not assessed"),
+    )),
+    Anchor("evidence_artefacts", "Operating rulebooks whose artefacts the platform produces: IA, PMLA, AMFI and EUIN, SCORES and ODR, advertisement code", (), (
+        Unread("Which artefacts each rulebook requires, in its own text",
+               "Not read here: the rules held are under the investment_adviser, ia_program, platforms, complaints, pmla and advertising anchors"),
+        Unread("Advice files and fee computations (Investment Adviser Regulations)",
+               "The advice file, the fee cap working and each billing run are kept as records; no export in a regulator's format is built"),
+        Unread("Screening and suspicious-transaction evidence (PMLA)",
+               "Screening decisions, alerts and report references are kept as a person recorded them; nothing is filed with FIU-IND from here"),
+        Unread("AMFI and EUIN trails",
+               "The EUIN on a fund order and the distributor's numbers are recorded; no registrar or AMFI trail is pulled"),
+        Unread("SCORES and online dispute resolution data",
+               "The complaints register works its own table; nothing is sent to or read from SCORES or the dispute resolution portal"),
+        Unread("Advertisement approval records",
+               "Each approval and library entry is kept, added and never edited; nothing is sent to a supervisory body"),
+        Unread("AI use: an inventory with owners and tiers, evaluation by tier, monitoring and change control (SEBI's position is still forming)",
+               "No rule is held. The AI register is read from the running code and each model call writes one record; an evaluation is a person's record "
+               "of a run, and Astra runs none; a changed prompt, model or tool list is recorded when the use is next called"),
+    )),
+    Anchor("aa_exchange_norms", "Account Aggregator framework and exchange-platform technical norms", (), (
+        Unread("ReBIT Account Aggregator specifications",
+               "Not read, and not built: there is no Account Aggregator connection, and the feed shown is a labelled stand-in"),
+        Unread("Consent artefact standards",
+               "A consent artefact is recorded by a person from the artefact as filed; its format is not checked against the standard"),
+        Unread("Exchange-platform technical norms for order integration",
+               "Not read, and not built: no order is sent to an exchange platform, and the rail, registrar and folio are recorded from the confirmation"),
     )),
 )
 
