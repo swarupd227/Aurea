@@ -147,6 +147,10 @@ def _gaps(rec: Recommendation, licence: dict | None, paperwork: dict, consent: d
         gaps.append("The pre-advice paperwork reads short today: " + "; ".join(paperwork["missing"]) + ".")
     if placed and consent and consent["status"] != "given" and needs:
         gaps.append("Orders are past draft and the consent on file is not a yes.")
+    # Orders written before the ledger carried an 'execution' entry have none; that is said, not hidden.
+    if placed and not any(e["event"] == "execution" for e in led["entries"]):
+        gaps.append("Orders are on file for this proposal, and no 'execution' entry about them is on the ledger "
+                    "(none was written before 24 December 2026).")
     if rec.status in ("approved", "modified", "executed") and not rec.decided_by:
         gaps.append("The proposal reads as approved with no person recorded as having decided it.")
     return gaps

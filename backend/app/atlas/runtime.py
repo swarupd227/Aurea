@@ -274,6 +274,32 @@ async def _execute(
         rec.status = RecommendationStatus.EXECUTED
 
 
+async def _record_execution(session: AsyncSession, firm: Firm, rec: Recommendation, *, actor: str) -> None:
+    """What acting on a book-moving proposal did, on the ledger: the orders as they were placed, or why none was.
+
+    Written after the entry that released it (the decision, or the client's consent), so the chain reads in the order it
+    happened. Until this a proposal's ledger stopped at the consent and said nothing of the orders (found live, B-598).
+    """
+    from app.core import decision_rights
+    from app.models.portfolio import Instrument
+    from app.models.trading import Order
+
+    if not decision_rights.moves_the_book(rec.agent_key):
+        return
+    result = (rec.payload or {}).get("execution_result") or {}
+    rows = (await session.execute(
+        select(Order, Instrument.symbol).join(Instrument, Instrument.id == Order.instrument_id)
+        .where(Order.firm_id == firm.id, Order.recommendation_id == rec.id).order_by(Order.created_at.asc()))).all()
+    await ledger.append_entry(
+        session, firm_id=firm.id, event_type="execution", agent_key=rec.agent_key, run_id=rec.run_id,
+        recommendation_id=rec.id, actor=actor,
+        content={"recommendation": rec.title, "executed": bool(result.get("executed")), "note": result.get("note"),
+                 "resulting_status": rec.status,
+                 "orders": [{"symbol": sym, "side": str(o.side), "quantity": float(o.quantity), "status": str(o.status),
+                             "filled_quantity": float(o.filled_quantity or 0), "venue": o.venue} for o, sym in rows]},
+    )
+
+
 async def decide(
     session: AsyncSession,
     *,
@@ -303,6 +329,7 @@ async def decide(
     )).scalar_one()
     if rec.status != RecommendationStatus.PROPOSED:
         raise AlreadyDecidedError(rec.status)
+    acted = False
     if action != HumanAction.DISMISS:
         # A billing run that accepts a stale, synthetic or missing price says why, before anything is decided (B-501).
         why = fee_gates.approval_refusal(rec, note=note, changed=modified_payload if action == HumanAction.MODIFY else None)
@@ -391,6 +418,7 @@ async def decide(
             await agent.approved(ctx, rec)     # what the decision leaves behind, whether or not an order waits (B-435)
         if agent and await consent.hold(session, firm=firm, rec=rec, requested_by=actor_label) is None:
             await _execute(session, agent, ctx, rec, actor=actor_label, action=action)
+            acted = True
 
     await ledger.append_entry(
         session, firm_id=firm.id, event_type="decision",
@@ -404,6 +432,8 @@ async def decide(
             "modified": modified_payload is not None,
         },
     )
+    if acted:
+        await _record_execution(session, firm, rec, actor=actor_label)
 
     await activity.emit(
         session, firm_id=firm.id, agent_key=rec.agent_key, kind=ActivityKind.DECIDED,
@@ -485,6 +515,7 @@ async def client_response(
             subject=Subject(rec.subject_type, rec.subject_id, rec.subject_label),
         )
         await _execute(session, agent, ctx, rec, actor=actor_label, action=HumanAction.APPROVE)
+        await _record_execution(session, firm, rec, actor=actor_label)
     await session.flush()
     log.info("client_consent", answer=row.status, status=rec.status, simulated=row.simulated)
     return rec

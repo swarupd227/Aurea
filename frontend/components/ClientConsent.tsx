@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { Card, ErrorState } from "@/components/ui";
 import { api } from "@/lib/api";
-import { money, titleCase } from "@/lib/format";
+import { money, titleCase, units } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 
@@ -48,11 +48,10 @@ function Request({ r, onAnswered }: { r: any; onAnswered: (kind: string | null) 
         {r.asked_on && <span className="chip tabular-nums text-ink-muted">asked {reviewDay(r.asked_on)}</span>}
         {r.answer_by && <span className="chip tabular-nums text-warn">answer by {reviewDay(r.answer_by)}</span>}
       </div>
-      <div className="overflow-x-auto">
+      <div>
         <table className="w-full text-sm" data-testid="client-consent-orders">
           <thead><tr className="text-left text-[10px] uppercase tracking-wide text-ink-muted">
-            <th className="py-1 pr-3 font-medium">Order</th><th className="py-1 pr-3 text-right font-medium">Quantity</th>
-            <th className="py-1 text-right font-medium">About</th>
+            <th className="py-1 pr-3 font-medium">Order, and about what it is worth</th><th className="py-1 text-right font-medium">Quantity</th>
           </tr></thead>
           <tbody className="divide-y divide-border-soft">
             {r.orders.map((o: any, i: number) => (
@@ -60,9 +59,11 @@ function Request({ r, onAnswered }: { r: any; onAnswered: (kind: string | null) 
                 <td className="py-1.5 pr-3 text-ink">
                   {titleCase(o.side)} {o.name}
                   {o.name !== o.symbol && <span className="ml-1.5 font-mono text-xs text-ink-muted">{o.symbol}</span>}
+                  <div className="font-mono text-xs tabular-nums text-ink-soft" data-testid="client-consent-value">
+                    {o.est_value == null ? <span className="text-warn">not estimated</span> : `about ${money(o.est_value, r.currency)}`}
+                  </div>
                 </td>
-                <td className="py-1.5 pr-3 text-right font-mono text-xs tabular-nums text-ink">{o.quantity}</td>
-                <td className="py-1.5 text-right font-mono text-xs tabular-nums text-ink">{o.est_value == null ? "not estimated" : money(o.est_value, r.currency)}</td>
+                <td className="whitespace-nowrap py-1.5 text-right align-top font-mono text-xs tabular-nums text-ink">{units(o.quantity)}</td>
               </tr>
             ))}
           </tbody>
