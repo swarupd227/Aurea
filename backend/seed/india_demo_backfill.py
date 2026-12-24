@@ -410,6 +410,10 @@ async def main() -> None:
         from seed import india_communications
 
         comms_rows = await india_communications.add(s, firm)
+        # B-612: an invented, labelled cyber playbook, its notification tree and one timed drill, each only where none is on file.
+        from seed import india_incident_drill
+
+        drill_rows = await india_incident_drill.add(s, firm)
         await s.commit()
         from app.conduit.service import sync_market_data
         priced = await sync_market_data(s, firm.id)
@@ -491,6 +495,7 @@ async def main() -> None:
     print(f"AML supervision: {supervision_rows} invented demonstration record(s) added.")
     print(f"Segregation control: {control.get('exceptions', 0)} exception(s), {control['raised']} task(s) raised.")
     print(f"Communications record: {comms_rows} invented demonstration entr(ies) added.")
+    print(f"Incident drill: {drill_rows} invented demonstration record(s) added.")
     print(f"Fee-debit authority: {fee_authorities} demonstration record(s) added.")
     print("Quarter close demonstration: " + ", ".join(f"{n} {k}" for k, n in close_rows.items()) + " record(s) added.")
     for line in close_skipped:

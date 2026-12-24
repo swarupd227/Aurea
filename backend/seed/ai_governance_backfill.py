@@ -519,6 +519,8 @@ _TOOLS = [
      "Records a playbook version from its approved document, added and never edited. Confirm-gated."),
     ("record_drill", "Record Drill (tool)", "tool", "Head of Compliance", "low",
      "Records a drill from its record against the playbook version standing that day. Confirm-gated."),
+    ("record_notification_tree", "Record Notification Tree (tool)", "tool", "Head of Compliance", "low",
+     "Records a playbook's notification tree from the approved playbook, added and never edited. Tells nobody. Confirm-gated."),
     ("record_change_freeze", "Record Change Freeze (tool)", "tool", "Head of Compliance", "low",
      "Records or withdraws a change-freeze window, which is shown and enforces nothing. Confirm-gated."),
     # AML supervision records (B-573).

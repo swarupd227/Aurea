@@ -423,6 +423,8 @@ async def bootstrap() -> None:
         await conn.execute(text("ALTER TABLE recommendation ADD COLUMN IF NOT EXISTS model_stamp JSON"))
         # B-606: a use's owner as a named person. B-608: change control read from fingerprints.
         await conn.execute(text("ALTER TABLE ai_use_case ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES app_user(id) ON DELETE SET NULL"))
+        # B-612: how long a drill's rehearsed report took, in minutes, as its record states (aurea_core/incidents.py).
+        await conn.execute(text("ALTER TABLE drill_record ADD COLUMN IF NOT EXISTS report_minutes INTEGER"))
         for column in ("use_key VARCHAR(64)", "origin VARCHAR(16)", "reason TEXT", "actor_user_id UUID", "answers_id UUID",
                        "evaluation_ids JSON"):
             await conn.execute(text(f"ALTER TABLE ai_change_log_entry ADD COLUMN IF NOT EXISTS {column}"))

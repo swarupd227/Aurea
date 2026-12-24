@@ -65,6 +65,28 @@ class DrillRecord(Base):
     next_drill_on: Mapped[date | None] = mapped_column(Date, nullable=True)      # only a day the document states
     source_document: Mapped[str] = mapped_column(String(300))
     recorded_by: Mapped[str] = mapped_column(String(200))
+    # B-612: how long the rehearsed report took from the scenario's notice, in minutes, as the drill record states. None: not timed.
+    report_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+
+
+class PlaybookNotification(Base):
+    """One line of a playbook's notification tree (B-612): who is told, in what order, and within what time where the approved
+    playbook states one. A tree is recorded whole for one playbook version; a later recording for the same version stands
+    over the earlier one, which stays on file. Nothing here tells anybody, and the time is the firm's own, never a legal clock."""
+
+    __tablename__ = "playbook_notification"
+    __table_args__ = (UniqueConstraint("firm_id", "playbook", "version", "recording", "position", name="uq_playbook_notification_line"),)
+
+    firm_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("firm.id", ondelete="CASCADE"), index=True)
+    playbook: Mapped[str] = mapped_column(String(24), index=True)
+    version: Mapped[str] = mapped_column(String(40))
+    recording: Mapped[int] = mapped_column(Integer)                              # 1, 2, 3 for this playbook version; the highest stands
+    position: Mapped[int] = mapped_column(Integer)                               # the order the playbook gives
+    party: Mapped[str] = mapped_column(String(20))
+    within_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)   # from noticing, as the playbook states; None: no time stated
+    told_by: Mapped[str] = mapped_column(String(200))                            # the role or person the playbook names
+    source_document: Mapped[str] = mapped_column(String(300))
+    recorded_by: Mapped[str] = mapped_column(String(200))
 
 
 class FreezeWindow(Base):

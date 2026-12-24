@@ -92,9 +92,13 @@ async def firm_items(session: AsyncSession, firm: Firm) -> dict:
     for p in (await governance.policies(session, firm))["policies"]:
         due = date.fromisoformat(p["next_review_on"]) if p["next_review_on"] else None
         state = "not_dated" if due is None else None
-        items.append(_item("policy", f"{p['label']} policy review", due, today, source=p["citation"],
+        # Its reminder's title carries the review's day, so next year's review raises its own (B-376). The label alone is the title a
+        # reminder carried before that: a task under it counts only for the review due on the same day (india_reminders._has).
+        plain = f"{p['label']} policy review"
+        items.append(_item("policy", plain, due, today, source=p["citation"],
                            detail="not recorded in the governance register" if due is None else None,       # who owns it stays in the register
-                           state=state, assumed="a year after approval" if due and not p["review_set_by_document"] else None))
+                           state=state, assumed="a year after approval" if due and not p["review_set_by_document"] else None,
+                           extra={"task_label": f"{plain}, due {due.isoformat()}"} if due else None))
     # Each adviser's NISM certificate (B-298): expired, due within 90 days, or not on file. A certificate that stands is not an item.
     from app.aurea_core import adviser_certification
 

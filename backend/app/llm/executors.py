@@ -6597,7 +6597,8 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
             return rows(*await self._txn_register_preview(inputs))
         if tool_key in ("import_statement_file", "record_statement_reference", "record_feed_expected", "set_recon_tolerances"):      # B-470
             return rows(*await self._statement_file_preview(tool_key, inputs))
-        if tool_key in ("record_incident", "record_incident_step", "record_playbook", "record_drill", "record_change_freeze"):   # B-477
+        if tool_key in ("record_incident", "record_incident_step", "record_playbook", "record_drill", "record_change_freeze",
+                        "record_notification_tree"):   # B-477, B-612
             return rows(*await self._incident_preview(tool_key, inputs))
         if tool_key in ("record_break_follow_up", "record_recon_review", "issue_recon_certificate", "set_recon_age_bands"):      # B-472
             return rows(*await self._recon_queue_preview(tool_key, inputs))

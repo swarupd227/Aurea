@@ -22,6 +22,8 @@ It acts when an item is overdue or falls due within 14 days (a minor's coming ma
 certificate 90 days). An item with no day is not raised, and advance tax and the return are not raised, because whether either
 applies to a client is not assessed here. One task per obligation and period: the title
 carries both, so the task is found again by its title whatever its state, and a task a person closed is not raised a second time.
+A policy's review carries its due day in the title (B-376), so each year's review is raised once; a task raised before that,
+under the title with no day, counts only for the review due on that task's own day.
 It changes no filing, KYC or guardianship record, tells no client, and does not say the firm is compliant.
 """
 from __future__ import annotations
@@ -63,13 +65,30 @@ def _near(item: dict) -> bool:
         and item["days"] <= item.get("remind_within", WITHIN_DAYS)
 
 
-async def _raised(session: AsyncSession, firm_id: uuid.UUID) -> set[tuple[str, uuid.UUID | None]]:
-    """The title and household of every task this job has raised, whatever its state, in one question."""
-    return {(t, h) for t, h in (await session.execute(select(Task.title, Task.household_id).where(Task.firm_id == firm_id, Task.source == SOURCE))).all()}
+async def _raised(session: AsyncSession, firm_id: uuid.UUID) -> set[tuple]:
+    """The title and household of every task this job has raised, whatever its state, in one question. Each is also held
+    with its due day, for a title that once carried no period (`_has`, B-376)."""
+    out: set[tuple] = set()
+    for t, h, d in (await session.execute(select(Task.title, Task.household_id, Task.due_date).where(Task.firm_id == firm_id, Task.source == SOURCE))).all():
+        out.add((t, h))
+        out.add((t, h, d.isoformat() if d else None))
+    return out
 
 
 def _title(item: dict) -> str:
-    return f"India: {item['label']}"[:tasks.TITLE_MAX]
+    return f"India: {item.get('task_label') or item['label']}"[:tasks.TITLE_MAX]
+
+
+def _has(have: set[tuple], item: dict, household_id: uuid.UUID | None) -> bool:
+    """Whether this item's task exists: one obligation and period, one task. A policy review's title carried no period before
+    B-376, so one task stood for every year; a task under that older title counts only for the review due on its own day."""
+    if (_title(item), household_id) in have:
+        return True
+    return bool(item.get("task_label")) and (_title({"label": item["label"]}), household_id, item.get("due_on")) in have
+
+
+def _note(have: set[tuple], item: dict, household_id: uuid.UUID | None) -> None:
+    have.add((_title(item), household_id))
 
 
 def _sentence(text) -> str:
@@ -200,7 +219,7 @@ async def plan(session: AsyncSession, firm: Firm) -> dict:
                     "note": "No active compliance user is recorded, so nobody is named."})
     raised = await _raised(session, firm.id)
     for row in out:
-        row["exists"] = (_title(row["item"]), row["household"].id if row["household"] else None) in raised
+        row["exists"] = _has(raised, row["item"], row["household"].id if row["household"] else None)
     return {"applies": True, "as_of": today.isoformat(), "items": out}
 
 
@@ -237,11 +256,11 @@ async def raise_items(session: AsyncSession, firm: Firm, household_id: uuid.UUID
     have = await _raised(session, firm.id)
     raised = []
     for item in items:
-        if (_title(item), household.id) in have:
+        if _has(have, item, household.id):
             continue
         t = _task(firm.id, item, household=household, owner=adviser, unassigned_note="The household has no adviser on record: assign one.")
         session.add(t)
-        have.add((t.title, household.id))
+        _note(have, item, household.id)
         raised.append({"title": t.title, "due_on": item["due_on"], "household": household.name, "to": adviser.full_name if adviser else None})
     await session.flush()
     return raised
@@ -254,11 +273,11 @@ async def raise_firm_items(session: AsyncSession, firm: Firm, items: list[dict])
     have = await _raised(session, firm.id)
     raised = []
     for item in items:
-        if (_title(item), None) in have:
+        if _has(have, item, None):
             continue
         t = _task(firm.id, item, household=None, owner=owner, unassigned_note="No active compliance user is recorded, so nobody is named.")
         session.add(t)
-        have.add((t.title, None))
+        _note(have, item, None)
         raised.append({"title": t.title, "due_on": item["due_on"], "to": owner.full_name if owner else None})
     await session.flush()
     return raised

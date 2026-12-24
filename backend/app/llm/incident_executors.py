@@ -8,12 +8,14 @@ from __future__ import annotations
 
 from typing import Any
 
-INCIDENT_TOOLS = ("read_incidents", "record_incident", "record_incident_step", "record_playbook", "record_drill", "record_change_freeze")
+INCIDENT_TOOLS = ("read_incidents", "record_incident", "record_incident_step", "record_playbook", "record_drill", "record_change_freeze",
+                  "record_notification_tree")
 OPEN_TERMS = ("category", "summary", "noticed_at", "started_at", "classification", "classification_note")
 STEP_TERMS = ("incident", "kind", "classification", "party", "happened_at", "reference", "approval_id", "message_text", "note",
               "step_number")
 PLAYBOOK_TERMS = ("kind", "version", "owner", "approved_on", "document", "approved_by", "next_review_on", "note")
-DRILL_TERMS = ("playbook", "held_on", "scenario", "result", "findings", "clock_rehearsed", "next_drill_on", "document")
+DRILL_TERMS = ("playbook", "held_on", "scenario", "result", "findings", "clock_rehearsed", "next_drill_on", "document", "report_minutes")
+TREE_TERMS = ("playbook", "version", "lines", "document")
 FREEZE_TERMS = ("label", "starts_on", "ends_on", "reason", "document", "withdraws")
 REQUIRED = {"record_playbook": ("kind", "version", "owner", "approved_on", "document")}
 WRITES_NOTHING = "The register only: nothing is filed or sent"
@@ -72,6 +74,11 @@ class IncidentExecutors:
     async def record_drill(self, inputs: dict[str, Any]) -> dict[str, Any]:
         return await self._incident_write("record_drill", inputs, DRILL_TERMS)
 
+    async def record_notification_tree(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        result = await self._incident_write("record_notification_tree", inputs, TREE_TERMS)
+        result["message"] += " The tree is the playbook's own order and times: it tells nobody and is not a legal clock."
+        return result
+
     async def record_change_freeze(self, inputs: dict[str, Any]) -> dict[str, Any]:
         result = await self._incident_write("record_freeze", inputs, FREEZE_TERMS)
         result["message"] += " The window is shown and blocks nothing."
@@ -126,7 +133,17 @@ class IncidentExecutors:
                 return [("Playbook", f"{p['label']}, version {p['version']}"), ("Held", spoken(p["held_on"])), ("Scenario", p["scenario"]),
                         ("Result", inc.RESULTS[p["result"]]), ("Findings", p["findings"]),
                         ("Reporting clock rehearsed", "Yes" if p["clock_rehearsed"] else "No"),
+                        ("Rehearsed report took", (f"{p['timing']['said']}: {p['timing']['label'].lower()} ({p['timing']['hours']:g} hours, assumed and unreviewed)"
+                                                   if p["report_minutes"] is not None else "Not timed" if p["clock_rehearsed"] else None)),
                         ("Next drill", spoken(p["next_drill_on"]) or "None stated"), ("Document", p["document"]), ("Writes", WRITES_NOTHING)]
+            if tool_key == "record_notification_tree":
+                p = await inc.prepare_tree(self.session, firm, self.role, **_terms(inputs, TREE_TERMS))
+                return [("Playbook", f"{p['label']}, version {p['version']}" + ("" if p["standing"] else " (not the standing version)")),
+                        *[(f"{l['position']}. {l['party_label']}", f"{l['within_said']} from noticing, told by {l['told_by']}" if l["within_minutes"] is not None
+                           else f"No time stated, told by {l['told_by']}") for l in p["lines"]],
+                        ("Document", p["document"]),
+                        ("Replaces", f"The tree of {p['replaces']} line(s) recorded before, kept on file" if p["replaces"] else None),
+                        ("Effect", inc.TREE_SAID), ("Writes", WRITES_NOTHING)]
             if tool_key == "record_change_freeze":
                 p = await inc.prepare_freeze(self.session, firm, self.role, **_terms(inputs, FREEZE_TERMS))
                 return [("Window", f"{p['withdraws'] or p['reference']}: {p['label']}"),

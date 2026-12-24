@@ -1121,6 +1121,7 @@ export function artifactCard(artifact: Artifact) {
       case "record_incident_step":
       case "record_playbook":
       case "record_drill":
+      case "record_notification_tree":
       case "record_change_freeze":
         if (!Array.isArray(artifact.result?.incidents) || !artifact.result?.clocks) return null;
         return <IncidentsCard result={artifact.result as any} />;

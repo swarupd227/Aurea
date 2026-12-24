@@ -15,6 +15,16 @@ incident kinds was read, and counsel has not reviewed it unless compliance recor
 An incident with no classification, or one classified otherwise, gets no clock, and the register says which. **No other clock is worked**:
 nothing under SEBI's cyber framework or an exchange's continuity norms was read, so those read "no clock" however the report is recorded.
 
+**Depth (B-612, L200-8 India section 6).** A report may be recorded as made to the Data Protection Board of India or to the people
+affected (`PARTIES`). No clock is worked for either: the Data Protection Act and its Rules were not read, and who is told of a breach and
+when is for counsel. A playbook's **notification tree** is recorded by compliance from the approved playbook: who is told, in the order the
+playbook gives, within the time it states where it states one, and who tells them. It is recorded whole for one version, and a later
+recording stands over an earlier one, which stays on file. An incident is read against the tree of the playbook version standing when it
+was noticed: each line shows the first report recorded to that party and whether it fell inside the playbook's own time. That time is the
+firm's, never a legal clock, and a tree tells nobody. A drill that rehearsed the reporting clock may carry how long the rehearsed report
+took (`report_minutes`, from the drill record), read against the same assumed hours as they stood on the day it was held; with none it
+reads "not timed", never inside.
+
 Where an incident stands is worked out from its steps and never set. **Nothing is filed or sent**: a report or a communication is what a
 person says was made. **A freeze window is shown and enforces nothing**: no order, model, rule or deployment reads it. A playbook with no
 drill reads "not recorded", and no drill cycle is assumed. An empty register does not mean nothing happened. Nothing here says the firm is
@@ -32,7 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.aurea_core import ad_approval, counsel_review, firm_time, governance, law_figures
 from app.core.db import utcnow
 from app.core.security import UserRole
-from app.models.incidents import DrillRecord, FreezeWindow, Incident, IncidentStep
+from app.models.incidents import DrillRecord, FreezeWindow, Incident, IncidentStep, PlaybookNotification
 from app.models.tenant import Firm
 from app.provenance import ledger
 
@@ -51,7 +61,17 @@ CATEGORIES = {
 }
 CLASSIFICATIONS = {"cyber": "Cyber incident", "cyber_not_listed": "Cyber, held not of a kind CERT-In lists", "not_cyber": "Not a cyber incident"}
 PARTIES = {"cert_in": "CERT-In", "sebi": "SEBI", "exchange": "Stock exchange or clearing corporation", "depository": "Depository",
-           "registrar": "Registrar or fund platform", "bank_or_rail": "Bank or payment rail", "vendor": "Vendor", "other": "Another body"}
+           "registrar": "Registrar or fund platform", "bank_or_rail": "Bank or payment rail", "vendor": "Vendor", "other": "Another body",
+           # B-612: a personal data breach. Recorded as made; no clock is worked for either (NO_CLOCK_READ).
+           "dp_board": "Data Protection Board of India", "affected_people": "People affected (data principals)"}
+# Who a tree may also name inside the firm. A report step is made to an outside party only.
+TREE_PARTIES = {**PARTIES, "clients": "Clients", "management": "The firm's management", "compliance_officer": "Compliance officer"}
+TIMING = {"not_rehearsed": "Clock not rehearsed", "not_timed": "Rehearsed, not timed", "inside": "Inside the hours", "over": "Over the hours"}
+TREE_STATES = {"not_recorded": "No notification tree recorded", "standing_version": "Tree of the standing version",
+               "earlier_version": "Only an earlier version's tree"}
+TOLD = {"told_in_time": "Told inside the playbook's time", "told_late": "Told after the playbook's time", "told": "Told",
+        "not_recorded": "Nothing recorded", "not_a_report": "Inside the firm: no step records it"}
+TREE_SAID = "The playbook's own order and times, as compliance recorded them. Not a legal clock, and it tells nobody."
 STEP_KINDS = {"classification": "Classification", "report": "Report made", "manual_path": "Manual path", "extension_request": "Extension request",
               "communication": "Client communication", "restored": "Service restored", "note": "Note", "withdraw": "Withdraw a step",
               "close": "Close", "reopen": "Reopen"}
@@ -67,6 +87,8 @@ FREEZE_STATES = {"upcoming": "Upcoming", "in_force": "In force", "ended": "Ended
 NO_CLOCK_READ = [
     {"key": "sebi_cyber", "label": "SEBI cyber framework (CSCRF)", "said": "No clock worked: not read for this build, for counsel"},
     {"key": "exchange_continuity", "label": "Exchange and clearing continuity norms", "said": "No clock worked: not read for this build, for counsel"},
+    {"key": "dpdp_breach", "label": "Personal data breach notice (Data Protection Board, people affected)",
+     "said": "No clock worked: the Act and its Rules were not read for this build; who is told and when is for counsel"},
 ]
 EMPTY = "No incident is on the register. That does not mean none happened."
 FREEZE_SAID = "Shown only: a freeze window blocks no order, change or deployment."
@@ -221,6 +243,61 @@ async def _drills(session: AsyncSession, firm_id: uuid.UUID) -> list[DrillRecord
                                        .order_by(DrillRecord.held_on, DrillRecord.created_at, DrillRecord.id))).scalars().all())
 
 
+async def _trees(session: AsyncSession, firm_id: uuid.UUID) -> dict[tuple[str, str], list[PlaybookNotification]]:
+    """Each playbook version's standing notification tree: the lines of its latest recording, in the playbook's order."""
+    rows = (await session.execute(select(PlaybookNotification).where(PlaybookNotification.firm_id == firm_id)
+                                  .order_by(PlaybookNotification.recording, PlaybookNotification.position))).scalars().all()
+    latest: dict[tuple[str, str], int] = {}
+    for r in rows:
+        latest[(r.playbook, r.version)] = max(latest.get((r.playbook, r.version), 0), r.recording)
+    out: dict[tuple[str, str], list[PlaybookNotification]] = {}
+    for r in rows:
+        if r.recording == latest[(r.playbook, r.version)]:
+            out.setdefault((r.playbook, r.version), []).append(r)
+    return out
+
+
+def _within_said(minutes: int | None) -> str:
+    if minutes is None:
+        return "No time stated"
+    hours, rest = divmod(int(minutes), 60)
+    return f"{hours}h {rest}m" if hours and rest else f"{hours}h" if hours else f"{rest}m"
+
+
+def _tree_lines(lines: list[PlaybookNotification]) -> list[dict]:
+    return [{"position": l.position, "party": l.party, "party_label": TREE_PARTIES.get(l.party, l.party), "within_minutes": l.within_minutes,
+             "within_said": _within_said(l.within_minutes), "told_by": l.told_by} for l in lines]
+
+
+def _tree_view(trees: dict, kind: str, version: str | None, earlier: list[str]) -> dict:
+    """The tree a playbook's standing version carries; where only an earlier version has one, that is said and its lines shown."""
+    lines = trees.get((kind, version)) if version else None
+    state, of = ("standing_version", version) if lines else ("not_recorded", None)
+    if not lines:
+        for v in earlier:               # newest earlier version first
+            if trees.get((kind, v)):
+                lines, state, of = trees[(kind, v)], "earlier_version", v
+                break
+    lines = lines or []
+    return {"state": state, "label": TREE_STATES[state], "version": of, "lines": _tree_lines(lines),
+            "document": lines[0].source_document if lines else None, "by": lines[0].recorded_by if lines else None,
+            "recording": lines[0].recording if lines else None}
+
+
+def timing_of(d: DrillRecord) -> dict:
+    """A drill's rehearsed report against the reporting hours as they stood the day it was held. The hours are the same assumed figure
+    the clock works to; a drill with no time recorded is not timed, never inside."""
+    if not d.clock_rehearsed:
+        state, hours = "not_rehearsed", None
+    else:
+        hours = law_figures.value(FIGURE, d.held_on)
+        state = "not_timed" if d.report_minutes is None else "inside" if d.report_minutes <= hours * 60 else "over"
+    return {"state": state, "label": TIMING[state], "minutes": d.report_minutes if d.clock_rehearsed else None,
+            "said": _within_said(d.report_minutes) if d.clock_rehearsed and d.report_minutes is not None else None,
+            "hours": hours, "basis": "assumed" if hours is not None else None,
+            "minutes_over": int(d.report_minutes - hours * 60) if state == "over" else None}
+
+
 async def _freezes(session: AsyncSession, firm_id: uuid.UUID) -> list[FreezeWindow]:
     return list((await session.execute(select(FreezeWindow).where(FreezeWindow.firm_id == firm_id)
                                        .order_by(FreezeWindow.starts_on, FreezeWindow.reference))).scalars().all())
@@ -265,7 +342,37 @@ def _playbook_on(rows: list, day: date):
     return found[-1] if found else None
 
 
-def _view(firm: Firm, row: Incident, steps: list[IncidentStep], books: dict[str, list], now: datetime) -> dict:
+def _notifications(row: Incident, live: list[IncidentStep], kinds: list[str], books: dict[str, list], trees: dict, noticed_day: date) -> list[dict]:
+    """The incident against the notification tree of each playbook it is read against, in the version standing when it was noticed. Each
+    line shows the first standing report to that party, and for clients the first client communication recorded. A line for someone
+    inside the firm has no step to be read against."""
+    out = []
+    for kind in kinds:
+        standing_version = _playbook_on(books[kind], noticed_day) if kind else None
+        lines = trees.get((kind, standing_version.version)) if standing_version else None
+        if not lines:
+            out.append({"playbook": kind, "label": governance.PLAYBOOKS[kind], "version": standing_version.version if standing_version else None,
+                        "state": "not_recorded", "state_label": TREE_STATES["not_recorded"], "lines": []})
+            continue
+        told = []
+        for l in _tree_lines(lines):
+            made = [s for s in live if (s.kind == "communication" if l["party"] == "clients" else s.kind == "report" and s.party == l["party"])]
+            first = min(made, key=lambda s: _instant(s.happened_at), default=None)
+            if l["party"] not in PARTIES and l["party"] != "clients":
+                state, took = "not_a_report", None
+            elif first is None:
+                state, took = "not_recorded", None
+            else:
+                took = _minutes(row.noticed_at, first.happened_at)
+                state = "told" if l["within_minutes"] is None else "told_in_time" if took <= l["within_minutes"] else "told_late"
+            told.append({**l, "state": state, "state_label": TOLD[state], "minutes_from_noticing": took,
+                         "took_said": _within_said(took) if took is not None else None, "step": first.number if first else None})
+        out.append({"playbook": kind, "label": governance.PLAYBOOKS[kind], "version": standing_version.version, "state": "recorded",
+                    "state_label": "Tree recorded", "lines": told})
+    return out
+
+
+def _view(firm: Firm, row: Incident, steps: list[IncidentStep], books: dict[str, list], now: datetime, trees: dict | None = None) -> dict:
     cls = classification_of(steps)
     live = standing(steps)
     restored = next((s for s in reversed(live) if s.kind == "restored"), None)
@@ -300,13 +407,14 @@ def _view(firm: Firm, row: Incident, steps: list[IncidentStep], books: dict[str,
         "playbooks": [{"kind": k, "label": governance.PLAYBOOKS[k],
                        "version": (v.version if (v := _playbook_on(books[k], noticed_day)) else None)} for k in kinds if k],
         "reports": [step(s) for s in live if s.kind == "report"],
+        "notifications": _notifications(row, live, [k for k in kinds if k], books, trees or {}, noticed_day),
         "actions": [step(s) for s in live if s.kind in ("manual_path", "extension_request", "communication")],
         "steps": [step(s) for s in sorted(steps, key=lambda s: s.number)],
         "recorded_by": row.recorded_by, "recorded_on": firm_time.today(firm, row.created_at).isoformat(),
     }
 
 
-def _readiness(firm: Firm, books: dict[str, list], drills: list[DrillRecord], today: date) -> list[dict]:
+def _readiness(firm: Firm, books: dict[str, list], drills: list[DrillRecord], today: date, trees: dict | None = None) -> list[dict]:
     out = []
     for kind, label in governance.PLAYBOOKS.items():
         rows = books[kind]
@@ -330,14 +438,17 @@ def _readiness(firm: Firm, books: dict[str, list], drills: list[DrillRecord], to
             "last_drill": None if last is None else _drill_view(last),
             "days_since_drill": None if last is None else (today - last.held_on).days,
             "next_drill_on": nxt.isoformat() if nxt else None, "next_drill_overdue": bool(nxt and nxt < today),
-            "clock_rehearsed_on": rehearsed.held_on.isoformat() if rehearsed else None, "drills": len(held)})
+            "clock_rehearsed_on": rehearsed.held_on.isoformat() if rehearsed else None, "drills": len(held),
+            # B-612: the last drill that rehearsed the clock, timed against it; and the standing version's notification tree.
+            "clock_timing": timing_of(rehearsed) if rehearsed else None,
+            "notification_tree": _tree_view(trees or {}, kind, latest.version if latest else None, [r.version for r in reversed(rows[:-1])])})
     return out
 
 
 def _drill_view(d: DrillRecord) -> dict:
     return {"playbook": d.playbook, "label": governance.PLAYBOOKS.get(d.playbook, d.playbook), "version": d.version,
             "held_on": d.held_on.isoformat(), "scenario": d.scenario, "result": d.result, "result_label": RESULTS[d.result],
-            "findings": d.findings, "clock_rehearsed": d.clock_rehearsed,
+            "findings": d.findings, "clock_rehearsed": d.clock_rehearsed, "timing": timing_of(d),
             "next_drill_on": d.next_drill_on.isoformat() if d.next_drill_on else None, "document": d.source_document, "by": d.recorded_by}
 
 
@@ -370,12 +481,14 @@ async def overview(session: AsyncSession, firm: Firm, *, reference: str | None =
     if reference:
         row = await find(session, reference, firm_id=firm.id)
         wanted = [(r, s) for r, s in rows if r.id == row.id]
-    items = [_view(firm, r, s, books, now) for r, s in wanted]
+    trees = await _trees(session, firm.id)
+    items = [_view(firm, r, s, books, now, trees) for r, s in wanted]
     items.sort(key=lambda i: i["status"] == "closed")
     clocks = [clock_of(r, s, firm, now)["state"] for r, s in rows]
     applied = sum(1 for c in clocks if c in ("running", "past_due", "in_time", "late"))
-    playbooks = _readiness(firm, books, drills, today)
+    playbooks = _readiness(firm, books, drills, today, trees)
     freezes = _freeze_views(await _freezes(session, firm.id), today)
+    timed = [timing_of(d) for d in drills if d.clock_rehearsed]
     return {
         "applies": True, "as_of": today.isoformat(), "one": bool(reference), "incidents": items,
         "counts": {"total": len(rows), "open": sum(1 for _, s in rows if status_of(s) == "open"),
@@ -386,10 +499,15 @@ async def overview(session: AsyncSession, firm: Firm, *, reference: str | None =
         "readiness": {"playbooks": len(playbooks), "on_file": sum(1 for p in playbooks if p["version"]),
                       "standing_drilled": sum(1 for p in playbooks if p["tested"] == "current_version"),
                       "never_drilled": sum(1 for p in playbooks if p["tested"] == "not_recorded"),
-                      "clock_rehearsed_on": max((d.held_on.isoformat() for d in drills if d.clock_rehearsed), default=None)},
+                      "clock_rehearsed_on": max((d.held_on.isoformat() for d in drills if d.clock_rehearsed), default=None),
+                      # B-612: drills that rehearsed the clock, against the assumed hours. None timed reads not assessed.
+                      "clock_drills": {"state": "assessed" if any(t["state"] in ("inside", "over") for t in timed) else "not_assessed",
+                                       "rehearsed": len(timed), **{k: sum(1 for t in timed if t["state"] == k) for k in ("inside", "over", "not_timed")}},
+                      "trees_recorded": sum(1 for p in playbooks if p["notification_tree"]["state"] == "standing_version")},
         "drills": [_drill_view(d) for d in reversed(drills)],
         "freezes": freezes, "freeze_now": [f for f in freezes if f["state"] == "in_force"], "freeze_said": FREEZE_SAID,
-        "law": law_figures.cited([FIGURE], today), "no_clock_read": NO_CLOCK_READ,
+        "law": law_figures.cited([FIGURE], today), "no_clock_read": NO_CLOCK_READ, "tree_said": TREE_SAID,
+        "parties": PARTIES, "tree_parties": TREE_PARTIES,
         "categories": {k: v[0] for k, v in CATEGORIES.items()}, "empty": None if rows else EMPTY, "note": NOTE}
 
 
@@ -648,6 +766,76 @@ async def record_playbook(session: AsyncSession, firm: Firm, role, *, by: str, *
     return {"recorded": f"{governance.PLAYBOOKS[row.kind]} playbook v{row.version}", **await staff_view(session, firm, role)}
 
 
+def _whole_minutes(value, what: str) -> int:
+    try:
+        minutes = int(str(value).strip())
+    except (TypeError, ValueError):
+        raise IncidentError(f"Give {what} in whole minutes.")
+    if minutes < 0 or minutes > 60 * 24 * 30:
+        raise IncidentError(f"Give {what} in whole minutes, from 0 to 43,200.")
+    return minutes
+
+
+async def prepare_tree(session: AsyncSession, firm: Firm, role, *, playbook: str | None = None, version: str | None = None, lines=None,
+                       document: str | None = None) -> dict:
+    """Everything recording a notification tree would refuse, refused without writing. `lines` is the playbook's own list, in its
+    order: each a party, who tells them, and the time from noticing only where the playbook states one."""
+    _require(firm, role)
+    kind = str(playbook or "").strip().lower()
+    if kind and not kind.startswith("playbook_"):
+        kind = f"playbook_{kind}"
+    if kind not in governance.PLAYBOOKS:
+        raise IncidentError(f"A playbook is one of {', '.join(governance.PLAYBOOKS)}.")
+    rows = (await governance.playbook_rows(session, firm.id))[kind]
+    if not rows:
+        raise IncidentError(f"No version of the {governance.PLAYBOOKS[kind].lower()} playbook is on file. Record it first (record_playbook).")
+    wanted = " ".join(str(version or "").split())
+    book = rows[-1] if not wanted else next((r for r in reversed(rows) if r.version == wanted), None)
+    if book is None:
+        raise IncidentError(f"Version {wanted} of that playbook is not on file. On file: {', '.join(r.version for r in rows)}.")
+    if not isinstance(lines, (list, tuple)) or not lines:
+        raise IncidentError("Give the tree as the playbook lists it: each line a party, who tells them, and the time it states, if it states one.")
+    if len(lines) > 20:
+        raise IncidentError("A notification tree is at most 20 lines.")
+    out, seen = [], set()
+    for n, line in enumerate(lines, 1):
+        if not isinstance(line, dict):
+            raise IncidentError(f"Line {n}: give the party, who tells them and, where the playbook states one, the time.")
+        party = str(line.get("party") or "").strip().lower().replace("-", "_").replace(" ", "_")
+        if party not in TREE_PARTIES:
+            raise IncidentError(f"Line {n}: say who is told, one of {', '.join(TREE_PARTIES)}.")
+        if party in seen:
+            raise IncidentError(f"Line {n}: {TREE_PARTIES[party]} is in the tree twice. Give each party one line.")
+        seen.add(party)
+        who = _sentence(line.get("told_by"), 3, 200, f"Line {n}: say who tells them, as the playbook names the role or person.", "name of who tells them")
+        within = line.get("within_minutes")
+        minutes = None if within in (None, "") else _whole_minutes(within, f"line {n}'s time from noticing")
+        out.append({"position": n, "party": party, "party_label": TREE_PARTIES[party], "within_minutes": minutes,
+                    "within_said": _within_said(minutes), "told_by": who})
+    source = _sentence(document, 5, 300, "Say where the approved playbook is filed.", "document")
+    before = (await _trees(session, firm.id)).get((kind, book.version)) or []
+    if before and [(l.party, l.within_minutes, l.told_by) for l in before] == [(l["party"], l["within_minutes"], l["told_by"]) for l in out]:
+        raise IncidentError("That notification tree is already recorded for this version.")
+    return {"playbook": kind, "label": governance.PLAYBOOKS[kind], "version": book.version, "standing": book is rows[-1], "lines": out,
+            "document": source, "recording": (before[0].recording if before else 0) + 1, "replaces": len(before)}
+
+
+async def record_notification_tree(session: AsyncSession, firm: Firm, role, *, by: str, **terms) -> dict:
+    _require(firm, role)
+    await _lock_firm(session, firm)
+    p = await prepare_tree(session, firm, role, **terms)
+    for l in p["lines"]:
+        session.add(PlaybookNotification(
+            firm_id=firm.id, playbook=p["playbook"], version=p["version"], recording=p["recording"], position=l["position"], party=l["party"],
+            within_minutes=l["within_minutes"], told_by=l["told_by"], source_document=p["document"], recorded_by=by, created_at=utcnow()))
+    await session.flush()
+    await ledger.append_entry(session, firm_id=firm.id, event_type="notification_tree_recorded", actor=by, content={
+        "playbook": p["playbook"], "version": p["version"], "recording": p["recording"], "document": p["document"],
+        "lines": [{"position": l["position"], "party": l["party"], "within_minutes": l["within_minutes"]} for l in p["lines"]]})
+    return {"recorded": f"{p['label']} playbook v{p['version']}: notification tree of {len(p['lines'])} line(s)",
+            **await staff_view(session, firm, role)}
+
+
 def _yes_no(value, ask: str) -> bool:
     if isinstance(value, bool):
         return value
@@ -659,7 +847,7 @@ def _yes_no(value, ask: str) -> bool:
 
 async def prepare_drill(session: AsyncSession, firm: Firm, role, *, playbook: str | None = None, held_on=None, scenario: str | None = None,
                         result: str | None = None, findings: str | None = None, clock_rehearsed=None, next_drill_on=None,
-                        document: str | None = None) -> dict:
+                        document: str | None = None, report_minutes=None) -> dict:
     _require(firm, role)
     kind = str(playbook or "").strip().lower()
     if kind and not kind.startswith("playbook_"):
@@ -683,6 +871,11 @@ async def prepare_drill(session: AsyncSession, firm: Firm, role, *, playbook: st
     if outcome != "passed" and (found is None or len(found) < 10):
         raise IncidentError("Say what the drill found.")
     rehearsed = _yes_no(clock_rehearsed, "Say whether the reporting clock was rehearsed: yes or no.")
+    took = None
+    if report_minutes not in (None, ""):
+        if not rehearsed:
+            raise IncidentError("A time to report belongs to a drill that rehearsed the reporting clock. This one is recorded as not rehearsing it.")
+        took = _whole_minutes(report_minutes, "how long the rehearsed report took")
     nxt = _day(next_drill_on, "next drill day") if next_drill_on else None
     if nxt is not None and nxt <= day:
         raise IncidentError("The next drill falls after this one.")
@@ -690,7 +883,9 @@ async def prepare_drill(session: AsyncSession, firm: Firm, role, *, playbook: st
     if any(d.playbook == kind and d.held_on == day and d.scenario.lower() == what.lower() for d in await _drills(session, firm.id)):
         raise IncidentError("That drill is already recorded.")
     return {"playbook": kind, "label": governance.PLAYBOOKS[kind], "version": version.version, "held_on": day, "scenario": what,
-            "result": outcome, "findings": found, "clock_rehearsed": rehearsed, "next_drill_on": nxt, "document": source}
+            "result": outcome, "findings": found, "clock_rehearsed": rehearsed, "next_drill_on": nxt, "document": source,
+            "report_minutes": took,
+            "timing": timing_of(DrillRecord(playbook=kind, held_on=day, clock_rehearsed=rehearsed, report_minutes=took))}
 
 
 async def record_drill(session: AsyncSession, firm: Firm, role, *, by: str, **terms) -> dict:
@@ -699,12 +894,12 @@ async def record_drill(session: AsyncSession, firm: Firm, role, *, by: str, **te
     p = await prepare_drill(session, firm, role, **terms)
     row = DrillRecord(firm_id=firm.id, playbook=p["playbook"], version=p["version"], held_on=p["held_on"], scenario=p["scenario"],
                       result=p["result"], findings=p["findings"], clock_rehearsed=p["clock_rehearsed"], next_drill_on=p["next_drill_on"],
-                      source_document=p["document"], recorded_by=by, created_at=utcnow())
+                      source_document=p["document"], recorded_by=by, created_at=utcnow(), report_minutes=p["report_minutes"])
     session.add(row)
     await session.flush()
     await ledger.append_entry(session, firm_id=firm.id, event_type="drill_recorded", actor=by, content={
         "drill_id": str(row.id), "playbook": row.playbook, "version": row.version, "held_on": row.held_on.isoformat(),
-        "result": row.result, "clock_rehearsed": row.clock_rehearsed, "document": row.source_document})
+        "result": row.result, "clock_rehearsed": row.clock_rehearsed, "report_minutes": row.report_minutes, "document": row.source_document})
     return {"recorded": f"{p['label']} drill of {p['held_on'].isoformat()}", **await staff_view(session, firm, role)}
 
 
@@ -774,7 +969,13 @@ def said(result: dict) -> str:
     if k["not_classified"]:
         told += f" {k['not_classified']} not classified, so with no clock."
     told += (f" Playbooks: {r['on_file']} of {r['playbooks']} on file, {r['standing_drilled']} drilled in the standing version, "
-             f"{r['never_drilled']} with no drill recorded.")
+             f"{r['never_drilled']} with no drill recorded; {r['trees_recorded']} with a notification tree for the standing version.")
+    d = r["clock_drills"]
+    if d["state"] == "assessed":
+        told += (f" Drills that rehearsed the clock: {d['inside']} inside the assumed hours, {d['over']} over, {d['not_timed']} not timed.")
+    else:
+        told += " Drill timing against the clock: not assessed, no drill on file carries a time."
+    told += " No clock is worked for a personal data breach notice: not read, for counsel."
     now = result["freeze_now"]
     if now:
         told += " Change freeze in force: " + "; ".join(f"{f['label']} to {f['ends_on']}" for f in now) + ". It blocks nothing."

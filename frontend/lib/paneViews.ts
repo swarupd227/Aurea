@@ -440,6 +440,7 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "record_incident_step":
     case "record_playbook":
     case "record_drill":
+    case "record_notification_tree":
     case "record_change_freeze":
       return "/studio/incidents";
     case "read_audit_findings":

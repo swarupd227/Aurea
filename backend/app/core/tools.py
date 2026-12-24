@@ -1674,7 +1674,7 @@ TOOLS: dict[str, Tool] = {
         key="read_incidents",
         name="Read Incident Register",
         speaking_agent="astra",
-        description="India: the incident register: each outage or cyber incident compliance recorded, by reference INC-YYYY-NNNN, with the time it was noticed, its classification, the CERT-In reporting clock (worked only for an incident classified cyber; the hours are ASSUMED and unreviewed: always say so, and never call a report compliant), each report, manual path, extension request and client communication with the approval it cites, and its numbered steps. Also each playbook's standing version and whether that version has been drilled (no drill reads not recorded), drills, and change-freeze windows, which are shown and block nothing. No clock is worked under SEBI's cyber framework or exchange continuity norms: not read. An empty register does not mean nothing happened. Give reference for one incident. To show it beside the conversation call open_view with view incidents.",
+        description="India: the incident register: each outage or cyber incident compliance recorded, by reference INC-YYYY-NNNN, with the time it was noticed, its classification, the CERT-In reporting clock (worked only for an incident classified cyber; the hours are ASSUMED and unreviewed: always say so, and never call a report compliant), each report, manual path, extension request and client communication with the approval it cites, and its numbered steps. Also each playbook's standing version and whether that version has been drilled (no drill reads not recorded), drills, and change-freeze windows, which are shown and block nothing. A report may be recorded as made to the Data Protection Board of India or to the people affected, and no clock is worked for either. Each playbook shows its notification tree as compliance recorded it from the approved playbook, and each incident is read against it: who was told, and whether inside the playbook's own time, which is the firm's and never a legal clock. A drill that rehearsed the clock shows how long the rehearsed report took against the assumed hours, or not timed. No clock is worked under SEBI's cyber framework, exchange continuity norms or for a personal data breach notice: not read, for counsel. An empty register does not mean nothing happened. Give reference for one incident. To show it beside the conversation call open_view with view incidents.",
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[ToolInput("reference", "string", "One incident, by its reference", required=False)],
@@ -1705,7 +1705,7 @@ TOOLS: dict[str, Tool] = {
         key="record_incident_step",
         name="Record Incident Step",
         speaking_agent="astra",
-        description="India: adds one step to an incident (incident: its reference), never editing an earlier one. kind classification (classification cyber, cyber_not_listed or not_cyber, with note why when no clock applies); report (a report ALREADY made, which this does not file: party cert_in, sebi, exchange, depository, registrar, bank_or_rail, vendor or other; happened_at; reference, the acknowledgement); manual_path (note); extension_request (party, happened_at, note); communication (a client communication ALREADY sent elsewhere, which this does not send: message_text, the exact words, happened_at, and approval_id, the advertisement approval's id from read_ad_approvals if one was used); restored (happened_at); note (note); withdraw (step_number, with the reason in note); close (note; needs a classification, and the CERT-In report where its clock applies) or reopen (note). Times are YYYY-MM-DD HH:MM on the firm's clock; never assume one. Compliance only.",
+        description="India: adds one step to an incident (incident: its reference), never editing an earlier one. kind classification (classification cyber, cyber_not_listed or not_cyber, with note why when no clock applies); report (a report ALREADY made, which this does not file: party cert_in, sebi, exchange, depository, registrar, bank_or_rail, vendor, dp_board (the Data Protection Board of India), affected_people (the people whose data it was) or other; happened_at; reference, the acknowledgement; no clock is worked for the Data Protection Board or the people affected, and whether either must be told is for counsel); manual_path (note); extension_request (party, happened_at, note); communication (a client communication ALREADY sent elsewhere, which this does not send: message_text, the exact words, happened_at, and approval_id, the advertisement approval's id from read_ad_approvals if one was used); restored (happened_at); note (note); withdraw (step_number, with the reason in note); close (note; needs a classification, and the CERT-In report where its clock applies) or reopen (note). Times are YYYY-MM-DD HH:MM on the firm's clock; never assume one. Compliance only.",
         change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
         confirmation="Add this step?",
         inputs=[
@@ -1749,7 +1749,7 @@ TOOLS: dict[str, Tool] = {
         key="record_drill",
         name="Record Drill",
         speaking_agent="astra",
-        description="India: records a drill that was held, from its record: playbook (playbook_exchange, playbook_registrar, playbook_payment_rail, playbook_system or playbook_cyber), held_on (YYYY-MM-DD), scenario, result (passed, gaps or failed), findings (needed unless passed), clock_rehearsed (yes or no: whether the reporting clock was rehearsed; ask, never assume), document, and next_drill_on only where the record states one. It is tied to the playbook version standing that day, which must be on file. Never invent a result. Compliance only.",
+        description="India: records a drill that was held, from its record: playbook (playbook_exchange, playbook_registrar, playbook_payment_rail, playbook_system or playbook_cyber), held_on (YYYY-MM-DD), scenario, result (passed, gaps or failed), findings (needed unless passed), clock_rehearsed (yes or no: whether the reporting clock was rehearsed; ask, never assume), document, and next_drill_on only where the record states one. Where the drill rehearsed the reporting clock and its record states how long the rehearsed report took, give report_minutes (whole minutes from the scenario's notice): it is read against the assumed hours, and with none the drill reads not timed. Never work a time out. It is tied to the playbook version standing that day, which must be on file. Never invent a result. Compliance only.",
         change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
         confirmation="Record this drill?",
         inputs=[
@@ -1761,8 +1761,26 @@ TOOLS: dict[str, Tool] = {
             ToolInput("document", "string", "The drill record and where it is filed", required=True),
             ToolInput("findings", "string", "What it found (needed unless passed)", required=False),
             ToolInput("next_drill_on", "string", "The next day the record states, YYYY-MM-DD", required=False),
+            ToolInput("report_minutes", "number", "Minutes the rehearsed report took, only as the drill record states", required=False),
         ],
         output=ToolOutput("object", "The drills and playbooks after recording"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+
+    "record_notification_tree": Tool(
+        key="record_notification_tree",
+        name="Record Notification Tree",
+        speaking_agent="astra",
+        description="India: records a playbook's notification tree from the approved playbook: playbook (playbook_exchange, playbook_registrar, playbook_payment_rail, playbook_system or playbook_cyber), version (the standing one when left out), document (where the approved playbook is filed) and lines in the playbook's own order, each with party (cert_in, sebi, exchange, depository, registrar, bank_or_rail, vendor, dp_board, affected_people, clients, management, compliance_officer or other), told_by (the role or person the playbook names) and within_minutes only where the playbook states a time from noticing. Never invent a line, an order or a time: ask for the playbook's words. The time is the firm's own and not a legal clock; the tree tells nobody. A later recording for the same version stands over the earlier one, which stays on file. Compliance only.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this notification tree?",
+        inputs=[
+            ToolInput("playbook", "string", "The playbook the tree belongs to", required=True),
+            ToolInput("lines", "list[object]", "Each line: party, told_by, and within_minutes where the playbook states one", required=True),
+            ToolInput("document", "string", "The approved playbook and where it is filed", required=True),
+            ToolInput("version", "string", "The playbook version; the standing one when left out", required=False),
+        ],
+        output=ToolOutput("object", "The playbooks and their trees after recording"),
         roles_required={UserRole.COMPLIANCE},
     ),
 

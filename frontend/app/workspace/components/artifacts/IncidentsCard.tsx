@@ -7,6 +7,10 @@ const DRILL_TONE: Record<string, string> = { current_version: "text-ok", earlier
 const RESULT_TONE: Record<string, string> = { passed: "text-ok", gaps: "text-warn", failed: "text-crit" };
 const REVIEW_TONE: Record<string, string> = { current: "text-ok", due_soon: "text-warn", overdue: "text-crit", not_recorded: "text-ink-muted" };
 const FREEZE_TONE: Record<string, string> = { in_force: "text-warn", upcoming: "text-ink", ended: "text-ink-muted", withdrawn: "text-ink-muted" };
+const TIMING_TONE: Record<string, string> = { inside: "text-ok", over: "text-crit", not_timed: "text-warn", not_rehearsed: "text-ink-muted" };
+const TOLD_TONE: Record<string, string> = {
+  told_in_time: "text-ok", told_late: "text-crit", told: "text-ink-muted", not_recorded: "text-warn", not_a_report: "text-ink-muted",
+};
 const SHOWN = 6;
 
 const span = (m: number) => {
@@ -36,7 +40,9 @@ export function IncidentFigures({ result }: { result: any }) {
     ["Reported in time", none ? "not assessed" : `${k.in_time} of ${k.applied}`, none ? "no cyber incident on file" : `${k.late} late`, "incidents-in-time"],
     ["Clock open", String(k.running + k.past_due), `${k.past_due} past the hours, no report recorded`, "incidents-open-clock"],
     ["Playbooks drilled", `${r.standing_drilled} of ${r.playbooks}`, `${r.on_file} on file, ${r.never_drilled} no drill recorded`, "incidents-drilled"],
-    ["Clock rehearsed", r.clock_rehearsed_on ? reviewDay(r.clock_rehearsed_on) : "not recorded", "last drill that rehearsed it", "incidents-rehearsed"],
+    ["Clock rehearsed", r.clock_rehearsed_on ? reviewDay(r.clock_rehearsed_on) : "not recorded",
+      r.clock_drills?.state === "assessed" ? `${r.clock_drills.inside} inside, ${r.clock_drills.over} over, ${r.clock_drills.not_timed} not timed`
+        : "drill timing not assessed", "incidents-rehearsed"],
   ];
   return (
     <div className="grid grid-cols-2 gap-px bg-border-soft cq-md:grid-cols-4" data-testid="incidents-figures">
@@ -97,6 +103,14 @@ export function IncidentRow({ i, steps = false }: { i: any; steps?: boolean }) {
             to {r.party_label} {r.at_said}
           </span>
         ))}
+        {(i.notifications ?? []).flatMap((n: any) => n.lines.length === 0
+          ? [<span key={n.playbook} className="chip text-warn" data-testid="incident-tree-missing">{n.label} playbook: no notification tree recorded</span>]
+          : n.lines.filter((l: any) => l.state !== "not_a_report").map((l: any) => (
+            <span key={`${n.playbook}-${l.position}`} className={`chip tabular-nums ${TOLD_TONE[l.state]}`} data-testid="incident-notified"
+              title={`${n.label} playbook v${n.version} · told by ${l.told_by} · the playbook's own time, not a legal clock`}>
+              {l.position}. {l.party_label}: {l.state_label.toLowerCase()}{l.took_said ? ` (${l.took_said}${l.within_minutes != null ? ` of ${l.within_said}` : ""})` : l.within_minutes != null ? ` (${l.within_said})` : ""}
+            </span>
+          )))}
         {i.actions.map((a: any) => (
           <span key={a.number} className={`chip ${a.citation_state && a.citation_state !== "approved" ? "text-warn" : "text-ink-muted"}`}
             title={a.message_text ?? a.note ?? undefined} data-testid="incident-action">
@@ -134,7 +148,8 @@ export function PlaybookRows({ result }: { result: any }) {
     <div className="overflow-x-auto border-t border-border-soft"><table className="w-full text-xs" data-testid="playbooks">
       <thead><tr className="text-left text-ink-muted">
         <th className="px-3 py-1.5 font-medium">Playbook</th><th className="py-1.5 pr-2 font-medium">Version</th>
-        <th className="py-1.5 pr-2 font-medium">Review</th><th className="py-1.5 pr-3 font-medium">Drill</th>
+        <th className="py-1.5 pr-2 font-medium">Review</th><th className="py-1.5 pr-2 font-medium">Drill</th>
+        <th className="py-1.5 pr-3 font-medium">Notification tree</th>
       </tr></thead>
       <tbody className="divide-y divide-border-soft">
         {result.playbooks.map((p: any) => (
@@ -146,7 +161,7 @@ export function PlaybookRows({ result }: { result: any }) {
                 {p.next_review_on ? `${p.state === "overdue" ? "overdue since " : ""}${reviewDay(p.next_review_on)}${p.review_set_by_document ? "" : " assumed"}` : "not recorded"}
               </span>
             </td>
-            <td className="py-1.5 pr-3">
+            <td className="py-1.5 pr-2">
               <div className="flex flex-wrap gap-1.5">
                 <span className={`chip ${DRILL_TONE[p.tested]}`} data-testid="playbook-drill">{p.tested_label.toLowerCase()}</span>
                 {p.last_drill && (
@@ -154,7 +169,28 @@ export function PlaybookRows({ result }: { result: any }) {
                     {reviewDay(p.last_drill.held_on)} v{p.last_drill.version}: {p.last_drill.result_label.toLowerCase()}
                   </span>
                 )}
+                {p.clock_timing && (
+                  <span className={`chip tabular-nums ${TIMING_TONE[p.clock_timing.state]}`} data-testid="drill-timing">
+                    {p.clock_timing.said ? `report in ${p.clock_timing.said}: ` : ""}{p.clock_timing.label.toLowerCase()}
+                    {p.clock_timing.hours != null ? ` (${p.clock_timing.hours}h, assumed)` : ""}
+                  </span>
+                )}
                 {p.next_drill_on && <span className={`chip tabular-nums ${p.next_drill_overdue ? "text-crit" : "text-ink-muted"}`}>next {reviewDay(p.next_drill_on)}</span>}
+              </div>
+            </td>
+            <td className="py-1.5 pr-3">
+              <div className="flex flex-wrap gap-1.5" data-testid="playbook-tree" title={p.notification_tree?.document ?? undefined}>
+                {(!p.notification_tree || p.notification_tree.state !== "standing_version") && (
+                  <span className="chip text-warn" data-testid="playbook-tree-state">
+                    {p.notification_tree?.state === "earlier_version" ? `only v${p.notification_tree.version}'s tree` : "not recorded"}
+                  </span>
+                )}
+                {(p.notification_tree?.lines ?? []).map((l: any) => (
+                  <span key={l.position} className="chip tabular-nums text-ink-muted" title={`told by ${l.told_by}`} data-testid="playbook-tree-line">
+                    {l.position}. {l.party_label}{l.within_minutes != null ? ` · ${l.within_said}` : " · no time stated"}
+                  </span>
+                ))}
+                {(p.notification_tree?.lines ?? []).length > 0 && <span className="chip text-ink-muted" data-testid="playbook-tree-basis">playbook's own times: not a legal clock</span>}
               </div>
             </td>
           </tr>
