@@ -47,6 +47,7 @@ SETTINGS: dict[str, tuple[str, str, UserRole]] = {
     # Outside agents calling Astra's tools as a named person, through MCP (B-166, aurea_core/outside_agents.py).
     # A client answers their own consent request, signed in (aurea_core/client_consent.py). Off until counsel has been asked.
     "client_portal_consent": ("Clients may answer a trade consent request on their own page", "bool", UserRole.COMPLIANCE),
+    "client_access_log": ("Clients see which roles at the firm opened their file, and when", "bool", UserRole.COMPLIANCE),
     "outside_agents": ("Outside agents may call Astra's tools through MCP, with a person's key", "bool", UserRole.ADMIN),
     "fallback_enabled": ("Fall back to the second model provider", "bool", UserRole.ADMIN),
     "monthly_cost_cap_usd": ("Monthly model cost cap, USD (0 is none)", "number", UserRole.ADMIN),

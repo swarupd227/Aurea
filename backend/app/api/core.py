@@ -24,7 +24,8 @@ async def households(firm: Firm = Depends(current_firm), db: AsyncSession = Depe
 
 @router.get("/households/{household_id}")
 async def household_detail(
-    household_id: uuid.UUID, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)
+    household_id: uuid.UUID, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
     # Scoped to the caller's firm. The check that used to sit here compared the household's
     # id with the id that fetched it, so it could never fail; another firm's household
@@ -36,6 +37,9 @@ async def household_detail(
     from app.aurea_core import firm_time, shelf
 
     classes = await shelf.household_classes(db, firm.id, today=firm_time.today(firm))
+    from app.aurea_core import client_basis
+
+    await client_basis.record(db, firm.id, household_id, role=user.role, user_id=user.id, surface="page")   # B-591
     return {**brain, "investor_class": classes.get(household_id)}
 
 

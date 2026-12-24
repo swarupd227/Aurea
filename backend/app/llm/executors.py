@@ -370,6 +370,8 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, EstateCareExecutors
             "record_questionnaire": self.record_questionnaire,
             "read_my_wealth": self.read_my_wealth,
             "read_my_net_worth": self.read_my_net_worth,
+            "read_my_decisions": self.read_my_decisions,
+            "read_my_file_access": self.read_my_file_access,
             "read_my_ips": self.read_my_ips,
             "read_my_retirement": self.read_my_retirement,
             "read_my_goals": self.read_my_goals,
@@ -651,6 +653,11 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, EstateCareExecutors
 
         try:
             result = await executor(inputs)
+            if inputs.get("household_id") and self.role != UserRole.CLIENT:
+                from app.aurea_core import client_basis
+
+                await client_basis.record(self.session, self.firm_id, inputs.get("household_id"), role=self.role, user_id=self.user_id,
+                                          surface="conversation")   # B-591: a person read this household's file
             if isinstance(result, dict):
                 # An Indian law figure in a result carries what counsel said about it, "not reviewed" by default (India row 14).
                 from app.aurea_core import counsel_review
@@ -7342,6 +7349,30 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, EstateCareExecutors
         basis = " Assets only: no debt is on file, which does not mean there is none." if sheet["basis"] == "assets_only" else ""
         return {**balance_sheet.for_client(sheet), "household_id": str(hid),
                 "message": f"Net worth on file.{basis} A figure that is wrong is corrected by a person, from a document."}
+
+    async def read_my_decisions(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        """B-591: the decided changes on the client's own book and what each rested on, as fixed fields."""
+        from app.aurea_core import client_basis
+
+        hid = await self._my_household()
+        out = await client_basis.decisions(self.session, await self._firm(), hid)
+        n = len(out["decisions"])
+        out["message"] = ((f"{n} decided change(s) to your portfolio, each with what it rested on. " if n else "No decided change to your portfolio is on file. ")
+                          + "The reasoning behind a proposal stays with your adviser, who can talk you through it.")
+        return out
+
+    async def read_my_file_access(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        """B-591: which roles at the firm opened the client's file, and when, once compliance has switched it on."""
+        from app.aurea_core import client_basis
+
+        hid = await self._my_household()
+        out = await client_basis.access_log(self.session, await self._firm(), hid)
+        if not out["on"]:
+            out["message"] = "Your firm has not switched this on. Your adviser can tell you who has looked at your file."
+        else:
+            out["message"] = (f"Roles at the firm that opened your file in the last {out['shown_days']} days. "
+                              f"Recorded since {out['since'] or 'today'}; nothing before that was recorded.")
+        return out
 
     async def read_my_ips(self, inputs: dict[str, Any]) -> dict[str, Any]:
         from app.aurea_core import ips

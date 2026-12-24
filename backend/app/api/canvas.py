@@ -346,6 +346,26 @@ class ConsentAnswerIn(BaseModel):
     note: str | None = None
 
 
+@router.get("/decisions")
+async def my_decisions(household_id: uuid.UUID | None = None, user: User = Depends(get_current_user), firm: Firm = Depends(current_firm),
+                       db: AsyncSession = Depends(get_db)):
+    """B-591: decided changes on the household's book and what each rested on, as its client reads them."""
+    from app.aurea_core import client_basis
+
+    hid = await _resolve_household(db, user, household_id)
+    return await client_basis.decisions(db, firm, hid)
+
+
+@router.get("/file-access")
+async def my_file_access(household_id: uuid.UUID | None = None, user: User = Depends(get_current_user), firm: Firm = Depends(current_firm),
+                         db: AsyncSession = Depends(get_db)):
+    """B-591: the roles that opened the household's file, by day, once compliance has switched it on."""
+    from app.aurea_core import client_basis
+
+    hid = await _resolve_household(db, user, household_id)
+    return await client_basis.access_log(db, firm, hid)
+
+
 @router.get("/consents")
 async def my_consents(user: User = Depends(get_current_user), firm: Firm = Depends(current_firm),
                       db: AsyncSession = Depends(get_db)):

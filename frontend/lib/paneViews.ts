@@ -275,6 +275,8 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     // A client's own results open their own pages, which read their household whatever the link says.
     case "read_my_wealth":
     case "read_my_net_worth":
+    case "read_my_decisions":
+    case "read_my_file_access":
     case "read_my_ips":
     case "read_my_securities_loans":
     case "read_my_fees":

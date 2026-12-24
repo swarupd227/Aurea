@@ -26,6 +26,8 @@ DEFAULTS: dict = {
     # A persona from public sources (B-202): off until compliance records the lawful basis and switches it on
     "persona_profiling": False,
     "client_portal_consent": False,
+    # A client sees which roles opened their file and when (B-591, aurea_core/client_basis.py): off until compliance says.
+    "client_access_log": False,
     "persona_basis": "",
     # The disclosure words on every client report and wealth summary (B-499, aurea_core/report_basis.py): compliance's, as
     # written. None until compliance records them, and a report then says none are recorded.
