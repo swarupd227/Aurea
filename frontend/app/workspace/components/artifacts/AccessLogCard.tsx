@@ -28,9 +28,9 @@ export function AccessCounts({ result }: { result: any }) {
       <span className={`chip tabular-nums ${s.locked_out ? "text-crit" : "text-ink-muted"}`} data-testid="access-count-locked">{s.locked_out} lockouts</span>
       <span className="chip tabular-nums text-ink-muted" data-testid="access-count-reads">{r.total} household reads</span>
       <span className={`chip tabular-nums ${x.total ? "text-warn" : "text-ink-muted"}`} data-testid="access-count-refusals">{x.total} refusals</span>
-      <span className={`chip tabular-nums ${result.lockout.state === "set" ? "text-ink-muted" : "text-warn"}`} data-testid="access-lockout">Lockout: {result.lockout.label}</span>
-      <span className="chip text-warn" data-testid="access-retention">Kept for: not assessed</span>
-      <span className="chip text-warn" data-testid="access-not-complete">Not complete</span>
+      <span className={`chip tabular-nums ${result.lockout.state === "set" ? "text-ink-muted" : "text-warn"}`} data-testid="access-lockout">lockout line · {String(result.lockout.label).toLowerCase()}</span>
+      <span className="chip text-warn" data-testid="access-retention">kept for · not assessed</span>
+      <span className="chip text-warn" data-testid="access-not-complete">log not complete</span>
     </>
   );
 }
@@ -70,10 +70,10 @@ export function AccessReads({ reads }: { reads: any }) {
     <div data-testid="access-reads">
       <div className={`${title} flex flex-wrap items-center gap-1.5`}>
         <span className="mr-auto">Who opened which household</span>
-        {reads.household && <span className="chip text-ink-muted">{reads.household.name}</span>}
+        {reads.household && <span className="chip text-ink-soft">{reads.household.name}</span>}
         <span className="chip tabular-nums text-ink-muted">{reads.people} people</span>
         <span className="chip tabular-nums text-ink-muted">{reads.households} households</span>
-        <span className="chip tabular-nums text-ink-muted">one row per {reads.same_read_minutes} min</span>
+        <span className="chip tabular-nums text-ink-muted">one row per person and household in {reads.same_read_minutes} min</span>
       </div>
       {reads.rows.length === 0 ? <Empty label="None recorded in the window" /> : (
         <div className="overflow-x-auto">
@@ -129,20 +129,23 @@ export function AccessRefusals({ refusals }: { refusals: any }) {
   );
 }
 
+/** What is not recorded, as rows of chips: the thing, then what stands in its place split at its first colon or semicolon. */
 export function AccessNotLogged({ rows }: { rows: any[] }) {
   return (
-    <div className="overflow-x-auto" data-testid="access-not-logged">
-      <table className="w-full text-xs">
-        <thead><tr className={head}><th className={th}>Not recorded</th><th className={th}>What happens</th></tr></thead>
-        <tbody className="divide-y divide-border-soft">
-          {rows.map((n: any) => (
-            <tr key={n.what} data-testid="access-not-logged-row">
-              <td className={`${td} text-warn`}>{n.what}</td>
-              <td className={`${td} text-ink-muted`}>{n.instead}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div data-testid="access-not-logged">
+      <div className={title}>Not recorded</div>
+      <ul className="divide-y divide-border-soft">
+        {rows.map((n: any) => {
+          const [first, ...rest] = String(n.instead ?? "").split(/\s*[:;]\s*/);
+          return (
+            <li key={n.what} className="flex flex-wrap items-center gap-1.5 px-3 py-1.5" data-testid="access-not-logged-row">
+              <span className="chip text-warn">{n.what}</span>
+              {first && <span className="chip text-ink-muted">{first}</span>}
+              {rest.length > 0 && <span className="min-w-0 text-xs text-ink-muted">{rest.join(" · ")}</span>}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
