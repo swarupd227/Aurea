@@ -72,6 +72,24 @@ async def private_markets_route(household_id: uuid.UUID, user: User = Depends(re
     return out
 
 
+@router.get("/households/{household_id}/family-office")
+async def family_office_route(household_id: uuid.UUID, user: User = Depends(require_roles(*STAFF)), firm: Firm = Depends(current_firm),
+                              session: AsyncSession = Depends(get_db)) -> dict:
+    """A household's family council and family-office coverage (B-592). Recording is the conversation's tools behind Confirm cards."""
+    from fastapi import HTTPException
+
+    from app.aurea_core import family_office
+
+    try:
+        family_office.check_reader(user.role)
+    except family_office.FamilyOfficeError as exc:
+        raise HTTPException(403, str(exc))
+    out = await family_office.for_household(session, household_id, firm_id=firm.id)
+    if out is None:
+        raise HTTPException(404, "Household not found.")
+    return out
+
+
 @router.get("/life-signals")
 async def life_signals_route(household: uuid.UUID | None = None, user: User = Depends(require_roles(*STAFF)), firm: Firm = Depends(current_firm),
                              session: AsyncSession = Depends(get_db)) -> dict:

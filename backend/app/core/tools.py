@@ -7896,6 +7896,53 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS},
     ),
 
+    # B-592: a family council from its charter and minutes, and which family-office services are on file. Advises nothing.
+    "read_family_office": Tool(
+        key="read_family_office",
+        name="Read Family Office",
+        speaking_agent="astra",
+        description="A household's family governance and family-office coverage. The council as its latest charter states it: members and roles, the decision rules in the charter's words, the meeting cadence; the meetings recorded from their minutes; and when the next falls due (no meeting on record gives no date, and does not mean none was held). Then each service, on file with its evidence or not on file (never none, because someone else may hold it): estate papers, protection, a tax return (US only), giving (not kept here), health cover, governance, next-gen steps. It advises nothing.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("household_id", "uuid", "The household", required=True)],
+        output=ToolOutput("object", "The charter, meetings, next meeting and coverage by service"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.COMPLIANCE, UserRole.ADMIN, UserRole.PORTFOLIO_TEAM},
+    ),
+
+    "record_family_charter": Tool(
+        key="record_family_charter",
+        name="Record Family Charter",
+        speaking_agent="astra",
+        description="Record a family council's charter from the signed document: its members, each with the role the charter gives them; the rules the family decides by, in the charter's own words; how often the council meets, in months; and the date it was adopted. A new charter is a new version and the latest adopted stands; nothing is edited. It changes no figure.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this charter?",
+        inputs=[ToolInput("household_id", "uuid", "The household", required=True),
+                ToolInput("members", "list[object]", "Each member as {name, role, person_id?}", required=True),
+                ToolInput("adopted_on", "string", "YYYY-MM-DD", required=True),
+                ToolInput("source_document", "string", "The signed charter", required=True),
+                ToolInput("decision_rules", "list[str]", "The decision rules, in the charter's words", required=False),
+                ToolInput("meeting_every_months", "number", "How often the council meets, in months", required=False)],
+        output=ToolOutput("object", "The household's family governance and coverage"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER},
+    ),
+
+    "record_family_meeting": Tool(
+        key="record_family_meeting",
+        name="Record Family Meeting",
+        speaking_agent="astra",
+        description="Record a family council meeting from its minutes or a note: the day it was held (never a future booking), who attended, what it covered and what it decided. Added and never edited. It changes no figure and raises no task.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this meeting?",
+        inputs=[ToolInput("household_id", "uuid", "The household", required=True),
+                ToolInput("held_on", "string", "YYYY-MM-DD", required=True),
+                ToolInput("attendees", "list[str]", "Who attended, as the minutes name them", required=True),
+                ToolInput("source_document", "string", "The minutes or meeting note", required=True),
+                ToolInput("covered", "string", "What it covered", required=False),
+                ToolInput("decisions", "list[str]", "What it decided, as the minutes record it", required=False)],
+        output=ToolOutput("object", "The household's family governance and coverage"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER},
+    ),
+
     "read_life_signals": Tool(
         key="read_life_signals",
         name="Read Life Event Signals",

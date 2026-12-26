@@ -534,6 +534,10 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "read_adviser_capacity":
     case "set_adviser_capacity":
       return "/studio/clients";
+    // Family governance and coverage (B-592): the client's page.
+    case "read_family_office":
+    case "record_family_charter":
+    case "record_family_meeting":
     // A household's advice team (B-586): the client's page, whose header shows it.
     case "read_household_team":
     case "change_household_team":

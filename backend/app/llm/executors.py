@@ -399,6 +399,9 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
             "read_adviser_capacity": self.read_adviser_capacity,
             "read_life_signals": self.read_life_signals,
             "read_private_commitments": self.read_private_commitments,
+            "read_family_office": self.read_family_office,
+            "record_family_charter": self.record_family_charter,
+            "record_family_meeting": self.record_family_meeting,
             "record_private_commitment": self.record_private_commitment,
             "record_private_fund_event": self.record_private_fund_event,
             "dismiss_life_signal": self.dismiss_life_signal,
@@ -5860,6 +5863,73 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
         out["message"] = "Recorded. No money moved. " + self._private_message(out)
         return out
 
+    # ── Family governance and coverage (B-592) ──────────────────────────────────────────────────
+
+    def _family_message(self, out: dict) -> str:
+        on = [c["label"] for c in out["coverage"] if c["status"] == "on_file"]
+        off = [c["label"] for c in out["coverage"] if c["status"] == "not_on_file"]
+        text = f"{out['household']}: "
+        ch = out["charter"]
+        text += (f"a charter adopted {ch['adopted_on']} with {len(ch['members'])} member(s), {len(out['meetings'])} meeting(s) on record. "
+                 if ch else "no family charter on file, which does not mean the family has none. ")
+        nm = out["next_meeting"]
+        if nm["due_on"]:
+            text += f"The next meeting is due {nm['due_on']}" + (f", {nm['days_over']} days over. " if nm["overdue"] else ". ")
+        elif ch:
+            text += f"No next meeting date: {nm['basis']}. "
+        text += f"On file: {', '.join(on) or 'nothing'}. Not on file: {', '.join(off) or 'nothing'}; someone else may hold it."
+        return text
+
+    async def read_family_office(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import family_office
+
+        try:
+            family_office.check_reader(self.role)
+            out = await family_office.for_household(self.session, uuid.UUID(str(inputs.get("household_id"))), firm_id=self.firm_id)
+        except family_office.FamilyOfficeError as exc:
+            raise ExecutorError(str(exc))
+        except ValueError:
+            raise ExecutorError("Give the household's id.")
+        if out is None:
+            raise ExecutorError("Household not found.")
+        out["message"] = self._family_message(out)
+        return out
+
+    _CHARTER_KEYS = ("household_id", "members", "adopted_on", "source_document", "decision_rules", "meeting_every_months")
+    _MEETING_KEYS = ("household_id", "held_on", "attendees", "source_document", "covered", "decisions")
+
+    async def _family_plan(self, tool_key: str, inputs: dict[str, Any]) -> dict:
+        from app.aurea_core import family_office
+
+        try:
+            if tool_key == "record_family_charter":
+                return await family_office.prepare_charter(self.session, await self._firm(), role=self.role, **self._private_terms(inputs, self._CHARTER_KEYS))
+            return await family_office.prepare_meeting(self.session, await self._firm(), role=self.role, **self._private_terms(inputs, self._MEETING_KEYS))
+        except family_office.FamilyOfficeError as exc:
+            raise ExecutorError(str(exc))
+        except TypeError:
+            raise ExecutorError("Some required details are missing; read the tool's inputs.")
+
+    async def record_family_charter(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import family_office
+
+        await self._family_plan("record_family_charter", inputs)
+        user = await self._me()
+        out = await family_office.record_charter(self.session, await self._firm(), role=self.role, recorded_by=user.email if user else "unknown",
+                                                 **self._private_terms(inputs, self._CHARTER_KEYS))
+        out["message"] = "Recorded. " + self._family_message(out)
+        return out
+
+    async def record_family_meeting(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import family_office
+
+        await self._family_plan("record_family_meeting", inputs)
+        user = await self._me()
+        out = await family_office.record_meeting(self.session, await self._firm(), role=self.role, recorded_by=user.email if user else "unknown",
+                                                 **self._private_terms(inputs, self._MEETING_KEYS))
+        out["message"] = "Recorded. " + self._family_message(out)
+        return out
+
     # ── Life event signals (B-589) ─────────────────────────────────────────────────────────────
 
     def _signals_message(self, out: dict) -> str:
@@ -6780,6 +6850,18 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
                       else m(p["amount"]) + (f", due {p['due_on'].isoformat()}" if p["due_on"] else ""))
             return rows(("Fund", p["fund"]), ("Event", what), ("Amount", detail), ("Dated", p["on"].isoformat()), ("Document", p["document"]),
                         ("Effect", "Recorded on the commitment; no money moves"))
+        if tool_key == "record_family_charter":
+            p = await self._family_plan(tool_key, inputs)
+            return rows(("Household", p["household"].name), ("Adopted", p["adopted_on"].isoformat()),
+                        ("Members", "; ".join(f"{m['name']} · {m['role']}" for m in p["members"])),
+                        ("Decision rules", "; ".join(p["decision_rules"]) or "none stated"),
+                        ("Meets every", f"{p['meeting_every_months']} months" if p["meeting_every_months"] else "not stated"),
+                        ("Document", p["document"]), ("Effect", "Recorded as the charter states it; the latest adopted stands; no figure changes"))
+        if tool_key == "record_family_meeting":
+            p = await self._family_plan(tool_key, inputs)
+            return rows(("Household", p["household"].name), ("Held", p["held_on"].isoformat()), ("Attended", "; ".join(p["attendees"])),
+                        ("Covered", p["covered"] or "not stated"), ("Decided", "; ".join(p["decisions"]) or "not stated"),
+                        ("Document", p["document"]), ("Effect", "Recorded as the minutes state it; no figure changes and no task is raised"))
         if tool_key == "dismiss_life_signal":
             p = await self._signal_plan(inputs)
             s = p["signal"]
