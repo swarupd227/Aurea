@@ -27,3 +27,17 @@ class HouseholdAccess(Base):
     household_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
     surface: Mapped[str] = mapped_column(String(8))          # route | tool
     what: Mapped[str] = mapped_column(String(160))           # the route's pattern ("GET /api/...{household_id}") or the tool's key
+
+
+class ListAccess(Base):
+    """A member of staff read a list across households (the client list, a search, the cockpit: B-635). One row per person
+    and route or tool in ten minutes, and no household on it: which households a list showed is not recorded."""
+
+    __tablename__ = "list_access"
+
+    firm_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("firm.id", ondelete="CASCADE"), index=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    actor_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
+    actor_role: Mapped[str] = mapped_column(String(32))
+    surface: Mapped[str] = mapped_column(String(8))          # route | tool
+    what: Mapped[str] = mapped_column(String(160))           # the route's pattern or the tool's key, one of access_log.LIST_READS

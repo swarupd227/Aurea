@@ -7,8 +7,10 @@ target, and the model version it was worked to. Not the agent's reasoning, its e
 or who proposed, decided or recorded anything. A rebalance runs on holdings and prices, not the planning assumptions, and
 says so. A report's own basis is already on the report (`report_basis`, B-499), so it is not repeated here.
 
-Who opened the file. A person on the firm's staff reading the household, on its page or in the conversation, is recorded
-once per role, day and place (`record`): agents running on a schedule are not people opening a file, and are not counted.
+Who opened the file. A person on the firm's staff reading the household, through a page or in the conversation, is recorded
+once per role, day and place by the one write that also feeds the firm's own access log (`access_log.note_read`, B-638), so
+neither record holds a read the other was not offered: agents running on a schedule are not people opening a file, and are
+not counted.
 The client sees the role and the day only when compliance switches `client_access_log` on (off by default), and the log
 says the day it starts, because nothing before then was recorded.
 """
@@ -76,35 +78,6 @@ async def decisions(session: AsyncSession, firm: Firm, household_id: uuid.UUID, 
         Recommendation.agent_key.in_(list(BOOK_MOVING_AGENTS)), Recommendation.status.in_(list(DECIDED)),
     ).order_by(Recommendation.decided_at.desc()).limit(limit))).scalars().all() if mine else []
     return {"household_id": str(household_id), "decisions": [decision_view(r, firm) for r in recs], "not_shown": NOT_SHOWN}
-
-
-async def record(session: AsyncSession, firm_id: uuid.UUID, household_id, *, role, user_id=None, surface: str) -> bool:
-    """A person on staff read this household: once per role, day and place. A client, the platform owner or an agent's
-    own run is not recorded. Never raises into the read it follows."""
-    try:
-        role_value = UserRole(role).value
-        hid = uuid.UUID(str(household_id))
-    except (TypeError, ValueError):
-        return False
-    if role_value not in ROLE_WORDS:
-        return False
-    try:
-        async with session.begin_nested():
-            firm = await session.get(Firm, firm_id)
-            from app.models.graph import Household
-
-            h = await session.get(Household, hid)
-            if h is None or h.firm_id != firm_id:
-                return False
-            day = firm_time.today(firm)
-            seen = (await session.execute(select(FileAccess.id).where(
-                FileAccess.household_id == hid, FileAccess.role == role_value, FileAccess.on == day, FileAccess.surface == surface).limit(1))).first()
-            if seen:
-                return False
-            session.add(FileAccess(firm_id=firm_id, household_id=hid, role=role_value, on=day, surface=surface, user_id=user_id))
-        return True
-    except Exception:  # pragma: no cover - a log is never a reason to fail the read
-        return False
 
 
 async def access_log(session: AsyncSession, firm: Firm, household_id: uuid.UUID) -> dict:

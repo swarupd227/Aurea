@@ -290,3 +290,34 @@ async def fee_terms(session: AsyncSession, firm: Firm, household_id: uuid.UUID) 
 
 async def fees(session: AsyncSession, firm: Firm, household_id: uuid.UUID) -> dict:
     return {**(await fee_terms(session, firm, household_id)), **(await billing(session, firm, household_id))}
+
+
+async def privacy(session: AsyncSession, firm: Firm, household_id: uuid.UUID, *, who: str | None = None) -> dict:
+    """The privacy notice version given to this household and each purpose it consented to or withdrew, as fixed fields
+    (B-650): a version, a day, a purpose in the notice's own words and where it stands. Not who recorded it, how it was
+    given, where the evidence is filed, or which of the firm's processing a purpose covers; those stay with the firm.
+    Beside them, which of the client's own asks are still open with their adviser or compliance (B-651): a fixed kind and
+    whether one is open, never a response time. `who` is the person asking, whose own data requests are the ones marked open.
+    Reads only. Not on file does not mean not given."""
+    from app.aurea_core import client_data_request, data_protection
+
+    base = {"household_id": str(household_id), "as_of": firm_time.today(firm).isoformat(), "applies": data_protection.applies(firm)}
+    if not base["applies"]:
+        return {**base, "notice": None, "purposes": [], "requests": [], "response_time": None}
+    seen = await data_protection.view(session, firm, household_id=household_id)
+    mine = seen["households"][0] if seen["households"] else {"notice_given": None, "notice_current": False, "purposes": []}
+    given = mine["notice_given"]
+    open_asks = await client_data_request.open_asks(session, firm.id, household_id)
+    return {
+        **base,
+        "notice": {"state": "given" if given else "not_on_file", "version": given["version"] if given else None,
+                   "on": given["on"] if given else None, "current": bool(mine["notice_current"]),
+                   "in_effect": seen["standing"]["version"] if seen["standing"] else None},
+        "purposes": [{"purpose": p["purpose"], "state": p["state"], "on": p["on"], "notice_version": p["notice_version"],
+                      "ask_open": client_data_request.withdraw_title(p["purpose"]) in open_asks} for p in mine["purposes"]],
+        "requests": [{"kind": k, "label": label,
+                      "open": bool(asked := open_asks.get(client_data_request.request_title(k))) and (who is None or who in asked)}
+                     for k, label in client_data_request.KINDS.items()],
+        # No response time is stated to a client: the rule is counsel's to state (data_requests.clock).
+        "response_time": "not_assessed",
+    }

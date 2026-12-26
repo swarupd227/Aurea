@@ -1,4 +1,5 @@
-"""Exports of the client master, the transactions and the SIP registry (B-615): what can be exported, and the download.
+"""Exports of the client master, the transactions, the SIP registry (B-615) and the contract records as JSON (B-653): what can
+be exported, and the download.
 `require_roles` admits compliance and, as everywhere, the administrator, which is `decision_rights.DATA_EXPORTERS`; the
 module checks again. Each download writes one audit entry: who, which file and how many rows, never its contents.
 """
@@ -42,5 +43,8 @@ async def download(dataset: str, household: uuid.UUID | None = None, request: st
         name, text, _ = await data_export.download(session, firm, user, dataset, household_id=household, request=request)
     except data_export.ExportError as exc:
         raise _refused(exc)
+    if name.endswith(".json"):
+        return Response(content=text.encode("utf-8"), media_type="application/json; charset=utf-8",
+                        headers={"Content-Disposition": f"attachment; filename={name}", "Cache-Control": "no-store"})
     return Response(content=text.encode("utf-8-sig"), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f"attachment; filename={name}", "Cache-Control": "no-store"})

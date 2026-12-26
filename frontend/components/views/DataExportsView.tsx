@@ -18,13 +18,13 @@ function download(dataset: string, household: string | null, request: string | n
     .then(({ blob, name }) => {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = name ?? `${dataset}.csv`;
+      a.download = name ?? dataset;
       a.click();
       URL.revokeObjectURL(a.href);
     });
 }
 
-/** Exports of the client master, the transactions and the SIP registry (B-615), for the firm or, with `?household=`, one
+/** Exports of the client master, the transactions, the SIP registry (B-615) and the contract records as JSON (B-653), for the firm or, with `?household=`, one
  * household (and `&request=` the data access request it answers). Each download is one entry on the audit log. */
 export function DataExportsView({ household = null, request = null }: { household?: string | null; request?: string | null }) {
   const { data, loading, error, refetch } = useApi<any>("/api/data-exports", []);
@@ -49,10 +49,13 @@ export function DataExportsView({ household = null, request = null }: { househol
           {failed && <span className="chip text-crit" role="alert" data-testid="data-export-failed">{failed.replace(/_/g, " ")} · not downloaded</span>}
         </div>
         <div className={box}>
-          <DataExportFiles result={data} action={(key, label) => (
-            <button className="btn-outline text-xs" data-testid="data-export-download" disabled={busy !== ""} aria-label={`Download ${label} as CSV`}
-              onClick={() => take(key)}>{busy === key ? "Preparing" : "Download CSV"}</button>
-          )} />
+          <DataExportFiles result={data} action={(key, label) => {
+            const format = data.datasets.find((d: any) => d.key === key)?.format ?? "CSV";
+            return (
+              <button className="btn-outline text-xs" data-testid="data-export-download" disabled={busy !== ""} aria-label={`Download ${label} as ${format}`}
+                onClick={() => take(key)}>{busy === key ? "Preparing" : `Download ${format}`}</button>
+            );
+          }} />
         </div>
         <div className={box}><DataExportsMade exports={data.exports} /></div>
       </div>

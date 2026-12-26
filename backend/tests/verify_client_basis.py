@@ -125,11 +125,21 @@ async def main() -> int:
         await staff.execute("read_household", {"household_id": str(hid)})
         check("a staff read in the conversation is recorded once a day",
               (await s.execute(select(func.count(FileAccess.id)).where(FileAccess.household_id == hid, FileAccess.surface == "conversation"))).scalar(), 1)
-        check("the page is recorded apart", await client_basis.record(s, firm.id, hid, role=adviser.role, user_id=adviser.id, surface="page"), True)
-        check("a second role is its own row", await client_basis.record(s, firm.id, hid, role=comp.role, user_id=comp.id, surface="page"), True)
-        check("a client's own read is not recorded", await client_basis.record(s, firm.id, hid, role=UserRole.CLIENT, surface="page"), False)
-        check("the platform owner is not recorded", await client_basis.record(s, firm.id, hid, role=UserRole.SUPERADMIN, surface="page"), False)
-        check("a household not in this firm is not recorded", await client_basis.record(s, firm.id, uuid.uuid4(), role=adviser.role, surface="page"), False)
+        # One write feeds this and the firm's own access log (B-638): access_log.note_read.
+        from app.aurea_core import access_log
+
+        async def files() -> int:
+            return (await s.execute(select(func.count(FileAccess.id)))).scalar()
+
+        async def read(role, user_id, household=hid) -> int:
+            before = await files()
+            await access_log.note_read(s, firm_id=firm.id, user_id=user_id, role=role, household_id=household, surface="route", what="GET /test")
+            return await files() - before
+        check("the page is recorded apart", await read(adviser.role, adviser.id), 1)
+        check("a second role is its own row", await read(comp.role, comp.id), 1)
+        check("a client's own read is not recorded", await read(UserRole.CLIENT, client.id), 0)
+        check("the platform owner is not recorded", await read(UserRole.SUPERADMIN, uuid.uuid4()), 0)
+        check("a household not in this firm is not recorded", await read(adviser.role, adviser.id, uuid.uuid4()), 0)
 
         print("\n=== What the client sees ===")
         off = await mine.read_my_file_access({})

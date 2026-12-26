@@ -16,6 +16,7 @@ import { ViewLink } from "./ViewNav";
 import { AllClients, ViewHeader } from "./ViewHeader";
 import { SyntheticChip } from "@/components/ReportBasis";
 import { ChannelRequests } from "@/app/workspace/components/artifacts/IndiaRemECard";
+import { PrivacyPanel } from "@/app/workspace/components/artifacts/MyPrivacyCard";
 import { MyKycPeople } from "@/app/workspace/components/artifacts/IndiaKycRegistryCard";
 import { MyOnboardingAccounts } from "@/app/workspace/components/artifacts/MyOnboardingCard";
 import { LoanRows } from "@/app/workspace/components/artifacts/SecuritiesLoansCard";
@@ -103,6 +104,10 @@ function Page({ householdId }: { householdId: string | null }) {
   const opening = useApi<any>(`/api/canvas/onboarding${qs}`, [qs]);
   // India: the household's own loans against securities and whether the platform earns on them (B-547). Absent elsewhere and where none is on file.
   const loans = useApi<any>(`/api/canvas/securities-loans${qs}`, [qs]);
+  // India: the privacy notice given to the household, its purposes as they stand, and the client's own asks (B-650, B-651).
+  const privacy = useApi<any>(`/api/canvas/privacy${qs}`, [qs]);
+  const [privacyBusy, setPrivacyBusy] = useState(false);
+  const [privacySent, setPrivacySent] = useState<string | null>(null);
   const [channelBusy, setChannelBusy] = useState(false);
   const [channelSent, setChannelSent] = useState<string | null>(null);
   const [requestBusy, setRequestBusy] = useState(false);
@@ -147,6 +152,18 @@ function Page({ householdId }: { householdId: string | null }) {
       channels.refetch();
     } catch {}
     finally { setChannelBusy(false); }
+  }
+
+  // Client only: a fixed choice becomes a task for the adviser or for compliance. Nothing is recorded, and no words are sent.
+  async function askPrivacy(path: string, body: any, to: string) {
+    if (!client) return;
+    setPrivacyBusy(true);
+    try {
+      await api(path, { body });
+      setPrivacySent(`sent to ${to}`);
+      privacy.refetch();
+    } catch {}
+    finally { setPrivacyBusy(false); }
   }
 
   async function loadDocs() {
@@ -417,6 +434,15 @@ function Page({ householdId }: { householdId: string | null }) {
             </div>
           )}
           {channels.data && <ChannelRequests channels={channels.data} onAsk={askChannel} busy={channelBusy} sent={channelSent} />}
+        </Card>
+      )}
+
+      {privacy.data?.applies && (!householdId || privacy.data.household_id === householdId) && (
+        <Card className="mb-4 overflow-hidden p-0" data-testid="canvas-privacy">
+          <div className="border-b border-border-soft px-3 py-2 text-sm font-medium text-ink">Your data and consents</div>
+          <PrivacyPanel result={privacy.data} busy={privacyBusy} sent={privacySent}
+            onWithdraw={client ? (purpose) => askPrivacy("/api/canvas/privacy/withdraw-requests", { purpose }, "your adviser") : undefined}
+            onRequest={client ? (kind) => askPrivacy("/api/canvas/data-requests", { kind }, "compliance") : undefined} />
         </Card>
       )}
 

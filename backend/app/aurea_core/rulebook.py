@@ -52,6 +52,10 @@ SETTINGS: dict[str, tuple[str, str, UserRole]] = {
     # Sign-in lockout (B-604, aurea_core/access_log.py). No figure is assumed: both are 0 until the administrator sets them.
     "signin_lockout_failures": ("Failed sign-ins on one account before it is locked (0 is no lockout)", "number", UserRole.ADMIN),
     "signin_lockout_minutes": ("Minutes those failures are counted over, and the lock lasts (0 is no lockout)", "number", UserRole.ADMIN),
+    # How long the security and access log is kept (B-636, aurea_core/access_log.py): the firm's own statement, in its words,
+    # with where it comes from. None is assumed. Stating it removes nothing: nothing here deletes a record.
+    "access_log_retention_source": ("Where the stated period for the security and access log comes from (the firm's policy or the rule, by name)", "text", UserRole.COMPLIANCE),
+    "access_log_retention": ("How long the security and access log is kept, as the firm states it (stating it removes nothing)", "text", UserRole.COMPLIANCE),
     "fallback_enabled": ("Fall back to the second model provider", "bool", UserRole.ADMIN),
     "monthly_cost_cap_usd": ("Monthly model cost cap, USD (0 is none)", "number", UserRole.ADMIN),
     "max_tokens_default": ("Most tokens per model call", "number", UserRole.ADMIN),
@@ -203,6 +207,13 @@ def prepare_setting(firm: Firm, *, role: UserRole | str, key: str | None, value,
         raise RulebookError("Profiling needs its lawful basis on file first: set persona_basis to the privacy notice's words.")
     if key == "persona_basis" and not new and pol.get("persona_profiling"):
         raise RulebookError("Profiling is on, so its lawful basis cannot be cleared; switch persona_profiling off first.")
+    # A stated retention period carries its source (B-636): none is stated without one, and the source is not cleared from
+    # under a period that stands.
+    if key == "access_log_retention" and new and not str(pol.get("access_log_retention_source") or "").strip():
+        raise RulebookError("A stated period needs its source on file first: set access_log_retention_source to the firm's policy "
+                            "or the rule it comes from, by name. Suggest no period and no source; both are the firm's to state.")
+    if key == "access_log_retention_source" and not new and str(pol.get("access_log_retention") or "").strip():
+        raise RulebookError("A period is stated, so its source cannot be cleared; clear access_log_retention first.")
     return {"key": key, "label": label, "now": now, "after": new, "reason": reason}
 
 
@@ -222,4 +233,9 @@ async def set_setting(session: AsyncSession, firm: Firm, *, actor: User, **terms
 def changed_settings(firm: Firm, patch: dict) -> dict:
     """The keys a whole-form save would actually change, so the page is held to the same owners as the tool."""
     pol = foundation.policy(firm)
-    return {k: v for k, v in (patch or {}).items() if k in foundation.DEFAULTS and pol.get(k) != v}
+    changed = {k: v for k, v in (patch or {}).items() if k in foundation.DEFAULTS and pol.get(k) != v}
+    # A source goes on file before the period that needs it, and comes off after it, whatever order the form sent them in.
+    if "access_log_retention" in changed:
+        period = changed.pop("access_log_retention")
+        changed = {**changed, "access_log_retention": period} if period else {"access_log_retention": period, **changed}
+    return changed

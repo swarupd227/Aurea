@@ -1,5 +1,5 @@
-/** Exports of the firm's own records (B-615): the three files with their row counts, what no file carries, and the
- * exports on the audit log. Figures, tables and chips only; a file downloads from the Data exports page. */
+/** Exports of the firm's own records (B-615, B-653): the three CSV files and the JSON file of contract records with their
+ * row counts, what no file carries, how the JSON file masks its nested details, and the exports on the audit log. Figures, tables and chips only; a file downloads from the Data exports page. */
 import type { ReactNode } from "react";
 import { reviewDay } from "./ReviewsCard";
 import { units } from "@/lib/format";
@@ -24,7 +24,7 @@ export function DataExportChips({ result }: { result: any }) {
   );
 }
 
-/** The three files. `action` is the page's download button for a file; the conversation's card has none. */
+/** The files. `action` is the page's download button for a file; the conversation's card has none. */
 export function DataExportFiles({ result, action }: { result: any; action?: (key: string, label: string) => ReactNode }) {
   return (
     <div data-testid="data-export-files">
@@ -35,9 +35,9 @@ export function DataExportFiles({ result, action }: { result: any; action?: (key
           <tbody className="divide-y divide-border-soft">
             {result.datasets.map((d: any) => (
               <tr key={d.key} data-testid="data-export-file">
-                <td className={`${td} text-ink`}>{d.label}</td>
+                <td className={`${td} text-ink`}>{d.label}{d.format && <span className="chip ml-1.5 text-ink-muted" data-testid="data-export-file-format">{d.format}</span>}</td>
                 <td className={`${td} text-right tabular-nums text-ink`}>{units(d.rows)}</td>
-                <td className={`${td} text-right tabular-nums text-ink-muted`}>{d.columns}</td>
+                <td className={`${td} text-right tabular-nums text-ink-muted`}>{d.columns ?? "—"}</td>
                 {action && <td className={`${td} text-right`}>{action(d.key, d.label)}</td>}
               </tr>
             ))}
@@ -48,6 +48,22 @@ export function DataExportFiles({ result, action }: { result: any; action?: (key
         <span className="mr-1 text-[10px] uppercase tracking-wide text-ink-muted">Not in any file</span>
         {result.left_out.map((x: string) => <span key={x} className="chip text-ink-muted">{x}</span>)}
       </div>
+      {result.json_only?.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1 border-t border-border-soft px-3 py-2" data-testid="data-export-json-only">
+          <span className="mr-1 text-[10px] uppercase tracking-wide text-ink-muted">JSON file only</span>
+          {result.json_only.map((x: string) => <span key={x} className="chip text-ink-muted">{x}</span>)}
+        </div>
+      )}
+      {result.masking && (
+        <div className="flex flex-wrap items-center gap-1 border-t border-border-soft px-3 py-2" data-testid="data-export-masking">
+          <span className="mr-1 text-[10px] uppercase tracking-wide text-ink-muted">Inside the JSON file</span>
+          {result.masking.masked.map((x: string) => <span key={x} className="chip text-warn">{x}</span>)}
+          {result.masking.left_whole.map((x: string) => <span key={x} className="chip text-ink-muted">{x} · as on record</span>)}
+          {result.masking.withheld.map((x: string) => <span key={x} className="chip text-ink-muted">{x} · withheld</span>)}
+          <span className="chip text-warn" data-testid="data-export-masking-rule">By field name · free text not read</span>
+          <span className="chip tabular-nums text-info" data-testid="data-export-owner-decides">{result.masking.owner_decides.length} for the owner to decide</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -73,7 +89,13 @@ export function DataExportsMade({ exports }: { exports: any[] }) {
                   <td className={td}><div className="flex flex-wrap gap-1">
                     <span className="chip text-ink-muted">{e.scope === "household" ? (e.household ?? "one household") : "whole firm"}</span>
                     {e.request && <span className="chip font-mono text-ink-soft">{e.request}</span>}
+                    {e.format && <span className="chip text-ink-muted">{e.format}</span>}
                     {e.pan && <span className="chip text-ink-muted">PAN {e.pan}</span>}
+                    {e.masked_fields != null && (
+                      <span className="chip tabular-nums text-ink-muted" data-testid="data-export-made-fields">
+                        {e.masked_fields} fields masked · {e.whole_fields} whole · {e.withheld_fields} withheld
+                      </span>
+                    )}
                   </div></td>
                 </tr>
               ))}

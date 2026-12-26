@@ -1,10 +1,14 @@
 """Every API route notes who opened which household, and each refusal (B-604, aurea_core/access_log.py).
 
 One dependency on the whole router. After a route answers, a member of staff's request that named a household (the path's
-`household_id`, or `household_id` / `household` in the query) is one row. A route that answers 403 is an entitlement event,
-and so is a 403 or 404 on a household that belongs to another firm. Who is asking is read from the signed token alone, so
-this asks the database nothing before the route runs, and a failure to write is swallowed: the log never fails the request
-it records. A route that takes no household id is not recorded, and neither is anything outside `/api`.
+`household_id`, or `household_id` / `household` in the query) is one row. A request that named a record instead (an account,
+mandate, onboarding case, meeting, order, proposal, task or report, in the path or the query) is resolved to the record's one
+household after the route answered, and is a row for that household (B-635); a record with no household records none. A
+list across households that `access_log.LIST_READS` names is one list read for the person and the route, with no household.
+A route that answers 403 is an entitlement event, and so is a 403 or 404 on a household that belongs to another firm. Who is
+asking is read from the signed token alone, so this asks the database nothing before the route runs, and a failure to write
+is swallowed: the log never fails the request it records. Any other route is not recorded, and neither is anything outside
+`/api`.
 """
 from __future__ import annotations
 
@@ -58,11 +62,21 @@ async def note_access(request: Request, token: str | None = Depends(oauth2_schem
     else:
         try:
             who, household_id = _claims(token), _household(request)
-            if who and household_id:
+            if who:
                 from app.aurea_core import access_log
 
-                await access_log.note_read(db, firm_id=who["firm_id"], user_id=who["user_id"], role=who["role"],
-                                           household_id=household_id, surface="route", what=_pattern(request))
+                what = _pattern(request)
+                if household_id:
+                    await access_log.note_read(db, firm_id=who["firm_id"], user_id=who["user_id"], role=who["role"],
+                                               household_id=household_id, surface="route", what=what)
+                elif what in access_log.LIST_READS["route"]:
+                    await access_log.note_list(db, firm_id=who["firm_id"], user_id=who["user_id"], role=who["role"],
+                                               surface="route", what=what)
+                else:
+                    records = access_log.records_named(request.path_params) + access_log.records_named(request.query_params)
+                    if records:
+                        await access_log.note_record_read(db, firm_id=who["firm_id"], user_id=who["user_id"], role=who["role"],
+                                                          records=records, surface="route", what=what)
         except Exception:
             pass
 
