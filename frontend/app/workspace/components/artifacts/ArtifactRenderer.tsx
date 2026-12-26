@@ -491,7 +491,7 @@ export function artifactCard(artifact: Artifact) {
       case "set_compliance_rule":
       case "set_agent_control":
         if (!Array.isArray(artifact.result?.rules)) return null;
-        return <RulebookCard result={artifact.result as any} />;
+        return <RulebookCard result={artifact.result as any} folded={artifact.tool_key !== "read_compliance_rules"} />;
       case "read_autonomy_policies":
       case "set_autonomy_policy":
         if (!Array.isArray(artifact.result?.policies)) return null;
@@ -1278,7 +1278,7 @@ export function artifactCard(artifact: Artifact) {
         if (!artifact.result?.ex_post_std_dev) return null;
         return <CompositeReportCard result={artifact.result as any} />;
       case "read_recommendations":
-        if (!Array.isArray(artifact.result?.recommendations)) return null;
+        if (!Array.isArray(artifact.result?.recommendations) || artifact.result.recommendations.length === 0) return null;
         return <RecommendationsCard result={artifact.result as any} />;
       case "read_agent_history":
         if (!Array.isArray(artifact.result?.runs) || typeof artifact.result?.by_status !== "object") return null;

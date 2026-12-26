@@ -35,13 +35,13 @@ export function RulesTable({ book, onChange, busy }: { book: Rulebook; onChange?
         <tbody className="divide-y divide-border-soft">
           {book.rules.map((r) => (
             <tr key={r.id} className={r.enabled ? "" : "opacity-60"}>
-              <td className="px-3 py-1.5">
+              <td className="min-w-[13rem] px-3 py-1.5">
                 <div className="flex flex-wrap items-center gap-1.5"><span className="chip font-mono">{r.code}</span><span className="text-ink">{r.title}</span></div>
                 <div className="mt-0.5 text-[11px] text-ink-muted">{r.citation}</div>
               </td>
-              <td className="px-3 py-1.5 text-ink-muted">{r.applies_to.join(", ").replace("*", "every agent")}</td>
-              <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink">{r.fired_90d}</td>
-              <td className="px-3 py-1.5">
+              <td className="min-w-[7rem] px-3 py-1.5 text-ink-muted">{r.applies_to.join(", ").replace("*", "every agent")}</td>
+              <td className="whitespace-nowrap px-3 py-1.5 text-right font-mono tabular-nums text-ink">{r.fired_90d}</td>
+              <td className="whitespace-nowrap px-3 py-1.5">
                 {onChange ? (
                   <select className="input w-24 py-1 text-xs" value={r.severity} disabled={busy === r.id} aria-label={`Severity of ${r.code}`}
                     onChange={(e) => onChange(r.id, { severity: e.target.value })}>
@@ -50,7 +50,7 @@ export function RulesTable({ book, onChange, busy }: { book: Rulebook; onChange?
                 ) : <span className={`chip ${SEV_TONE[r.severity] ?? ""}`}>{r.severity}</span>}
                 {r.severity !== r.default_severity && <span className="chip ml-1 text-ink-muted">firm set</span>}
               </td>
-              <td className="px-3 py-1.5">
+              <td className="whitespace-nowrap px-3 py-1.5">
                 {onChange ? (
                   <button className={`chip ${r.enabled ? "text-ok" : "text-crit"}`} disabled={busy === r.id} data-testid="rule-toggle"
                     onClick={() => onChange(r.id, { enabled: !r.enabled })}>{r.enabled ? "Checked" : "Off"}</button>
@@ -120,8 +120,8 @@ export function RulebookView() {
         <table className="w-full text-xs" data-testid="rulebook-controls"><tbody className="divide-y divide-border-soft">
           {data.settings.map((s) => (
             <tr key={s.key}>
-              <td className="px-3 py-1.5 text-ink">{s.label}</td>
-              <td className="px-3 py-1.5 text-right font-mono tabular-nums text-ink">{shown(s)}</td>
+              <td className="min-w-[12rem] px-3 py-1.5 text-ink">{s.label}</td>
+              <td className="whitespace-nowrap px-3 py-1.5 text-right font-mono tabular-nums text-ink">{shown(s)}</td>
               <td className="px-3 py-1.5"><div className="flex flex-wrap gap-1">
                 <span className="chip text-ink-muted">{s.owner}</span>{s.set_by_firm && <span className="chip">firm set</span>}
               </div></td>

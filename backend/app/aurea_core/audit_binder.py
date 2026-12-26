@@ -661,7 +661,7 @@ async def assemble(session: AsyncSession, firm: Firm, actor: User, *, period_fro
 
 
 def _totals(sections: list[dict]) -> dict:
-    return {"sections": len(sections), "gaps": sum(len(s["gaps"]) for s in sections),
+    return {"sections": len(sections), "gaps": sum(s.get("gap_count", len(s["gaps"])) for s in sections),   # a screen may list fewer than it counts
             "with_gaps": sum(1 for s in sections if s["state"] == "gaps"),
             "not_assessed": sum(1 for s in sections if s["state"] == "not_assessed")}
 

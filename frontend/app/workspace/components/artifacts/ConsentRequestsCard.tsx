@@ -1,5 +1,5 @@
 import { CHANNEL_TEXT } from "@/components/ConsentPanel";
-import { money } from "@/lib/format";
+import { money, units } from "@/lib/format";
 import { reviewDay } from "./ReviewsCard";
 
 // B-479: each request for a client's consent to trades: its orders, when it was sent and the words sent, the last day,
@@ -35,7 +35,7 @@ function Row({ r }: { r: any }) {
       </div>
       <div className="flex flex-wrap gap-1.5">
         {orders.slice(0, SHOWN_ORDERS).map((o, i) => (
-          <Chip key={i} tone="text-ink"><span className="font-mono tabular-nums">{o.side} {o.quantity} {o.symbol}{o.est_value != null ? ` · ${money(o.est_value)}` : ""}</span></Chip>
+          <Chip key={i} tone="text-ink"><span className="font-mono tabular-nums">{o.side} {units(o.quantity)} {o.symbol}{o.est_value != null ? ` · ${money(o.est_value)}` : ""}</span></Chip>
         ))}
         {orders.length > SHOWN_ORDERS && <Chip>+{orders.length - SHOWN_ORDERS} more</Chip>}
       </div>
