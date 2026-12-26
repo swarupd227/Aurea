@@ -13,7 +13,10 @@ have been handed. No network. Every client here is invented.
   - E4: a client added after the process started is masked;
   - money, dates, years, ids and instrument names go out as written;
   - masking is per firm, and the firm's setting and categories keep their meaning;
-  - E3: a whole Aadhaar number is cut to its last four wherever it is typed, and other 12-digit numbers are not touched.
+  - E3: a whole Aadhaar number is cut to its last four wherever it is typed, and other 12-digit numbers are not touched;
+  - B-632: a recorded client's name typed in Devanagari, Tamil or Bengali, in the person's words and in a tool result: hidden
+    by its sound where the spelling is close, hidden as recorded once a person records it (`record_native_name`, behind its
+    Confirm card), and the spellings it still misses are checked as misses.
 """
 from __future__ import annotations
 
@@ -415,6 +418,126 @@ async def main() -> int:
             check("a model call cannot leave the masker out", "allowed", "refused")
         except TypeError:
             check("a model call cannot leave the masker out", "refused", "refused")
+
+        print("\n=== B-632: a name typed in another script, nothing recorded yet ===")
+        from app.aurea_core import native_name
+        from app.core.tools import TOOLS, tools_for_role
+        from app.models.governance import LedgerEntry
+        from app.models.identity import AuditEvent
+
+        deva, tamil, bengali = "लक्ष्मी अय्यर", "லக்ஷ்மி ஐயர்", "লক্ষ্মী আইয়ার"
+        t = await thread()
+        start = len(SENT)
+        REPLIES[:] = [say(lambda k: "ठीक है, " + re.search(r"\[PERSON_\d+\]", json.dumps(k["messages"])).group(0))]
+        asked = f"{deva}, {tamil} और {bengali} का खाता दिखाओ"
+        events = await turn(t, asked)
+        out = outbound(start)
+        absent("the given name is hidden by its sound, in Devanagari, Tamil and Bengali", out, "लक्ष्मी", "லக்ஷ்மி", "লক্ষ্মী")
+        check("the surname is spelled by another sound in each, and goes out: the miss a match by sound has",
+              [w in out for w in ("अय्यर", "ஐயர்", "আইয়ার")], [True, True, True])
+        present("the words around it are left", out, "का खाता दिखाओ")
+        check("what was hidden by sound is put back as typed, not as the Latin name", shown(events), "ठीक है, लक्ष्मी")
+        check("and the question is stored as typed", (await stored(t))[0], asked)
+        by_sound = redaction.Masker()
+        for name in ("Lakshmi Iyer", "Harpreet Singh", "Anil Rao", "Ravi Das", "Sumit Mukherjee", "Karan Mehta", "Suresh Gupta"):
+            by_sound.add_name(name)
+        result = [{"role": "user", "content": [{"type": "tool_result", "tool_use_id": "x", "content": json.dumps(
+            {"note": "लक्ष्मी और सुरेश गुप्ता ने फ़ोन किया", "task": {"title": "லக்ஷ்மி called"}}, ensure_ascii=False)}]}]
+        absent("in a tool result too", json.dumps(by_sound.mask_messages(result), ensure_ascii=False), "लक्ष्मी", "सुरेश", "गुप्ता", "லக்ஷ்மி")
+        missed = "सिंह अय्यर राव दास মুখার্জী மேத்தா லக்ஷ்மியின்"
+        check("what the sound does not catch: Singh, Iyer, Rao, Das, Mukherjee, Mehta in Tamil, a name with a case ending",
+              by_sound.mask(missed), missed)
+        hidden = by_sound.mask("मुझे यह करना है")
+        check("and what it hides that is no name: करना sounds like Karan", (hidden.count("[PERSON_"), "करना" in hidden), (1, False))
+        check("which comes back as typed", by_sound.restore(hidden), "मुझे यह करना है")
+        check("a firm with no such name on file hides nothing", (await redaction.for_firm(s, theirs)).mask(deva), deva)
+
+        print("\n=== B-632: a person records the name in its own script ===")
+        lakshmi = (await s.execute(select(Person).where(Person.firm_id == mine.id, Person.full_name == "Lakshmi Iyer"))).scalar_one()
+        outsider = (await s.execute(select(Person).where(Person.firm_id == theirs.id))).scalars().first()
+        tool = TOOLS["record_native_name"]
+        check("it is a tool behind a Confirm card, for an adviser, a paraplanner or operations",
+              (tool.change_state.name, sorted(r.value for r in tool.roles_required)),
+              ("PAUSE_FOR_CONFIRMATION", ["adviser", "operations", "paraplanner"]))
+        check("a client holds no such tool", "record_native_name" in tools_for_role(UserRole.CLIENT), False)
+
+        async def refused(label, **kw):
+            terms = {"person_id": lakshmi.id, "native_name": deva, "source": "Aadhaar letter, the Hindi side"} | kw
+            try:
+                await native_name.prepare(s, mine, **terms)
+                check(label, "allowed", "refused")
+            except native_name.NativeNameError:
+                check(label, "refused", "refused")
+
+        await refused("the Latin name again is refused", native_name="Lakshmi Iyer")
+        await refused("digits are refused", native_name="लक्ष्मी 2")
+        await refused("no source is refused", source=" ")
+        await refused("another firm's person is not found", person_id=outsider.id)
+        t = await thread()
+        REPLIES[:] = [call_tool("record_native_name", {"person_id": str(lakshmi.id), "native_name": f"{deva}, {tamil}",
+                                                       "source": "Aadhaar letter, the Hindi side; Tamil as the client wrote it"})]
+        events = await turn(t, f"Lakshmi Iyer's name is written {deva} and {tamil}; record it from her Aadhaar letter")
+        pending = next((e for e in events if e["type"] == "pending_action"), None)
+        card = json.dumps((pending or {}).get("preview"), ensure_ascii=False)
+        check("the card shows the person, the spelling and its source", [w in card for w in ("Lakshmi Iyer", deva, tamil, "Aadhaar letter")],
+              [True, True, True, True])
+        await s.refresh(lakshmi)
+        check("nothing is recorded before Confirm", lakshmi.native_name, None)
+        if pending:
+            await Gateway(s, adviser.id, adviser.role, mine.id).confirm_pending_action(uuid.UUID(pending["pending_action_id"]), True)
+        await s.refresh(lakshmi)
+        check("recorded as typed, its spellings parted", lakshmi.native_name, f"{deva} / {tamil}")
+        entry = (await s.execute(select(LedgerEntry).where(LedgerEntry.firm_id == mine.id,
+                                                           LedgerEntry.event_type == "native_name_recorded"))).scalar_one()
+        check("the ledger names the person by id and the source, never the name",
+              (sorted(entry.content), [w for w in ("Lakshmi", "लक्ष्मी", "லக்ஷ்மி") if w in json.dumps(entry.content, ensure_ascii=False)]),
+              (["person_id", "replaced_one", "source"], []))
+        audit = (await s.execute(select(AuditEvent).where(AuditEvent.event_type == "person.native_name_recorded"))).scalar_one()
+        check("and it is on the audit log with who recorded it", (audit.actor_email, audit.subject), (adviser.email, "Lakshmi Iyer"))
+        compliance = user(mine, "Cy Varga", UserRole.COMPLIANCE)
+        s.add(compliance)
+        await s.commit()
+        from app.llm.executors import ExecutorError, ToolExecutors
+        try:
+            await ToolExecutors(s, compliance.id, compliance.role, mine.id).preview_change(
+                "record_native_name", {"person_id": str(lakshmi.id), "native_name": "लक्ष्मी", "source": "A letter she wrote"})
+            check("compliance does not record one", "allowed", "refused")
+        except ExecutorError:
+            check("compliance does not record one", "refused", "refused")
+
+        print("\n=== B-632: once recorded, it is hidden however it sounds ===")
+        start = len(SENT)
+        REPLIES[:] = [call_tool("search_households", lambda k: {"query": token_after(k, "Find ").split()[-1]}),
+                      say(lambda k: f"{token_after(k, 'Find ')} is in that household.")]
+        events = await turn(await thread(), f"Find {deva}")
+        absent("typed in Devanagari, neither word goes out, in the words or the tool result", everything(start), "लक्ष्मी", "अय्यर")
+        call = (await s.execute(select(ToolCall).where(ToolCall.tool_key == "search_households")
+                                .order_by(ToolCall.created_at.desc()))).scalars().first()
+        check("the tool ran on the name as recorded", (call.inputs or {}).get("query"), "Iyer")
+        check("and the reply names her as on file", shown(events), "Lakshmi Iyer is in that household.")
+        start = len(SENT)
+        REPLIES[:] = [say("Ok.")]
+        await turn(await thread(), f"{tamil} இன்று அழைத்தார்")
+        absent("typed in Tamil", outbound(start), "லக்ஷ்மி", "ஐயர்")
+        present("with the rest of the sentence", outbound(start), "இன்று அழைத்தார்")
+        m = await redaction.for_firm(s, mine)
+        check("one person, one pair of placeholders, in any of the three", (m.mask(deva), m.mask(tamil)), (m.mask("Lakshmi Iyer"),) * 2)
+        brain = [{"role": "user", "content": [{"type": "tool_result", "tool_use_id": "x", "content": json.dumps(
+            {"persons": [{"full_name": "Lakshmi Iyer", "native_name": lakshmi.native_name}], "note": f"{deva} ने फ़ोन किया"},
+            ensure_ascii=False)}]}]
+        absent("a tool result that carries it", json.dumps(m.mask_messages(brain), ensure_ascii=False),
+               "लक्ष्मी", "अय्यर", "லக்ஷ்மி", "ஐயர்", "Lakshmi", "Iyer")
+        check("the Bengali spelling nobody recorded still goes out by its surname", "আইয়ার" in m.mask(bengali), True)
+        check("a longer word that starts with the name is left", m.mask("लक्ष्मीनारायण"), "लक्ष्मीनारायण")
+        check("another firm does not hide it", (await redaction.for_firm(s, theirs)).mask(deva), deva)
+        two = redaction.Masker()
+        two.add_native_name("फ़ातिमा बी", "Fatima Bi")
+        import unicodedata
+        check("composed or not, as the keyboard sent it",
+              [two.mask(unicodedata.normalize(form, "फ़ातिमा आईं")).startswith("[PERSON_") for form in ("NFC", "NFD")], [True, True])
+        said = redaction.__doc__
+        check("the module still says what is not hidden, another script included",
+              ("What this does not do" in said, "another script" in said, "Urdu" in said), (True, True, True))
 
         print("\n=== what the product says ===")
         from app.compliance import rules

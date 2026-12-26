@@ -4067,6 +4067,21 @@ TOOLS: dict[str, Tool] = {
         output=ToolOutput("object", "Cash movements"),
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS},
     ),
+    "record_native_name": Tool(
+        key="record_native_name",
+        name="Record a name in its own script",
+        speaking_agent="astra",
+        description="Record how a person's name is written in its own script (Devanagari, Tamil, Bengali and so on), exactly as the user gives it, with where the spelling comes from: a document, or who gave it. Several spellings are parted by a slash. It is used only to hide the name from the model when it is typed in that script; it is not a legal name. Never work a spelling out or transliterate one yourself: record only what the user typed.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this spelling?",
+        inputs=[
+            ToolInput("person_id", "uuid", "The person", required=True),
+            ToolInput("native_name", "string", "The name in its own script, as the user typed it", required=True),
+            ToolInput("source", "string", "The document it is read from, or who gave it", required=True),
+        ],
+        output=ToolOutput("object", "The person and the spelling on file"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS},
+    ),
     "record_pan": Tool(
         key="record_pan",
         name="Record PAN",

@@ -229,6 +229,39 @@ async def main() -> int:
                            as_of=today - timedelta(days=3))
             check("a split posted since is reported, not guessed at", (r["not_comparable"], r["breaks"]["open"]),
                   (["AAA"], 0))
+
+            # B-622: the statement's date is a day on the firm's calendar, so the instant a split was posted is read there.
+            # Fixed instants, so the answer does not depend on the hour the suite runs at.
+            struck = today - timedelta(days=3)                               # 24 Oct
+            for code, zone_name, posted_at, book_units, stated, want_nc, label in (
+                # 20:00 UTC on the 24th is 01:30 on the 25th in India: after the statement's day, though UTC says the same day.
+                ("IN", "India", datetime(2026, 10, 24, 20, 0, tzinfo=UTC), 200, 100, ["ZZZ"],
+                 "a split posted after midnight in India, still the statement's day in UTC, is not comparable"),
+                # 18:00 UTC on the 24th is 23:30 on the 24th in India: on the statement's day, so the statement has it.
+                ("IN", "India", datetime(2026, 10, 24, 18, 0, tzinfo=UTC), 200, 200, [],
+                 "a split posted late on the statement's day in India is compared"),
+                # 02:00 UTC on the 25th is 22:00 on the 24th in New York: on the statement's day, though UTC says the day after.
+                ("US", "New York", datetime(2026, 10, 25, 2, 0, tzinfo=UTC), 200, 200, [],
+                 "a split posted in the evening in New York, already tomorrow in UTC, is compared"),
+            ):
+                f = Firm(id=uuid.uuid4(), name=f"{zone_name} {posted_at:%H}", slug=f"z{code.lower()}{posted_at:%H}", base_currency="NZD",
+                         jurisdiction=code)
+                s.add(f)
+                await s.flush()
+                zzz = inst("ZZZ", f)
+                az = acct("Split at the day's edge", f=f)
+                await s.flush()
+                s.add(Holding(firm_id=f.id, account_id=az.id, instrument_id=zzz.id, quantity=book_units, market_value=0, cost_basis=0))
+                act = CorporateAction(firm_id=f.id, instrument_id=zzz.id, action_type="split", status="posted",
+                                      ex_date=struck, details={"ratio": 2})
+                s.add(act)
+                await s.flush()
+                s.add(CorporateActionEntitlement(firm_id=f.id, corporate_action_id=act.id, account_id=az.id, status="posted",
+                                                 shares_entitled=100, posted_at=posted_at))
+                await s.flush()
+                r = await rc.import_statement(s, f.id, account_id=az.id, as_of=struck, positions=[{"symbol": "ZZZ", "quantity": stated}],
+                                              cash_balance=10000, source_document="Statement 24 Oct", imported_by="ops@x", today=today)
+                check(label, (r["not_comparable"], r["breaks"]["open"]), (want_nc, 0))
             a7 = acct("Unknown movement")
             await s.flush()
             await holdings(a7, aaa=100, bbb=50)

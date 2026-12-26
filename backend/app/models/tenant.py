@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import JSON, Boolean, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
 from app.models.enums import AgentKey, AutonomyTier, MandateType
+from app.models.withdrawal import Withdrawable  # a removed policy is kept, marked (B-623)
 
 
 class Firm(Base):
@@ -73,15 +74,17 @@ class AgentConfig(Base):
     firm: Mapped["Firm"] = relationship(back_populates="agent_configs")
 
 
-class AutonomyPolicy(Base):
+class AutonomyPolicy(Withdrawable, Base):
     """Binds (agent × mandate-type) → tier + guardrails (spec §10.2).
 
     The most specific matching policy wins; a row with mandate_type=NULL is the default
-    for that agent across all mandates."""
+    for that agent across all mandates. A policy taken off is kept, marked with who and why (B-623), and no read
+    sees it; one scope has one policy among those still standing."""
 
     __tablename__ = "autonomy_policy"
     __table_args__ = (
-        UniqueConstraint("firm_id", "agent_key", "mandate_type", name="uq_policy_scope"),
+        Index("uq_policy_scope_live", "firm_id", "agent_key", "mandate_type", unique=True,
+              sqlite_where=text("withdrawn_at IS NULL"), postgresql_where=text("withdrawn_at IS NULL")),
     )
 
     firm_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("firm.id", ondelete="CASCADE"))

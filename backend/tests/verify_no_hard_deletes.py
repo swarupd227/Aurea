@@ -1,5 +1,7 @@
 """Prove evidence is withdrawn, never deleted (B-603): a removal keeps the row with who, when and why, needs a reason,
 writes a ledger entry with no personal detail, and every reader sees exactly what it saw when the row was deleted.
+An autonomy policy taken off (B-623), from the admin route or the conversation's tool, goes the same way, and is on the
+audit log with what it was.
 
 The readers are proved by parity: one world is built three times, with the row present, hard-deleted (as before) and
 withdrawn, and each reader must answer the deleted and withdrawn worlds alike, and differently from the present one.
@@ -21,11 +23,12 @@ from pathlib import Path
 
 from fastapi import HTTPException
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import selectinload
 
 import app.models  # noqa: F401  - registers every table on Base.metadata
-from app.api import account_registration, canvas, onboarding, vault
+from app.api import account_registration, admin as admin_api, canvas, onboarding, vault
 from app.api.withdrawals import WithdrawalIn
 from app.aurea_core import (
     aml_review, aml_risk, balance_sheet, client_file, compliance_artefacts, consents, document_matrix, estate_register,
@@ -35,15 +38,15 @@ from app.aurea_core import (
 from app.core.db import Base, utcnow
 from app.core.read_once import read_once
 from app.models.aml_review import ScreeningDecision
-from app.models.enums import PartyRole, UserRole
+from app.models.enums import AgentKey, AutonomyTier, MandateType, PartyRole, UserRole
 from app.models.governance import LedgerEntry
 from app.models.graph import Account, AccountBeneficiary, Household, Mandate, Person
-from app.models.identity import User
+from app.models.identity import AuditEvent, User
 from app.models.kyc import KycRecord
 from app.models.onboarding import DisclosureDelivery, HeldAwayAsset, OnboardingCase, OnboardingParty
-from app.models.tenant import Firm
+from app.models.tenant import AutonomyPolicy, Firm
 from app.models.vault import ClientDocument
-from app.provenance import ledger
+from app.provenance import ledger, policy as tier_policy
 
 PASS, FAIL = [], []
 ENGINES = []      # disposed at the end whatever happens: an open aiosqlite thread keeps a failed run alive
@@ -390,9 +393,122 @@ async def routes() -> None:
         check("a removed party's screening decision is kept, not destroyed", len(kept), 2)
 
 
+async def policies() -> None:
+    print("\n=== An autonomy policy taken off is kept, with a reason, on the ledger and the audit log (B-623) ===")
+    from app.aurea_core import autonomy
+
+    db = create_async_engine("sqlite+aiosqlite:///:memory:")
+    ENGINES.append(db)
+    async with db.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    async with async_sessionmaker(db, expire_on_commit=False)() as s:
+        firm = Firm(id=uid("p-firm"), name="P", slug="p", base_currency="NZD", jurisdiction="NZ", settings={})
+        other = Firm(id=uid("p-other"), name="Q", slug="q", base_currency="NZD", jurisdiction="NZ", settings={})
+        s.add_all([firm, other])
+        await s.flush()
+        boss = User(id=uid("p-admin"), firm_id=firm.id, email="admin@p", full_name="Ada", role=UserRole.ADMIN, hashed_password="x")
+        s.add(boss)
+        key, scope = AgentKey.DRIFT_REBALANCING, MandateType.ADVISORY
+
+        def policy(pid, tier, mandate_type=scope, f=firm):
+            return AutonomyPolicy(id=uid(pid), firm_id=f.id, agent_key=key, mandate_type=mandate_type, tier=tier,
+                                  guardrails={"max_trade_value": 1000.0}, rationale="Seeded")
+        s.add_all([policy("p-specific", "tier_3"), policy("p-all", "tier_2", None), policy("p-theirs", "tier_3", f=other)])
+        await s.commit()
+
+        async def tier():
+            return str((await tier_policy.resolve_tier(s, firm.id, key, scope))[0])
+
+        async def status(f, body, pid="p-specific"):
+            try:
+                await admin_api.delete_policy(uid(pid), body, boss, f, s)
+            except HTTPException as exc:
+                return exc.status_code
+            return "done"
+
+        check("the policy decides the tier", await tier(), "tier_3")
+        check("no body is refused", await status(firm, None), 422)
+        check("a blank reason is refused", await status(firm, WithdrawalIn(reason="  ")), 422)
+        check("another firm's policy is not found", await status(firm, WithdrawalIn(reason="x"), "p-theirs"), 404)
+        check("refusals leave it deciding", await tier(), "tier_3")
+        check("removed with a reason", await status(firm, WithdrawalIn(reason="Back to supervised after the review")), "done")
+        await s.commit()
+        row = (await s.execute(select(AutonomyPolicy).where(AutonomyPolicy.id == uid("p-specific"))
+                               .execution_options(include_withdrawn=True))).scalar_one()
+        check("the row is kept as it was, with who and why",
+              (str(row.tier), row.guardrails, row.withdrawn_by, row.withdrawal_reason, row.withdrawn_at is not None),
+              ("tier_3", {"max_trade_value": 1000.0}, "admin@p", "Back to supervised after the review", True))
+        check("the agent falls back to its policy for all mandates", await tier(), "tier_2")
+        check("the list no longer shows it", [p["mandate_type"] for p in (await autonomy.for_firm(s, firm))["policies"]], [None])
+        check("nor does the admin route's", [p["id"] for p in await admin_api.list_policies(boss, firm, s)], [str(uid("p-all"))])
+        check("a second removal finds nothing", await status(firm, WithdrawalIn(reason="again")), 404)
+
+        async def put(**kw):
+            try:
+                await admin_api.upsert_policy(admin_api.PolicyUpsert(agent_key=key, mandate_type=scope, tier=AutonomyTier.TIER_2, **kw), boss, firm, s)
+            except HTTPException as exc:
+                return exc.status_code
+            return "done"
+
+        check("the route sets a policy only with its reason", await put(), 422)
+        check("and refuses a guardrail nothing enforces", await put(rationale="x", guardrails={"max_daily_trades": 3}), 422)
+        check("the same scope takes a new policy beside the withdrawn one", (await put(rationale="Supervised again"), await tier()),
+              ("done", "tier_2"))
+        await s.commit()
+        check("and that change is on the audit log",
+              [a.detail["reason"] for a in (await s.execute(select(AuditEvent).where(
+                  AuditEvent.firm_id == firm.id, AuditEvent.event_type == "autonomy.policy_set"))).scalars().all()
+               if a.detail["after"]], ["Supervised again"])
+        s.add(policy("p-twice", "tier_1"))
+        try:
+            await s.flush()
+            check("two standing policies for one scope are refused", "allowed", "refused")
+        except IntegrityError:
+            check("two standing policies for one scope are refused", "refused", "refused")
+        await s.rollback()
+
+        print("\n=== The conversation's tool removes it the same way ===")
+        boss = await s.get(User, uid("p-admin"))
+        firm = await s.get(Firm, uid("p-firm"))
+        ask = {"agent_key": key.value, "mandate_type": scope.value, "tier": "default", "guardrails": None}
+        try:
+            await autonomy.set_policy(s, firm, actor=boss, **ask, reason=" ")
+            check("the tool needs its reason", "allowed", "refused")
+        except autonomy.AutonomyError:
+            check("the tool needs its reason", "refused", "refused")
+        out = await autonomy.set_policy(s, firm, actor=boss, **ask, reason="Supervised from here on")
+        await s.commit()
+        check("the tool's result no longer lists it", [p["mandate_type"] for p in out["policies"]], [None])
+        gone = (await s.execute(select(AutonomyPolicy).where(AutonomyPolicy.firm_id == firm.id, AutonomyPolicy.withdrawn_at.is_not(None))
+                                .order_by(AutonomyPolicy.withdrawn_at).execution_options(include_withdrawn=True))).scalars().all()
+        check("both removals are kept, each with its reason", [(p.id == uid("p-specific"), p.withdrawal_reason) for p in gone],
+              [(True, "Back to supervised after the review"), (False, "Supervised from here on")])
+
+        entries = (await s.execute(select(LedgerEntry).where(LedgerEntry.firm_id == firm.id, LedgerEntry.event_type == "record_withdrawn")
+                                   .order_by(LedgerEntry.seq))).scalars().all()
+        check("one ledger entry for each, naming the row and nothing else",
+              [e.content for e in entries], [{"record": "autonomy_policy", "record_id": str(p.id)} for p in gone])
+        check("the chain verifies", (await ledger.verify_chain(s, firm.id))["valid"], True)
+        audit = (await s.execute(select(AuditEvent).where(AuditEvent.firm_id == firm.id, AuditEvent.event_type == "autonomy.policy_set")
+                                 .order_by(AuditEvent.created_at))).scalars().all()
+        check("the audit log says what each was, and why it went",
+              [(a.actor_email, a.detail["before"]["tier"], a.detail["after"], a.detail["reason"]) for a in audit if not a.detail["after"]],
+              [("admin@p", "tier_3", None, "Back to supervised after the review"), ("admin@p", "tier_2", None, "Supervised from here on")])
+
+    app_dir = Path(__file__).resolve().parents[1] / "app"
+    hard = re.compile(r"\.delete\((p|p\[\"existing\"\]|policy|existing)\)")
+    check("nothing deletes a policy", [p for p in ("api/admin.py", "aurea_core/autonomy.py")
+                                       if hard.search((app_dir / p).read_text(encoding="utf-8"))], [])
+    boot = (app_dir / "db_bootstrap.py").read_text(encoding="utf-8")
+    check("a deployed database gets the columns and the index over standing policies",
+          ("ALTER TABLE autonomy_policy ADD COLUMN IF NOT EXISTS" in boot, "uq_policy_scope_live" in boot,
+           "DROP CONSTRAINT IF EXISTS uq_policy_scope" in boot), (True, True, True))
+
+
 async def main() -> int:
     try:
         await routes()
+        await policies()
         await parity()
     finally:
         for db in ENGINES:

@@ -227,7 +227,8 @@ def kid_provided(c: CheckContext) -> RuleResult:
 
 def privacy(c: CheckContext) -> RuleResult:
     if c.policy.get("pii_redaction", True):
-        return RuleResult("pass", "Names on file and recognised identifiers are masked before model calls; a name on no record "
+        return RuleResult("pass", "Names on file and recognised identifiers are masked before model calls; a name on no record, "
+                                  "a name typed in another script that is neither recorded nor close in sound, "
                                   "or an identifier in no known form is not.")
     return RuleResult("fail", "PII redaction is disabled for this firm.", severity="medium")
 

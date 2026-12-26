@@ -19,11 +19,26 @@ firm's names are never looked for in, or restored into, another's.
 
 Left as written: money, percentages, dates, years, UUIDs and the names of the firm's instruments.
 
+**A name in another script (B-632).** The records hold names in Latin letters, so a name typed in Devanagari, Tamil or
+another Indic script is hidden in two ways, and neither is complete:
+
+  recorded   a person's name in its own script (`Person.native_name`, recorded by a person: `aurea_core/native_name.py`)
+             is hidden word by word. Where it has as many words as the name on file each word stands for that word, so
+             the model sees one placeholder for the person in either script and a tool runs on the name as recorded.
+  by sound   a word in an Indic script (Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada,
+             Malayalam) is reduced to a rough key of its consonants and its i, u, e and o vowels, and hidden when a
+             name on file reduces to the same key. It is put back exactly as typed. This is a match by sound, with no
+             dictionary: it misses a spelling that sounds different from the Latin one (Singh, Iyer, Mukherjee), a
+             short name (Rao, Das, Ram, Shah), and it hides an ordinary word that sounds like a name on file.
+
 **What this does not do.** A name that is on no record of the firm (somebody typed for the first time, a person named
 only inside a note or an article) is not known to be a name, unless a title such as Mr or Smt stands before it. A
 number with no label, not on file and in no known shape, may read as a figure. Initials alone, nicknames and addresses
-are not looked for. It covers what Astra sends to its model provider, not what an outside agent reads through
-`/api/mcp`, and not a browser's own speech recognition.
+are not looked for. A name in another script is hidden only as above: not when its spelling is neither recorded nor
+close in sound, not with a case ending joined to it (as Tamil, Telugu, Kannada and Malayalam write), not in a script
+outside those nine (Urdu, Sinhala, Chinese, Cyrillic and the rest), and only people have a name in their own script on
+file, not entities, households, prospects or nominees. It covers what Astra sends to its model provider, not what an
+outside agent reads through `/api/mcp`, and not a browser's own speech recognition.
 """
 from __future__ import annotations
 
@@ -114,7 +129,73 @@ def _plain(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
 
 
-_WORD = re.compile(r"\w+")
+# A word, the vowel signs and joins of an Indic script included: `\w` alone ends a Devanagari word at every sign.
+_WORD = re.compile(r"[\w\u0900-\u0963\u0966-\u0d7f]+")
+_INDIC = re.compile(r"[\u0900-\u0963\u0966-\u0d7f]+")
+
+# ---- a name by its sound (B-632) --------------------------------------------------------------------------------
+# The nine scripts from U+0900 to U+0D7F are laid out alike, so one table by position in the block reads them all.
+# Sounds a Latin spelling does not tell apart are folded together (k/g, t/d, p/b, s/sh/ch/j), since Tamil writes each
+# pair with one letter and the aspirates are spelled many ways.
+_INDIC_SOUND = {
+    0x01: "n", 0x02: "n",
+    0x15: "k", 0x16: "k", 0x17: "k", 0x18: "k", 0x19: "n", 0x1A: "s", 0x1B: "s", 0x1C: "s", 0x1D: "s", 0x1E: "n",
+    0x1F: "t", 0x20: "t", 0x21: "t", 0x22: "t", 0x23: "n", 0x24: "t", 0x25: "t", 0x26: "t", 0x27: "t", 0x28: "n", 0x29: "n",
+    0x2A: "p", 0x2B: "p", 0x2C: "p", 0x2D: "p", 0x2E: "m", 0x2F: "y", 0x30: "r", 0x31: "r", 0x32: "l", 0x33: "l", 0x34: "l",
+    0x35: "v", 0x36: "s", 0x37: "s", 0x38: "s", 0x39: "h",
+    0x58: "k", 0x59: "k", 0x5A: "k", 0x5B: "s", 0x5C: "r", 0x5D: "r", 0x5E: "p", 0x5F: "y",
+    0x07: "I", 0x08: "I", 0x3F: "I", 0x40: "I", 0x09: "U", 0x0A: "U", 0x41: "U", 0x42: "U",
+    0x0E: "E", 0x0F: "E", 0x10: "E", 0x46: "E", 0x47: "E", 0x48: "E",
+    0x12: "O", 0x13: "O", 0x14: "O", 0x4A: "O", 0x4B: "O", 0x4C: "O",
+}
+_INDIC_OWN = {0x09AF: "s", 0x0A70: "n", 0x0D7A: "n", 0x0D7B: "n", 0x0D7C: "r", 0x0D7D: "l", 0x0D7E: "l", 0x0D7F: "k"}
+_LATIN_SOUND = (("ksh", "ks"), ("chh", "s"), ("sh", "s"), ("ch", "s"), ("th", "t"), ("dh", "t"), ("bh", "p"), ("ph", "p"),
+                ("gh", "k"), ("kh", "k"), ("jh", "s"), ("ee", "I"), ("oo", "U"), ("ai", "E"), ("ei", "E"), ("au", "O"),
+                ("ou", "O"), ("ow", "O"), ("x", "ks"), ("q", "k"), ("c", "k"), ("g", "k"), ("d", "t"), ("b", "p"), ("f", "p"), ("j", "s"),
+                ("z", "s"), ("w", "v"), ("i", "I"), ("u", "U"), ("e", "E"), ("o", "O"), ("a", ""))
+_KEY_MIN = 3     # shorter keys (Rao, Das, Ram) are shared with too many ordinary words
+
+
+def _settle(key: str) -> str | None:
+    """A key as compared: a y after an i says nothing more, a doubled sound is one, and a short key is no key."""
+    key = key.replace("Iy", "I")
+    key = "".join(c for i, c in enumerate(key) if i == 0 or c != key[i - 1])
+    return key if len(key) >= _KEY_MIN and sum(c.islower() for c in key) >= 2 else None
+
+
+def indic_key(word: str) -> str | None:
+    """The rough sound of a word written in an Indic script."""
+    out = []
+    for c in word:
+        at = ord(c) & 0x7F
+        if at == 0x3C and out and out[-1] == "t":      # a dot under a d is the flapped r of Chopra
+            out[-1] = "r"
+        else:
+            out.append(_INDIC_OWN.get(ord(c)) or _INDIC_SOUND.get(at, ""))
+    return _settle("".join(out))
+
+
+def latin_key(word: str) -> str | None:
+    """The rough sound of a name as its Latin spelling gives it."""
+    low = _plain(word).lower()
+    if not low.isascii() or not low.isalpha():
+        return None
+    out, i = [], 0
+    while i < len(low):
+        if low[i] == "y":      # a vowel after a consonant unless a vowel follows (Reddy), else a consonant (Iyer, Vijay)
+            vowel = i > 0 and low[i - 1] not in "aeiou" and (i + 1 == len(low) or low[i + 1] not in "aeiou")
+            out.append("I" if vowel else "y")
+            i += 1
+            continue
+        for said, sound in _LATIN_SOUND:
+            if low.startswith(said, i):
+                out.append(sound)
+                i += len(said)
+                break
+        else:
+            out.append(low[i])
+            i += 1
+    return _settle("".join(out))
 
 
 def _lower(text: str) -> str:
@@ -164,7 +245,7 @@ def _iban(value: str) -> bool:
 
 
 def _word_char(c: str) -> bool:
-    return c.isalnum() or c == "_"
+    return c.isalnum() or c == "_" or ("\u0900" <= c <= "\u0d7f" and c not in "\u0964\u0965")
 
 
 class Masker:
@@ -176,6 +257,7 @@ class Masker:
         self._token: dict[tuple[str, str], str] = {}     # (kind, value) -> placeholder
         self._real: dict[str, str] = {}                  # placeholder -> value
         self._names: dict[str, tuple[str, str, bool]] = {}   # as matched, lower -> (kind, as on file, a word of a name)
+        self._sounds: set[str] = set()                   # the rough sound of each word of a name on file (B-632)
         self._known: dict[str, str] = {}                 # an identifier on file -> kind
         self._instruments: set[str] = set()
         self._rx: tuple | None = None
@@ -205,11 +287,33 @@ class Masker:
                 if len(part) >= 2 and part.lower() not in _NOT_A_NAME and not any(c.isdigit() for c in part):
                     self._put_name(part, "PERSON", True)
 
-    def _put_name(self, value: str, kind: str, word: bool) -> None:
-        for form in {value, _plain(value)}:
+    def add_native_name(self, native: str | None, on_file: str | None) -> None:
+        """A person's name in its own script, as a person recorded it; several spellings are parted by / or a comma. A
+        spelling with as many words as the name on file stands for it word by word, so one person has one placeholder
+        in either script; otherwise each word stands for itself."""
+        latin = [w for w in self._words(on_file)]
+        for spelling in re.split(r"[/,;|]+", native or ""):
+            words = self._words(spelling)
+            for i, word in enumerate(words):
+                self._put_name(word, "PERSON", True, shown=latin[i] if len(words) == len(latin) else None)
+
+    @staticmethod
+    def _words(value: str | None) -> list[str]:
+        out = []
+        for word in re.split(r"[\s,&()/\[\]\"“”:;]+", " ".join((value or "").split())):
+            word = re.sub(r"['’]s$", "", word.strip(".'’-"))
+            if len(word) >= 2 and word.lower() not in _NOT_A_NAME and not any(c.isdigit() for c in word):
+                out.append(word)
+        return out
+
+    def _put_name(self, value: str, kind: str, word: bool, *, shown: str | None = None) -> None:
+        # Both ways Unicode writes one letter (composed and not), so a name matches however the keyboard sent it.
+        for form in {value, _plain(value), unicodedata.normalize("NFC", value), unicodedata.normalize("NFD", value)}:
             if _lower(form) not in self._names:
-                self._names[_lower(form)] = (kind, value, word)
+                self._names[_lower(form)] = (kind, shown or value, word)
                 self._rx = None
+        if word and (sound := latin_key(value)):
+            self._sounds.add(sound)
 
     def add_known(self, value: str | None, kind: str) -> None:
         value = (value or "").strip()
@@ -304,6 +408,10 @@ class Masker:
         sweep(_LONG, "ID")
         if "names" in self.categories:
             self._mask_names(text, names.find(text, low), free, take)
+            if self._sounds:
+                for m in _INDIC.finditer(text):      # a name on file typed in another script, by its sound (B-632)
+                    if free(*m.span()) and indic_key(m.group()) in self._sounds:
+                        take(*m.span(), "PERSON", m.group())
 
         out, at = [], 0
         for a, b, kind, value in sorted(found):
@@ -327,7 +435,7 @@ class Masker:
             said = text[a:b]
             kind, value, word = self._names[_lower(said)]
             if word and (said.lower() in _ALSO_A_WORD or len(said) <= 2):
-                if said not in (value, value.upper(), _plain(value)):
+                if said.lower() != said.upper() and said not in (value, value.upper(), _plain(value)):   # a script with no case has none to read
                     continue
                 before = text[:a].rstrip(" \t\"'(")
                 opens = not before or before[-1] in ".!?:\n•-"
@@ -474,6 +582,7 @@ async def load(masker: Masker, session: AsyncSession, firm_id) -> Masker:
     hidden; a placeholder already given stays."""
     if not masker.enabled:
         return masker
+    from app.models.graph import Person
     from app.models.portfolio import Instrument
 
     async def values(model, column):
@@ -484,6 +593,9 @@ async def load(masker: Masker, session: AsyncSession, firm_id) -> Masker:
     for model, column in words:
         for value in await values(model, column):
             masker.add_name(value)
+    for native, on_file in (await session.execute(select(Person.native_name, Person.full_name).where(
+            Person.firm_id == firm_id, Person.native_name.is_not(None)))).all():
+        masker.add_native_name(native, on_file)
     for model, column in wholes:
         for value in await values(model, column):
             masker.add_name(value, words=False)
