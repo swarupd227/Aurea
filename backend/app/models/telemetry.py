@@ -40,3 +40,12 @@ class LlmUsage(Base):
     # time (no model answered, the call was not streamed, the round streamed no words) and on every row before: not recorded.
     latency_ms: Mapped[int | None] = mapped_column(Integer, default=None)
     first_token_ms: Mapped[int | None] = mapped_column(Integer, default=None)
+    # Prompt caching (B-633): input the provider wrote to its cache and input it read back from it, which it bills apart
+    # from `input_tokens` (the input read at full price). Empty where the call reported neither, and on every row before.
+    cache_write_tokens: Mapped[int | None] = mapped_column(Integer, default=None)
+    cache_read_tokens: Mapped[int | None] = mapped_column(Integer, default=None)
+    # True where the model had no price in the sourced list (llm/prices.py), so `est_cost` is 0 and means "not priced",
+    # never a guess (B-628). Empty on a row from before: priced as the table stood then, an unknown model at 5/15.
+    unpriced: Mapped[bool | None] = mapped_column(Boolean, default=None)
+    # The temperature that was sent (B-624). Empty where none was: the model refuses one, or no model was called.
+    temperature: Mapped[float | None] = mapped_column(Float, default=None)

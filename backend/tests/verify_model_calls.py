@@ -131,7 +131,7 @@ async def main() -> int:
 
     async with Session() as s:
         firm = Firm(id=uuid.uuid4(), name="Banyan Advisers", slug="banyan", base_currency="INR", jurisdiction="IN",
-                    llm_config={"anthropic_api_key": KEY}, settings={}, model_config_json={"advice": "model-routed-for-advice"})
+                    llm_config={"anthropic_api_key": KEY}, settings={}, model_config_json={"advice": "claude-sonnet-4-6"})
         other = Firm(id=uuid.uuid4(), name="Other", slug="other", base_currency="INR", jurisdiction="IN",
                      llm_config={"anthropic_api_key": KEY}, settings={})
         s.add_all([firm, other])
@@ -174,13 +174,13 @@ async def main() -> int:
         await turn(t, asked, adviser)
         rows = await calls(thread_id=t.id)
         check("two rounds, two records", len(rows), 2)
-        check("the conversation is routed by the firm's model for advice", {k["model"] for k in SENT}, {"model-routed-for-advice"})
+        check("the conversation is routed by the firm's model for advice", {k["model"] for k in SENT}, {"claude-sonnet-4-6"})
         from app.llm.service import llm_service
         check("a caller's own label for its work is routed as advice, not past the firm's routing",
-              llm_service.model_for("client_comms", firm.model_config_json), "model-routed-for-advice")
+              llm_service.model_for("client_comms", firm.model_config_json), "claude-sonnet-4-6")
         check("each record names the use, the surface, the task and the model that answered",
               {(r.agent, r.surface, r.task, r.model, r.provider) for r in rows},
-              {("conversation", "conversation", "advice", "model-routed-for-advice", "anthropic")})
+              {("conversation", "conversation", "advice", "claude-sonnet-4-6", "anthropic")})
         check("the tokens the provider reported", [(r.input_tokens, r.output_tokens) for r in rows], [(1000, 200)] * 2)
         check("who asked", {r.user_id for r in rows}, {adviser.id})
         staff_fp = fingerprint.of(SYSTEM_PROMPT_TEMPLATE)
@@ -194,13 +194,13 @@ async def main() -> int:
         msg = await reply_of(t)
         stamp = msg.model_stamp
         check("the reply carries its calls", (stamp["calls"], stamp["models"], stamp["prompt_fps"], len(stamp["tools_fps"])),
-              (2, ["model-routed-for-advice"], [staff_fp], 1))
+              (2, ["claude-sonnet-4-6"], [staff_fp], 1))
         check("the reply's id is on each record, and each record's id on the reply",
               ({r.message_id for r in rows}, sorted(stamp["call_ids"])), ({msg.id}, sorted(str(r.id) for r in rows)))
         from app.api.threads import _serialize_message
         fresh = (await s.execute(select(Thread).where(Thread.id == t.id))).scalar_one()
         await s.refresh(msg, ["tool_calls"])
-        check("and the thread serves it", _serialize_message(msg, {})["model"]["models"], ["model-routed-for-advice"])
+        check("and the thread serves it", _serialize_message(msg, {})["model"]["models"], ["claude-sonnet-4-6"])
         del fresh
 
         print("\n=== The same instructions read the same, and a different role's do not ===")

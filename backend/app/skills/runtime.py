@@ -118,6 +118,8 @@ async def _ask(session, firm, skill, brain) -> dict:
         session, firm, use=SKILL_AGENT_KEY, surface="skill", task="advice", system=system, prompt=prompt, max_tokens=500,
         fallback=lambda: '{"applies": false}', agent_key=SKILL_AGENT_KEY,
         prompt_fp=fingerprint.of(_SYSTEM))      # the instructions as written, before the firm's name is filled in
+    if result.cut_off:      # half an answer is not read as one (B-625): the skill finds nothing here, and the call's record says why
+        return {"applies": False, "not_read": "the model's answer was cut off at the length limit"}
     m = re.search(r"\{.*\}", result.text or "", re.S)
     if m:
         try:

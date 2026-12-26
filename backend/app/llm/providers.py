@@ -8,6 +8,7 @@ from typing import Any, AsyncGenerator
 
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.llm import prices
 from app.llm.base import LLMMessage, LLMResult
 
 log = get_logger("aurea.llm")
@@ -15,6 +16,34 @@ log = get_logger("aurea.llm")
 # Cache one client per key so we don't rebuild on every call.
 _anthropic_clients: dict[str, object] = {}
 _openai_clients: dict[str, object] = {}
+
+
+# Prompt caching (B-633). The provider reads a request as tools, then system, then messages, and caches the prefix up to
+# a block marked like this, for five minutes from its last use. The conversation sends the same tool catalogue and the
+# same instructions on every round, so both are marked: the catalogue's last tool, and the instructions. A prefix shorter
+# than the model's minimum is not cached, with no error. The mark is added here, on the way out, and is no part of a
+# tool's definition: the catalogue's fingerprint (llm/fingerprint.tools) reads names, descriptions and schemas only.
+CACHE_MARK = {"type": "ephemeral"}
+
+
+def cached_tools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The catalogue as sent: the same tools in the same order, the last one carrying the cache mark. A copy: the
+    caller's list and its tools are left as they were."""
+    return [*tools[:-1], {**tools[-1], "cache_control": dict(CACHE_MARK)}] if tools else tools
+
+
+def cached_system(system: str) -> list[dict[str, Any]]:
+    return [{"type": "text", "text": system, "cache_control": dict(CACHE_MARK)}]
+
+
+def usage_of(usage) -> dict[str, int]:
+    """The tokens a response reports. The cache counts are kept only where the provider gave them."""
+    out = {"input_tokens": int(getattr(usage, "input_tokens", 0) or 0), "output_tokens": int(getattr(usage, "output_tokens", 0) or 0)}
+    for key in ("cache_creation_input_tokens", "cache_read_input_tokens"):
+        value = getattr(usage, key, None)
+        if isinstance(value, int):
+            out[key] = value
+    return out
 
 
 class AnthropicProvider:
@@ -35,14 +64,15 @@ class AnthropicProvider:
             model=model, system=system, max_tokens=max_tokens,
             messages=[{"role": m.role, "content": m.content} for m in messages],
         )
-        # Some newer models (e.g. claude-opus-4-8) deprecate the `temperature` parameter.
-        if "opus-4-8" not in model:
-            kwargs["temperature"] = temperature
+        # A temperature goes only to a model known to accept one (llm/prices.ACCEPTS_TEMPERATURE): the newer models
+        # refuse it. The result says what was sent, so the call's record does (B-624).
+        sent = temperature if model in prices.ACCEPTS_TEMPERATURE else None
+        if sent is not None:
+            kwargs["temperature"] = sent
         resp = await self._client(api_key).messages.create(**kwargs)
         text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
         return LLMResult(text=text, model=model, provider=self.name, stop_reason=resp.stop_reason,
-                         usage={"input_tokens": resp.usage.input_tokens,
-                                "output_tokens": resp.usage.output_tokens})
+                         usage=usage_of(resp.usage), temperature=sent)
 
     async def stream(
         self, *, system: str, messages: list[dict[str, Any]], model: str, api_key: str,
@@ -61,11 +91,12 @@ class AnthropicProvider:
         tool_use, JSON-serializable dicts) for the caller to append as the next
         "assistant" message if it continues the loop with tool results.
         """
-        kwargs: dict[str, Any] = dict(model=model, system=system, max_tokens=max_tokens, messages=messages)
-        if "opus-4-8" not in model:
-            kwargs["temperature"] = temperature
+        kwargs: dict[str, Any] = dict(model=model, system=cached_system(system), max_tokens=max_tokens, messages=messages)
+        sent = temperature if model in prices.ACCEPTS_TEMPERATURE else None
+        if sent is not None:
+            kwargs["temperature"] = sent
         if tools:
-            kwargs["tools"] = tools
+            kwargs["tools"] = cached_tools(tools)
 
         async with self._client(api_key).messages.stream(**kwargs) as stream:
             async for text in stream.text_stream:
@@ -85,9 +116,7 @@ class AnthropicProvider:
         usage = getattr(final, "usage", None)
         yield {
             "type": "done", "tool_uses": tool_uses, "content_blocks": content_blocks,
-            "stop_reason": final.stop_reason,
-            "usage": {"input_tokens": int(getattr(usage, "input_tokens", 0) or 0),
-                      "output_tokens": int(getattr(usage, "output_tokens", 0) or 0)},
+            "stop_reason": final.stop_reason, "usage": usage_of(usage), "temperature": sent,
         }
 
 
@@ -111,8 +140,10 @@ class OpenAIProvider:
             + [{"role": m.role, "content": m.content} for m in messages],
         )
         choice = resp.choices[0]
-        return LLMResult(text=choice.message.content or "", model=model, provider=self.name,
-                         stop_reason=choice.finish_reason)
+        # "length" is this provider's word for an answer cut off at the limit; the record keeps the one word for it.
+        stop = "max_tokens" if choice.finish_reason == "length" else choice.finish_reason
+        return LLMResult(text=choice.message.content or "", model=model, provider=self.name, stop_reason=stop,
+                         temperature=temperature)
 
 
 def get_provider(name: str) -> AnthropicProvider | OpenAIProvider | None:

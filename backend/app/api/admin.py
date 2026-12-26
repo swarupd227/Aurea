@@ -346,6 +346,8 @@ async def ai_usage(user: User = AdminDep, firm: Firm = Depends(current_firm),
     out["month_cost"] = round(await llm_usage.month_cost(db, firm), 4)
     out["month_start"] = llm_usage.month_start(firm).isoformat()
     out["monthly_cap"] = float(foundation_policy(firm).get("monthly_cost_cap_usd") or 0)
+    # Calls this month on a model with no price (B-628): they add nothing to `month_cost`, so the cap cannot count them.
+    out["month_unpriced"] = await llm_usage.month_unpriced(db, firm)
     return out
 
 

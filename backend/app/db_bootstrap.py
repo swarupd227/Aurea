@@ -417,12 +417,20 @@ async def bootstrap() -> None:
                        "stop_reason VARCHAR(24)", "thread_id UUID", "message_id UUID", "run_id UUID", "user_id UUID",
                        "latency_ms INTEGER", "first_token_ms INTEGER"):
             await conn.execute(text(f"ALTER TABLE llm_usage ADD COLUMN IF NOT EXISTS {column}"))
+        # B-633 cache tokens, B-628 a call on a model with no price, B-624 the temperature sent. Empty on every row before.
+        for column in ("cache_write_tokens INTEGER", "cache_read_tokens INTEGER", "unpriced BOOLEAN", "temperature DOUBLE PRECISION"):
+            await conn.execute(text(f"ALTER TABLE llm_usage ADD COLUMN IF NOT EXISTS {column}"))
         await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_llm_usage_message_id ON llm_usage (message_id)"))
         await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_llm_usage_run_id ON llm_usage (run_id)"))
         await conn.execute(text("ALTER TABLE messages ADD COLUMN IF NOT EXISTS model_stamp JSON"))
         await conn.execute(text("ALTER TABLE recommendation ADD COLUMN IF NOT EXISTS model_stamp JSON"))
         # B-606: a use's owner as a named person. B-608: change control read from fingerprints.
         await conn.execute(text("ALTER TABLE ai_use_case ADD COLUMN IF NOT EXISTS owner_user_id UUID REFERENCES app_user(id) ON DELETE SET NULL"))
+        # B-626 whose a risk tier is: the seed's, or a person's. Existing seeded rows are marked by seed.ai_governance_backfill.
+        await conn.execute(text("ALTER TABLE ai_use_case ADD COLUMN IF NOT EXISTS tier_basis VARCHAR(16)"))
+        # B-631 an evaluation Astra ran: marked as that, with each case's outcome.
+        await conn.execute(text("ALTER TABLE ai_evaluation ADD COLUMN IF NOT EXISTS run_by_astra BOOLEAN"))
+        await conn.execute(text("ALTER TABLE ai_evaluation ADD COLUMN IF NOT EXISTS run_detail JSON"))
         # B-612: how long a drill's rehearsed report took, in minutes, as its record states (aurea_core/incidents.py).
         await conn.execute(text("ALTER TABLE drill_record ADD COLUMN IF NOT EXISTS report_minutes INTEGER"))
         for column in ("use_key VARCHAR(64)", "origin VARCHAR(16)", "reason TEXT", "actor_user_id UUID", "answers_id UUID",
