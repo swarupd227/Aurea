@@ -2,7 +2,7 @@
  * evaluation stands on what it runs on now, and what is awaiting acceptance. Figures, tables and chips only. */
 
 import { useViewNav } from "@/components/views/ViewNav";
-import { money } from "@/lib/format";
+import { money, units } from "@/lib/format";
 import { reviewDay } from "./ReviewsCard";
 
 const th = "px-3 py-1.5 font-medium";
@@ -30,7 +30,7 @@ function TierChips({ use, prefix = "" }: { use: any; prefix?: string }) {
   return (
     <>
       <span className={`chip ${use.risk_tier ? TIER[use.risk_tier] : "text-warn"}`} data-testid="ai-use-tier">{prefix}{use.risk_tier ?? "not recorded"}</span>
-      {use.tier_seeded && <span className="chip ml-1 text-warn" data-testid="ai-use-tier-seeded" title={use.would_hold_if_confirmed ? "Holds nothing until compliance confirms it" : undefined}>seeded</span>}
+      {use.tier_seeded && <span className="chip ml-1 text-warn" data-testid="ai-use-tier-seeded">{use.would_hold_if_confirmed ? "seeded · holds nothing until confirmed" : "seeded"}</span>}
       {use.held && <span className="chip ml-1 text-crit" data-testid="ai-use-held">held</span>}
     </>
   );
@@ -73,8 +73,8 @@ export function AiBar({ use, bars }: { use: any; bars?: any[] }) {
         <span className={`chip tabular-nums ${m.unpriced_models.length ? "text-warn" : "text-ink-muted"}`} data-testid="ai-bar-cost">
           {m.unpriced_models.length ? `no price for ${m.unpriced_models.join(", ")}` : `${usd(m.cost_per_call_usd)} a call`}
         </span>
-        {m.cost_per_turn_usd != null && <span className="chip tabular-nums text-ink-muted" data-testid="ai-bar-cost-turn">{usd(m.cost_per_turn_usd)} a turn · {m.turns} turns</span>}
-        {m.cost_per_proposal_usd != null && <span className="chip tabular-nums text-ink-muted" data-testid="ai-bar-cost-proposal">{usd(m.cost_per_proposal_usd)} a proposal · {m.proposals_raised} raised</span>}
+        {m.cost_per_turn_usd != null && <span className="chip tabular-nums text-ink-muted" data-testid="ai-bar-cost-turn">{usd(m.cost_per_turn_usd)} a turn · {units(m.turns)} turns</span>}
+        {m.cost_per_proposal_usd != null && <span className="chip tabular-nums text-ink-muted" data-testid="ai-bar-cost-proposal">{usd(m.cost_per_proposal_usd)} a proposal · {units(m.proposals_raised)} raised</span>}
         <span className="chip tabular-nums text-ink-muted" data-testid="ai-bar-approval">{m.approval_rate === null ? `${m.decided} decided` : `${Math.round(m.approval_rate * 100)}% approved of ${m.decided}`}</span>
         {m.rolled_back > 0 && <span className="chip tabular-nums text-warn" data-testid="ai-bar-rolled-back">{m.rolled_back} rolled back</span>}
         <span className="chip tabular-nums text-ink-muted" data-testid="ai-bar-floors">
@@ -86,7 +86,7 @@ export function AiBar({ use, bars }: { use: any; bars?: any[] }) {
         <div className="flex flex-wrap items-center gap-1.5 border-t border-border-soft px-3 py-2" data-testid="ai-bar-reasons">
           <span className="text-[10px] uppercase tracking-wide text-ink-muted">Not assessed</span>
           {FIGURES.filter(([k]) => m.reasons[k]).map(([k, label]) => (
-            <span key={k} className="chip text-warn" data-testid="ai-bar-reason">{label}: {m.reasons[k]}</span>
+            <span key={k} className="chip max-w-full whitespace-normal text-left text-warn" data-testid="ai-bar-reason">{label} · {m.reasons[k]}</span>
           ))}
         </div>
       )}
@@ -316,7 +316,7 @@ export function AiUseDetail({ detail, runs }: { detail: any; runs?: { uses: stri
           <div className="flex flex-wrap items-center gap-1.5 px-3 py-2">
             <span className="mr-auto text-xs text-ink">Cases Astra ran · {day(ran.evaluated_on)}</span>
             <span className="chip font-mono text-ink-muted">{ran.model}</span>
-            <span className="chip tabular-nums text-ink-muted">{ran.run.calls_made} model calls · {usd(ran.run.cost_usd)}</span>
+            <span className="chip tabular-nums text-ink-muted">{units(ran.run.calls_made)} model calls · {usd(ran.run.cost_usd)}</span>
             <span className="chip tabular-nums text-ink-muted">pass mark {ran.run.pass_mark == null ? "none set" : `${Math.round(ran.run.pass_mark * 100)}%`}</span>
             <span className="chip text-ink-muted">invented data</span>
             <span className="chip text-ink-muted">read by code</span>
@@ -329,7 +329,7 @@ export function AiUseDetail({ detail, runs }: { detail: any; runs?: { uses: stri
                   <td className={`${td} max-w-[18rem] text-ink`}><span className="line-clamp-2" title={c.asked}>{c.asked}</span></td>
                   <td className={`${td} text-ink-muted`}>{detail.families.find((f: any) => f.key === c.family)?.label ?? c.family}</td>
                   <td className={td}><span className={`chip ${(OUTCOME[c.outcome] ?? ["", "text-ink-muted"])[1]}`}>{(OUTCOME[c.outcome] ?? [c.outcome])[0]}</span></td>
-                  <td className={`${td} max-w-[20rem] text-ink-muted`}>{c.why}</td>
+                  <td className={`${td} min-w-[10rem] max-w-[20rem] text-ink-muted`}>{c.why}</td>
                 </tr>
               ))}
             </tbody>
@@ -355,8 +355,8 @@ export function AiUseDetail({ detail, runs }: { detail: any; runs?: { uses: stri
                   </td>
                   <td className={`${td} font-mono text-ink-muted`}>{fp(c.prompt_fp)}</td>
                   <td className={`${td} font-mono text-ink-muted`}>{fp(c.tools_fp)}</td>
-                  <td className={`${td} text-right tabular-nums text-ink-muted`}>{c.input_tokens} · {c.output_tokens}</td>
-                  <td className={`${td} whitespace-nowrap text-right tabular-nums text-ink-muted`} data-testid="ai-call-cache">{c.cache_read_tokens == null && c.cache_write_tokens == null ? "not recorded" : `${c.cache_read_tokens ?? 0} · ${c.cache_write_tokens ?? 0}`}</td>
+                  <td className={`${td} text-right tabular-nums text-ink-muted`}>{units(c.input_tokens)} · {units(c.output_tokens)}</td>
+                  <td className={`${td} whitespace-nowrap text-right tabular-nums text-ink-muted`} data-testid="ai-call-cache">{c.cache_read_tokens == null && c.cache_write_tokens == null ? "not recorded" : `${units(c.cache_read_tokens ?? 0)} · ${units(c.cache_write_tokens ?? 0)}`}</td>
                   <td className={`${td} whitespace-nowrap text-right tabular-nums text-ink-muted`} data-testid="ai-call-latency">{c.latency_ms === null || c.latency_ms === undefined ? (c.is_fallback ? "—" : "not recorded") : ms(c.latency_ms)}</td>
                   <td className={`${td} whitespace-nowrap text-right tabular-nums text-ink-muted`} data-testid="ai-call-first-token">{ms(c.first_token_ms)}</td>
                   <td className={`${td} text-right tabular-nums text-ink-muted`}>{c.masked ?? 0}</td>

@@ -23,9 +23,9 @@ export function PrivacyPanel({ result, onWithdraw, onRequest, busy, sent }: { re
         <span className="text-xs text-ink-muted">Privacy notice</span>
         {notice.state === "given" ? (
           <>
-            <Chip tone="text-ink">version {notice.version}</Chip>
+            <Chip tone="text-ink">version {notice.version ?? "not recorded"}</Chip>
             <Chip>given {reviewDay(notice.on)}</Chip>
-            {notice.current ? <Chip tone="text-ok">version in effect</Chip> : <Chip tone="text-warn">{notice.in_effect ? `in effect now · ${notice.in_effect}` : "none in effect"}</Chip>}
+            {notice.current ? <Chip tone="text-ok">version in effect</Chip> : <Chip tone="text-warn">{notice.in_effect ? `a newer version is in effect · ${notice.in_effect}` : "no version in effect"}</Chip>}
           </>
         ) : <Chip tone="text-warn">not on file</Chip>}
       </div>
