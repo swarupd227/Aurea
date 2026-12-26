@@ -188,7 +188,10 @@ async def main() -> int:
                          settings={"timezone": "Asia/Kolkata", "execution": zero_fees})
             nz = Firm(id=uuid.uuid4(), name="Tui", slug="tui", jurisdiction="NZ", base_currency="NZD",
                       settings={"execution": zero_fees})
-            s.add_all([india, nz])
+            # New Zealand carries no gain budget since B-704, so "elsewhere, as before" is shown on a UK firm and a UK-taxed household.
+            uk = Firm(id=uuid.uuid4(), name="Thames", slug="thames", jurisdiction="UK", regulator="FCA", base_currency="GBP",
+                      settings={"execution": zero_fees})
+            s.add_all([india, nz, uk])
             await s.flush()
             people = {}
             for key, role, f in (("pete", R.PORTFOLIO_TEAM, india), ("ann", R.ADVISER, india), ("cora", R.COMPLIANCE, india),
@@ -417,7 +420,11 @@ async def main() -> int:
             await hold(nz, a_nz, nz_bd, 1000 / 3, 3.0, 3.0)
             check("the platform's default stands", (foundation.policy(nz)["default_cgt_budget"], foundation.defaults(nz)["default_cgt_budget"]), (15000, 15000))
             rec = await propose(nz, m_nz)
-            check("a mandate with none is held to it", rec.payload["cgt_budget"], 15000)
+            check("a New Zealand taxpayer is held to no gain budget (B-704)", rec.payload["cgt_budget"], None)
+            _, m_uk, a_uk = await client(nz, "Hal", nz_model.id, {}, values={"jurisdiction": "UK"})
+            await hold(nz, a_uk, nz_eq, 9000 / 7, 7.0, 5.0)
+            await hold(nz, a_uk, nz_bd, 1000 / 3, 3.0, 3.0)
+            check("a mandate with none, taxed in the UK, is held to it", await budget_of(nz, m_uk), 15000)
             check("and quantities carry four decimals, fund tag or not",
                   (any(not three_dp(o["quantity"]) for o in rec.payload["order_set"]),
                    all(abs(o["quantity"] * 10000 - round(o["quantity"] * 10000)) < 1e-5 for o in rec.payload["order_set"])), (True, True))
@@ -447,7 +454,8 @@ async def main() -> int:
             check("an Indian intake with none writes none", await proposed(india, "Nila Rao", {"risk_profile": "balanced"}),
                   {"values_exclusions": []})
             check("one the intake gave is kept", (await proposed(india, "Om Rao", {"cgt_budget": 250000}))["cgt_budget"], 250000)
-            check("elsewhere, as before", await proposed(nz, "Tama Reid", {"risk_profile": "balanced"}),
+            check("nor in New Zealand (B-704)", await proposed(nz, "Tama Reid", {"risk_profile": "balanced"}), {"values_exclusions": []})
+            check("elsewhere, as before", await proposed(uk, "Tom Reid", {"risk_profile": "balanced"}),
                   {"cgt_budget": 10000, "values_exclusions": []})
 
             # ── The backfill and the old budgets (B-459) ─────────────────────────────────────
@@ -522,7 +530,7 @@ async def main() -> int:
             check("and changes nothing", {m.id: dict(m.constraints or {}) for m in (await s.execute(select(Mandate))).scalars().all()}, now)
 
             # What onboarding itself writes and an approval stores is what the proof reads.
-            kept = await proposed(nz, "Ari Tane", {})
+            kept = await proposed(uk, "Ari Tane", {})
             check("the old onboarding's figure sits where the proof looks", kept["cgt_budget"], 10000)
     finally:
         await db.dispose()
