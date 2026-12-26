@@ -63,13 +63,13 @@ function DataRequests({ household }: { household: string | null }) {
       <Tabs tab="data_requests" household={household} />
       {error ? <Card><ErrorState what="the data requests" message={error} onRetry={refetch} /></Card>
         : loading || !data || (data.household_id ?? null) !== household ? <SkeletonList count={3} />
-        : !data.applies ? <Empty>Kept for a firm in India only.</Empty>
+        : !data.applies ? <Empty><span className="chip text-ink-muted" data-testid="consents-data-requests-na">not kept · firm in India only</span></Empty>
         : (
           <div className="flex flex-col gap-3">
             <div className={`${box} flex flex-wrap items-center gap-1.5 px-3 py-2`}><DataRequestCounts result={data} /></div>
             <div className={box}><DataRequestRows requests={data.requests} onClient={!!household} action={exports ? (r: any) => (
               r.kind === "access" && r.household_id && r.open
-                ? <ViewLink href={`/studio/data-exports?household=${r.household_id}&request=${r.reference}`} className="chip text-ink hover:bg-border-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-testid="data-request-export">Export</ViewLink>
+                ? <ViewLink href={`/studio/data-exports?household=${r.household_id}&request=${r.reference}`} className="chip text-ink hover:bg-border-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={`Export for request ${r.reference}`} data-testid="data-request-export">Export</ViewLink>
                 : null) : undefined} /></div>
           </div>
         )}
@@ -89,7 +89,7 @@ function Notices({ household }: { household: string | null }) {
       <Tabs tab="notices" household={household} />
       {error ? <Card><ErrorState what="the privacy notices" message={error} onRetry={refetch} /></Card>
         : loading || !data || (data.household_id ?? null) !== household ? <SkeletonList count={3} />
-        : !dp ? <Empty>Recorded for a firm in India only.</Empty>
+        : !dp ? <Empty><span className="chip text-ink-muted" data-testid="consents-notices-na">not recorded · firm in India only</span></Empty>
         : (
           <div className="flex flex-col gap-3">
             <div className={`${box} flex flex-wrap items-center gap-1.5 px-3 py-2`}><DataProtectionCounts result={dp} /></div>

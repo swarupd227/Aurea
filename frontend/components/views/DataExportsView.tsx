@@ -5,6 +5,7 @@ import { Card, ErrorState, SkeletonList } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { API_BASE, getToken } from "@/lib/api";
 import { DataExportChips, DataExportFiles, DataExportsMade } from "@/app/workspace/components/artifacts/DataExportsCard";
+import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 import { ViewHeader } from "./ViewHeader";
 
 function download(dataset: string, household: string | null, request: string | null) {
@@ -39,13 +40,13 @@ export function DataExportsView({ household = null, request = null }: { househol
   };
   return (
     <div className="view-container" data-testid="data-exports-view">
-      <ViewHeader title="Data exports" meta={<span className="chip tabular-nums text-ink-muted">as of {data.as_of}</span>} />
+      <ViewHeader title="Data exports" meta={<span className="chip tabular-nums text-ink-muted">as of {reviewDay(String(data.as_of).slice(0, 10))}</span>} />
       <div className="flex flex-col gap-3">
         <div className={`${box} flex flex-wrap items-center gap-1.5 px-3 py-2`}>
           <span className="chip text-ink-soft" data-testid="data-exports-scope">{household ? "one household" : "whole firm"}</span>
           {household && request && <span className="chip font-mono text-ink-soft" data-testid="data-exports-request">{request}</span>}
           <DataExportChips result={data} />
-          {failed && <span className="chip text-crit" role="alert">{failed.replace(/_/g, " ")} not downloaded</span>}
+          {failed && <span className="chip text-crit" role="alert" data-testid="data-export-failed">{failed.replace(/_/g, " ")} · not downloaded</span>}
         </div>
         <div className={box}>
           <DataExportFiles result={data} action={(key, label) => (
