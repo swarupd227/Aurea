@@ -769,6 +769,9 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
       return "/studio/capacity";
     case "read_agent_history":
       return "/studio/agent-history";
+    // The firm's privacy notice versions (B-609): a tab of the Consents page.
+    case "record_data_notice":
+      return "/studio/consents?tab=notices";
     // The security and access log (B-604).
     case "read_access_log":
       return "/studio/access-log";

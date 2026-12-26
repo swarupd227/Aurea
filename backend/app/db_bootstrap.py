@@ -429,6 +429,9 @@ async def bootstrap() -> None:
                        "evaluation_ids JSON"):
             await conn.execute(text(f"ALTER TABLE ai_change_log_entry ADD COLUMN IF NOT EXISTS {column}"))
         await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_ai_change_log_entry_use_key ON ai_change_log_entry (use_key)"))
+        # B-609: the notice version, purposes and kinds of data on a consent (aurea_core/data_protection.py).
+        for column in ("notice_id UUID REFERENCES data_notice(id) ON DELETE SET NULL", "purposes JSON", "data_categories JSON"):
+            await conn.execute(text(f"ALTER TABLE consent_record ADD COLUMN IF NOT EXISTS {column}"))
 
     log.info("schema_bootstrapped", tables=len(Base.metadata.tables))
 

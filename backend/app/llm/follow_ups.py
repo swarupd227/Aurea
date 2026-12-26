@@ -169,6 +169,7 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
     "record_audit": lambda i, r: [("read_audit_findings", "What is on the audit register?")],
     "read_audit_binder": lambda i, r: [("freeze_audit_binder", "Freeze this binder."), ("read_audit_findings", "Which findings are open?")],
     "read_ai_register": lambda i, r: [("read_ai_governance_summary", "Show the AI governance summary.")],
+    "record_data_notice": lambda i, r: [("read_consents", "Which households have a privacy notice on file?")],
     "read_access_log": lambda i, r: [("read_compliance_rules", "Show the agent controls, with the sign-in lockout line."),
                                      ("read_ai_register", "Show the AI register.")],
     "read_ledger_seal": lambda i, r: [("read_audit_binder", "Show the audit binder for this year.")],

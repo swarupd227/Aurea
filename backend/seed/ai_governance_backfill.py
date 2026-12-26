@@ -505,6 +505,9 @@ _TOOLS = [
      "Adds a root cause, a linked order, a cost from its document, a note or a withdrawal to an error. Confirm-gated, operations only."),
     ("review_error", "Review Error (tool)", "tool", "Head of Compliance", "medium",
      "Compliance closes, returns or reopens an error, never one the reviewer recorded; closing needs a root cause. Confirm-gated."),
+    # Personal data: the privacy notice (B-609).
+    ("record_data_notice", "Record Privacy Notice Version (tool)", "tool", "Head of Compliance", "medium",
+     "Records one version of the firm's own privacy notice from its document. Confirm-gated, compliance only; it writes no wording."),
     # The security and access log (B-604).
     ("read_access_log", "Read Security and Access Log (tool)", "tool", "Head of Compliance", "low",
      "Reads failed sign-ins, who opened which household and refusals. Compliance and the administrator only; it changes nothing."),

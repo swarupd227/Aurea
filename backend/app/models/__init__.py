@@ -159,6 +159,8 @@ from app.models import txn_register  # noqa: F401,E402
 from app.models import statement_files  # noqa: F401,E402
 # Incidents and their steps, drills and change-freeze windows (B-477).
 from app.models import incidents  # noqa: F401,E402
+# Privacy notices, and requests a person makes about their own data (B-609, B-610).
+from app.models import data_protection  # noqa: F401,E402
 # Who opened which household (B-604).
 from app.models import access_log  # noqa: F401,E402
 from app.models import regulatory_changes  # noqa: F401,E402

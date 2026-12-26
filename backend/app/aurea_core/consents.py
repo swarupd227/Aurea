@@ -20,7 +20,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aurea_core import firm_time, markets
-from app.models.consent_registry import INDIA_KINDS, KINDS, METHODS, ConsentRecord
+from app.models.consent_registry import DPDP_KINDS, INDIA_KINDS, KINDS, METHODS, ConsentRecord
 from app.models.graph import Household
 from app.models.onboarding import DisclosureDelivery, OnboardingCase
 from app.models.tenant import Firm
@@ -30,7 +30,10 @@ LABELS = {"e_delivery": "Electronic delivery", "householding": "Householding", "
           "trusted_contact": "Contact a trusted contact", "discretionary_authority": "Discretionary authority", "fee_debit": "Fee debit",
           "advisory_agreement": "Advisory agreement signed (with MITC)", "ai_use_disclosure": "AI use disclosure received",
           "investor_charter": "Investor charter received", "risk_profile": "Risk profile consented", "whatsapp": "WhatsApp messages from the firm",
-          "non_sebi_declaration": "Non-SEBI products declaration"}
+          "non_sebi_declaration": "Non-SEBI products declaration",
+          # B-609 (aurea_core/data_protection.py): what was recorded, never a reading of the Act.
+          "data_notice": "Privacy notice given", "personal_data": "Personal data consent"}
+INDIA_ONLY = (*INDIA_KINDS, *DPDP_KINDS)
 # How an Indian client's act is evidenced. The risk profile is consented "either through registered email or physical
 # document" (IA Master Circular para 2.2), read here to include an e-signed document; the agreement is signed.
 INDIA_METHODS = {"advisory_agreement": ("e_signature", "signed_form"),
@@ -72,9 +75,11 @@ def gate_status(rows: list, *, disclosure_items: list[dict], fee_assigned: bool)
             "fee_debit_missing": bool(fee_assigned and "fee_debit" not in have)}
 
 
-def _view(r: ConsentRecord) -> dict:
+def _view(r: ConsentRecord, versions: dict | None = None) -> dict:
     return {"id": str(r.id), "kind": r.kind, "label": LABELS.get(r.kind, r.kind), "status": r.status, "given_by": r.given_by,
-            "given_on": r.given_on.isoformat(), "method": r.method, "evidence": r.evidence, "recorded_by": r.recorded_by}
+            "given_on": r.given_on.isoformat(), "method": r.method, "evidence": r.evidence, "recorded_by": r.recorded_by,
+            "notice_version": (versions or {}).get(r.notice_id), "purposes": list(r.purposes or []),
+            "data_categories": list(r.data_categories or [])}
 
 
 async def _redeliveries(session: AsyncSession, firm: Firm, cases: list, today: date) -> list[dict]:
@@ -125,8 +130,13 @@ async def registry(session: AsyncSession, firm_id: uuid.UUID, *, household_id: u
     households = {h.id: h.name for h in (await session.execute(select(Household).where(
         Household.id.in_({r.household_id for r in rows if r.household_id})))).scalars().all()} if rows else {}
     names = {c.id: c.prospect_name for c in (await session.execute(select(OnboardingCase).where(OnboardingCase.firm_id == firm_id))).scalars().all()}
-    records = [{**_view(r), "client": households.get(r.household_id) or names.get(r.case_id)} for r in rows]
-    return {"records": records, "standing": {k: _view(v) for k, v in stands.items()} if stands else None,
+    from app.aurea_core import data_protection
+
+    versions = {n.id: n.version for n in await data_protection.notices(session, firm_id)} if data_protection.applies(firm) else {}
+    records = [{**_view(r, versions), "client": households.get(r.household_id) or names.get(r.case_id)} for r in rows]
+    return {"records": records, "standing": {k: _view(v, versions) for k, v in stands.items()} if stands else None,
+            # B-609: the notices on file and each household's purposes as they stand. None outside India.
+            "data_protection": await data_protection.view(session, firm, household_id=household_id) if data_protection.applies(firm) else None,
             "from_agreements": from_agreements, "redeliveries_due": await _redeliveries(session, firm, [c for c in cases if c.activated_at], today),
             "kinds": [{"kind": k, "label": LABELS[k]} for k in kinds_for(firm)], "household_id": str(household_id) if household_id else None,
             "case_id": str(case_id) if case_id else None, "as_of": today.isoformat()}
@@ -136,11 +146,12 @@ def kinds_for(firm: Firm | None) -> tuple[str, ...]:
     """The kinds a firm records: India's own only for a firm in India."""
     if markets.code(getattr(firm, "jurisdiction", None)) == "IN":
         return KINDS
-    return tuple(k for k in KINDS if k not in INDIA_KINDS)
+    return tuple(k for k in KINDS if k not in INDIA_ONLY)
 
 
 async def prepare(session: AsyncSession, firm_id: uuid.UUID, *, case_id: uuid.UUID | None, household_id: uuid.UUID | None, kind: str | None,
-                  status: str | None, given_by: str | None, method: str | None, evidence: str | None, given_on: date | None) -> dict:
+                  status: str | None, given_by: str | None, method: str | None, evidence: str | None, given_on: date | None,
+                  notice_version: str | None = None, purposes=None, data_categories=None) -> dict:
     firm = await session.get(Firm, firm_id)
     today = firm_time.today(firm)
     if (case_id is None) == (household_id is None):
@@ -157,7 +168,7 @@ async def prepare(session: AsyncSession, firm_id: uuid.UUID, *, case_id: uuid.UU
         whose = household.name
     kind = (kind or "").strip().lower()
     if kind not in kinds_for(firm):
-        if kind in INDIA_KINDS:
+        if kind in INDIA_ONLY:
             raise ConsentError(f"{LABELS[kind]} is recorded for a firm in India only.")
         raise ConsentError(f"The consent is one of {', '.join(kinds_for(firm))}.")
     status = (status or "granted").strip().lower()
@@ -177,17 +188,29 @@ async def prepare(session: AsyncSession, firm_id: uuid.UUID, *, case_id: uuid.UU
     day = given_on or today
     if day > today:
         raise ConsentError("A consent cannot be dated in the future.")
+    from app.aurea_core import data_protection
+
+    try:
+        tagged = await data_protection.tags(session, firm, kind=kind, status=status, notice_version=notice_version, purposes=purposes,
+                                            data_categories=data_categories)
+    except data_protection.DataProtectionError as exc:
+        raise ConsentError(str(exc))
+    if tagged["notice"] is not None and day < tagged["notice"].effective_on:
+        raise ConsentError(f"Notice {tagged['notice'].version} took effect on {tagged['notice'].effective_on.isoformat()}, after this date.")
     return {"case_id": case_id, "household_id": household_id, "whose": whose, "kind": kind, "status": status, "given_by": who, "method": method,
-            "evidence": named, "given_on": day}
+            "evidence": named, "given_on": day, "notice": tagged["notice"], "purposes": tagged["purposes"],
+            "data_categories": tagged["data_categories"]}
 
 
 async def record(session: AsyncSession, firm_id: uuid.UUID, *, by: str, **terms) -> dict:
     r = await prepare(session, firm_id, **terms)
     row = ConsentRecord(firm_id=firm_id, case_id=r["case_id"], household_id=r["household_id"], kind=r["kind"], status=r["status"], given_by=r["given_by"],
-                        given_on=r["given_on"], method=r["method"], evidence=r["evidence"], recorded_by=by)
+                        given_on=r["given_on"], method=r["method"], evidence=r["evidence"], recorded_by=by,
+                        notice_id=r["notice"].id if r["notice"] is not None else None, purposes=r["purposes"], data_categories=r["data_categories"])
     session.add(row)
     await session.flush()
     await ledger.append_entry(session, firm_id=firm_id, event_type="consent_recorded", actor=by, content={
         "case_id": str(r["case_id"]) if r["case_id"] else None, "household_id": str(r["household_id"]) if r["household_id"] else None,
-        "kind": r["kind"], "status": r["status"], "evidence": r["evidence"]})
+        "kind": r["kind"], "status": r["status"], "evidence": r["evidence"],
+        "notice_version": r["notice"].version if r["notice"] is not None else None, "purposes": len(r["purposes"] or [])})
     return await registry(session, firm_id, household_id=r["household_id"], case_id=r["case_id"])

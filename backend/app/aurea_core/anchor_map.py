@@ -298,7 +298,9 @@ ANCHORS: tuple[Anchor, ...] = (
                "Only the assumed start day is held. Personal data is masked on each model call and evidence is withdrawn with a reason, never deleted; "
                "neither was read against the Act"),
         Unread("Notice, consent by purpose and lawful basis",
-               "Not built: the consents on file are those a person recorded for other rules, and no notice or purpose register is held"),
+               "Not read. Compliance records each version of the firm's own notice with its purposes and kinds of data, and a consent "
+               "names its notice version and purposes; a withdrawn purpose stops persona profiling only, every other read is not stopped, "
+               "and the lawful basis for each purpose is not assessed"),
         Unread("Data-principal rights: access, correction, erasure and grievance",
                "Not built: a client saying a figure is wrong raises a task, and there is no request register; whether erasure may be a restriction is for counsel"),
         Unread("Personal data breach notice to the Data Protection Board and the people affected",

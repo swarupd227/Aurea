@@ -167,6 +167,7 @@ import { BeneficiaryAuditCard } from "./BeneficiaryAuditCard";
 import { AIGovernanceCard } from "./AIGovernanceCard";
 import { AiRegisterCard } from "./AiRegisterCard";
 import { AccessLogCard } from "./AccessLogCard";
+import { DataProtectionCard } from "./DataProtectionCard";
 import { CompositesCard } from "./CompositesCard";
 import { CompositeReportCard } from "./CompositeReportCard";
 import { FirmDefinitionCheckCard } from "./FirmDefinitionCheckCard";
@@ -1230,6 +1231,10 @@ export function artifactCard(artifact: Artifact) {
       case "read_ai_governance_summary":
         if (!Array.isArray(artifact.result?.overdue_review)) return null;
         return <AIGovernanceCard result={artifact.result as any} />;
+      case "record_data_notice":
+        // The firm's privacy notice versions (B-609).
+        if (!Array.isArray(artifact.result?.notices)) return null;
+        return <DataProtectionCard result={artifact.result as any} />;
       case "read_access_log":
         // The security and access log (B-604).
         if (!artifact.result?.signins || !artifact.result?.reads || !artifact.result?.refusals) return null;

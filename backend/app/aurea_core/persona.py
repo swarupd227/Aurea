@@ -265,6 +265,13 @@ async def build(session: AsyncSession, firm: Firm, *, contact_id=None, person_id
             "excluded_categories": [label for label, _ in EXCLUDED.values()]}
     if not ctl["on"]:
         return {**base, "refusal": refusal(ctl), "points": [], "sources": [], "simulated": False}
+    if who.get("household_id"):
+        # B-609, B-610: a client who withdrew the purpose that covers profiling, or whose data is restricted, is not profiled.
+        from app.aurea_core import data_protection
+
+        held = await data_protection.stopped(session, firm.id, uuid.UUID(who["household_id"]), "persona")
+        if held:
+            return {**base, "allowed": False, "refusal": held["said"], "stopped": held, "points": [], "sources": [], "simulated": False}
     today = firm_time.today(firm)
     sources = news_sources.for_firm(firm)
     left = {"special_category": 0, "by_category": {}, "adverse_media": 0, "unchecked": 0, "expired": 0}

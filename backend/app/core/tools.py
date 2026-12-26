@@ -4287,7 +4287,7 @@ TOOLS: dict[str, Tool] = {
         key="read_consents",
         name="Read Consents",
         speaking_agent="astra",
-        description="The consent registry: each consent a client gave or withdrew (e_delivery, householding, data_aggregation, trusted_contact, discretionary_authority, fee_debit), who gave it, when, how and the evidence, with the one that stands for each kind; discretion granted in a signed agreement; and brochures and privacy notices due again a year after delivery. Give household_id or case_id for one client. Not on file does not mean not given.",
+        description="The consent registry: each consent a client gave or withdrew (e_delivery, householding, data_aggregation, trusted_contact, discretionary_authority, fee_debit), who gave it, when, how and the evidence, with the one that stands for each kind; discretion granted in a signed agreement; and brochures and privacy notices due again a year after delivery. Give household_id or case_id for one client. Not on file does not mean not given. For a firm in India data_protection carries the firm's privacy notice versions as compliance recorded them (purposes and kinds of data in the notice's own words), each household's notice given and its purposes as they stand, and what a withdrawal stops here (persona profiling only; every other read is not stopped). The lawful basis for each purpose is not assessed and waits for counsel: never name one, never write notice or consent wording, and never say a notice or consent meets the Act.",
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[ToolInput("household_id", "uuid", "One household", required=False), ToolInput("case_id", "uuid", "One onboarding case", required=False)],
@@ -4299,7 +4299,7 @@ TOOLS: dict[str, Tool] = {
         key="record_consent",
         name="Record Consent",
         speaking_agent="astra",
-        description="Records a consent a client gave or withdrew, from its evidence: kind (e_delivery, householding, data_aggregation, trusted_contact, discretionary_authority, fee_debit; whatsapp (the client opted in to WhatsApp); for a firm in India also advisory_agreement, ai_use_disclosure, investor_charter, risk_profile and non_sebi_declaration, the items before advice in read_pre_advice), status granted or withdrawn, given_by, method (e_signature, signed_form, portal, email, recorded_call), evidence (where it is filed) and given_on. For an onboarding case give case_id; for a client already onboarded, household_id. Delivering disclosures by email or portal needs e_delivery on file, and a fee schedule needs fee_debit. A withdrawal is a new record.",
+        description="Records a consent a client gave or withdrew, from its evidence: kind (e_delivery, householding, data_aggregation, trusted_contact, discretionary_authority, fee_debit; whatsapp (the client opted in to WhatsApp); for a firm in India also advisory_agreement, ai_use_disclosure, investor_charter, risk_profile and non_sebi_declaration, the items before advice in read_pre_advice), status granted or withdrawn, given_by, method (e_signature, signed_form, portal, email, recorded_call), evidence (where it is filed) and given_on. For an onboarding case give case_id; for a client already onboarded, household_id. Delivering disclosures by email or portal needs e_delivery on file, and a fee schedule needs fee_debit. A withdrawal is a new record. For a firm in India also data_notice (the firm's privacy notice was given to the client: notice_version required) and personal_data (the client's consent to purposes the notice names: notice_version required, purposes and data_categories as the notice words them, all of them when left out; a withdrawal may name some purposes and leave the rest). Any other kind may carry notice_version and purposes too. Use only purposes read_consents lists for that version; never invent or reword one.",
         change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
         confirmation="Record this consent?",
         inputs=[
@@ -4311,6 +4311,9 @@ TOOLS: dict[str, Tool] = {
             ToolInput("method", "string", "How it was given", required=True),
             ToolInput("evidence", "string", "Where the evidence is filed", required=True),
             ToolInput("given_on", "string", "The day it was given, YYYY-MM-DD. Defaults to today", required=False),
+            ToolInput("notice_version", "string", "India: the privacy notice version it was given under, as read_consents lists it", required=False),
+            ToolInput("purposes", "string", "India: the purposes covered, in the notice's words, separated by semicolons", required=False),
+            ToolInput("data_categories", "string", "India: the kinds of data covered, in the notice's words, separated by semicolons", required=False),
         ],
         output=ToolOutput("object", "The client's consents"),
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS},
@@ -5369,6 +5372,23 @@ TOOLS: dict[str, Tool] = {
         inputs=[],
         output=ToolOutput("object", "Use-case inventory coverage, violations, and recent changes"),
         roles_required={UserRole.ADMIN, UserRole.COMPLIANCE},
+    ),
+
+    # --- Personal data: the privacy notice (B-609): app/llm/data_protection_executors.py ---
+    "record_data_notice": Tool(
+        key="record_data_notice",
+        name="Record Privacy Notice Version",
+        speaking_agent="astra",
+        description="India: records one version of the firm's own privacy notice, from the document compliance holds: version (as the document names it), effective_on, purposes (each in the notice's own words, separated by semicolons; add '= persona' after one that covers profiling from public sources, so that withdrawing it stops profiling for that household), data_categories (the kinds of personal data it names, in its words) and document (where it is filed). Every value comes from the person: never write, reword or suggest a purpose, a kind of data or a lawful basis, and never say the notice meets the Act. A version is not edited; a change is a new version. Compliance only. read_consents shows the notices; record_consent records a notice given to a client or their consent under it.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this notice version?",
+        inputs=[ToolInput("version", "string", "The version as the document names it", required=True),
+                ToolInput("effective_on", "string", "The day it took effect, YYYY-MM-DD (default today)", required=False),
+                ToolInput("purposes", "string", "The purposes in the notice's words, separated by semicolons", required=True),
+                ToolInput("data_categories", "string", "The kinds of personal data in the notice's words, separated by semicolons", required=True),
+                ToolInput("document", "string", "Where the notice is filed", required=True)],
+        output=ToolOutput("object", "The notices on file and each household's purposes"),
+        roles_required={UserRole.COMPLIANCE},
     ),
 
     # --- The security and access log (B-604): app/llm/access_log_executors.py ---
@@ -7608,7 +7628,7 @@ TOOLS: dict[str, Tool] = {
         confirmation=None,
         inputs=[
             ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, errors, incidents, audits, audit_binder, pmla_supervision, regulatory_changes, associations, surveillance, communications, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, models, capacity, construction, operations, compliance_scoreboard, quarter_close, anchor_map, agent_history, provenance, composites, prices, beneficiary_audit, licences, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, ai_register, access_log, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
-            ToolInput("tab", "string", "For admin: the tab to open on - firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage. For advice_file: programs, the program-selection file, or illiquid, AIF commitments against the illiquidity budget (India)", required=False),
+            ToolInput("tab", "string", "For admin: the tab to open on - firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage. For advice_file: programs, the program-selection file, or illiquid, AIF commitments against the illiquidity budget (India). For consents: notices, the firm's privacy notice versions and each household's purposes (India)", required=False),
             ToolInput("household_id", "uuid", "For client or message_thread, and for kyc_registry, ips, reviews, protection, risk_profiles, net_worth, exits, equity_comp, plan, client_file, advice_file, communications, cash, trades, tax_documents, consents, consolidation, tax, estate, family, behavioural, regulatory_countdown, canvas, canvas_retirement, canvas_goals, canvas_next_gen or canvas_questionnaire to open on one client: the household, as a tool returned it this turn", required=False),
             ToolInput("recommendation_id", "uuid", "For recommendations: the proposal to bring to the top, as read_recommendations returned it this turn", required=False),
             ToolInput("invoice_id", "uuid", "For billing: the bill to open, as read_billing or explain_invoice returned it this turn", required=False),
@@ -11151,6 +11171,8 @@ OPEN_VIEWS: dict[str, tuple[str, str, set[UserRole]]] = {
 # The Admin page's tabs (frontend/app/(app)/admin/page.tsx), which open_view may open it on with `?tab=`.
 ADMIN_TABS = ("firm", "branding", "users", "clients", "assignments", "segments", "mandates", "model-portfolios", "connectors",
               "schedules", "notifications", "data-quality", "rule-impact", "audit", "agents", "research", "models", "usage")
+# Tabs of the Consents page open_view may open it on: the privacy notices (B-609), for whoever reads the consent registry.
+CONSENT_TABS: dict[str, tuple[str, set[UserRole]]] = {"notices": ("privacy notices", {_A, _P, _C, _O, _B})}
 # The views of every client that can open on one, through `?household=`.
 ONE_CLIENT_VIEWS = {"kyc_registry", "ips", "reviews", "protection", "risk_profiles", "net_worth", "exits", "equity_comp", "plan", "client_file", "advice_file", "communications", "cash", "trades", "tax_documents",
                     "tax", "estate", "family", "behavioural", "regulatory_countdown", "consents", "consolidation",

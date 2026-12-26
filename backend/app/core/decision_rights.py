@@ -63,6 +63,17 @@ AI_REGISTER_READERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE, UserR
 # compliance, whose supervision it serves, and the administrator, who keeps the users. No adviser, branch leader or client
 # reads who looked at what. The lockout line is a platform setting, so it is the administrator's (rulebook.SETTINGS).
 ACCESS_LOG_READERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE, UserRole.ADMIN})
+
+# Personal data (B-609, B-610, B-615; aurea_core/data_protection.py, data_requests.py, data_export.py). The firm's privacy
+# notice is recorded by compliance, as the persona's basis is. A request a person makes about their own data is recorded by
+# whoever looks after clients, and assigned, decided and marked done by compliance: the adviser a grievance may be about does
+# not decide it, and no administrator does. An export of the client master, the transactions or the SIP registry is made by
+# compliance, who answer an access request, or the administrator, who already holds the firm's import and its client list.
+DATA_NOTICE_RECORDERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE})
+DATA_REQUEST_RECORDERS: frozenset[UserRole] = frozenset({UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS, UserRole.COMPLIANCE,
+                                                         UserRole.BRANCH_LEADER})
+DATA_REQUEST_DECIDERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE})
+DATA_EXPORTERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE, UserRole.ADMIN})
 AI_USE_TIER_OWNERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE})
 AI_USE_KEEPERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE, UserRole.ADMIN})
 AI_EVALUATION_RECORDERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE, UserRole.ADMIN})

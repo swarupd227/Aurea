@@ -192,8 +192,12 @@ def map_checks() -> None:
                        "an evaluation is a person's record", "changed prompt, model or tool list is recorded", "Failed sign-ins, staff reads of a household and refusals are logged",
                        "in the incident register") if w not in instead], [])
     check("and what is not: said as not built or not assessed, never as done",
-          (instead.count("Not built") + instead.count("not built") >= 4, instead.count("not assessed") >= 3, "Astra runs none" in instead,
+          # B-609 built the notice and consent by purpose, so one fewer point reads not built; its line says what is not assessed.
+          (instead.count("Not built") + instead.count("not built") >= 3, instead.count("not assessed") >= 3, "Astra runs none" in instead,
            re.findall(r"\bcompliant\b|\bcomplies\b|\bcomplete\b|\bfully\b", instead, re.I)), (True, True, True, []))
+    check("the notice and consent by purpose are named as recorded, with the lawful basis not assessed (B-609)",
+          ("a consent names its notice version and purposes" in instead, "lawful basis for each purpose is not assessed" in instead,
+           (APP / "aurea_core" / "data_protection.py").exists()), (True, True, True))
     check("the modules those words point at exist",
           [p for p in ("llm/redaction.py", "aurea_core/withdrawal.py", "llm/usage.py", "aurea_core/ai_register.py", "aurea_core/ai_evaluation.py",
                        "aurea_core/ai_changes.py", "aurea_core/access_log.py", "aurea_core/incidents.py", "aurea_core/account_aggregator.py") if not (APP / p).exists()], [])

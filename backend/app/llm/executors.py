@@ -67,6 +67,7 @@ from app.llm.advice_proof_executors import AdviceProofExecutors
 from app.llm.ledger_seal_executors import LedgerSealExecutors
 from app.llm.ai_register_executors import AiRegisterExecutors
 from app.llm.access_log_executors import AccessLogExecutors
+from app.llm.data_protection_executors import DataProtectionExecutors
 from app.llm.pmla_supervision_executors import PmlaSupervisionExecutors
 from app.llm.india_gates_executors import IndiaGatesExecutors
 from app.llm.india_batch_b_executors import IndiaBatchBExecutors
@@ -167,7 +168,7 @@ def _parse_uuid(value: Any, field: str) -> uuid.UUID:
 _PROPOSAL_NOISE = {"the", "a", "an", "of", "for", "and", "on", "proposal", "proposals", "recommendation", "recommendations"}
 
 
-class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors, EstateCareExecutors, AdviceFileExecutors, PlanRecordExecutors, IndiaDataExecutors, IndiaExecutors,
+class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors, DataProtectionExecutors, EstateCareExecutors, AdviceFileExecutors, PlanRecordExecutors, IndiaDataExecutors, IndiaExecutors,
                     IndiaFamilyExecutors, IndiaGovernanceExecutors, IndiaPolishExecutors, IndiaGatesExecutors, IndiaBatchBExecutors, IndiaBatchAExecutors, IndiaBatchCExecutors,
                     IndiaRemEExecutors, IndiaRemDExecutors, PlanningFixExecutors, ConsolidationExecutors,
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
@@ -348,6 +349,7 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
             "read_ai_governance_summary": self.read_ai_governance_summary,
             **self._ai_register_map(),  # B-606, B-607, B-608: app/llm/ai_register_executors.py
             **self._access_log_map(),   # B-604: app/llm/access_log_executors.py
+            **self._data_protection_map(),   # B-609, B-610, B-615: app/llm/data_protection_executors.py
             "read_account_registration": self.read_account_registration,
             "set_account_registration": self.set_account_registration,
             "add_account_beneficiary": self.add_account_beneficiary,
@@ -2947,7 +2949,8 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
         return {"case_id": _parse_uuid(inputs["case_id"], "case_id") if inputs.get("case_id") else None,
                 "household_id": _parse_uuid(inputs["household_id"], "household_id") if inputs.get("household_id") else None,
                 "kind": inputs.get("kind"), "status": inputs.get("status"), "given_by": inputs.get("given_by"), "method": inputs.get("method"),
-                "evidence": inputs.get("evidence"), "given_on": self._exit_day(inputs.get("given_on"), "given_on")}
+                "evidence": inputs.get("evidence"), "given_on": self._exit_day(inputs.get("given_on"), "given_on"),
+                "notice_version": inputs.get("notice_version"), "purposes": inputs.get("purposes"), "data_categories": inputs.get("data_categories")}
 
     async def read_consents(self, inputs: dict[str, Any]) -> dict[str, Any]:
         from app.aurea_core import consents
@@ -2988,7 +2991,23 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
                   "non_sebi_declaration": before_advice + ", where the plan covers a product SEBI does not regulate"}.get(r["kind"])
         return [("Client", r["whose"]), ("Consent", consents.LABELS[r["kind"]]), ("Status", r["status"].capitalize()), ("Given by", r["given_by"]),
                 ("Given on", firm_time.spoken(r["given_on"])), ("How", r["method"].replace("_", " ")), ("Evidence", r["evidence"]),
-                ("Effect", (effect if r["status"] == "granted" else "No longer stands") if effect else None)]
+                ("Effect", (effect if r["status"] == "granted" else "No longer stands") if effect else None),
+                *self._consent_purpose_rows(r)]
+
+    @staticmethod
+    def _consent_purpose_rows(r: dict) -> list[tuple[str, Any]]:
+        """The notice a consent names and what it covers (B-609). A withdrawal says what it stops here, and no more."""
+        from app.aurea_core import data_protection
+
+        if r.get("notice") is None:
+            return []
+        out = [("Notice version", r["notice"].version), ("Purposes", ", ".join(r["purposes"]) if r.get("purposes") else None),
+               ("Kinds of data", ", ".join(r["data_categories"]) if r.get("data_categories") else None)]
+        if r["kind"] == "personal_data" and r["status"] == "withdrawn":
+            covered = {p["label"].lower(): p.get("processing") for p in r["notice"].purposes or []}
+            stops = sorted({data_protection.PROCESSING[covered[p.lower()]] for p in r["purposes"] or [] if covered.get(p.lower())})
+            out.append(("Stops", ", ".join(stops) if stops else "No read here: none is tied to these purposes"))
+        return out
 
     def _case_registration_args(self, inputs: dict[str, Any]) -> dict[str, Any]:
         return {"case_id": _parse_uuid(inputs.get("case_id") or "", "case_id"),
@@ -5238,7 +5257,7 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
         firm's - an id from the model's memory is not trusted on its own."""
         import json
 
-        from app.core.tools import ADMIN_TABS, ONE_CLIENT_VIEWS, OPEN_VIEWS
+        from app.core.tools import ADMIN_TABS, CONSENT_TABS, ONE_CLIENT_VIEWS, OPEN_VIEWS
         from app.models.billing import Invoice
         from app.models.engagement import ClientReport, Meeting
         from app.models.governance import Recommendation
@@ -5290,6 +5309,14 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
             if tab not in ADMIN_TABS:
                 raise ExecutorError(f"The admin view has no '{tab}' tab. Tabs: {', '.join(ADMIN_TABS)}.")
             return {"view": f"{route}?tab={tab}", "kind": view, "message": f"The {label} view is open beside the conversation, on its {tab} tab."}
+        elif view == "consents" and str(inputs.get("tab") or "").strip().lower() in CONSENT_TABS:
+            # The privacy notices (B-609) and the data requests (B-610) are tabs of the Consents page.
+            tab = str(inputs.get("tab")).strip().lower()
+            if self.role not in CONSENT_TABS[tab][1]:
+                raise ExecutorError(f"The {CONSENT_TABS[tab][0]} tab is not one this role opens.")
+            household = await self.session.get(Household, await grounded("household_id", Household)) if inputs.get("household_id") else None
+            return {"view": f"{route}?tab={tab}" + (f"&household={household.id}" if household else ""), "kind": view,
+                    "message": f"The {CONSENT_TABS[tab][0]} are open beside the conversation" + (f", on {household.name} alone." if household else ".")}
         elif view == "advice_file" and str(inputs.get("tab") or "").strip().lower() == "programs":
             # The program-selection file is a tab of the advice file (B-440), on one client or all of them.
             from app.aurea_core import program_selection
@@ -6592,6 +6619,8 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
             return rows(*await self._audit_findings_preview(tool_key, inputs))
         if tool_key in ("set_ai_use", "set_ai_use_bar", "record_ai_evaluation", "withdraw_ai_evaluation", "accept_ai_change"):   # B-606 to B-608
             return rows(*await self._ai_register_preview(tool_key, inputs))
+        if tool_key in ("record_data_notice",):   # B-609
+            return rows(*await self._data_protection_preview(tool_key, inputs))
         if tool_key == "freeze_audit_binder":      # B-562
             return rows(*await self._audit_binder_preview(tool_key, inputs))
         if tool_key in ("record_compliance_training", "record_escalation_rehearsal", "record_aml_test_plan"):   # B-573

@@ -4,20 +4,25 @@ import { Card, Empty, ErrorState, SkeletonList } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 import { ConsentRequestsCard } from "@/app/workspace/components/artifacts/ConsentRequestsCard";
+import { DataNotices, DataProtectionCounts, DataPurposes } from "@/app/workspace/components/artifacts/DataProtectionCard";
 import { ViewLink } from "./ViewNav";
 import { AllClients, ViewHeader } from "./ViewHeader";
 
 const th = "px-4 py-2 font-medium";
 
-function Tabs({ requests, household }: { requests: boolean; household: string | null }) {
+type Tab = "registry" | "requests" | "notices";
+
+function Tabs({ tab, household }: { tab: Tab; household: string | null }) {
+  const requests = tab === "requests";
   const tabClass = (on: boolean) => `whitespace-nowrap rounded-md px-2.5 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
     on ? "bg-border-soft font-medium text-ink" : "text-ink-muted hover:bg-border-soft hover:text-ink"}`;
   const to = (params: string[]) => `/studio/consents${params.length ? `?${params.join("&")}` : ""}`;
   const one = household ? [`household=${household}`] : [];
   return (
     <div className="mb-4 flex flex-wrap gap-1" data-testid="consents-tabs">
-      <ViewLink href={to(one)} className={tabClass(!requests)} aria-current={requests ? undefined : "page"} data-testid="consents-tab-registry">Registry</ViewLink>
+      <ViewLink href={to(one)} className={tabClass(tab === "registry")} aria-current={tab === "registry" ? "page" : undefined} data-testid="consents-tab-registry">Registry</ViewLink>
       <ViewLink href={to(["tab=requests", ...one])} className={tabClass(requests)} aria-current={requests ? "page" : undefined} data-testid="consents-tab-requests">Trade requests</ViewLink>
+      <ViewLink href={to(["tab=notices", ...one])} className={tabClass(tab === "notices")} aria-current={tab === "notices" ? "page" : undefined} data-testid="consents-tab-notices">Privacy notices</ViewLink>
     </div>
   );
 }
@@ -28,7 +33,7 @@ function Requests({ household }: { household: string | null }) {
   return (
     <div className="view-container">
       <ViewHeader title="Consents" actions={household ? <AllClients href="/studio/consents?tab=requests" /> : undefined} />
-      <Tabs requests household={household} />
+      <Tabs tab="requests" household={household} />
       {error ? <Card><ErrorState what="the consent requests" message={error} onRetry={refetch} /></Card>
         : loading || !data || (data.household_id ?? null) !== household ? <SkeletonList count={3} />
         : <ConsentRequestsCard result={data} />}
@@ -39,7 +44,31 @@ function Requests({ household }: { household: string | null }) {
 /** Every consent a client gave or withdrew, with its evidence, what stands, and disclosures due again; and, on its
  * second tab, the requests for consent to trades. */
 export function ConsentsView({ household = null, tab = null }: { household?: string | null; tab?: string | null }) {
-  return tab === "requests" ? <Requests household={household} /> : <Registry household={household} />;
+  return tab === "requests" ? <Requests household={household} /> : tab === "notices" ? <Notices household={household} /> : <Registry household={household} />;
+}
+
+/** The firm's privacy notice versions and each household's purposes as they stand (B-609). A version is recorded in the
+ * conversation, behind its Confirm card, by compliance. */
+function Notices({ household }: { household: string | null }) {
+  const { data, loading, error, refetch } = useApi<any>(household ? `/api/consents?household=${household}` : "/api/consents", [household]);
+  const box = "overflow-hidden rounded-lg border border-border bg-surface";
+  const dp = data?.data_protection;
+  return (
+    <div className="view-container" data-testid="consents-notices">
+      <ViewHeader title="Consents" actions={household ? <AllClients href="/studio/consents?tab=notices" /> : undefined} />
+      <Tabs tab="notices" household={household} />
+      {error ? <Card><ErrorState what="the privacy notices" message={error} onRetry={refetch} /></Card>
+        : loading || !data || (data.household_id ?? null) !== household ? <SkeletonList count={3} />
+        : !dp ? <Empty>Recorded for a firm in India only.</Empty>
+        : (
+          <div className="flex flex-col gap-3">
+            <div className={`${box} flex flex-wrap items-center gap-1.5 px-3 py-2`}><DataProtectionCounts result={dp} /></div>
+            <div className={box}><DataNotices notices={dp.notices} /></div>
+            <div className={box}><DataPurposes result={dp} /></div>
+          </div>
+        )}
+    </div>
+  );
 }
 
 function Registry({ household }: { household: string | null }) {
@@ -49,7 +78,7 @@ function Registry({ household }: { household: string | null }) {
   return (
     <div className="view-container">
       <ViewHeader title="Consents" actions={household ? <AllClients href="/studio/consents" /> : undefined} />
-      <Tabs requests={false} household={household} />
+      <Tabs tab="registry" household={household} />
       {data.standing && (
         <Card className="mb-4"><div className="flex flex-wrap gap-1.5" data-testid="consents-standing">
           {data.kinds.map((k: any) => {
