@@ -1,4 +1,10 @@
 import type { ReactNode } from "react";
+import { reviewDay } from "./ReviewsCard";
+import { units } from "@/lib/format";
+
+/** A date as the firm reads it; an instant keeps its day. */
+const day = (v: any) => (v ? reviewDay(String(v).slice(0, 10)) : "—");
+const WRAP = "max-w-full whitespace-normal text-left";
 
 /** The data request register (B-610): requests people made about their own data, as staff recorded each from its
  * evidence, with its steps, where it stands, its age and who owns it. Figures, tables and chips only. */
@@ -19,7 +25,7 @@ export function DataRequestCounts({ result }: { result: any }) {
     <>
       {c && <span className={`chip tabular-nums ${c.open ? "text-warn" : "text-ink-muted"}`} data-testid="data-requests-open">{c.open} open</span>}
       {c && <span className="chip tabular-nums text-ink-muted" data-testid="data-requests-closed">{c.closed} closed</span>}
-      {c && c.oldest_open_days != null && <span className="chip tabular-nums text-ink-muted" data-testid="data-requests-oldest">oldest open · {c.oldest_open_days} days</span>}
+      {c && c.oldest_open_days != null && <span className="chip tabular-nums text-ink-muted" data-testid="data-requests-oldest">oldest open · {units(c.oldest_open_days)} days</span>}
       {c && c.with_due_day > 0 && <span className={`chip tabular-nums ${c.overdue ? "text-crit" : "text-ink-muted"}`} data-testid="data-requests-overdue">{c.overdue} past a recorded due day</span>}
       {c && c.restricted_households > 0 && <span className="chip tabular-nums text-warn" data-testid="data-requests-restricted">{c.restricted_households} households restricted</span>}
       <span className="chip text-warn" data-testid="data-requests-clock">response time · not assessed</span>
@@ -53,21 +59,21 @@ export function DataRequestRows({ requests, onClient = false, action }: { reques
                 {r.capacity !== "self" && <span className="chip ml-1 text-ink-muted">{String(r.capacity_label).toLowerCase()}</span>}
                 {r.nominee_name && <span className="chip ml-1 text-ink-muted">nominee · {r.nominee_name}</span>}
               </td>
-              <td className={`${td} whitespace-nowrap tabular-nums text-ink-muted`}>{r.received_on} · {String(r.channel).replace(/_/g, " ")}</td>
-              <td className={`${td} whitespace-nowrap text-right tabular-nums text-ink`}>{r.age_days} d</td>
+              <td className={`${td} whitespace-nowrap tabular-nums text-ink-muted`}>{day(r.received_on)} · {String(r.channel).replace(/_/g, " ")}</td>
+              <td className={`${td} whitespace-nowrap text-right tabular-nums text-ink`}>{units(r.age_days)} d</td>
               <td className={td}><div className="flex flex-wrap gap-1">
                 <span className={`chip ${STATE_TONE[r.state] ?? "text-ink-muted"}`}>{r.state_label}</span>
                 {r.due_on
-                  ? <span className={`chip tabular-nums ${r.overdue ? "text-crit" : "text-ink-muted"}`}>due {r.due_on} · recorded</span>
+                  ? <span className={`chip tabular-nums ${r.overdue ? "text-crit" : "text-ink-muted"}`}>due {day(r.due_on)} · recorded</span>
                   : r.open && <span className="chip text-ink-muted">no due day recorded</span>}
-                {r.restriction && <span className="chip text-warn">restricted · persona profiling stopped</span>}
-                {r.exports != null && <span className="chip tabular-nums text-ink-muted">{r.exports} exports made</span>}
+                {r.restriction && <span className={`chip text-warn ${WRAP}`}>restricted · persona profiling stopped</span>}
+                {r.exports != null && <span className="chip tabular-nums text-ink-muted">{units(r.exports)} exports made</span>}
                 {action?.(r)}
               </div></td>
               <td className={`${td} whitespace-nowrap`}><span className={`chip ${r.owner_named ? "text-ink-soft" : "text-ink-muted"}`}>{r.owner}</span></td>
               <td className={td}><div className="flex flex-wrap gap-1">
                 {r.steps.length === 0 ? <span className="chip text-ink-muted">none</span> : r.steps.map((s: any, i: number) => (
-                  <span key={i} className="chip tabular-nums text-ink-muted">{s.outcome_label ?? s.label} {s.on}{s.owner ? ` · ${s.owner}` : ""}</span>
+                  <span key={i} className="chip tabular-nums text-ink-muted">{s.outcome_label ?? s.label} {day(s.on)}{s.owner ? ` · ${s.owner}` : ""}</span>
                 ))}
               </div></td>
             </tr>

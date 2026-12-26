@@ -1,6 +1,12 @@
 /** Exports of the firm's own records (B-615): the three files with their row counts, what no file carries, and the
  * exports on the audit log. Figures, tables and chips only; a file downloads from the Data exports page. */
 import type { ReactNode } from "react";
+import { reviewDay } from "./ReviewsCard";
+import { units } from "@/lib/format";
+
+/** A date as the firm reads it; an instant keeps its day. */
+const day = (v: any) => (v ? reviewDay(String(v).slice(0, 10)) : "—");
+const WRAP = "max-w-full whitespace-normal text-left";
 
 const th = "px-3 py-1.5 font-medium";
 const td = "px-3 py-1.5 align-top";
@@ -30,7 +36,7 @@ export function DataExportFiles({ result, action }: { result: any; action?: (key
             {result.datasets.map((d: any) => (
               <tr key={d.key} data-testid="data-export-file">
                 <td className={`${td} text-ink`}>{d.label}</td>
-                <td className={`${td} text-right tabular-nums text-ink`}>{Number(d.rows).toLocaleString()}</td>
+                <td className={`${td} text-right tabular-nums text-ink`}>{units(d.rows)}</td>
                 <td className={`${td} text-right tabular-nums text-ink-muted`}>{d.columns}</td>
                 {action && <td className={`${td} text-right`}>{action(d.key, d.label)}</td>}
               </tr>
@@ -57,13 +63,13 @@ export function DataExportsMade({ exports }: { exports: any[] }) {
             <tbody className="divide-y divide-border-soft">
               {exports.map((e: any, i: number) => (
                 <tr key={i} data-testid="data-export-made-row">
-                  <td className={`${td} whitespace-nowrap tabular-nums text-ink-muted`}>{e.at}</td>
+                  <td className={`${td} whitespace-nowrap tabular-nums text-ink-muted`}>{day(e.at)}</td>
                   <td className={td}>
                     <span className="text-ink">{e.by}</span>
                     {e.role && <span className="chip ml-1 text-ink-muted">{String(e.role).replace(/_/g, " ")}</span>}
                   </td>
                   <td className={`${td} text-ink`}>{e.label}</td>
-                  <td className={`${td} text-right tabular-nums text-ink`}>{e.rows}</td>
+                  <td className={`${td} text-right tabular-nums text-ink`}>{units(e.rows)}</td>
                   <td className={td}><div className="flex flex-wrap gap-1">
                     <span className="chip text-ink-muted">{e.scope === "household" ? (e.household ?? "one household") : "whole firm"}</span>
                     {e.request && <span className="chip font-mono text-ink-soft">{e.request}</span>}

@@ -1,6 +1,13 @@
 /** Personal data (B-609): the firm's privacy notice versions as compliance recorded them, each household's notice given
  * and its purposes as they stand, and what a withdrawal stops here. Figures, tables and chips only. */
 
+import { reviewDay } from "./ReviewsCard";
+import { units } from "@/lib/format";
+
+/** A date as the firm reads it; an instant keeps its day. */
+const day = (v: any) => (v ? reviewDay(String(v).slice(0, 10)) : "—");
+const WRAP = "max-w-full whitespace-normal text-left";
+
 const th = "px-3 py-1.5 font-medium";
 const td = "px-3 py-1.5 align-top";
 const head = "text-left text-[10px] uppercase tracking-wide text-ink-muted";
@@ -43,18 +50,18 @@ export function DataNotices({ notices }: { notices: any[] }) {
                     {n.simulated && <span className="chip ml-1 text-warn">demonstration</span>}
                   </td>
                   <td className={`${td} whitespace-nowrap tabular-nums text-ink-muted`}>
-                    {n.effective_on}
+                    {day(n.effective_on)}
                     {!n.in_effect && <span className="chip ml-1 text-ink-muted">not yet</span>}
                   </td>
                   <td className={td}><div className="flex flex-wrap gap-1">
                     {n.purposes.map((p: any) => (
-                      <span key={p.label} className="chip text-ink-soft">{p.label}{p.processing_label ? ` · stops ${String(p.processing_label).toLowerCase()}` : ""}</span>
+                      <span key={p.label} className={`chip text-ink-soft ${WRAP}`}>{p.label}{p.processing_label ? ` · stops ${String(p.processing_label).toLowerCase()}` : ""}</span>
                     ))}
                   </div></td>
                   <td className={td}><div className="flex flex-wrap gap-1">
-                    {n.data_categories.map((c: string) => <span key={c} className="chip text-ink-muted">{c}</span>)}
+                    {n.data_categories.map((c: string) => <span key={c} className={`chip text-ink-muted ${WRAP}`}>{c}</span>)}
                   </div></td>
-                  <td className={`${td} text-ink-muted`}>{n.document}</td>
+                  <td className={`${td} min-w-[8rem] text-ink-muted`}>{n.document ?? <span className="chip text-ink-muted">not named</span>}</td>
                 </tr>
               ))}
             </tbody>
@@ -71,8 +78,8 @@ export function DataPurposes({ result }: { result: any }) {
     <div data-testid="data-purposes">
       <div className={`${title} flex flex-wrap items-center gap-1.5`}>
         <span className="mr-auto">By household</span>
-        {(result.stops ?? []).map((s: any) => <span key={s.processing} className="chip text-ink-muted">a withdrawal stops · {String(s.label).toLowerCase()}</span>)}
-        <span className="chip text-warn">{String(result.not_stopped).toLowerCase()} · not stopped</span>
+        {(result.stops ?? []).map((s: any) => <span key={s.processing} className="chip text-ink-muted">withdrawal stops · {String(s.label).toLowerCase()}</span>)}
+        <span className={`chip text-warn ${WRAP}`} data-testid="data-not-stopped">not stopped · {String(result.not_stopped).toLowerCase()}</span>
       </div>
       {rows.length === 0 ? <Empty label="No households" /> : (
         <div className="overflow-x-auto">
@@ -84,12 +91,12 @@ export function DataPurposes({ result }: { result: any }) {
                   <td className={`${td} text-ink`}>{h.household}</td>
                   <td className={`${td} whitespace-nowrap`}>
                     {h.notice_given
-                      ? <span className={`chip tabular-nums ${h.notice_current ? "text-ok" : "text-warn"}`}>{h.notice_given.version ?? "version not recorded"} · {h.notice_given.on}</span>
+                      ? <span className={`chip tabular-nums ${h.notice_current ? "text-ok" : "text-warn"}`}>{h.notice_given.version ?? "version not recorded"} · {day(h.notice_given.on)}</span>
                       : <span className="chip text-ink-muted">not on file</span>}
                   </td>
                   <td className={td}><div className="flex flex-wrap gap-1">
                     {h.purposes.length === 0 ? <span className="chip text-ink-muted">not on file</span> : h.purposes.map((p: any) => (
-                      <span key={p.purpose} className={`chip ${p.state === "granted" ? "text-ok" : "text-warn"}`}>{p.purpose} · {p.state} {p.on}</span>
+                      <span key={p.purpose} className={`chip ${p.state === "granted" ? "text-ok" : "text-warn"}`}>{p.purpose} · {p.state} {day(p.on)}</span>
                     ))}
                   </div></td>
                   <td className={td}><div className="flex flex-wrap gap-1">
