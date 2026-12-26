@@ -266,8 +266,11 @@ async def main() -> int:
             docs = [i for i in stack["items"] if i["kind"] == "digilocker"]
             aadhaar = next(i for i in docs if i["doc_type"] == "aadhaar")
             pan = next(i for i in docs if i["doc_type"] == "pan")
+            # Twelve digits standing alone, not twelve inside an id or a reference: a UUID's groups or a hex run can be all digits.
+            import re as _re
+            standing = _re.compile(r"(?<![0-9A-Za-z-])\d{4}[\s-]?\d{4}[\s-]?\d{4}(?![0-9A-Za-z-])")
             check("each offer shows its issuer, type, masked number and fetched day, and no whole Aadhaar number",
-                  (aadhaar["issuer"], aadhaar["masked_number"].startswith("XXXX XXXX "), aadhaar["fetched_on"] is not None, kyc_india.AADHAAR_NUMBER.search(str(aadhaar)) is None), ("UIDAI (simulated)", True, True, True))
+                  (aadhaar["issuer"], aadhaar["masked_number"].startswith("XXXX XXXX "), aadhaar["fetched_on"] is not None, standing.search(str(aadhaar)) is None), ("UIDAI (simulated)", True, True, True))
             card = {r["label"]: r["value"] for r in (await adv.preview_change("record_digilocker_kyc", {"item_id": aadhaar["id"]}))["rows"]}
             check("the KYC card names what changes: the mode, the identity proof and the Aadhaar's last four",
                   (card.get("Verified by", "").endswith("digilocker"), "Identity proof" in card, "Aadhaar, last four" in card), (True, True, True))

@@ -300,9 +300,10 @@ async def main() -> int:
         print("\n=== E2: the meeting companion ===")
         ctx = SimpleNamespace(session=s, firm=mine, run=None, config={})
         start = len(SENT)
-        REPLIES[:] = [say(lambda k: json.dumps({"summary": [re.search(r"\[PERSON_\d+\]", json.dumps(k["messages"])).group(0)
-                                                             + " is worried"], "sentiment": "cautious",
-                                                 "action_items": [], "proposed_goals": []}))]
+        # The notes come back as the fields of record_meeting_notes (B-625), never as JSON in free text.
+        REPLIES[:] = [call_tool("record_meeting_notes",
+                                lambda k: {"summary": [re.search(r"\[PERSON_\d+\]", json.dumps(k["messages"])).group(0) + " is worried"],
+                                           "sentiment": "cautious", "action_items": [], "proposed_goals": []})]
         notes = await MeetingCompanionAgent()._llm_extract(
             ctx, "Adviser: Hello Lakshmi.\nLakshmi Iyer: PAN ABCPI1234E, we need 12500000 by 2030.")
         absent("the transcript goes out masked", everything(start), "Lakshmi", "Iyer", "ABCPI1234E")

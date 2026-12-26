@@ -70,12 +70,12 @@ async def structured() -> None:
         masked = mask.mask("Ann Lee")
         fake = FakeProvider("tool_use", {"who": masked})
         svc_mod.get_provider = lambda name: fake
-        res = await svc_mod.llm_service.generate(task="advice", system="s", prompt="p", mask=mask, creds={"anthropic": "k"}, schema=schema)
+        res = await svc_mod.llm_service.generate(task="advice", system="s", prompt="p", mask=mask, creds={"anthropic_api_key": "k"}, schema=schema)
         check("the schema goes to the provider", fake.kw.get("schema"), schema)
         check("the fields come back unmasked", res.data, {"who": mask.restore(masked)})
         fake2 = FakeProvider("max_tokens", {"who": "half"})
         svc_mod.get_provider = lambda name: fake2
-        res = await svc_mod.llm_service.generate(task="advice", system="s", prompt="p", mask=redaction.Masker(), creds={"anthropic": "k"}, schema=schema)
+        res = await svc_mod.llm_service.generate(task="advice", system="s", prompt="p", mask=redaction.Masker(), creds={"anthropic_api_key": "k"}, schema=schema)
         check("cut off, no data, and it says cut off", (res.data, res.cut_off), (None, True))
     finally:
         svc_mod.get_provider = real
