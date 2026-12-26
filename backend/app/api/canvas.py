@@ -366,6 +366,61 @@ async def my_file_access(household_id: uuid.UUID | None = None, user: User = Dep
     return await client_basis.access_log(db, firm, hid)
 
 
+@router.get("/privacy")
+async def my_privacy(household_id: uuid.UUID | None = None, user: User = Depends(get_current_user), firm: Firm = Depends(current_firm),
+                     db: AsyncSession = Depends(get_db)):
+    """B-650, B-651: the notice version given to the household, its purposes as they stand, and the client's open asks.
+    Fixed fields only. A client reads their own household whatever they ask for; staff see what the client sees."""
+    hid = await _resolve_household(db, user, household_id)
+    return await client_view.privacy(db, firm, hid, who=(user.full_name or user.email) if user.role == UserRole.CLIENT else None)
+
+
+class WithdrawAskIn(BaseModel):
+    purpose: str            # one of the purposes the page listed; matched against what is on file, never kept as sent
+
+
+class DataRequestAskIn(BaseModel):
+    kind: str               # access | correction | erasure | grievance
+
+
+async def _client_ask(db: AsyncSession, user: User):
+    if user.role != UserRole.CLIENT:
+        raise HTTPException(status_code=403, detail="Only the client asks from their own page; staff record a consent or a data request from its evidence.")
+    return await db.get(Household, await _resolve_household(db, user, None))
+
+
+@router.post("/privacy/withdraw-requests")
+async def ask_to_withdraw(body: WithdrawAskIn, user: User = Depends(get_current_user), firm: Firm = Depends(current_firm),
+                          db: AsyncSession = Depends(get_db)):
+    """B-650: the client asks to withdraw one purpose on file for them. A task for their adviser; no withdrawal is recorded,
+    because only staff record one from its evidence. A client holds no state-changing tool, so this is a button."""
+    from app.aurea_core import client_data_request
+
+    household = await _client_ask(db, user)
+    try:
+        result = await client_data_request.ask_withdraw(db, firm, household, user, purpose=body.purpose)
+    except client_data_request.ClientDataRequestError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    await db.commit()
+    return result
+
+
+@router.post("/data-requests")
+async def raise_data_request(body: DataRequestAskIn, user: User = Depends(get_current_user), firm: Firm = Depends(current_firm),
+                             db: AsyncSession = Depends(get_db)):
+    """B-651: the client raises a data request of a fixed kind. One task for compliance; nothing goes on the register, no
+    words are taken and no response time is stated."""
+    from app.aurea_core import client_data_request
+
+    household = await _client_ask(db, user)
+    try:
+        result = await client_data_request.ask_request(db, firm, household, user, kind=body.kind)
+    except client_data_request.ClientDataRequestError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    await db.commit()
+    return result
+
+
 @router.get("/consents")
 async def my_consents(user: User = Depends(get_current_user), firm: Firm = Depends(current_firm),
                       db: AsyncSession = Depends(get_db)):

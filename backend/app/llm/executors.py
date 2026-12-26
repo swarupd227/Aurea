@@ -376,6 +376,7 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
             "read_my_net_worth": self.read_my_net_worth,
             "read_my_decisions": self.read_my_decisions,
             "read_my_file_access": self.read_my_file_access,
+            "read_my_privacy": self.read_my_privacy,   # B-650, B-651: aurea_core/client_view.privacy
             "read_my_ips": self.read_my_ips,
             "read_my_retirement": self.read_my_retirement,
             "read_my_goals": self.read_my_goals,
@@ -7422,6 +7423,30 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
         n = len(out["decisions"])
         out["message"] = ((f"{n} decided change(s) to your portfolio, each with what it rested on. " if n else "No decided change to your portfolio is on file. ")
                           + "The reasoning behind a proposal stays with your adviser, who can talk you through it.")
+        return out
+
+    async def read_my_privacy(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        """B-650, B-651: the notice given to the client, their purposes as they stand, and their own open asks."""
+        from app.aurea_core import client_view
+
+        hid = await self._my_household()
+        me = await self._me()
+        out = await client_view.privacy(self.session, await self._firm(), hid, who=me.full_name or me.email)
+        if not out["applies"]:
+            out["message"] = "A privacy notice and consent by purpose are recorded here for a firm in India only."
+            return out
+        notice, purposes = out["notice"], out["purposes"]
+        granted = sum(1 for p in purposes if p["state"] == "granted")
+        open_n = sum(1 for p in purposes if p["ask_open"]) + sum(1 for r in out["requests"] if r["open"])
+        out["message"] = (
+            (f"Privacy notice version {notice['version']} is on file as given to you on {notice['on']}"
+             + ("" if notice["current"] else "; it is not the version now in effect") + ". " if notice["state"] == "given"
+             else "No privacy notice is on file as given to you, which does not mean none was. ")
+            + (f"{len(purposes)} purpose(s) on file: {granted} consented to, {len(purposes) - granted} withdrawn. " if purposes
+               else "No consent by purpose is on file, which does not mean none was given. ")
+            + (f"{open_n} of your requests are open with the firm. " if open_n else "")
+            + "To withdraw a consent or raise a data request, use the buttons on your page: they send a request to your adviser or to "
+              "compliance, and nothing changes until a person records it. No response time is assessed.")
         return out
 
     async def read_my_file_access(self, inputs: dict[str, Any]) -> dict[str, Any]:

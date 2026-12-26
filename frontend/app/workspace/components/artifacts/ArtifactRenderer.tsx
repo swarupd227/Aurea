@@ -182,6 +182,7 @@ import { EstateCard, isEstate } from "./EstateCard";
 import { ClientCanvasCard, isClientCanvas } from "./ClientCanvasCard";
 import { MyNetWorthCard, isMyNetWorth } from "./MyNetWorthCard";
 import { MyDecisionsCard, MyFileAccessCard } from "./MyDecisionsCard";
+import { MyPrivacyCard } from "./MyPrivacyCard";
 import { MyIpsCard, isMyIps } from "./MyIpsCard";
 import { MyRetirementCard, isMyRetirement } from "./MyRetirementCard";
 import { MyGoalsCard, isMyGoals } from "./MyGoalsCard";
@@ -1311,6 +1312,8 @@ export function artifactCard(artifact: Artifact) {
         return Array.isArray(artifact.result?.decisions) ? <MyDecisionsCard result={artifact.result as any} /> : null;
       case "read_my_file_access":
         return typeof artifact.result?.on === "boolean" ? <MyFileAccessCard result={artifact.result as any} /> : null;
+      case "read_my_privacy":
+        return typeof artifact.result?.applies === "boolean" ? <MyPrivacyCard result={artifact.result as any} /> : null;
       case "read_my_net_worth":
         return isMyNetWorth(artifact.result) ? <MyNetWorthCard result={artifact.result as any} /> : null;
       case "read_my_ips":

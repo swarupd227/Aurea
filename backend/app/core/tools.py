@@ -9817,6 +9817,18 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.CLIENT},
     ),
 
+    "read_my_privacy": Tool(
+        key="read_my_privacy",
+        name="Read My Privacy",
+        speaking_agent="astra",
+        description="India: the privacy notice version given to the client and the day, whether it is the version now in effect, and each purpose they consented to or withdrew with its day, as recorded by the firm; and which of their own asks (to withdraw a consent, or a data request to see, correct or erase their data or raise a grievance) are still open with the firm. Fixed fields only: not who recorded anything or where the evidence is. Not on file does not mean not given. The client withdraws a consent or raises a data request with the buttons on their own page, which send a request to their adviser or to compliance: you cannot do either, nothing is withdrawn or recorded until a person records it from the client's evidence, and you never state how long a response takes, because no response time is assessed. Outside India it says it does not apply.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[],
+        output=ToolOutput("object", "The notice given, the purposes as they stand, and the client's open asks"),
+        roles_required={UserRole.CLIENT},
+    ),
+
     "read_my_net_worth": Tool(
         key="read_my_net_worth",
         name="Read My Net Worth",
