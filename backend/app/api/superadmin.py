@@ -77,7 +77,7 @@ class FirmCreate(BaseModel):
     slug: str | None = None
     legal_name: str | None = None
     jurisdiction: str = "IN"
-    regulator: str | None = "SEBI"
+    regulator: str | None = None           # none sent: the firm's own market's (markets.MARKETS), never SEBI by default (B-461)
     base_currency: str = "INR"
     licences: list[str] | None = None      # SEBI licence keys (aurea_core/licences.LICENCES); none held when not given
     admin_email: str
@@ -111,7 +111,8 @@ async def create_firm(
     # 1. Create firm
     firm = Firm(
         slug=slug, name=body.name, legal_name=body.legal_name,
-        jurisdiction=body.jurisdiction, regulator=body.regulator,
+        jurisdiction=body.jurisdiction,
+        regulator=(body.regulator or "").strip() or getattr(_markets.get(body.jurisdiction), "regulator", None),
         base_currency=body.base_currency,
         branding={}, settings=({"licences": held} if held else {}), model_config_json={}, llm_config={},
         is_active=True,

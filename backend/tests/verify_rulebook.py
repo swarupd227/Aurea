@@ -57,7 +57,7 @@ async def main() -> int:
             await conn.run_sync(Base.metadata.create_all)
         Session = async_sessionmaker(db, expire_on_commit=False)
         async with Session() as s:
-            # The regulator is said: the column's own default is SEBI, whatever the jurisdiction.
+            # The regulator is said. It no longer has to be: the default is the firm's own market's, not SEBI (B-461).
             firm = Firm(id=uuid.uuid4(), name="T", slug="t", base_currency="NZD", jurisdiction="NZ", regulator="FMA", settings={})
             s.add(firm)
             await s.flush()
@@ -84,9 +84,9 @@ async def main() -> int:
             ask = {"rule_id": grounding.code, "enabled": "false", "reason": "House research is being rewritten this quarter"}
             await refused("a reason is needed", ex(comp).preview_change("set_compliance_rule", {**ask, "reason": " "}), "reason")
             await refused("a rule that is not in the regime", ex(comp).preview_change("set_compliance_rule", {**ask, "rule_id": "made.up"}), "read_compliance_rules")
-            shared = [r.id for r in fw.rules if r.code == "Code Std 6"]
+            shared = [r.id for r in fw.rules if r.code == "Code Std 3"]   # suitability is Standard 3 in version 2 of the Code (B-705)
             check("the New Zealand rules, several of them under one code", (fw.regime, len(shared) > 1), ("NZ-FMA", True))
-            await refused("a code several rules share names none of them", ex(comp).preview_change("set_compliance_rule", {**ask, "rule_id": "Code Std 6"}),
+            await refused("a code several rules share names none of them", ex(comp).preview_change("set_compliance_rule", {**ask, "rule_id": "Code Std 3"}),
                           "give the rule's id", *shared)
             await refused("a severity that does not exist", ex(comp).preview_change("set_compliance_rule", {"rule_id": grounding.id, "severity": "extreme", "reason": "r"}), "high, medium or low")
             card = {r["label"]: r["value"] for r in (await ex(comp).preview_change("set_compliance_rule", ask))["rows"]}

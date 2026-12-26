@@ -53,7 +53,7 @@ function Tile({ label, value, caption, tone = "text-ink" }: { label: string; val
 }
 
 function Section({ title, count, chips, note, testId, children }: {
-  title: string; count?: number; chips?: ReactNode; note?: string; testId?: string; children: ReactNode;
+  title: string; count?: number; chips?: ReactNode; note?: string; testId?: string; children?: ReactNode;
 }) {
   return (
     <div className="card mb-4 min-w-0 overflow-hidden" data-testid={testId}>
@@ -157,11 +157,18 @@ function Lots({ lots, ccy, gain = false, washSale = false }: { lots: Lot[]; ccy:
   );
 }
 
-function Withdrawals({ data, ccy }: { data: { sequences: any[]; count: number; guidance?: string; basis?: string; by_year?: any[] }; ccy: string }) {
+function Withdrawals({ data, ccy }: { data: { sequences: any[]; count: number; guidance?: string; basis?: string; by_year?: any[]; kiwisaver_early_access?: string[]; kiwisaver_access_source?: string }; ccy: string }) {
   const byYear = data.by_year ?? [];
   return (
     <Section title="Withdrawal sequencing" count={data.count} note={data.guidance} testId="tax-withdrawal"
-      chips={data.basis === "room_each_year" ? <Chip>each year&rsquo;s bracket room · today&rsquo;s money</Chip> : data.basis === "usual_order" ? <Chip>usual order</Chip> : undefined}>
+      chips={data.basis === "room_each_year" ? <Chip>each year&rsquo;s bracket room · today&rsquo;s money</Chip> : data.basis === "usual_order" ? <Chip>usual order</Chip>
+        : data.basis === "assumed" ? <><Chip tone="text-warn">assumed order</Chip><Chip>tax on a draw not modelled</Chip></> : undefined}>
+      {(data.kiwisaver_early_access ?? []).length > 0 && (
+        <div className="flex flex-wrap items-center gap-1 border-b border-border-soft px-4 py-2" data-testid="tax-nz-kiwisaver-access" title={data.kiwisaver_access_source}>
+          <span className="chip text-ink">KiwiSaver · NZ Super age 65</span>
+          {(data.kiwisaver_early_access ?? []).map((g) => <span key={g} className="chip text-ink-muted">{g}</span>)}
+        </div>
+      )}
       {byYear.length > 0 && (
         <div className="overflow-x-auto border-b border-border-soft">
           <table className="w-full text-sm" data-testid="tax-withdrawal-years">
@@ -242,15 +249,16 @@ function Book({ data }: { data: any }) {
   const bl = data.bright_line;
   const us: any[] = data.us_households ?? [];
   const uk: any[] = data.uk_households ?? [];
-  const nzFindings = lh.count > 0 || pie.count > 0 || ks.count > 0 || bl.count > 0;
+  const below = lh.unrealised_losses ?? {};
+  const nzFindings = (below.count ?? 0) > 0 || pie.count > 0 || ks.count > 0 || bl.count > 0;
 
   return (
     <>
       <Tiles testId="tax-book-summary">
         <Tile label="Households scanned" value={data.total_households_scanned} caption={`as of ${data.generated_at}`} />
-        <Tile label="NZ harvestable losses" value={nzd(lh.total_harvestable_loss)} caption={`${lh.count} lot(s)`} tone={lh.count ? "text-crit" : "text-ink"} />
-        <Tile label="NZ est. tax saving" value={nzd(lh.estimated_tax_saving)} caption={`loss harvest · once; PIE ${nzd(pie.total_annual_saving)} / yr`} tone="text-ok" />
-        <Tile label="Bright-line alerts" value={bl.count} caption={bl.count > 0 ? "NZ properties" : "none"} tone={bl.count ? "text-warn" : "text-ink-muted"} />
+        <Tile label="NZ lots below cost" value={below.count ?? 0} caption={`${nzd(below.total ?? 0)} · no harvest offered`} />
+        <Tile label="NZ tax saving" value="not assessed" caption="capital-account loss not deductible" tone="text-ink-muted" />
+        <Tile label="Bright-line alerts" value={bl.count} caption={`inside the 2-year period${bl.not_assessed ? ` · ${bl.not_assessed} not assessed` : ""}`} tone={bl.count ? "text-warn" : "text-ink-muted"} />
       </Tiles>
 
       {us.length > 0 && <JurisdictionHouseholds title="US households" rows={us} kind="US" />}
@@ -258,23 +266,22 @@ function Book({ data }: { data: any }) {
 
       {nzFindings && (
         <>
-          <Section title="NZ loss harvesting" count={lh.count} testId="tax-book-nz-harvest"
+          <Section title="NZ share losses" count={below.count ?? 0} testId="tax-book-nz-harvest" note={lh.source}
             chips={<>
-              {lh.count > 0 && <Chip tone="text-ok">{nzd(lh.estimated_tax_saving)} at top PIR</Chip>}
+              <Chip>not deductible on capital account</Chip>
+              <Chip>no saving shown</Chip>
               {ks.count > 0 && <Chip>KiwiSaver {ks.count}</Chip>}
-            </>}>
-            <Lots lots={lh.opportunities} ccy="NZD" />
-          </Section>
+            </>} />
           {pie.count > 0 && (
-            <Section title="NZ PIE fund regime" count={pie.count} testId="tax-book-nz-pie"
-              chips={<Chip tone="text-ok">{nzd(pie.total_annual_saving)} / yr</Chip>}>
+            <Section title="NZ PIE rate gap" count={pie.count} testId="tax-book-nz-pie"
+              chips={<Chip>saving not assessed</Chip>}>
               <Rows>
                 {pie.flags.map((f: any, i: number) => (
-                  <Row key={i} hint={f.action}
+                  <Row key={i}
                     title={f.household_id ? <ViewLink href={householdHref(f.household_id)} className="hover:underline">{f.household_name}</ViewLink> : f.household_name}
                     sub={`${f.person_name} · ${f.mandate_name}`}
-                    chips={<Chip>marginal {pctFig(f.marginal_rate_pct)} · PIR {pctFig(f.pir_pct)}</Chip>}
-                    figure={nzd(f.estimated_annual_saving)} figureTone="text-ok" caption="est. / yr" />
+                    chips={<Chip tone={f.pir_on_file ? undefined : "text-warn"}>marginal {pctFig(f.marginal_rate_pct)} · PIR {f.pir_on_file ? pctFig(f.pir_pct) : "not on file"}</Chip>}
+                    figure={`${f.rate_gap_points} pts`} caption="rate gap" />
                 ))}
               </Rows>
             </Section>
@@ -713,35 +720,51 @@ function UnitedKingdom({ data, ccy }: { data: any; ccy: string }) {
 
 // ── New Zealand ────────────────────────────────────────────────────────────────────────────────
 
+// A property against the 2-year bright-line period, counted from title registration. Outside the period is not
+// "safe": the other land rules are in the report's not-modelled list.
+const BRIGHT_LINE: Record<string, { label: string; tone?: string }> = {
+  within: { label: "inside the period", tone: "text-warn" },
+  outside: { label: "outside the period" },
+  not_assessed: { label: "not assessed", tone: "text-warn" },
+  main_home_recorded: { label: "inside the period · main home recorded" },
+};
+
 function NewZealand({ data, ccy }: { data: any; ccy: string }) {
   const m = (n: number) => money(n, ccy);
   const lh = data.loss_harvest;
   const pie = data.pie_optimisation;
   const ks = data.kiwisaver;
   const bl = data.bright_line;
+  const below = lh.unrealised_losses ?? {};
+  const blRows: any[] = bl.properties ?? bl.flags ?? [];
+  const blYears = blRows[0]?.test_years ?? 2;
+  const notModelled: string[] = data.not_modelled ?? [];
 
   return (
     <>
       <Tiles testId="tax-nz-summary">
-        <Tile label="Harvestable losses" value={m(lh.total_harvestable_loss)} caption={`${lh.count} lot(s)`} tone={lh.count ? "text-crit" : "text-ink"} />
-        <Tile label="Est. tax saving" value={m(data.summary.estimated_tax_saving)} caption={`loss harvest · once; PIE ${m(data.summary.annual_pie_saving ?? 0)} / yr`} tone="text-ok" />
-        <Tile label="Bright-line alerts" value={bl.count} caption={bl.count > 0 ? "review before any sale" : "none"} tone={bl.count ? "text-warn" : "text-ink-muted"} />
+        <Tile label="Lots below cost" value={below.count ?? 0} caption={`${m(below.total ?? 0)} · no harvest offered`} />
+        <Tile label="Tax saving" value="not assessed" caption="capital-account loss not deductible" tone="text-ink-muted" />
+        <Tile label="Bright-line alerts" value={bl.count} caption={`inside the ${blYears}-year period${bl.not_assessed ? ` · ${bl.not_assessed} not assessed` : ""}`} tone={bl.count ? "text-warn" : "text-ink-muted"} />
         <Tile label="Total portfolio" value={m(data.total_portfolio_value)} caption={`${ks.count} KiwiSaver flag(s)`} />
       </Tiles>
 
-      <Section title="Loss harvesting" count={lh.count} testId="tax-nz-harvest"
-        chips={lh.count > 0 ? <Chip tone="text-ok">{m(lh.estimated_tax_saving_at_top_pir)} at top PIR</Chip> : undefined}>
-        {lh.count === 0 ? <None>No harvestable losses</None> : <Lots lots={lh.opportunities} ccy={ccy} />}
-      </Section>
+      <Section title="Share losses" count={below.count ?? 0} testId="tax-nz-harvest" note={lh.source}
+        chips={<><Chip>not deductible on capital account</Chip><Chip>no saving shown</Chip><Chip tone="text-warn">revenue account not assessed</Chip></>} />
 
-      <Section title="PIE fund regime" count={pie.count} testId="tax-nz-pie"
-        chips={pie.count > 0 ? <Chip tone="text-ok">{m(pie.total_annual_saving)} / yr</Chip> : undefined}>
-        {pie.count === 0 ? <None>No PIE mismatches</None> : (
+      <Section title="PIE rate gap" count={pie.count} testId="tax-nz-pie"
+        chips={<>
+          {(pie.people ?? []).map((p: any) => (
+            <Chip key={p.person_name} tone={p.pir_on_file ? undefined : "text-warn"}>{p.person_name} · PIR {p.pir_on_file ? pctFig(p.pir_pct) : "not on file"}</Chip>
+          ))}
+          <Chip>saving not assessed</Chip>
+        </>}>
+        {pie.count === 0 ? <None>No marginal rate above the top PIR</None> : (
           <Rows>
             {pie.flags.map((f: any, i: number) => (
-              <Row key={i} hint={f.action} title={f.person_name} sub={`${f.mandate_name} · ${m(f.mandate_value)}`}
-                chips={<Chip>marginal {pctFig(f.marginal_rate_pct)} · PIR {pctFig(f.pir_pct)}</Chip>}
-                figure={m(f.estimated_annual_saving)} figureTone="text-ok" caption="est. / yr" />
+              <Row key={i} title={f.person_name} sub={`${f.mandate_name} · ${m(f.mandate_value)}`}
+                chips={<Chip tone={f.pir_on_file ? undefined : "text-warn"}>marginal {pctFig(f.marginal_rate_pct)} · PIR {f.pir_on_file ? pctFig(f.pir_pct) : "not on file"}</Chip>}
+                figure={`${f.rate_gap_points} pts`} caption="rate gap" />
             ))}
           </Rows>
         )}
@@ -755,7 +778,10 @@ function NewZealand({ data, ccy }: { data: any; ccy: string }) {
                 chips={<>
                   {r.current_rate_pct !== r.recommended_rate_pct
                     ? <Chip tone="text-warn">{r.current_rate_pct}% → {r.recommended_rate_pct}%</Chip>
-                    : <Chip>{r.current_rate_pct}% · optimal</Chip>}
+                    : <Chip>{r.current_rate_pct}% · full government contribution</Chip>}
+                  {r.current_rate_status === "temporary_reduction_only" && <Chip tone="text-warn">3% is a temporary reduction only · none recorded</Chip>}
+                  {r.current_rate_status === "temporary_reduction_recorded" && <Chip>temporary reduction recorded</Chip>}
+                  {r.current_rate_status === "not_a_member_rate" && <Chip tone="text-warn">not a member rate in force</Chip>}
                   <Chip>max govt top-up {m(r.max_govt_topup)} / yr</Chip>
                   {r.employer_match_annual != null
                     ? <Chip>employer {m(r.employer_match_annual)} / yr · {r.employer_rate_pct}% on file</Chip>
@@ -767,28 +793,39 @@ function NewZealand({ data, ccy }: { data: any; ccy: string }) {
         )}
       </Section>
 
-      <Section title="Bright-line property" count={bl.count} testId="tax-nz-bright-line">
-        {bl.count === 0 ? <None>No bright-line alerts</None> : (
+      <Section title="Bright-line property" count={bl.count} testId="tax-nz-bright-line"
+        chips={<>
+          <Chip>{blYears}-year period from title registration</Chip>
+          {bl.not_assessed > 0 && <Chip tone="text-warn">{bl.not_assessed} not assessed</Chip>}
+        </>}>
+        {blRows.length === 0 ? <None>No property on file</None> : (
           <Rows>
-            {bl.flags.map((f: any, i: number) => {
-              const within = f.status === "within_bright_line";
-              return (
-                <Row key={i} hint={f.action} title={f.person_name} sub={f.property_address}
-                  chips={<>
-                    <Chip tone={within ? "text-crit" : "text-warn"}>{within ? "within bright-line" : "approaching"}</Chip>
-                    <Chip>acquired {f.acquired_on}</Chip>
-                    <Chip>{f.days_held}d held</Chip>
-                    <Chip>{f.test_years}-year test</Chip>
-                    {f.months_until_safe > 0 && <Chip tone="text-warn">{Number(f.months_until_safe).toFixed(1)} months to safe</Chip>}
-                  </>}
-                  figure={f.property_value ? m(f.property_value) : undefined} />
-              );
-            })}
+            {blRows.map((f: any, i: number) => (
+              <Row key={i} title={f.person_name} sub={f.property_address}
+                chips={<>
+                  <Chip tone={BRIGHT_LINE[f.status]?.tone}>{BRIGHT_LINE[f.status]?.label ?? words(f.status)}</Chip>
+                  {f.title_registered_on
+                    ? <Chip>title registered {f.title_registered_on}</Chip>
+                    : <Chip tone="text-warn">title registration date not on file</Chip>}
+                  {!f.title_registered_on && f.acquired_on && <Chip>date on file {f.acquired_on}</Chip>}
+                  {f.period_ends_on && <Chip>period ends {f.period_ends_on}</Chip>}
+                  <Chip tone={f.main_home === "not on file" ? "text-warn" : undefined}>main home {f.main_home}</Chip>
+                </>}
+                figure={f.property_value ? m(f.property_value) : undefined} />
+            ))}
           </Rows>
         )}
       </Section>
 
       <Withdrawals data={data.withdrawal_sequencing} ccy={ccy} />
+
+      {notModelled.length > 0 && (
+        <Section title="Not modelled" count={notModelled.length} testId="tax-nz-not-modelled" chips={<Chip tone="text-warn">estimates</Chip>}>
+          <div className="flex flex-wrap gap-1 px-4 py-3">
+            {notModelled.map((n) => <span key={n} className="chip max-w-full truncate text-ink-muted" title={n}>{n}</span>)}
+          </div>
+        </Section>
+      )}
     </>
   );
 }

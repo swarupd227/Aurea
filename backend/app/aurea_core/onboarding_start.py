@@ -42,7 +42,9 @@ ONLY_IN = {**{t: "US" for t in (R.JOINT_TBE, R.COMMUNITY_PROPERTY, R.TRADITIONAL
            R.ENTITY_LLP: "IN"}
 # Account types a market does not use, though others do. An LLC is a US form; India's are the company and the LLP. India
 # holds jointly as "all holders sign" or "anyone or survivor" (india_onboarding.py), not by the US tenancies.
-NOT_IN = {"IN": frozenset({R.ENTITY_LLC, R.JOINT_JTWROS, R.JOINT_TIC})}
+NOT_IN = {"IN": frozenset({R.ENTITY_LLC, R.JOINT_JTWROS, R.JOINT_TIC}),
+          # New Zealand: an LLC is not a New Zealand form; a company there is the company (B-712).
+          "NZ": frozenset({R.ENTITY_LLC})}
 # A name a market uses where the general one would mislead.
 LABELS_IN = {"IN": {R.ENTITY_CORP: "Company", R.ENTITY_PARTNERSHIP: "Partnership"}}
 # The legal entity an entity account becomes at activation (models.enums.EntityType).

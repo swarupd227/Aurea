@@ -9,8 +9,10 @@ leaves the queue after a while and stays in the surveillance cases. Escalation o
 household's open one. India's conduct scenarios are `conduct_scenarios`'.
 
 The report's clock is the market's: in the US a SAR is due 30 days from detection, 60 when no subject is identified,
-and continuing activity is reviewed at 90 days and reported again within 120; in New Zealand a SAR is due 3 working
-days after suspicion is formed; in India an STR 7 working days after, and India's day count and cash line are assumed
+and continuing activity is reviewed at 90 days and reported again within 120; in New Zealand a SAR goes to the
+Commissioner of Police as soon as practicable and no later than 3 working days after suspicion is formed (AML/CFT Act
+2009 s 40(1)), the days, the cash and wire lines of a prescribed transaction and its 20 working days being law figures
+(B-716); in India an STR 7 working days after, and India's day count and cash line are assumed
 figures in law_figures. A market with none of these gets no clock, and
 says so. Whether to report is compliance's decision, and the reference is the filing's own. In India the suspicion and
 report steps carry the firm's recorded Principal Officer, and are refused while none is recorded (B-390). Deciding to exit a
@@ -57,14 +59,29 @@ SCENARIOS = {
     **conduct_scenarios.LABELS,
 }
 # The cash reporting line, in the firm's currency.
-THRESHOLD = {"US": 10000, "NZ": 10000, "IN": int(law_figures.value("in_pml_cash_threshold"))}
+THRESHOLD = {"US": 10000, "NZ": int(law_figures.value("nz_aml_ptr_cash_threshold")), "IN": int(law_figures.value("in_pml_cash_threshold"))}
 LOOKBACK_DAYS = 90
 DECIDED_SHOWN_DAYS = LOOKBACK_DAYS + 30   # how long a decided alert stays listed; an undecided one has no limit
 SAME_DEPOSIT_DAYS = 3                      # a recorded deposit and a book entry this close, same account and amount, are one
 REGIMES = {
     "US": {"report": "SAR", "to": "FinCEN", "from": "detection", "days": 30, "no_subject_days": 60, "review_days": 90, "again_days": 120},
-    "NZ": {"report": "SAR", "to": "the NZ Police FIU", "from": "suspicion", "working_days": 3},
+    # New Zealand (B-716): as soon as practicable and no later than the law figure's working days after the suspicion is
+    # formed, to the Commissioner of Police; the Police Financial Intelligence Unit, through goAML, is the channel.
+    "NZ": {"report": "SAR", "to": "the Commissioner of Police (the Police Financial Intelligence Unit, through goAML)", "from": "suspicion",
+           "working_days": int(law_figures.value("nz_aml_sar_days")), "as_soon_as_practicable": True,
+           "source": law_figures.get("nz_aml_sar_days").source, "aml_supervisor": "Department of Internal Affairs",
+           "aml_supervisor_source": law_figures.get("nz_aml_single_supervisor_start").source},
     "IN": {"report": "STR", "to": "FIU-IND", "from": "suspicion", "working_days": int(law_figures.value("in_pml_str_working_days"))},
+}
+# A prescribed transaction report, where a market has one (B-716): New Zealand's lines and its day count, as law figures.
+# The monitor names them; it files nothing, and no scenario here tells an international wire from a domestic one.
+PRESCRIBED = {
+    "NZ": {"report": "PTR", "to": "the Commissioner of Police", "test": "at or above",
+           "cash_threshold": int(law_figures.value("nz_aml_ptr_cash_threshold")),
+           "wire_threshold": int(law_figures.value("nz_aml_ptr_wire_threshold")),
+           "report_working_days": int(law_figures.value("nz_aml_ptr_days")), "as_soon_as_practicable": True,
+           "source": "; ".join(dict.fromkeys(law_figures.get(k).source for k in
+                                             ("nz_aml_ptr_wire_threshold", "nz_aml_ptr_cash_threshold", "nz_aml_ptr_days")))},
 }
 _TIPPING = re.compile(r"suspicious|\bSARs?\b|\bSTRs?\b|investigat|monitoring|FinCEN|\bFIU\b|money laundering|reported (you|your)", re.I)
 
@@ -207,6 +224,8 @@ def clock(inv: AmlInvestigation, code: str, today: date) -> dict:
         return {**out, "says": "The clock starts when suspicion is formed; that is not recorded."}
     out["due"] = due.isoformat()
     out["days_left"] = (due - today).days
+    if regime.get("working_days"):
+        out["assumes"] = "Working days are weekdays; public holidays are not counted, so a holiday in the period makes the real day later."
     return out
 
 
@@ -364,7 +383,8 @@ async def for_firm(session: AsyncSession, firm_id: uuid.UUID, *, household_id: u
                         "alert_rate_pct": round(100 * len(alerted) / scanned, 1) if scanned else None,
                         "open_investigations": sum(1 for i in investigations if i["status"] == "open"),
                         "reports_due_7_days": sum(1 for i in investigations if i["clock"].get("days_left") is not None and i["clock"]["days_left"] <= 7)},
-            "not_run": not_run, "threshold": threshold, "regime": REGIMES.get(code), "market": code, "as_of": today.isoformat(),
+            "not_run": not_run, "threshold": threshold, "regime": REGIMES.get(code), "prescribed": PRESCRIBED.get(code), "market": code,
+            "as_of": today.isoformat(),
             "household_id": str(household_id) if household_id else None}
 
 

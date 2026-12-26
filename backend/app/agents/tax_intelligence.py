@@ -1,7 +1,8 @@
 """Tax Intelligence Agent — a cross-book tax read, for the household's own market.
 
 Scans all household mandates simultaneously for what that market's report raises: in New Zealand
-loss harvesting, PIE mismatches, KiwiSaver gaps and the bright-line test; in the US short-term gains,
+the gap between a marginal rate and a prescribed investor rate, KiwiSaver contributions and the bright-line
+period (no loss harvest: a capital-account loss is not deductible there); in the US short-term gains,
 NIIT, wash sales, RMDs and Roth conversions; in the UK the CGT and dividend allowances and a tapered
 pension allowance. India has its own path. A market with no report raises nothing.
 """
@@ -24,19 +25,28 @@ REGULATOR = {"NZ": "IRD", "US": "IRS", "UK": "HMRC"}
 
 
 def _nz_findings(result: dict, say) -> list[str]:
+    """What the New Zealand report found, as facts for the memo. No loss harvest and no saving: a loss on shares held on
+    capital account is not deductible, and no rule prices a PIE "saving" (B-703, B-717)."""
     sections = []
-    lh, pie, ks = result["loss_harvest"], result["pie_optimisation"], result["kiwisaver"]
-    if lh["count"] > 0:
-        sections.append(f"Loss-harvest: {lh['count']} lot(s) with total unrealised loss of {say(abs(lh['total_harvestable_loss']))} "
-                        f"(est. {say(lh['estimated_tax_saving_at_top_pir'])} tax saving at top PIR).")
-    if pie["count"] > 0:
-        sections.append(f"PIE optimisation: {pie['count']} mandate(s) could save ~{say(pie['total_annual_saving'])}/yr by switching to PIE fund structure.")
-    for flag in result["bright_line"]["flags"]:
-        sections.append(f"Bright-line: {flag['property_address']} — {flag['action']}")
+    pie, ks, bright = result["pie_optimisation"], result["kiwisaver"], result["bright_line"]
+    for flag in pie["flags"]:
+        rate = f"a recorded prescribed investor rate of {flag['pir_pct']}%" if flag["pir_on_file"] else "no prescribed investor rate on file"
+        sections.append(f"PIE rate gap: {flag['person_name']} holds {say(flag['mandate_value'])} directly in {flag['mandate_name']} on a "
+                        f"{flag['marginal_rate_pct']}% marginal rate, with {rate}; the gap to {flag['gap_measured_against']} is "
+                        f"{flag['rate_gap_points']} points. What a different wrapper would change is not worked out.")
+    for flag in bright["flags"]:
+        sections.append(f"Bright-line: {flag['property_address']} ({flag['person_name']}) had its title registered on "
+                        f"{flag['title_registered_on']}, so the {flag['test_years']}-year period runs to {flag['period_ends_on']}; "
+                        f"a sale agreed before then is inside it. Whether it is the main home is {flag['main_home']}.")
+    if bright["not_assessed"]:
+        sections.append(f"Bright-line: {bright['not_assessed']} property(ies) not assessed, because the title registration date is not on file.")
     for rec in ks["recommendations"]:
+        if rec.get("current_rate_status") == "temporary_reduction_only":
+            sections.append(f"KiwiSaver: {rec['person_name']} is on file at {rec['current_rate_pct']}%, which since 1 April 2026 exists "
+                            f"only as a temporary rate reduction; no reduction is recorded.")
         if rec.get("recommended_rate_pct") != rec.get("current_rate_pct"):
-            sections.append(f"KiwiSaver: {rec['person_name']} at {rec['current_rate_pct']}% — consider increasing to "
-                            f"{rec['recommended_rate_pct']}% to capture full govt top-up of {say(rec['max_govt_topup'])}/yr.")
+            sections.append(f"KiwiSaver: {rec['person_name']} at {rec['current_rate_pct']}% does not reach the full government "
+                            f"contribution of {say(rec['max_govt_topup'])}/yr; {rec['recommended_rate_pct']}% is the lowest member rate that does.")
     return sections
 
 
@@ -131,17 +141,21 @@ class TaxIntelligenceAgent(FollowUpOnApproval, BaseAgent):
                 f"covering the following findings:\n\n" + "\n".join(f"- {s}" for s in sections)
                 + f"\n\nBe concrete with the amounts given, and use no others. Mention {regulator} rules where relevant. "
                 f"These are estimates for a qualified person to check. "
-                f"Close with the one highest-priority action for the next meeting."
+                + ("Name no tax saving and suggest no sale: in New Zealand a loss on shares held on capital account is not "
+                   "deductible, and nothing here works out a saving. " if market == "NZ" else "")
+                + "Close with the one highest-priority action for the next meeting."
             )
             memo = await narrate(ctx, task="advice", system=firm_voice(ctx), prompt=memo_prompt,
                                  fallback="\n".join(sections) + "\nEstimates for a qualified person to check.")
             extra = summary.get("bright_line_flags", 0)
 
+            # New Zealand shows no harvestable loss and no saving (B-703): its summary is the count and the bright-line.
+            figures = "" if market == "NZ" else (f": {say(abs(summary['harvestable_loss']))} harvestable loss, "
+                                                 f"{say(summary['estimated_tax_saving'])} est. saving")
             drafts.append(RecommendationDraft(
                 title=f"Tax intelligence — {hh_name}",
                 summary=(
-                    f"{summary['total_flags']} tax flag(s): {say(abs(summary['harvestable_loss']))} harvestable loss, "
-                    f"{say(summary['estimated_tax_saving'])} est. saving."
+                    f"{summary['total_flags']} tax flag(s){figures}."
                     + (f" {extra} bright-line alert(s)." if extra else "")
                 ),
                 rationale=memo,

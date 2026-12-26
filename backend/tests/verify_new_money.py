@@ -472,8 +472,9 @@ async def main() -> int:
             print("\n=== Outside India ===")
             hn, mn, an, _ = await book("Ngata", f=nz, pair=(nzq, nzb))
             rec = await run(mn, nz)
-            check("a New Zealand run is as before, to its own gain budget", (orders_of(rec), "new_money" in rec.payload),
-                  ([("sell", "NZEQ", 750.0), ("buy", "NZB", 1750.0)], False))
+            # A New Zealand taxpayer carries no gain budget since B-704, so the sale is no longer cut to 750 units by one.
+            check("a New Zealand run reads no new money, and is held to no gain budget", (orders_of(rec), "new_money" in rec.payload),
+                  ([("sell", "NZEQ", 999.9999), ("buy", "NZB", 1999.9998)], False))
 
             print("\n=== The tools ===")
             h11, m11, a11, _ = await book("Gupta", sips=both)

@@ -14,7 +14,7 @@ from datetime import timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.compliance.ontology import framework_for
+from app.compliance.ontology import current_id, current_ids, framework_for
 from app.core import foundation
 from app.core.db import utcnow
 from app.models.compliance import ComplianceCheck
@@ -80,7 +80,8 @@ class RulebookError(Exception):
 
 def _config(firm: Firm) -> tuple[set[str], dict[str, str]]:
     c = (firm.settings or {}).get("compliance") or {}
-    return set(c.get("disabled") or []), dict(c.get("severity") or {})
+    # Read under the ids the pack carries now: a rule switched off under an id it used to have stays off (ontology.RENAMED).
+    return current_ids(set(c.get("disabled") or [])), current_ids(dict(c.get("severity") or {}))
 
 
 def owner_word(role: UserRole) -> str:
@@ -95,7 +96,8 @@ async def _fired(session: AsyncSession, firm: Firm) -> dict[str, int]:
             ComplianceCheck.firm_id == firm.id, ComplianceCheck.created_at >= since))).scalars().all():
         for r in results or []:
             if r.get("status") == "fail":
-                out[r.get("rule_id")] = out.get(r.get("rule_id"), 0) + 1
+                rid = current_id(r.get("rule_id"))      # an assessment stored before a rule was renumbered
+                out[rid] = out.get(rid, 0) + 1
     return out
 
 
@@ -119,7 +121,7 @@ async def for_firm(session: AsyncSession, firm: Firm) -> dict:
 async def prepare_rule(session: AsyncSession, firm: Firm, *, rule_id: str | None, enabled=None, severity: str | None = None,
                        reason: str | None) -> dict:
     fw = framework_for(firm)
-    wanted = (rule_id or "").strip()
+    wanted = current_id((rule_id or "").strip())
     named = [r for r in fw.rules if r.id == wanted] or [r for r in fw.rules if r.code == wanted]
     if not named:
         raise RulebookError(f"No rule {rule_id!r} in {fw.name}; read_compliance_rules lists them.")
@@ -149,7 +151,7 @@ async def set_rule(session: AsyncSession, firm: Firm, *, actor: User, **terms) -
     rule = p["rule"]
     s = dict(firm.settings or {})
     c = dict(s.get("compliance") or {})
-    disabled, sev = set(c.get("disabled") or []), dict(c.get("severity") or {})
+    disabled, sev = _config(firm)      # rewritten under the current ids, so an old id is not left beside the new
     (disabled.discard if p["after"]["enabled"] else disabled.add)(rule.id)
     if p["after"]["severity"] == rule.severity:
         sev.pop(rule.id, None)

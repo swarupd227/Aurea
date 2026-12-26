@@ -199,6 +199,7 @@ function CompliancePanel({ recId }: { recId: string }) {
             <span className="font-mono text-ink-soft shrink-0">{r.code}</span>
             <span className="text-ink-soft flex-1 min-w-0">
               {r.title}{r.status === "fail" && <span className="text-warn"> · {r.finding}</span>}
+              {r.status === "not_checked" && <span className="text-ink-muted" title={r.finding}> · not checked</span>}
             </span>
           </div>
         ))}

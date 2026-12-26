@@ -222,6 +222,8 @@ async def bootstrap() -> None:
         await conn.execute(text("ALTER TABLE mandate ADD COLUMN IF NOT EXISTS exit_hold VARCHAR(16)"))
         await conn.execute(text("ALTER TABLE person ADD COLUMN IF NOT EXISTS deceased_on DATE"))
         await conn.execute(text("ALTER TABLE household ADD COLUMN IF NOT EXISTS left_on DATE"))
+        # B-713: a household's own currency, recorded by a person; none means the firm's.
+        await conn.execute(text("ALTER TABLE household ADD COLUMN IF NOT EXISTS currency VARCHAR(3)"))
         # B-182: every planning fact carries a date, a policy's too.
         await conn.execute(text("ALTER TABLE protection_policy ADD COLUMN IF NOT EXISTS as_of DATE"))
         await conn.execute(text("ALTER TABLE product_decision ADD COLUMN IF NOT EXISTS diversified BOOLEAN NOT NULL DEFAULT FALSE"))

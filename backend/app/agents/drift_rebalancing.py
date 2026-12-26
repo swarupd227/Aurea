@@ -23,7 +23,7 @@ from sqlalchemy import select
 
 from app.agents._common import firm_voice, narrate
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
-from app.aurea_core import cash_movement, consent, firm_time, frictions, fund_switches, gain_budget, harvest_guard, india_onboarding, ips, ips_sleeves, knowledge, licences, markets, model_governance, new_money, scheme_lines, shelf, stp_holds, tax_india, values_overlay, wash_sale
+from app.aurea_core import cash_movement, consent, firm_time, frictions, fund_switches, gain_budget, harvest_guard, india_onboarding, ips, ips_sleeves, knowledge, licences, markets, model_governance, new_money, nz_tax_inputs, scheme_lines, shelf, stp_holds, tax_india, values_overlay, wash_sale
 from app.aurea_core.risk_profile import CAPACITY_EQUITY_MAX as _CAPACITY_EQUITY_MAX, model_fit, on_file
 from app.aurea_core.rebalancing import Lot, Position, WashSaleGuard, indian_unit_dp, optimise
 from app.aurea_core.valuation import latest_prices
@@ -243,7 +243,14 @@ class DriftRebalancingAgent(BaseAgent):
         # A household taxed in India is held to what its taxpayer has left of the year's budget (B-433), across all their
         # mandates; an adviser's revision may hold this run tighter, never looser. Elsewhere the mandate's own figure.
         taxpayer = await gain_budget.for_mandate(s, ctx.firm, mandate, today=today) if india else None
-        if taxpayer and taxpayer["budget"]:
+        # A household taxed in New Zealand carries no gain budget at all: a gain on shares held on capital account is not
+        # taxed, so a budget would hold back sales for a tax that is not charged (B-704). Whatever the mandate, a
+        # revision or the firm's default says, none is carried, and the proposal says why.
+        taxed_in = markets.code(((household.values if household else None) or {}).get("jurisdiction") or ctx.firm.jurisdiction)
+        budget_off = None if nz_tax_inputs.gain_budget_applies(taxed_in) else nz_tax_inputs.GAIN_BUDGET_OFF
+        if budget_off:
+            cgt_budget = None
+        elif taxpayer and taxpayer["budget"]:
             cgt_budget = taxpayer["room"] if ov.get("cgt_budget") is None else min(float(ov["cgt_budget"]), taxpayer["room"])
         else:
             cgt_budget = ov["cgt_budget"] if ov.get("cgt_budget") is not None else (mandate.constraints or {}).get("cgt_budget")
@@ -293,6 +300,7 @@ class DriftRebalancingAgent(BaseAgent):
             "overlay_notes": await values_overlay.held_notes(s, ctx.firm.id, policy, [p["symbol"] for p in positions]),
             "campaign": campaign,
             "cgt_budget": cgt_budget,
+            "gain_budget_off": budget_off,
             "gain_budget": gain_budget.slim(taxpayer) if taxpayer else None,
             "positions": positions,
             "model_picks": [
@@ -523,6 +531,7 @@ class DriftRebalancingAgent(BaseAgent):
             "estimated_realised_gain": result.estimated_realised_gain,
             "harvested_losses": result.harvested_losses,
             "cgt_budget": sensed.get("cgt_budget"),
+            **({"gain_budget_off": sensed["gain_budget_off"]} if sensed.get("gain_budget_off") else {}),
             "wash_sale": {"applies": bool(washed.get("applies")), "jurisdiction": washed.get("jurisdiction"),
                           "held": [] if india else result.wash_sale_held},
             "currency": ctx.firm.base_currency,
