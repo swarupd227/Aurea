@@ -3745,6 +3745,7 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
         moves = decision_rights.moves_the_book(p["agent_key"]) or decision_rights.moves_client_cash(p["agent_key"])
         return [("Agent", p["agent"]), ("Mandates", p["mandate_type"] or "All mandate types"), ("Now", was), ("Becomes", to),
                 ("Guardrails", rails if p["tier"] != "default" else None),
+                ("The policy removed", "Kept on record, marked with this reason" if p["tier"] == "default" else None),
                 ("Runs a person starts", "Still stop at a proposal: this agent moves a client's book or cash" if moves and p["tier"] == "tier_3" else None),
                 ("Reason", p["reason"])]
 

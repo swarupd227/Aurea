@@ -411,6 +411,15 @@ async def bootstrap() -> None:
             for column in ("withdrawn_at TIMESTAMPTZ", "withdrawn_by VARCHAR(200)", "withdrawal_reason TEXT"):
                 await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column}"))
 
+    # B-623: an autonomy policy taken off is kept, marked. One scope has one policy among those still standing, so the
+    # constraint over every row gives way to an index over the rows not withdrawn.
+    async with engine.begin() as conn:
+        for column in ("withdrawn_at TIMESTAMPTZ", "withdrawn_by VARCHAR(200)", "withdrawal_reason TEXT"):
+            await conn.execute(text(f"ALTER TABLE autonomy_policy ADD COLUMN IF NOT EXISTS {column}"))
+        await conn.execute(text("ALTER TABLE autonomy_policy DROP CONSTRAINT IF EXISTS uq_policy_scope"))
+        await conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_policy_scope_live ON autonomy_policy "
+                                "(firm_id, agent_key, mandate_type) WHERE withdrawn_at IS NULL"))
+
     # B-602: one record per model call, and its stamp on the reply and the proposal. Empty on every row before: not recorded.
     async with engine.begin() as conn:
         for column in ("surface VARCHAR(24)", "prompt_fp VARCHAR(64)", "tools_fp VARCHAR(64)", "request_fp VARCHAR(64)",

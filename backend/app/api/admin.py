@@ -16,7 +16,8 @@ from sqlalchemy import delete as sql_delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import current_firm
-from app.aurea_core import licences, platform_admin
+from app.api.withdrawals import WithdrawalIn
+from app.aurea_core import autonomy, licences, platform_admin, withdrawal
 from app.aurea_core.platform_admin import AdminError
 from app.core.config import settings
 from app.core.db import get_db, utcnow
@@ -557,38 +558,33 @@ async def upsert_policy(
     body: PolicyUpsert, user: User = AdminOnly,
     firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db),
 ):
-    if refused := licences.refusal(firm, body.tier):
-        raise HTTPException(status_code=422, detail=refused)
-    existing = (
-        await db.execute(
-            select(AutonomyPolicy).where(
-                AutonomyPolicy.firm_id == firm.id, AutonomyPolicy.agent_key == body.agent_key,
-                AutonomyPolicy.mandate_type == body.mandate_type,
-            )
-        )
-    ).scalar_one_or_none()
-    if existing:
-        existing.tier = body.tier
-        existing.guardrails = body.guardrails
-        existing.rationale = body.rationale
-    else:
-        db.add(AutonomyPolicy(
-            firm_id=firm.id, agent_key=body.agent_key, mandate_type=body.mandate_type,
-            tier=body.tier, guardrails=body.guardrails, rationale=body.rationale,
-        ))
-    await db.flush()
+    """The same change as the conversation's set_autonomy_policy, through the same path: the rationale is its reason,
+    on the audit log, and a guardrail nothing enforces is refused (B-623)."""
+    try:
+        await autonomy.set_policy(db, firm, actor=user, agent_key=getattr(body.agent_key, "value", body.agent_key),
+                                  mandate_type=getattr(body.mandate_type, "value", body.mandate_type),
+                                  tier=getattr(body.tier, "value", body.tier), guardrails=body.guardrails, reason=body.rationale)
+    except autonomy.AutonomyError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     return {"ok": True}
 
 
 @router.delete("/policies/{policy_id}")
 async def delete_policy(
-    policy_id: uuid.UUID, user: User = AdminOnly,
+    policy_id: uuid.UUID, body: WithdrawalIn | None = None, user: User = AdminOnly,
     firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db),
 ):
+    """Take a policy off with a reason (B-623): the row is kept, marked, and the removal is on the ledger and the audit
+    log, as the conversation's set_autonomy_policy with "default" does it."""
     p = await db.get(AutonomyPolicy, policy_id)
     if not p or p.firm_id != firm.id:
         raise HTTPException(status_code=404, detail="Policy not found")
-    await db.delete(p)
+    try:
+        await autonomy.remove(db, firm, p, actor=user, reason=body.reason if body else None)
+    except withdrawal.AlreadyWithdrawn as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except withdrawal.WithdrawalError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     return {"ok": True}
 
 

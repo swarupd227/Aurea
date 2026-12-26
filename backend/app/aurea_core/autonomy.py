@@ -4,7 +4,8 @@
 and a licence caps whatever wins. A Tier 3 agent acts on its own only inside its guardrails (`policy.GUARDRAILS`); a
 run a person starts of an agent that moves a book or cash stops at a proposal whatever the tier. Client consent is the
 licence's, not a guardrail. A change is a person's, with a reason, on the audit log; "default" removes a policy so the
-agent falls back to its configured tier. Nothing here runs an agent.
+agent falls back to its configured tier. A removed policy is kept, marked with who and why, and no read sees it (B-623).
+Nothing here runs an agent.
 """
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.catalogue import CATALOGUE
-from app.aurea_core import licences
+from app.aurea_core import licences, withdrawal
 from app.models.enums import AgentKey, AutonomyTier, MandateType
 from app.models.identity import AuditEvent, User
 from app.models.tenant import AgentConfig, AutonomyPolicy, Firm
@@ -110,19 +111,35 @@ async def prepare_set(session: AsyncSession, firm: Firm, *, agent_key: str | Non
             "existing": existing, "fallback": str(cfg.default_tier) if cfg else AutonomyTier.TIER_1.value}
 
 
+async def remove(session: AsyncSession, firm: Firm, policy: AutonomyPolicy, *, actor: User, reason: str | None) -> None:
+    """Take a policy off, so its agent falls back to the agent's default policy or its configured tier. The row stays, marked
+    with who, when and why, and the decision ledger says a record was withdrawn (`withdrawal.withdraw`, which refuses a blank
+    reason and a second removal); what it was and the reason go on the audit log. The caller has checked whose it is."""
+    why = withdrawal.clean_reason(reason)
+    subject = f"{_name(str(policy.agent_key))} · {policy.mandate_type or 'all mandates'}"
+    before = {"tier": str(policy.tier), "guardrails": policy.guardrails}
+    await withdrawal.withdraw(session, policy, firm_id=firm.id, by=actor.email, reason=why)
+    session.add(AuditEvent(firm_id=firm.id, actor_id=actor.id, actor_email=actor.email, event_type="autonomy.policy_set",
+                           subject=subject, detail={"before": before, "after": None, "reason": why}))
+    await session.flush()
+
+
 async def set_policy(session: AsyncSession, firm: Firm, *, actor: User, **terms) -> dict:
     p = await prepare_set(session, firm, **terms)
-    before = {"tier": str(p["existing"].tier), "guardrails": p["existing"].guardrails} if p["existing"] else None
     if p["tier"] == "default":
-        await session.delete(p["existing"])
-    elif p["existing"]:
+        try:
+            await remove(session, firm, p["existing"], actor=actor, reason=p["reason"])
+        except withdrawal.WithdrawalError as exc:
+            raise AutonomyError(str(exc))
+        return await for_firm(session, firm)
+    before = {"tier": str(p["existing"].tier), "guardrails": p["existing"].guardrails} if p["existing"] else None
+    if p["existing"]:
         p["existing"].tier, p["existing"].guardrails, p["existing"].rationale = p["tier"], p["guardrails"], p["reason"]
     else:
         session.add(AutonomyPolicy(firm_id=firm.id, agent_key=p["agent_key"].value, mandate_type=p["mandate_type"],
                                    tier=p["tier"], guardrails=p["guardrails"], rationale=p["reason"]))
     session.add(AuditEvent(firm_id=firm.id, actor_id=actor.id, actor_email=actor.email, event_type="autonomy.policy_set",
                            subject=f"{p['agent']} · {p['mandate_type'] or 'all mandates'}",
-                           detail={"before": before, "after": None if p["tier"] == "default" else {"tier": p["tier"], "guardrails": p["guardrails"]},
-                                   "reason": p["reason"]}))
+                           detail={"before": before, "after": {"tier": p["tier"], "guardrails": p["guardrails"]}, "reason": p["reason"]}))
     await session.flush()
     return await for_firm(session, firm)
