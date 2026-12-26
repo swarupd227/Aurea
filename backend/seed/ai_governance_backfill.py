@@ -513,6 +513,9 @@ _TOOLS = [
      "Reads the requests people made about their own data, with each one's steps, state and age. Staff only; it changes nothing."),
     ("record_data_request", "Record Data Request (tool)", "tool", "Head of Compliance", "medium",
      "Records a request or a step on one from its evidence. Confirm-gated; compliance alone assigns, decides and marks one done."),
+    # Exports of the firm's own records (B-615).
+    ("read_data_exports", "Read Data Exports (tool)", "tool", "Head of Compliance", "low",
+     "Lists the three export files with row counts and the exports on the audit log. Compliance and the administrator; it exports nothing."),
     # The security and access log (B-604).
     ("read_access_log", "Read Security and Access Log (tool)", "tool", "Head of Compliance", "low",
      "Reads failed sign-ins, who opened which household and refusals. Compliance and the administrator only; it changes nothing."),

@@ -172,6 +172,7 @@ FOLLOWS: dict[str, Callable[[dict, dict], list[Candidate]]] = {
     "record_data_notice": lambda i, r: [("read_consents", "Which households have a privacy notice on file?")],
     "read_data_requests": lambda i, r: [("read_consents", "Which households have a privacy notice on file?")],
     "record_data_request": lambda i, r: [("read_data_requests", "Show the data request register.")],
+    "read_data_exports": lambda i, r: [("read_data_requests", "Which data requests are open?")],
     "read_access_log": lambda i, r: [("read_compliance_rules", "Show the agent controls, with the sign-in lockout line."),
                                      ("read_ai_register", "Show the AI register.")],
     "read_ledger_seal": lambda i, r: [("read_audit_binder", "Show the audit binder for this year.")],

@@ -182,6 +182,9 @@ from app.api import access_log as access_log_api  # noqa: E402
 from app.api import data_requests as data_requests_api  # noqa: E402
 
 api_router.include_router(data_requests_api.router)
+from app.api import data_exports as data_exports_api  # noqa: E402
+
+api_router.include_router(data_exports_api.router)
 
 api_router.include_router(access_log_api.router)
 # PMS and AIF manager diligence, and AIF commitments against the illiquidity budget (B-447).

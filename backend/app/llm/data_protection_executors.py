@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-DATA_PROTECTION_TOOLS = ("record_data_notice", "read_data_requests", "record_data_request")
+DATA_PROTECTION_TOOLS = ("record_data_notice", "read_data_requests", "record_data_request", "read_data_exports")
 _REQUEST = ("kind", "made_by", "capacity", "channel", "evidence", "summary", "nominee_name", "due_basis")
 _STEP = ("reference", "step", "outcome", "note", "evidence", "owner_email")
 
@@ -112,6 +112,17 @@ class DataProtectionExecutors:
                 ("How", r["channel"].replace("_", " ")), ("Asked", r["summary"]), ("Evidence", r["evidence"]),
                 ("Due", f"{firm_time.spoken(r['due_on'])} · {r['due_basis']}" if r["due_on"] else "No day recorded; the response time is not assessed"),
                 ("Changes", "Adds the request and a task for compliance; it is not edited after, and deletes nothing")]
+
+    # -- Exports of the firm's own records (B-615). Reads only: the file leaves through its route. --
+    async def read_data_exports(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import data_export
+
+        try:
+            result = await data_export.summary(self.session, await self._firm(), role=self.role)
+        except data_export.ExportError as exc:
+            raise _error(exc)
+        result["message"] = data_export.said(result)
+        return result
 
     async def _data_protection_preview(self, tool_key: str, inputs: dict[str, Any]) -> list[tuple[str, Any]]:
         from app.aurea_core import data_protection, firm_time

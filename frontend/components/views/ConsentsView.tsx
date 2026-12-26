@@ -2,6 +2,7 @@
 
 import { Card, Empty, ErrorState, SkeletonList } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
+import { getUser } from "@/lib/api";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 import { ConsentRequestsCard } from "@/app/workspace/components/artifacts/ConsentRequestsCard";
 import { DataNotices, DataProtectionCounts, DataPurposes } from "@/app/workspace/components/artifacts/DataProtectionCard";
@@ -54,6 +55,8 @@ export function ConsentsView({ household = null, tab = null }: { household?: str
 function DataRequests({ household }: { household: string | null }) {
   const { data, loading, error, refetch } = useApi<any>(household ? `/api/data-requests?household=${household}` : "/api/data-requests", [household]);
   const box = "overflow-hidden rounded-lg border border-border bg-surface";
+  // An export answers an access request (B-615); compliance and the administrator make one.
+  const exports = typeof window !== "undefined" && ["compliance", "admin"].includes(getUser()?.role ?? "");
   return (
     <div className="view-container" data-testid="consents-data-requests">
       <ViewHeader title="Consents" actions={household ? <AllClients href="/studio/consents?tab=data_requests" /> : undefined} />
@@ -64,7 +67,10 @@ function DataRequests({ household }: { household: string | null }) {
         : (
           <div className="flex flex-col gap-3">
             <div className={`${box} flex flex-wrap items-center gap-1.5 px-3 py-2`}><DataRequestCounts result={data} /></div>
-            <div className={box}><DataRequestRows requests={data.requests} onClient={!!household} /></div>
+            <div className={box}><DataRequestRows requests={data.requests} onClient={!!household} action={exports ? (r: any) => (
+              r.kind === "access" && r.household_id && r.open
+                ? <ViewLink href={`/studio/data-exports?household=${r.household_id}&request=${r.reference}`} className="chip text-ink hover:bg-border-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-testid="data-request-export">Export</ViewLink>
+                : null) : undefined} /></div>
           </div>
         )}
     </div>

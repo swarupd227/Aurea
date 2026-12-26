@@ -135,6 +135,7 @@ export const VIEWS: View[] = [
   { href: "/studio/workforce", label: "Workforce", icon: Workflow, roles: [A, PT, C, B], intent: "govern", keywords: ["agents", "autonomy", "tier", "kill switch"] },
   { href: "/studio/skills", label: "Skills", icon: Wand2, roles: [A, P, PT], intent: "govern", keywords: ["playbooks"] },
   { href: "/studio/access-log", label: "Security & access log", icon: ShieldCheck, roles: [C], intent: "govern", keywords: ["failed sign-in", "lockout", "who opened", "access log", "refusals", "entitlement", "security events"] },
+  { href: "/studio/data-exports", label: "Data exports", icon: ShieldCheck, roles: [C], intent: "govern", keywords: ["export", "csv", "client master", "transactions", "sip registry", "portability", "egress", "data access request"] },
   { href: "/studio/ai-register", label: "AI register", icon: ShieldCheck, roles: [C], intent: "govern", keywords: ["ai inventory", "model evaluation", "risk tier", "prompt change", "change control", "fingerprint"] },
 
   // Configure
@@ -191,7 +192,7 @@ export const SECTIONS: Section[] = [
   { key: "insights", label: "Insights", icon: BarChart3, intent: "operate", members: [
     "/studio/analytics", "/studio/composites", "/studio/capacity", "/studio/construction", "/studio/models"] },
   { key: "compliance", label: "Compliance", icon: ShieldCheck, intent: "govern", members: [
-    "/provenance", "/studio/monitoring", "/studio/surveillance", "/studio/repapering", "/admin/regulatory", "/studio/anchor-map", "/studio/incidents", "/studio/audits", "/studio/audit-binder", "/studio/regulatory-changes", "/studio/associations", "/studio/pmla-supervision", "/studio/compliance-scoreboard", "/studio/access-log"] },
+    "/provenance", "/studio/monitoring", "/studio/surveillance", "/studio/repapering", "/admin/regulatory", "/studio/anchor-map", "/studio/incidents", "/studio/audits", "/studio/audit-binder", "/studio/regulatory-changes", "/studio/associations", "/studio/pmla-supervision", "/studio/compliance-scoreboard", "/studio/access-log", "/studio/data-exports"] },
   { key: "agents", label: "Agents", icon: Workflow, intent: "govern", members: [
     "/studio/workforce", "/studio/agent-history", "/studio/skills", "/studio/ai-register"] },
   { key: "settings", label: "Settings", icon: Settings, intent: "configure", members: [

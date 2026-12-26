@@ -88,6 +88,7 @@ import { WorkforceView } from "@/components/views/WorkforceView";
 import { SkillsView } from "@/components/views/SkillsView";
 import { AiRegisterView } from "@/components/views/AiRegisterView";
 import { AccessLogView } from "@/components/views/AccessLogView";
+import { DataExportsView } from "@/components/views/DataExportsView";
 import { RulebookView } from "@/components/views/RulebookView";
 import { BookIntegrationView } from "@/components/views/BookIntegrationView";
 import { BookBatchView } from "@/components/views/BookBatchView";
@@ -260,6 +261,9 @@ function ViewBody({ pane }: { pane: PaneMatch }) {
       return <AiRegisterView />;
     case "access_log":
       return <AccessLogView />;
+    case "data_exports":
+      // Not one of the views of every client (ONE_CLIENT_VIEWS): a household here only narrows a file to it.
+      return <DataExportsView household={pane.query["household"] ?? null} request={pane.query["request"] ?? null} />;
     case "rulebook":
       return <RulebookView />;
     case "book_integration":

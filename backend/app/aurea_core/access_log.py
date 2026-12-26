@@ -85,6 +85,7 @@ NOT_LOGGED = [
     {"what": "A household read through an account, case, meeting, task, report or a list of households", "instead": "Not recorded: only a route or tool that takes the household's id is"},
     {"what": "A second open of the same household by the same person inside 10 minutes", "instead": "One row"},
     {"what": "A client reading their own household", "instead": "Not recorded"},
+    {"what": "An export of the whole firm's client master, transactions or SIP registry", "instead": "One audit entry with who and how many rows; not a row per household. An export of one household is recorded as a read of it"},
     {"what": "Scheduled agents and the worker", "instead": "Not recorded: no person is reading"},
     {"what": "The outside-agent endpoint (/api/mcp)", "instead": "Its tool calls are recorded as the person's tool reads, and each call is on the audit log"},
     {"what": "A refusal that answers without a 403", "instead": "Not recorded, apart from a household of another firm"},

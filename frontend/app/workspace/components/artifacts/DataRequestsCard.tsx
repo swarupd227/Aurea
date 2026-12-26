@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 /** The data request register (B-610): requests people made about their own data, as staff recorded each from its
  * evidence, with its steps, where it stands, its age and who owns it. Figures, tables and chips only. */
 
@@ -27,7 +29,8 @@ export function DataRequestCounts({ result }: { result: any }) {
   );
 }
 
-export function DataRequestRows({ requests, onClient = false }: { requests: any[]; onClient?: boolean }) {
+/** `action` is the page's link from an access request to its export (B-615), for the roles that export. */
+export function DataRequestRows({ requests, onClient = false, action }: { requests: any[]; onClient?: boolean; action?: (r: any) => ReactNode }) {
   if (requests.length === 0) return <div className="px-3 py-2"><span className="chip text-ink-muted">None on the register</span></div>;
   return (
     <div className="overflow-x-auto">
@@ -59,6 +62,7 @@ export function DataRequestRows({ requests, onClient = false }: { requests: any[
                   : r.open && <span className="chip text-ink-muted">no due day recorded</span>}
                 {r.restriction && <span className="chip text-warn">restricted · persona profiling stopped</span>}
                 {r.exports != null && <span className="chip tabular-nums text-ink-muted">{r.exports} exports made</span>}
+                {action?.(r)}
               </div></td>
               <td className={`${td} whitespace-nowrap`}><span className={`chip ${r.owner_named ? "text-ink-soft" : "text-ink-muted"}`}>{r.owner}</span></td>
               <td className={td}><div className="flex flex-wrap gap-1">

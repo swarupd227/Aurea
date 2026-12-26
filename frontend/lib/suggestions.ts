@@ -338,6 +338,8 @@ export function pageSuggestions(pathname: string, role: string, ctx: SuggestionC
       return [ANALYTICS, { label: "Composites", prompt: "How are the composites performing?" }, { label: "Firm definition", prompt: "Does the firm definition check come back clean?" }];
     case "/studio/composites":
       return [{ label: "Composites", prompt: "How are the composites performing?" }, { label: "Firm definition", prompt: "Does the firm definition check come back clean?" }];
+    case "/studio/data-exports":
+      return [{ label: "Data exports", prompt: "What can we export, and what has been exported?" }, { label: "Data requests", prompt: "Which data requests are open?" }];
     case "/studio/access-log":
       return [{ label: "Access log", prompt: "Show me the security and access log." }, { label: "Lockout line", prompt: "What is the sign-in lockout line?" }];
     case "/studio/anchor-map":

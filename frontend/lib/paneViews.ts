@@ -16,7 +16,7 @@ export type PaneViewKey =
   | "analytics" | "capacity" | "agent_history" | "provenance" | "composites" | "prices" | "beneficiary_audit" | "licences"
   | "models" | "errors" | "incidents" | "audits" | "audit_binder" | "pmla_supervision" | "regulatory_changes" | "associations" | "surveillance" | "communications" | "operations" | "compliance_scoreboard" | "quarter_close"
   | "corporate_actions" | "pipeline" | "tax" | "estate" | "family" | "behavioural" | "regulatory_countdown" | "workforce"
-  | "skills" | "ai_register" | "access_log" | "book_integration" | "book_batch" | "rulebook"
+  | "skills" | "ai_register" | "access_log" | "data_exports" | "book_integration" | "book_batch" | "rulebook"
   | "canvas" | "canvas_retirement" | "canvas_goals" | "canvas_next_gen" | "canvas_questionnaire"
   | "admin" | "connectors";
 
@@ -108,6 +108,7 @@ export const PANE_VIEWS: PaneViewDef[] = [
   { key: "skills", pattern: /^\/studio\/skills\/?$/, base: "/studio/skills", label: "Skills" },
   { key: "ai_register", pattern: /^\/studio\/ai-register\/?$/, base: "/studio/ai-register", label: "AI register" },
   { key: "access_log", pattern: /^\/studio\/access-log\/?$/, base: "/studio/access-log", label: "Security and access log" },
+  { key: "data_exports", pattern: /^\/studio\/data-exports\/?$/, base: "/studio/data-exports", label: "Data exports" },
   { key: "rulebook", pattern: /^\/admin\/regulatory\/?$/, base: "/admin/regulatory", label: "Rulebook" },
   // The platform's settings: the Admin page, one tab at a time through `?tab=`, and the connectors catalogue (B-96).
   { key: "admin", pattern: /^\/admin\/?$/, base: "/admin", label: "Firm & agents" },
@@ -776,6 +777,9 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "read_data_requests":
     case "record_data_request":
       return typeof r.household_id === "string" ? `/studio/consents?tab=data_requests&household=${r.household_id}` : "/studio/consents?tab=data_requests";
+    // The export files and the exports made (B-615).
+    case "read_data_exports":
+      return "/studio/data-exports";
     // The security and access log (B-604).
     case "read_access_log":
       return "/studio/access-log";

@@ -284,7 +284,8 @@ ANCHORS: tuple[Anchor, ...] = (
         Unread("CERT-In log retention",
                "No period is held: nothing is removed from the audit log, the decision ledger, the model-call records or the access log, and how long each is kept is not assessed"),
         Unread("SEBI framework for adoption of cloud services",
-               "No rule is held; where the product is hosted, who holds its keys and its sub-processors are not assessed in the product"),
+               "No rule is held; where the product is hosted, who holds its keys and its sub-processors are not assessed in the product. "
+               "The client master, the transactions and the SIP registry export as CSV with a PAN masked; no exit plan is held"),
         Unread("System audit requirements by registration class",
                "No rule is held; an audit is an engagement a person records with its findings, and none is scheduled from a rule"),
         Unread("Access control and sign-in records, as the frameworks require them",
@@ -303,7 +304,8 @@ ANCHORS: tuple[Anchor, ...] = (
                "and the lawful basis for each purpose is not assessed"),
         Unread("Data-principal rights: access, correction, erasure and grievance",
                "Not read. A request is recorded on a register from its evidence and decided by compliance; the response time is not assessed, "
-               "an accepted erasure restricts and deletes nothing, and whether that meets the Act is for counsel"),
+               "an accepted erasure restricts and deletes nothing, and whether that meets the Act is for counsel. An access request is "
+               "answered from an export of the household's records, each export on the audit log"),
         Unread("Personal data breach notice to the Data Protection Board and the people affected",
                "No clock is worked; a report to either is recorded as made, in the incident register"),
         Unread("Aadhaar Act and UIDAI regulations for the identity tier",
