@@ -55,7 +55,8 @@ export function FirmTab() {
   const legalName = f.legal_name ?? data.legal_name ?? "";
 
   function changeJurisdiction(jur: string) {
-    const defaults = JURISDICTION_DEFAULTS[jur] || JURISDICTION_DEFAULTS.NZ;
+    // A jurisdiction with no entry is not New Zealand: it takes no regulator and no regime.
+    const defaults = JURISDICTION_DEFAULTS[jur] || JURISDICTION_DEFAULTS.MULTI;
     setForm({ ...f, jurisdiction: jur, regulator: defaults.regulator, base_currency: defaults.base_currency });
   }
 
@@ -84,7 +85,7 @@ export function FirmTab() {
     refetch();
   }
 
-  const jurInfo = JURISDICTION_DEFAULTS[f.jurisdiction] || JURISDICTION_DEFAULTS.NZ;
+  const jurInfo = JURISDICTION_DEFAULTS[f.jurisdiction] || JURISDICTION_DEFAULTS.MULTI;
 
   return (
     <div className="grid max-w-4xl gap-5 cq-md:grid-cols-2" data-testid="admin-firm">

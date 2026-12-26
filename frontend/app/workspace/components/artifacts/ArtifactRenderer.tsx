@@ -12,6 +12,8 @@ import { AssumptionSetCard } from "./AssumptionSetCard";
 import { ValuationSensitivityCard } from "./CmaWorkings";
 import { ScenarioCard, ScenariosCard } from "./ScenarioCard";
 import { TaxReturnsCard } from "./TaxReturnsCard";
+import { NzTaxInputsCard } from "./NzTaxInputsCard";
+import { HouseholdCurrencyCard } from "./HouseholdCurrencyCard";
 import { SocialSecurityCard } from "./SocialSecurityCard";
 import { RothWindowCard } from "./RothWindowCard";
 import { HealthcareCard } from "./HealthcareCard";
@@ -315,6 +317,12 @@ export function artifactCard(artifact: Artifact) {
       case "record_tax_return":
         if (typeof artifact.result?.tax_year !== "number") return null;
         return <TaxReturnsCard result={artifact.result as any} />;
+      case "record_household_currency":
+        if (typeof artifact.result?.currency !== "string") return null;
+        return <HouseholdCurrencyCard result={artifact.result as any} />;
+      case "record_nz_tax_inputs":
+        if (typeof artifact.result?.person !== "string") return null;
+        return <NzTaxInputsCard result={artifact.result as any} />;
       case "run_plan_scenario":
       case "save_plan_scenario":
         if (!(artifact.result?.before || artifact.result?.result?.before)) return null;

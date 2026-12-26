@@ -458,6 +458,7 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
             "read_tax_returns": self.read_tax_returns,
             "record_tax_return": self.record_tax_return,
             "record_nz_tax_inputs": self.record_nz_tax_inputs,
+            "record_household_currency": self.record_household_currency,
             "run_plan_scenario": self.run_plan_scenario,
             "save_plan_scenario": self.save_plan_scenario,
             "read_plan_scenarios": self.read_plan_scenarios,
@@ -6793,6 +6794,8 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
             return rows(*await self._return_preview(inputs))
         if tool_key == "record_nz_tax_inputs":
             return rows(*await self._nz_tax_inputs_preview(inputs))
+        if tool_key == "record_household_currency":
+            return rows(*await self._household_currency_preview(inputs))
         if tool_key == "save_plan_scenario":
             return rows(*await self._scenario_preview(inputs))
         if tool_key == "import_linkedin_connections":
@@ -8975,6 +8978,33 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
         r = next(x for x in rows if x["id"] == str(row.id))
         return {**r, "household_id": str(household_id), "standing": True,
                 "message": f"Recorded the {r['tax_year']} return ({r['filing_label']}) from {r['document']}."}
+
+    # ── A household's own currency (B-713) ───────────────────────────────────────────────────
+
+    CURRENCY_FACTS = ("household_id", "currency", "source_document")
+
+    async def _household_currency_preview(self, inputs: dict[str, Any]) -> list[tuple[str, Any]]:
+        from app.aurea_core import household_currency
+
+        try:
+            ready = await household_currency.prepare(self.session, await self._firm(), self.role,
+                                                     **{k: inputs.get(k) for k in self.CURRENCY_FACTS})
+        except household_currency.CurrencyError as exc:
+            raise ExecutorError(str(exc))
+        was = f"{ready['was']} · " + ("recorded" if ready["was_source"] == "household" else "the firm's, none recorded")
+        return [("Household", ready["household"].name), ("Currency", ready["currency"]), ("Was", was), ("Document", ready["document"]),
+                ("After this", "Its balance sheet and cover read in this currency; items in another are listed, not added")]
+
+    async def record_household_currency(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import household_currency
+
+        me = await self._me()
+        try:
+            out = await household_currency.record(self.session, await self._firm(), self.role, by=me.full_name or me.email, actor=me,
+                                                  **{k: inputs.get(k) for k in self.CURRENCY_FACTS})
+        except household_currency.CurrencyError as exc:
+            raise ExecutorError(str(exc))
+        return {**out, "message": f"Recorded {out['household']} in {out['currency']}. Nothing is converted."}
 
     # ── New Zealand tax inputs, recorded from a document (B-714) ─────────────────────────────
 

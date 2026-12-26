@@ -686,34 +686,13 @@ async def _acquire_onboard(s, firm):
                                   dob="1962-04-11" if control else "1968-09-02",
                                   address="Geneva, Switzerland"))
 
-    # ── Case 3 — employer rollover. Drives the PTE 2020-02 documenter. ────────
-    priya = await _aged(OnboardingCase(
-        firm_id=firm.id, prospect_name="Priya Raman", is_entity=False,
-        registration_type="employer_rollover", segment="private_wealth",
-        aml_risk_tier="low", aml_risk_score=22.0, edd_status="cdd", sla_days=5,
-        intake={"email": "priya.raman@example.com", "risk_profile": "growth", "capacity_for_loss": "high",
-                "objectives": ["retirement"], "time_horizon_years": 22,
-                "mandate_preference": "advisory", "fee_bps": 80,
-                "source_of_wealth": "Employment income — 18 years at Halcyon Health",
-                "source_of_funds": "401(k) direct rollover from Halcyon Health plan",
-                "beneficiary_name": "Arjun Raman",
-                # Consumed by the PTE documenter for the plan-vs-IRA comparison.
-                "leaving_plan": {"plan_name": "Halcyon Health 401(k)",
-                                 "expense_ratio_bps": 52,
-                                 "investment_menu": "21 funds, no managed account",
-                                 "recordkeeper": "Empower"},
-                "associated_parties": []},
-    ), days=9)
-    if priya:
-        for dt in ("passport", "proof_of_address"):
-            s.add(OnboardingDocument(firm_id=firm.id, case_id=priya.id, doc_type=dt,
-                                     filename=f"{dt}_raman.pdf",
-                                     raw_text=sample_docs.generate(dt, "Priya Raman")))
+    # Case 3 was a US 401(k) rollover (employer_rollover), which a New Zealand firm's market does not offer; it is no
+    # longer seeded here (B-712). The PTE 2020-02 documenter has no demonstration case until a US firm is seeded.
 
-    # ── Case 4 — LLC, adverse-media party, BOs complete to 100%. ──────────────
+    # ── Case 4 — company, adverse-media party, BOs complete to 100%. An LLC is a US form (B-712). ──
     meridian = await _aged(OnboardingCase(
-        firm_id=firm.id, prospect_name="Meridian Capital Partners LLC", is_entity=True,
-        entity_type="llc", registration_type="entity_llc", segment="institutional",
+        firm_id=firm.id, prospect_name="Meridian Capital Partners Limited", is_entity=True,
+        entity_type="corporation", registration_type="entity_corp", segment="institutional",
         aml_risk_tier="medium", aml_risk_score=54.0, edd_status="edd_pending", sla_days=10,
         intake={"risk_profile": "balanced", "capacity_for_loss": "medium", "objectives": ["capital preservation", "income"],
                 "time_horizon_years": 10, "mandate_preference": "discretionary",
@@ -725,10 +704,10 @@ async def _acquire_onboard(s, firm):
         s.add(OnboardingDocument(
             firm_id=firm.id, case_id=meridian.id, doc_type="trust_deed",
             filename="formation_docs_meridian.pdf",
-            raw_text=sample_docs.trust_deed("Meridian Capital Partners LLC",
+            raw_text=sample_docs.trust_deed("Meridian Capital Partners Limited",
                                             settlor="Marcus Delacroix",
                                             trustees=["Marcus Delacroix", "Helena Ostrowski"],
-                                            beneficiaries=["Members per operating agreement"])))
+                                            beneficiaries=["Shareholders per the share register"])))
         for name, pct, control in (("Marcus Delacroix", 40.0, True),
                                    ("Helena Ostrowski", 35.0, False),
                                    ("Jonas Vermeer", 25.0, False)):
@@ -753,10 +732,10 @@ async def _acquire_onboard(s, firm):
                               legal_name="Imelda Castellanos", ownership_pct=30.0,
                               is_control_person=False, address="Caracas, Venezuela"))
 
-    # ── Case 6 — Roth IRA with no beneficiary designated. NIGO path. ──────────
+    # ── Case 6 — an individual with one identity document. NIGO path. It was a Roth IRA, a US account (B-712). ──
     whitfield = await _aged(OnboardingCase(
         firm_id=firm.id, prospect_name="Emma Whitfield", is_entity=False,
-        registration_type="roth_ira", segment="mass_affluent",
+        registration_type="individual", segment="mass_affluent",
         aml_risk_tier="low", aml_risk_score=15.0, edd_status="cdd", sla_days=5,
         intake={"email": "emma.whitfield@example.com", "risk_profile": "conservative", "capacity_for_loss": "low",
                 "objectives": ["retirement"], "time_horizon_years": 30,
@@ -997,15 +976,12 @@ async def _gate_scenarios(s, firm):
             account_type="cash", approx_value=85_000, currency="NZD",
             source="client_declared", will_transfer=False,
             notes="Emergency fund — client intends to retain."))
+        # A wire, not an ACAT: ACAT is the US transfer system and a New Zealand case has none (B-712).
         s.add(TransferRequest(
-            firm_id=firm.id, case_id=bre.id, transfer_type="acat", direction="in",
-            amount=1_240_000, asset_description="Full ACAT — mixed equity and fixed income",
-            status="in_transit", provider="mock", provider_ref="ACAT-770123",
-            custodian="schwab", initiated_at=_NOW - timedelta(days=4),
-            delivering_firm="Jarden Securities",
-            delivering_account_title="BRENNAN ORLA M",
-            title_match_status="match",
-            title_match_note="Title matches parties of record (brennan, orla)."))
+            firm_id=firm.id, case_id=bre.id, transfer_type="wire", direction="in",
+            amount=1_240_000, asset_description="Initial funding from the client's own bank account",
+            status="in_transit", provider="mock", provider_ref="WIRE-770123",
+            custodian="schwab", initiated_at=_NOW - timedelta(days=4)))
         log.info("seed_scenario", name=bre.prospect_name, scenario="funding in transit")
 
     # ── D. Sanctions match — the hard compliance stop. ────────────────────────

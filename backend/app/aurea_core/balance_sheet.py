@@ -111,13 +111,14 @@ def debts_of(items: list[BalanceItem], person_id: uuid.UUID | None = None) -> fl
     return sum(float(i.amount) for i in items if i.side == "liability" and (person_id is None or i.person_id in (None, person_id)))
 
 
-async def held_away_lines(session: AsyncSession, household_id: uuid.UUID, *, firm: Firm | None) -> tuple[list, list]:
-    """A household's current held-away holdings (B-198): those in the firm's currency, and those that are not."""
+async def held_away_lines(session: AsyncSession, household_id: uuid.UUID, *, firm: Firm | None, currency: str | None = None) -> tuple[list, list]:
+    """A household's current held-away holdings (B-198): those in the currency the sums are in, and those that are not.
+    That currency is the household's own where a caller passes it (B-713), else the firm's."""
     from app.models.held_away import HeldAwayHolding
 
     rows = (await session.execute(select(HeldAwayHolding).where(
         HeldAwayHolding.household_id == household_id, HeldAwayHolding.status == "current"))).scalars().all()
-    base = ((firm.base_currency if firm else None) or "INR").upper()
+    base = (currency or (firm.base_currency if firm else None) or "INR").upper()
     return [r for r in rows if (r.currency or base).upper() == base], [r for r in rows if (r.currency or base).upper() != base]
 
 
@@ -127,9 +128,10 @@ async def current_items(session: AsyncSession, household_id: uuid.UUID, *, firm_
     ).order_by(BalanceItem.side, BalanceItem.kind, BalanceItem.name))).scalars().all()
 
 
-def in_currency(items: list[BalanceItem], firm: Firm | None) -> tuple[list[BalanceItem], list[BalanceItem]]:
-    """Items that can be added up, and those that cannot, because nothing here converts between currencies."""
-    base = ((firm.base_currency if firm else None) or "INR").upper()
+def in_currency(items: list[BalanceItem], firm: Firm | None, currency: str | None = None) -> tuple[list[BalanceItem], list[BalanceItem]]:
+    """Items that can be added up, and those that cannot, because nothing here converts between currencies. Measured
+    against the household's own currency where a caller passes it (B-713), else the firm's."""
+    base = (currency or (firm.base_currency if firm else None) or "INR").upper()
     return [i for i in items if (i.currency or base).upper() == base], [i for i in items if (i.currency or base).upper() != base]
 
 
@@ -177,8 +179,8 @@ async def for_household(session: AsyncSession, household_id: uuid.UUID, *, firm_
     persons = (await session.execute(select(Person).where(Person.household_id == household_id))).scalars().all()
     names = {p.id: p.full_name for p in persons}
     items = await current_items(session, household_id, firm_id=firm_id)
-    usable, foreign = in_currency(items, firm)
-    lines, foreign_lines = await held_away_lines(session, household_id, firm=firm)
+    usable, foreign = in_currency(items, firm, brain["currency"])
+    lines, foreign_lines = await held_away_lines(session, household_id, firm=firm, currency=brain["currency"])
     outside = assets_on_file(persons, usable, lines)
     managed = float(brain["totals"]["total_value"])
     assets = managed + sum(outside.values())
@@ -191,7 +193,8 @@ async def for_household(session: AsyncSession, household_id: uuid.UUID, *, firm_
     in_sums = {i.id for i in counted}
     return {
         "household_id": str(household_id), "household": brain["household"]["name"],
-        "currency": firm.base_currency if firm else None,
+        # The household's own currency where one is recorded, else the firm's (B-713). Nothing is converted.
+        "currency": brain["currency"], "currency_source": brain["currency_source"],
         "people": [{"person_id": str(p.id), "name": p.full_name} for p in persons],
         "assets": {"managed": round(managed, 2), **{k: round(v, 2) for k, v in outside.items()}, "total": round(assets, 2)},
         "liquid": round(managed + liquid_of(outside), 2),

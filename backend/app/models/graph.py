@@ -31,6 +31,8 @@ class Household(Sourced, Base):
     review_cadence_months: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Set when a departure closes (aurea_core/exits.py). A household that has gone leaves every scan.
     left_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # The currency its money is in, recorded by a person (aurea_core/household_currency.py, B-713); none means the firm's.
+    currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
 
     persons: Mapped[list["Person"]] = relationship(back_populates="household")
 

@@ -163,7 +163,9 @@ async def household_brain(
 
     return {
         "tax_returns": returns_on_file,
-        "currency": firm.base_currency if firm else None,
+        # The household's own currency where a person recorded one, else the firm's, and which it was (B-713).
+        "currency": household.currency or (firm.base_currency if firm else None),
+        "currency_source": "household" if household.currency else "firm",
         # Where the household is taxed: its own jurisdiction, else its firm's (markets.of_household), so a reader of the
         # brain need not be handed the firm to know which market's tax rules apply.
         "jurisdiction": markets.code((household.values or {}).get("jurisdiction") or (firm.jurisdiction if firm else None)),

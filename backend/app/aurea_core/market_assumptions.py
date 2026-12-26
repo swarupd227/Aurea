@@ -54,6 +54,25 @@ SUGGESTED: dict[str, dict[str, Assumption]] = {
     )},
 }
 
+# What a platform default is, in a market where it would otherwise read as that market's own figure (B-719). Not a
+# suggestion and not a source: New Zealand has none of these on file yet, so each default says it is assumed. Keyed as
+# `planning.assumption_set` names its sources.
+PLATFORM_BASIS: dict[str, dict[str, str]] = {
+    "NZ": {
+        "retirement_age": "Platform default, assumed: 65 is the NZ Super age, when New Zealand Superannuation and KiwiSaver "
+                          "access begin. No source read sets a retirement age",
+        "plan_to_age": "Platform default, assumed: no source read sets a plan-to age of 95",
+        "cpi_inflation": "Platform default, assumed: no source read supports 2.5% for New Zealand",
+    },
+}
+
+
+def platform_basis(jurisdiction: str | None, sources: dict) -> dict[str, str]:
+    """For each figure a projection took from the platform, what that default is in this market, where it is named."""
+    notes = PLATFORM_BASIS.get((jurisdiction or "").upper(), {})
+    return {k: v for k, v in notes.items() if sources.get(k) == "platform"}
+
+
 # Which return assumption overlays which asset class's expected return. Volatility stays the platform's.
 RETURN_KEYS = {"equity": "equity_return", "fixed_income": "fixed_income_return", "cash": "cash_return"}
 

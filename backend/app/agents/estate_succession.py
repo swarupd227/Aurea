@@ -65,8 +65,8 @@ def _trust_review_recommendation(jurisdiction: str) -> str:
         )
     elif jurisdiction == "NZ":
         return (
-            "Schedule a trust review; update deed to meet NZ Trusts Act 2019 §23 obligations. "
-            "Three-yearly review recommended with the trust solicitor."
+            "Schedule a trust review with the trust's solicitor. Under the Trusts Act 2019, considering regularly "
+            "whether to use the trustees' powers is a default duty the deed may modify, so read the deed first."
         )
     # A market with no rules here gets no country's law.
     return "Schedule a trust review with the trust's solicitor."
@@ -80,7 +80,8 @@ def _trust_governance_recommendation(jurisdiction: str) -> str:
     elif jurisdiction == "IN":
         return "Update the trust deed under the Indian Trusts Act 1882 and record the trustees' decision rules."
     elif jurisdiction == "NZ":
-        return "Schedule a trust review; update deed to meet NZ Trusts Act 2019 §23 obligations."
+        return ("Complete the trust's governance record with the trust's solicitor: under the Trusts Act 2019 the trustees "
+                "keep the deed and the trust's core documents.")
     return "Complete the trust's governance record with the trust's solicitor."
 
 

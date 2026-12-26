@@ -51,6 +51,15 @@ CONSEQUENCES = {
     "high": {"due_diligence": "EDD, signed off by compliance", "approver": "Compliance, with senior approval"},
 }
 REQUIRED = ("residence_country", "wealth_source", "channel")
+# New Zealand, a customer that is a trust (AML/CFT Act 2009, version as at 1 July 2026, read 26 Dec 2026). Enhanced due
+# diligence is the Act's, not the score's. The relief in s 24(4) is the firm's own judgement and is not applied here:
+# what it lets a firm skip is verifying, and the information is still obtained.
+NZ_TRUST_REQUIRES = ("Source of wealth or source of funds obtained", "Each beneficiary's name and date of birth, or the class of beneficiaries",
+                     "Verification of the source, unless the firm records that s 24(4) applies")
+NZ_TRUST_LAW = ("AML/CFT Act 2009 s 22(1)(a)(i): enhanced customer due diligence where the customer is a trust or another vehicle for "
+                "holding personal assets; s 23 says what is obtained. s 24(4) lets a firm leave the address and the source of funds or "
+                "wealth unverified where it is satisfied the risks are mitigated: that is the firm's to judge and record, and is not "
+                "assumed here.")
 RATERS = {UserRole.COMPLIANCE, UserRole.OPERATIONS}
 
 
@@ -120,6 +129,9 @@ def score(facts: dict, *, registration_type: str | None, firm_country: str | Non
         paths.append({"path": "crypto", "floor": "high", "requires": ["The firm's crypto acceptance policy met", "Exchange statements", "Wallet ownership evidence"]})
     if wealth == "cash_business":
         paths.append({"path": "cash_business", "floor": "medium", "requires": ["Expected activity set precisely", "Structuring watched"]})
+    # New Zealand: enhanced due diligence is mandatory where the customer is a trust, whatever it scores (B-715).
+    if reg == "trust" and markets.code(firm_country) == "NZ":
+        paths.append({"path": "trust", "floor": "medium", "requires": list(NZ_TRUST_REQUIRES), "law": NZ_TRUST_LAW})
     model_band = _band(total)
     floor = max((p["floor"] for p in paths), key=BANDS.index, default="low")
     if BANDS.index(floor) > BANDS.index(model_band):

@@ -4349,8 +4349,8 @@ TOOLS: dict[str, Tool] = {
             ToolInput("decedent_date_of_death", "string", "For an inherited IRA or an estate: the date of death, YYYY-MM-DD, from the death certificate", required=False),
             ToolInput("year_of_death_rmd", "string", "For an inherited IRA: taken, not_taken or not_required", required=False),
             ToolInput("trust_date", "string", "For a trust: the date it was signed, YYYY-MM-DD", required=False),
-            ToolInput("tax_id_type", "string", "For a trust: ein, or ssn for a grantor trust", required=False),
-            ToolInput("tax_id", "string", "A US firm only: the EIN, NN-NNNNNNN", required=False),
+            ToolInput("tax_id_type", "string", "A US trust only: ein, or ssn for a grantor trust", required=False),
+            ToolInput("tax_id", "string", "A US firm: the EIN, NN-NNNNNNN. A New Zealand firm: the trust's or company's IRD number, 8 or 9 digits. Not for an Indian firm", required=False),
             ToolInput("termination_age", "string", "For a UTMA or UGMA: the age the state's act sets", required=False),
             ToolInput("repatriation_intent", "string", "India, an NRE or NRO account: what the client said at intake, repatriable, non_repatriable or undecided", required=False),
             ToolInput("successor", "string", "For a 529, HSA or DAF: the successor named", required=False),
@@ -9142,6 +9142,21 @@ TOOLS: dict[str, Tool] = {
                 ToolInput("state", "string", "The state's two-letter code", required=False),
                 ToolInput("source_document", "string", "Which return this is read from", required=True)],
         output=ToolOutput("object", "The return, recorded"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER},
+    ),
+
+    # ── A household's own currency, recorded by a person (B-713) ─────────────────────────────────────
+    "record_household_currency": Tool(
+        key="record_household_currency",
+        name="Record Household Currency",
+        speaking_agent="astra",
+        description="Record the currency a household's money is in, where it is not the firm's: NZD, USD, GBP, EUR or INR, from the document that shows it (a custodian statement, the account application). With none recorded a household is shown in the firm's currency, and says so. Refused while an account of the household is in a different currency, because nothing here converts. Changes no figure: it says which currency the household's balance sheet and cover are in, and which items are left out of its sums.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="This will record the household's currency. Continue?",
+        inputs=[ToolInput("household_id", "uuid", "The household (from search_households)", required=True),
+                ToolInput("currency", "string", "NZD, USD, GBP, EUR or INR", required=True),
+                ToolInput("source_document", "string", "Which document shows it", required=True)],
+        output=ToolOutput("object", "The household's currency on file"),
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER},
     ),
 

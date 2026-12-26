@@ -119,7 +119,10 @@ def assumption_set(firm_settings: dict | None = None, jurisdiction: str | None =
             "healthcare": {k: (float(s[v]) if s.get(v) not in (None, "") else None) for k, v in HEALTHCARE_SETTINGS.items()},
             # The recorded version these figures are (B-174); None while the firm has recorded none.
             "version": int(version) if version not in (None, "") else None,
-            "market_basis": [a.view() for a in suggested.values()]}
+            "market_basis": [a.view() for a in suggested.values()],
+            # What a platform default is in this market, where that is named (New Zealand: 65 is the NZ Super age; 95 and
+            # 2.5% are assumed, B-719). Empty where the firm or the market supplied the figure.
+            "platform_basis": market_assumptions.platform_basis(jurisdiction, sources)}
 
 
 def target_of(brain: dict | None, engine: str) -> float:
