@@ -32,8 +32,8 @@ export function AccessCounts({ result }: { result: any }) {
       <span className={`chip tabular-nums ${result.lockout.state === "set" ? "text-ink-muted" : "text-warn"}`} data-testid="access-lockout">lockout line · {String(result.lockout.label).toLowerCase()}</span>
       {result.retention?.state === "stated" ? (
         <>
-          <span className="chip text-ink-muted" data-testid="access-retention" title={result.retention.source}>firm's stated period · {result.retention.period}</span>
-          <span className="chip text-ink-muted" data-testid="access-retention-source">source · {result.retention.source}</span>
+          <span className="chip max-w-full whitespace-normal text-left text-ink-muted" data-testid="access-retention">firm's stated period · {result.retention.period}</span>
+          <span className="chip max-w-full whitespace-normal text-left text-ink-muted" data-testid="access-retention-source">source · {result.retention.source}</span>
         </>
       ) : <span className="chip text-warn" data-testid="access-retention">kept for · not assessed</span>}
       <span className="chip text-ink-muted" data-testid="access-retention-removes-nothing">removes nothing</span>

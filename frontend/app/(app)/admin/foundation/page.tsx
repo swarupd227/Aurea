@@ -146,7 +146,6 @@ export default function Foundation() {
                 {cfg.access_log_retention && cfg.access_log_retention_source ? "firm's stated period" : "not assessed"}
               </span>
               <span className="chip text-ink-muted" data-testid="foundation-retention-removes-nothing">removes nothing</span>
-              <span className="chip text-ink-muted">source first</span>
             </div>
           </Group>
 
