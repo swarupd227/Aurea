@@ -402,6 +402,7 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
             "read_life_signals": self.read_life_signals,
             "read_private_commitments": self.read_private_commitments,
             "read_family_office": self.read_family_office,
+            "read_agent_value": self.read_agent_value,
             "record_family_charter": self.record_family_charter,
             "record_family_meeting": self.record_family_meeting,
             "record_private_commitment": self.record_private_commitment,
@@ -5906,6 +5907,29 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
         out = await private_markets.record_event(self.session, await self._firm(), role=self.role, recorded_by=user.email if user else "unknown",
                                                  **self._private_terms(inputs, self._EVENT_KEYS))
         out["message"] = "Recorded. No money moved. " + self._private_message(out)
+        return out
+
+    # ── What each agent is worth (B-593) ─────────────────────────────────────────────────────────
+
+    async def read_agent_value(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import agent_value
+
+        try:
+            agent_value.check_reader(self.role)
+            out = await agent_value.for_firm(self.session, await self._firm(), days=inputs.get("days"), agent_key=inputs.get("agent_key") or None)
+        except agent_value.AgentValueError as exc:
+            raise ExecutorError(str(exc))
+        t, p = out["totals"], out["period"]
+        text = (f"From {p['from']} to {p['to']}: {t['raised']} proposal(s) raised, {t['decided_by_person']} decided by a person, "
+                f"about {t['hours_reclaimed']} hours reclaimed (an assumption: {out['hours_basis'].split(': ', 1)[1].split(';')[0]}).")
+        if t["executed_alone"]:
+            text += f" {t['executed_alone']} carried out by an agent on its own, not counted as hours."
+        busy = [a for a in out["agents"] if a["raised"]]
+        if busy:
+            text += " " + "; ".join(f"{a['agent']}: {a['raised']} raised, {a['decided_by_person']} decided, tier {a['tier']['effective'] or 'not set'}"
+                                    for a in busy[:6]) + "."
+        text += " Keeping or narrowing a tier is a person's decision on its own control."
+        out["message"] = text
         return out
 
     # ── Family governance and coverage (B-592) ──────────────────────────────────────────────────

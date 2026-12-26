@@ -509,6 +509,8 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
       return "/studio";
     case "read_autonomy_policies":
     case "set_autonomy_policy":
+    // What each agent is worth (B-593): the Workforce page, beside each agent's tier.
+    case "read_agent_value":
       return "/studio/workforce";
     case "read_compliance_rules":
     case "set_compliance_rule":
