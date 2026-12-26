@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import sys
 
+from sqlalchemy import delete as sa_delete
 from sqlalchemy import select
 
 from app.api import admin
 from app.aurea_core import ai_changes, ai_register, platform_admin
 from app.core.tools import TOOLS, ToolChangeState
+from app.llm import fingerprint
 from app.llm.gateway import Gateway
 from app.llm.service import TASK_DEFAULTS
 from app.models.ai_governance import AIChangeLogEntry
@@ -170,18 +172,167 @@ async def main() -> None:
     log = (await ex(p.meera).execute("read_ai_register", {}))["changes"]
     check("the log reads newest first", log[0]["origin"], "accepted")
     check("a fingerprint is shown short", len(log[0]["after"]), 12)
-    check("a typed entry from the old route is kept apart from change control",
-          (await admin_typed(s, firm, p), [w for w in await awaiting()]), ("typed", []))
+    from app.aurea_core import ai_governance
+    await ai_governance.log_change(s, firm.id, use_case_id=None, change_type="prompt", description="Hand note", changed_by=p.ada.email, new_value="x")
     await s.commit()
+    check("an entry typed in before the route was retired is kept apart from change control",
+          ((await ai_changes.log(s, firm, limit=1))[0]["origin"], await awaiting()), ("typed", []))
 
-
-async def admin_typed(s, firm, p) -> str:
+    print("\n=== The hand-typed route is retired: one account of a change, the detected one (B-627) ===")
     from app.api import ai_governance as routes
+    typed = await count(s, AIChangeLogEntry)
+    await refused("it writes nothing and says where a change is accepted", routes.create_change(
+        routes.ChangeIn(change_type="prompt", description="Hand note", new_value="y"), user=p.ada, firm=firm, db=s), "no longer typed in", "AI register")
+    check("  nothing was added", await count(s, AIChangeLogEntry), typed)
 
-    await routes.create_change(routes.ChangeIn(change_type="prompt", description="Hand note", new_value="x"), user=p.ada, firm=firm, db=s)
-    from app.aurea_core import ai_changes as ac
+    print("\n=== One task for compliance for each use awaiting acceptance (B-627) ===")
+    from app.models.engagement import Task
+    from app.models.enums import TaskStatus
 
-    return (await ac.log(s, firm, limit=1))[0]["origin"]
+    # On the other firm, which has recorded nothing: no tier holds an acceptance there, so the task is all that is read.
+    fm, zed = f.other, p.zed
+    rewrite()
+
+    async def tasks(of=fm, **where):
+        q = select(Task).where(Task.firm_id == of.id, Task.source == ai_changes.TASK_SOURCE).order_by(Task.created_at)
+        for k, v in where.items():
+            q = q.where(getattr(Task, k) == v)
+        return list((await s.execute(q)).scalars().all())
+
+    async def log_of(of=fm, **where):
+        q = select(AIChangeLogEntry).where(AIChangeLogEntry.firm_id == of.id).order_by(AIChangeLogEntry.changed_at, AIChangeLogEntry.created_at)
+        for k, v in where.items():
+            q = q.where(getattr(AIChangeLogEntry, k) == v)
+        return list((await s.execute(q)).scalars().all())
+
+    await call(s, fm, "persona")
+    check("a first call raises no task: nothing is awaiting", (await awaiting(zed, fm), await tasks()), ([], []))
+    now_fp = ai_register.use_named("persona").prompt_fp
+    rewrite(persona={"prompt_fp": "c" * 64})
+    await call(s, fm, "persona")
+    mine = await tasks()
+    check("a detected change raises one task", [(t.title, t.status, t.subject_label) for t in mine],
+          [("AI change awaiting acceptance: Persona talking points", TaskStatus.OPEN, "Persona talking points")])
+    check("  for compliance, raised by nobody", (mine[0].assigned_to, mine[0].assigned_by), (zed.id, None))
+    check("  naming what was accepted and what runs now", ("accepted " + now_fp[:12] in mine[0].detail, "runs now " + "c" * 12 in mine[0].detail), (True, True))
+    await call(s, fm, "persona")
+    check("a second call raises no second task", len(await tasks()), 1)
+    rewrite(persona={"prompt_fp": "d" * 64})
+    await call(s, fm, "persona")
+    mine = await tasks()
+    check("a further change to the same use rewrites its open task", (len(mine), "runs now " + "d" * 12 in mine[0].detail), (1, True))
+    mine[0].status = TaskStatus.DONE      # a person closes it without accepting
+    await s.commit()
+    await ai_changes.raise_tasks(s, fm)
+    await s.commit()
+    check("a task a person closed is not raised again for the same change", [t.status for t in await tasks()], [TaskStatus.DONE])
+    rewrite(persona={"prompt_fp": "e" * 64})
+    await call(s, fm, "persona")
+    check("a new change after that raises a new one", [t.status for t in await tasks()], [TaskStatus.DONE, TaskStatus.OPEN])
+    await run(zed, "accept_ai_change", {"use": "persona", "kind": "prompt", "reason": "Read against the run log."}, fm)
+    check("accepting completes the use's open task", [t.status for t in await tasks()], [TaskStatus.DONE, TaskStatus.DONE])
+
+    print("\n=== A change is found when the product starts, before anyone calls the use (B-627) ===")
+    before = len(await log_of())
+    rewrite(persona={"prompt_fp": "f" * 64}, skill={"prompt_fp": "9" * 64})
+    done = await ai_changes.check_firm(s, fm)
+    await s.commit()
+    found = [e for e in await log_of(origin="detected") if e.new_value == "f" * 64]
+    check("the changed use is on the log with no call made", ([(e.use_key, e.change_type, e.changed_by) for e in found], done["detected"]),
+          ([("persona", "prompt", "system")], 1))
+    check("  and its task is open", [t.subject_label for t in await tasks(status=TaskStatus.OPEN)], ["Persona talking points"])
+    check("a use nobody has called gets no baseline at start-up: its first call still sets it",
+          [e.use_key for e in await log_of() if e.use_key == "skill"], [])
+    again = await ai_changes.check_firm(s, fm)
+    await s.commit()
+    check("starting again finds nothing new", (again["detected"], again["tasks"], len(await log_of())), (0, {"raised": 0, "refreshed": 0}, before + 1))
+    await run(zed, "accept_ai_change", {"use": "persona", "kind": "prompt", "reason": "Read against the run log."}, fm)
+    rewrite()
+    await s.execute(sa_delete(Task).where(Task.source == ai_changes.TASK_SOURCE))
+    await s.commit()
+    logged = await count(s, AIChangeLogEntry)
+    every = await ai_changes.at_startup(s)
+    await s.commit()
+    check("start-up reads every firm", every["firms"], 2)
+    check("  and writes what it found for each: the code's own fingerprint again, detected, with its task",
+          (every["detected"], await count(s, AIChangeLogEntry) - logged, len(await tasks(status=TaskStatus.OPEN))), (every["detected"], every["detected"], 1))
+    from app import main as app_main
+    import inspect
+    check("the product's start-up runs it", "_ai_change_control()" in inspect.getsource(app_main.lifespan), True)
+    for w in await awaiting(zed, fm):
+        await run(zed, "accept_ai_change", {"use": w["use_key"], "kind": w["kind"], "reason": "Back to the code's own."}, fm)
+
+    print("\n=== An agent's instructions are fingerprinted as instructions, not as its file (B-627) ===")
+    module = (
+        'from app.agents._common import firm_voice, narrate\n'
+        'LIMIT = 5\n'
+        'OPENING = "Write two sentences for the adviser."\n\n'
+        'def _facts(rows):\n'
+        '    return "; ".join(rows[:LIMIT])\n\n'
+        'class Agent:\n'
+        '    async def think(self, ctx, rows):\n'
+        '        prompt = OPENING + " Use only these facts: " + _facts(rows)\n'
+        '        return await narrate(ctx, task="narrative", system=firm_voice(ctx), prompt=prompt, fallback="none")\n\n'
+        '    def unrelated(self):\n'
+        '        return 1\n')
+    base = fingerprint.of(ai_register.instructions(module))
+    check("the wording, what it is built from and the shared voice are read out",
+          all(x in ai_register.instructions(module) for x in ("Write two sentences", "Use only these facts", "rows[:LIMIT]", "LIMIT = 5", "def firm_voice")), True)
+    check("an edit elsewhere in the file is not a change to its instructions",
+          fingerprint.of(ai_register.instructions(module.replace("return 1", "return 2  # tidied") + "\n# a comment\n")), base)
+    check("re-spacing the same code is not one either",
+          fingerprint.of(ai_register.instructions(module.replace('OPENING + " Use', 'OPENING  +   " Use'))), base)
+    check("a changed word is", fingerprint.of(ai_register.instructions(module.replace("two sentences", "three sentences"))) == base, False)
+    check("so is a change to what the words are built from", fingerprint.of(ai_register.instructions(module.replace("LIMIT = 5", "LIMIT = 50"))) == base, False)
+    check("  and to the helper they call", fingerprint.of(ai_register.instructions(module.replace('"; ".join', '", ".join'))) == base, False)
+    check("a module with no model call has no instructions to read", ai_register.instructions("def f():\n    return 1\n"), None)
+    check("  nor one that cannot be parsed", ai_register.instructions("def f(:\n"), None)
+    agents = [u for u in ai_register.catalogue() if u.kind in ("agent", "persona") and u.calls_model]
+    check("every agent that calls a model is fingerprinted on its instructions, and keeps its file's fingerprint beside it",
+          [u.key for u in agents if u.prompt_basis != ai_register.INSTRUCTIONS or not u.module_fp or u.module_fp == u.prompt_fp], [])
+    check("the conversation is still fingerprinted from its template", ai_register.use_named("conversation").prompt_basis, "template")
+
+    print("\n=== What stood on a file's fingerprint still stands: the same code is not a change (B-627) ===")
+    prep = ai_register.use_named("meeting_prep")
+    narrative = TASK_DEFAULTS["narrative"]
+    # As a firm stood before: the log and an evaluation hold the whole module's fingerprint as the agent's instructions.
+    await ai_governance.log_change(s, fm.id, use_case_id=None, change_type="prompt", description="Meeting Prep: first seen", changed_by="system",
+                                   new_value=prep.module_fp, use_key="meeting_prep", origin="first_seen")
+    await ai_governance.log_change(s, fm.id, use_case_id=None, change_type="model", description="narrative: first seen", changed_by="system",
+                                   new_value=narrative, use_key="task:narrative", origin="first_seen")
+    from app.core.db import utcnow
+    from app.models.ai_governance import AIEvaluation
+    from app.aurea_core import firm_time
+    s.add(AIEvaluation(firm_id=fm.id, use_key="meeting_prep", model=narrative, prompt_fp=prep.module_fp, tools_fp=None,
+                       cases={"no_figure_without_read": "pass", "no_rule_without_source": "pass"}, result="pass", document="Run log, sheet 3",
+                       evaluated_on=firm_time.today(fm), recorded_by=zed.id, recorded_by_name="Zed Other", recorded_at=utcnow()))
+    await s.commit()
+    done = await ai_changes.check_firm(s, fm)
+    await s.commit()
+    paired = await log_of(origin="rebased")
+    check("start-up pairs the file's fingerprint with the instructions', as the same code", [(e.use_key, e.previous_value, e.new_value, e.changed_by) for e in paired],
+          [("meeting_prep", prep.module_fp, prep.prompt_fp, "system")])
+    check("  nothing is detected and nothing is awaiting", (done["detected"], [w for w in await awaiting(zed, fm) if w["use_key"] == "meeting_prep"]), (0, []))
+    standing = (await ex(zed, fm).execute("read_ai_register", {"use": "meeting_prep"}))["detail"]
+    check("  and the evaluation recorded on the file's fingerprint still stands", (standing["use"]["evaluation"]["state"], standing["evaluations"][0]["runs_now"]),
+          ("pass", True))
+    check("  once: starting again pairs nothing more", ((await ai_changes.check_firm(s, fm))["rebased"], len(await log_of(origin="rebased"))), (0, 1))
+    await s.commit()
+    rewrite(meeting_prep={"module_fp": "7" * 64})      # the file is edited later, its instructions untouched
+    done = await ai_changes.check_firm(s, fm)
+    await s.commit()
+    standing = (await ex(zed, fm).execute("read_ai_register", {"use": "meeting_prep"}))["detail"]
+    check("a later edit to the file that leaves the instructions alone is no change",
+          (done["detected"], [w for w in await awaiting(zed, fm) if w["use_key"] == "meeting_prep"], standing["use"]["evaluation"]["state"]), (0, [], "pass"))
+    rewrite(meeting_prep={"module_fp": "7" * 64, "prompt_fp": "8" * 64})      # and now the instructions themselves
+    done = await ai_changes.check_firm(s, fm)
+    await s.commit()
+    standing = (await ex(zed, fm).execute("read_ai_register", {"use": "meeting_prep"}))["detail"]
+    check("a change to the instructions is detected, awaiting acceptance, and the evaluation is stale",
+          (done["detected"], [w["kind"] for w in await awaiting(zed, fm) if w["use_key"] == "meeting_prep"], standing["use"]["evaluation"]["state"]),
+          (1, ["prompt"], "stale"))
+    check("the pairing is shown on the log as the same code, not as a change",
+          [c["origin"] for c in await ai_changes.log(s, fm, use_key="meeting_prep")].count("rebased"), 1)
 
 
 if __name__ == "__main__":

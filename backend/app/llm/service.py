@@ -157,6 +157,10 @@ class LLMService:
         The final "done" event says what the call ran on (B-602): the model, the provider, the tokens, and fingerprints
         of the instructions, the tools offered and what was sent. `force_fallback` is the firm's cost cap reached: no
         model is called, and the reply says so.
+
+        The instructions and the tool catalogue are sent marked for the provider's prompt cache (B-633, llm/providers.py).
+        The marks are added as the request leaves and are in none of the three fingerprints, which are taken here from
+        the instructions, the messages and the catalogue as the caller gave them.
         """
         model = self.model_for(task, firm_model_config)
         key = self._keys(creds)["anthropic"]
@@ -165,7 +169,7 @@ class LLMService:
             yield {"type": "text", "text": COST_CAP_REACHED if force_fallback else _generic_fallback(system, "")}
             yield {"type": "done", "tool_uses": [], "content_blocks": [], "stop_reason": "cost_cap" if force_fallback else "fallback",
                    "model": "deterministic-fallback", "provider": "none", "is_fallback": True, "usage": {},
-                   "redacted_count": 0, "request_fp": None, "latency_ms": None, "first_token_ms": None, **ran_on}
+                   "redacted_count": 0, "request_fp": None, "latency_ms": None, "first_token_ms": None, "temperature": None, **ran_on}
             return
 
         system, messages = mask.system(system), mask.mask_messages(messages)
@@ -200,7 +204,7 @@ class LLMService:
             log.warning("llm_stream_failed", error=str(exc))
             yield {"type": "text", "text": f"I hit an error talking to the model ({exc}). Please try again."}
             yield {"type": "done", "tool_uses": [], "content_blocks": [], "stop_reason": "error", "usage": {},
-                   "redacted_count": mask.count, "latency_ms": None, "first_token_ms": first_token_ms, **ran_on}
+                   "redacted_count": mask.count, "latency_ms": None, "first_token_ms": first_token_ms, "temperature": None, **ran_on}
 
 
 # Said in place of a reply when the firm's monthly model cost cap is reached (core/foundation.py, rulebook.SETTINGS).

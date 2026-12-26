@@ -6,6 +6,9 @@ from app.aurea_core import markets
 from app.llm import usage as usage_mod
 
 
+CUT_OFF_NOTE = "[Cut off at the length limit: unfinished.]"
+
+
 async def narrate(
     ctx: AgentContext,
     *,
@@ -15,14 +18,18 @@ async def narrate(
     fallback: str,
     max_tokens: int = 900,
 ) -> str:
-    """Generate grounded text — with per-firm model + key config, PII redaction, and usage telemetry."""
-    return (await _generate(ctx, task=task, system=system, prompt=prompt, fallback=fallback, max_tokens=max_tokens)).text
+    """Generate grounded text — with per-firm model + key config, PII redaction, and usage telemetry. Words that ran into
+    the length limit end with a note saying so (B-625): they are never left reading as finished."""
+    result = await _generate(ctx, task=task, system=system, prompt=prompt, fallback=fallback, max_tokens=max_tokens)
+    return f"{result.text.rstrip()} {CUT_OFF_NOTE}" if result.cut_off else result.text
 
 
 async def written(ctx: AgentContext, *, task: str, system: str, prompt: str, max_tokens: int = 900) -> str | None:
     """What a model wrote, or None. For words that may reach a client, where no stand-in is ever supplied (B-498)."""
     result = await _generate(ctx, task=task, system=system, prompt=prompt, fallback="", max_tokens=max_tokens)
-    return None if result.is_fallback else (result.text or "").strip() or None
+    if result.is_fallback or result.cut_off:      # half an answer is not words to put before a client (B-625)
+        return None
+    return (result.text or "").strip() or None
 
 
 async def _generate(ctx: AgentContext, *, task: str, system: str, prompt: str, fallback: str, max_tokens: int):
@@ -31,7 +38,8 @@ async def _generate(ctx: AgentContext, *, task: str, system: str, prompt: str, f
     # One record of the call, tied to the run, so the proposal it raises can say which model wrote for it (B-602).
     return await usage_mod.generate(
         ctx.session, ctx.firm, use=str(agent_key or "agent"), surface="agent", task=task, system=system, prompt=prompt,
-        max_tokens=max_tokens, fallback=lambda: fallback, agent_key=agent_key, run_id=getattr(run, "id", None))
+        max_tokens=max_tokens, fallback=lambda: fallback, agent_key=agent_key, run_id=getattr(run, "id", None),
+        partial=True)      # narrate and written say what they do with words that were cut off
 
 
 def firm_voice(ctx: AgentContext) -> str:

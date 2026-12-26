@@ -26,7 +26,7 @@ AdminDep = Depends(require_roles(UserRole.ADMIN, UserRole.COMPLIANCE))
 def _use_case_out(uc: AIUseCase) -> dict:
     return {
         "id": str(uc.id), "use_case_key": uc.use_case_key, "name": uc.name, "category": uc.category,
-        "description": uc.description, "owner": uc.owner, "risk_tier": uc.risk_tier, "status": uc.status,
+        "description": uc.description, "owner": uc.owner, "risk_tier": uc.risk_tier, "tier_basis": uc.tier_basis, "status": uc.status,
         "review_cadence_days": uc.review_cadence_days,
         "last_reviewed_at": uc.last_reviewed_at.isoformat() if uc.last_reviewed_at else None,
     }
@@ -82,7 +82,7 @@ async def create_use_case(body: UseCaseIn, user: User = AdminDep, firm: Firm = D
         raise HTTPException(status_code=409, detail="That use is already on the inventory; change it instead of adding it again.")
     if UserRole(user.role) not in decision_rights.AI_USE_TIER_OWNERS:
         raise HTTPException(status_code=403, detail="A use is added to the inventory by compliance, because adding it sets its risk tier.")
-    row = AIUseCase(firm_id=firm.id, status="active", **body.model_dump())
+    row = AIUseCase(firm_id=firm.id, status="active", tier_basis="person", **body.model_dump())      # compliance's own decision (B-626)
     db.add(row)
     await db.flush()
     return _use_case_out(row)
@@ -119,7 +119,7 @@ async def update_use_case(use_case_id: uuid.UUID, body: UseCaseUpdate, user: Use
         row.owner = body.owner
     if body.risk_tier is not None and body.risk_tier != row.risk_tier:
         changed.append(f"risk_tier: {row.risk_tier} -> {body.risk_tier}")
-        row.risk_tier = body.risk_tier
+        row.risk_tier, row.tier_basis = body.risk_tier, "person"
     if body.status is not None:
         row.status = body.status
     if body.mark_reviewed:
@@ -172,11 +172,9 @@ async def list_changes(user: User = AdminDep, firm: Firm = Depends(current_firm)
 @router.post("/changes")
 async def create_change(body: ChangeIn, user: User = AdminDep, firm: Firm = Depends(current_firm),
                          db: AsyncSession = Depends(get_db)):
-    if body.change_type not in CHANGE_TYPES:
-        raise HTTPException(status_code=422, detail=f"change_type must be one of {CHANGE_TYPES}.")
-    row = await engine.log_change(
-        db, firm.id, use_case_id=body.use_case_id, change_type=body.change_type,
-        description=body.description, changed_by=user.email,
-        previous_value=body.previous_value, new_value=body.new_value,
-    )
-    return {"id": str(row.id), "changed_at": row.changed_at.isoformat()}
+    """Retired (B-627). A change was once typed in here by hand, beside the log that detects one from what runs. That made
+    two accounts of the same thing, and the typed one could say anything. The route stays so nothing that calls it gets
+    a 404, and writes nothing: a change is detected from fingerprints and accepted by compliance through the AI register
+    (aurea_core/ai_changes.py, accept_ai_change). Entries typed in before stay on the log, marked as typed."""
+    raise HTTPException(status_code=410, detail="A change is no longer typed in. The AI register detects a changed prompt, tool "
+                                                "catalogue or model from what runs, and compliance accepts it there with a reason.")

@@ -27,7 +27,8 @@ USE_CASE_CATEGORIES = ("agent", "tool", "narration", "model", "call_point")
 USE_CASE_STATUSES = ("active", "retired")
 CHANGE_TYPES = ("prompt", "model", "tool_definition", "risk_tier", "other")
 # Where a change entry came from (B-608). None on an entry typed by hand before change control read fingerprints.
-CHANGE_ORIGINS = ("first_seen", "detected", "accepted", "routing")
+# "rebased" is not a change: it pairs a whole module's fingerprint with that of the instructions read out of it (B-627).
+CHANGE_ORIGINS = ("first_seen", "detected", "accepted", "routing", "rebased")
 EVALUATION_RESULTS = ("pass", "fail", "not_assessed")
 
 
@@ -49,6 +50,9 @@ class AIUseCase(Base):
     last_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # The named person who owns it (B-606). `owner` above is a role title from the seed; None here means no person is named.
     owner_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"), nullable=True, default=None)
+    # Whose the risk tier is (B-626): "seeded" where the seed wrote it and nobody has decided it, "person" once compliance
+    # set or confirmed it with a reason. Empty on a row from before this was kept, which reads as it always did.
+    tier_basis: Mapped[str | None] = mapped_column(String(16), nullable=True, default=None)
 
 
 class AIChangeLogEntry(Base):
@@ -97,6 +101,10 @@ class AIEvaluation(Base, Withdrawable):
     result: Mapped[str] = mapped_column(String(16))
     risk_tier_at: Mapped[str | None] = mapped_column(String(8), nullable=True)   # the use's tier when recorded, if any
     document: Mapped[str] = mapped_column(String(300))
+    # B-631: true where Astra ran fixed cases against the model (aurea_core/ai_eval_run.py); `run_detail` then holds each
+    # case's outcome, the pass mark it was read against and the calls it made. Empty on an evaluation a person recorded.
+    run_by_astra: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=None)
+    run_detail: Mapped[dict | None] = mapped_column(JSON, nullable=True, default=None)
     evaluated_on: Mapped[date] = mapped_column(Date)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     recorded_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)

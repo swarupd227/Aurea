@@ -1929,7 +1929,10 @@ async def read_section(session: AsyncSession, firm: Firm, section: str) -> dict:
     from app.llm import usage as llm_usage
 
     u = await llm_usage.summary(session, firm.id)
-    fields = [("Model calls", u["calls"]), ("Tokens", u["total_tokens"]), ("Estimated cost (USD)", u["est_cost"]),
+    # The cost is of the calls that could be priced (llm/prices.py); one on a model with no price is counted apart (B-628).
+    fields = [("Model calls", u["calls"]), ("Tokens", u["total_tokens"]), ("Estimated cost of priced calls (USD)", u["est_cost"]),
+              ("Calls with no price", u["unpriced_calls"]), ("Models with no price", ", ".join(u["unpriced_models"]) or "None"),
+              ("Prices read", u["prices"]["as_of"]), ("Cut off at the length limit", u["cut_off_calls"]),
               ("Fallback rate", f"{u['fallback_rate']:.0%}"), ("Entities masked", u["redacted_entities"])]
     return {"section": section, "title": "AI usage", "columns": [_col("field", "Measure"), _col("value", "Value")],
             "rows": [{"id": None, "field": k, "value": v} for k, v in fields]}

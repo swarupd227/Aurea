@@ -56,12 +56,22 @@ SETTINGS: dict[str, tuple[str, str, UserRole]] = {
     # with where it comes from. None is assumed. Stating it removes nothing: nothing here deletes a record.
     "access_log_retention_source": ("Where the stated period for the security and access log comes from (the firm's policy or the rule, by name)", "text", UserRole.COMPLIANCE),
     "access_log_retention": ("How long the security and access log is kept, as the firm states it (stating it removes nothing)", "text", UserRole.COMPLIANCE),
+    # What an AI use's bar is measured over (B-628, aurea_core/ai_bar.py), and the pass mark of an evaluation Astra runs
+    # (B-631, aurea_core/ai_eval_run.py). Compliance's, because they decide what a figure on the register can be trusted for.
+    "ai_bar_window_days": ("Days an AI use's bar is measured over", "number", UserRole.COMPLIANCE),
+    "ai_bar_min_calls": ("Fewest model calls before an AI use's latency or cost is measured", "number", UserRole.COMPLIANCE),
+    "ai_bar_min_decided": ("Fewest decided proposals before an AI use's approval rate is measured", "number", UserRole.COMPLIANCE),
+    "ai_eval_pass_mark": ("Share of a family's cases that must pass in an evaluation Astra runs (0 is none set)", "share", UserRole.COMPLIANCE),
     "fallback_enabled": ("Fall back to the second model provider", "bool", UserRole.ADMIN),
     "monthly_cost_cap_usd": ("Monthly model cost cap, USD (0 is none)", "number", UserRole.ADMIN),
     "max_tokens_default": ("Most tokens per model call", "number", UserRole.ADMIN),
     "enforce_eval_gate": ("A model or config change needs the evaluation gates green", "bool", UserRole.ADMIN),
     "rag_top_k": ("Research passages read per question", "number", UserRole.ADMIN),
 }
+
+
+# A figure that is a count or a number of days: nought would measure on nothing.
+AT_LEAST_ONE = frozenset({"ai_bar_window_days", "ai_bar_min_calls", "ai_bar_min_decided"})
 
 
 class RulebookError(Exception):
@@ -179,6 +189,8 @@ def _value(key: str, raw):
         raise RulebookError(f"{SETTINGS[key][0]} takes a number.")
     if v < 0:
         raise RulebookError(f"{SETTINGS[key][0]} cannot be negative.")
+    if key in AT_LEAST_ONE and v < 1:
+        raise RulebookError(f"{SETTINGS[key][0]} is at least 1.")
     if kind == "share":
         v = v / 100 if v > 1 else v
         if v > 1:

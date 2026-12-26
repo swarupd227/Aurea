@@ -9,7 +9,8 @@ from typing import Any
 
 from app.core import decision_rights
 
-AI_REGISTER_TOOLS = ("read_ai_register", "set_ai_use", "set_ai_use_bar", "record_ai_evaluation", "withdraw_ai_evaluation", "accept_ai_change")
+AI_REGISTER_TOOLS = ("read_ai_register", "set_ai_use", "set_ai_use_bar", "record_ai_evaluation", "run_ai_evaluation",
+                     "withdraw_ai_evaluation", "accept_ai_change")
 _CASES = ("tool_choice", "licence_refusal", "no_figure_without_read", "no_rule_without_source")
 _RESULT = {"pass": "Pass", "fail": "Fail", "not_assessed": "Not assessed"}
 
@@ -96,6 +97,21 @@ class AiRegisterExecutors:
         said = (f"Recorded {len(rows)} evaluation(s), as the document states them. " + ai_evaluation.NOT_RUN)
         return await self._ai_register_after(rows[0].use_key if len(rows) == 1 else None, said)
 
+    async def run_ai_evaluation(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import ai_eval_run
+
+        try:
+            row = await ai_eval_run.run(self.session, await self._firm(), await self._me(), use=inputs.get("use"), model=inputs.get("model"))
+        except ai_eval_run.EvalRunError as exc:
+            raise _error(exc)
+        run = row.run_detail or {}
+        said = (f"Ran {run.get('calls_made', 0)} model call(s) against {row.model}; the result reads {_RESULT[row.result].lower()}. "
+                "It is recorded as run by Astra under your name: a change that rests on it is made by someone else. "
+                "The cases are invented questions read by code, and a pass certifies nothing beyond them.")
+        out = await self._ai_register_after(row.use_key, said)
+        out["run"] = {"evaluation_id": str(row.id), "model": row.model, "result": row.result, **run}
+        return out
+
     async def withdraw_ai_evaluation(self, inputs: dict[str, Any]) -> dict[str, Any]:
         from app.aurea_core import ai_evaluation
 
@@ -130,7 +146,8 @@ class AiRegisterExecutors:
             if tool_key == "set_ai_use":
                 p = await ai_register.prepare_use(self.session, firm, me, **self._use_terms(inputs))
                 return [("AI use", p["use"].name),
-                        ("Risk tier", f"{p['now_tier'] or 'Not recorded'} → {p['tier']}" if p["tier"] else None),
+                        ("Risk tier", (f"{p['tier']}, seeded → {p['tier']}, confirmed as the firm's own" if p["confirms"]
+                                       else f"{p['now_tier'] or 'Not recorded'}{', seeded' if p['now_seeded'] else ''} → {p['tier']}") if p["tier"] else None),
                         ("Owner", f"{p['now_owner'] or 'Not recorded'} → {p['owner'].full_name}" if p["owner"] else None),
                         ("Reviewed", "Today" if p["reviewed"] else None),
                         ("Held", "A change to it will need a standing pass" if p["tier"] in decision_rights.AI_TIERS_HELD else None),
@@ -146,6 +163,26 @@ class AiRegisterExecutors:
                         ("Against this bar now", {"met": "Meets it", "not_met": "Below it", "not_assessed": "Not assessed"}[now["state"]]),
                         ("Replaces", f"The bar {p['before'].stated_by_name} stated; it stays on file" if p["before"] else None),
                         ("Holds a change", "No"), ("Reason", p["reason"])]
+            if tool_key == "run_ai_evaluation":
+                from app.aurea_core import ai_eval_run
+                from app.llm import prices
+
+                p = await ai_eval_run.prepare(self.session, firm, me, use=inputs.get("use"), model=inputs.get("model"))
+                labels = {f["key"]: f["label"] for f in ai_evaluation.families_for(p["use"])}
+                mark = p["pass_mark"]
+                return [("AI use", p["use"].name),
+                        ("Model", p["model"] + ("" if p["runs_on_it_now"] else ", which it does not run on now")),
+                        ("Instructions", fingerprint.short(p["use"].prompt_fp)), ("Tool catalogue", fingerprint.short(p["use"].tools_fp)),
+                        ("Model calls", f"{p['calls']}, one a case, each sent with {p['tools']} tools"),
+                        *[(labels[k], f"{n} cases" if n else "No case in code: not assessed") for k, n in p["by_family"].items()],
+                        ("Spends against", f"The monthly cost cap of ${p['cap']:,.2f}; ${p['spent']:,.2f} spent this month" if p["cap"] > 0
+                                           else f"No monthly cost cap is set; ${p['spent']:,.2f} spent this month"),
+                        ("Priced from", f"{prices.SOURCE_NAME}, read {prices.AS_OF.isoformat()}"),
+                        ("Pass mark", f"{round(mark * 100)}% of a family's cases, the firm's" if mark is not None
+                                      else "None set: each case is reported and the result reads not assessed"),
+                        ("Cases", "Invented questions held in code; no client's data"),
+                        ("Read by", "Code, on each answer's first round; no tool is run"),
+                        ("Recorded as", f"Run by Astra, under {me.full_name or me.email}; relying on it takes someone else")]
             if tool_key == "record_ai_evaluation":
                 p = await ai_evaluation.prepare(self.session, firm, me, **self._evaluation_terms(inputs))
                 out: list[tuple[str, Any]] = []
@@ -177,5 +214,11 @@ class AiRegisterExecutors:
                             self.session, firm, [u.key for u, _ in ai_changes._reach(firm, p["key"], p["kind"])])) or None),
                         ("Changes what runs", "No"), ("Reason", p["reason"])]
         except (ai_register.RegisterError, ai_evaluation.EvaluationError, ai_changes.ChangeError, ai_bar.BarError) as exc:
+            raise _error(exc)
+        except Exception as exc:
+            from app.aurea_core.ai_eval_run import EvalRunError
+
+            if not isinstance(exc, EvalRunError):
+                raise
             raise _error(exc)
         return []

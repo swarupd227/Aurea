@@ -13,26 +13,29 @@ from typing import Any, Callable
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.llm import redaction
+from app.llm import prices, redaction
 from app.llm.base import LLMResult
 from app.models.telemetry import LlmUsage
 
 # The surfaces a model is called from. A use's key says which one of them (an agent's key, "conversation", ...).
-SURFACES = ("conversation", "agent", "skill", "persona", "admin_test")
+SURFACES = ("conversation", "agent", "skill", "persona", "admin_test", "evaluation")
+EVALUATION = "evaluation"      # a fixed case run against a model (aurea_core/ai_eval_run.py): recorded, and no part of a use's own figures
 CONVERSATION, CLIENT_CONVERSATION = "conversation", "client_conversation"
 
-# Indicative prices, USD per 1M tokens (input, output). Labelled "est." in the UI.
-PRICES = {
-    "claude-opus-4-8": (15.0, 75.0),
-    "claude-sonnet-4-6": (3.0, 15.0),
-    "claude-haiku-4-5-20251001": (0.8, 4.0),
-    "claude-haiku-4-5": (0.8, 4.0),
-}
+CUT_OFF = "max_tokens"         # the provider's stop reason for an answer that ran into the length limit (B-625)
 
 
-def est_cost(model: str, input_tokens: int, output_tokens: int) -> float:
-    pin, pout = PRICES.get(model, (5.0, 15.0))
-    return round((input_tokens * pin + output_tokens * pout) / 1_000_000, 6)
+def est_cost(model: str, input_tokens: int, output_tokens: int, cache_write_tokens: int = 0,
+             cache_read_tokens: int = 0) -> float | None:
+    """A call's cost at the sourced list price (llm/prices.py), or None for a model that has no price there. An unknown
+    model is never given a rate (B-628): its call is recorded as unpriced and counts for nothing in a total."""
+    cost = prices.cost(model, input_tokens, output_tokens, cache_write_tokens, cache_read_tokens)
+    return None if cost is None else round(cost, 6)
+
+
+def cut_off(stop_reason) -> bool:
+    """Whether an answer ran into the length limit and stopped there, unfinished."""
+    return str(stop_reason or "") == CUT_OFF
 
 
 async def record(session: AsyncSession, firm_id, *, agent: str, task: str, result: LLMResult, surface: str | None = None,
@@ -40,10 +43,16 @@ async def record(session: AsyncSession, firm_id, *, agent: str, task: str, resul
     """Persist one row for one model call (including fallbacks, so fallback-rate is visible) and hand it back."""
     u = result.usage or {}
     i, o = int(u.get("input_tokens", 0) or 0), int(u.get("output_tokens", 0) or 0)
+    # Prompt caching (B-633): the provider reports what it wrote to the cache and what it read from it apart from the
+    # input it read at full price, and bills each apart. A call that reported neither leaves both empty: not recorded.
+    wrote, read = u.get("cache_creation_input_tokens"), u.get("cache_read_input_tokens")
+    cost = est_cost(result.model, i, o, int(wrote or 0), int(read or 0))
     row = LlmUsage(
         firm_id=firm_id, agent=(agent or "agent")[:48], task=task, model=result.model,
         provider=result.provider, input_tokens=i, output_tokens=o,
-        est_cost=est_cost(result.model, i, o), is_fallback=bool(result.is_fallback),
+        est_cost=cost or 0.0, unpriced=cost is None, is_fallback=bool(result.is_fallback),
+        cache_write_tokens=None if wrote is None else int(wrote), cache_read_tokens=None if read is None else int(read),
+        temperature=getattr(result, "temperature", None),
         redacted_count=int(getattr(result, "redacted_count", 0) or 0),
         surface=surface, prompt_fp=getattr(result, "prompt_fp", None), tools_fp=getattr(result, "tools_fp", None),
         request_fp=getattr(result, "request_fp", None), stop_reason=(result.stop_reason or None) and str(result.stop_reason)[:24],
@@ -67,14 +76,16 @@ def since(session: AsyncSession, at: int) -> list[LlmUsage]:
     return list(session.info.get(_SEEN, [])[at:])
 
 
-async def record_stream(session: AsyncSession, firm_id, *, agent: str, task: str, done: dict[str, Any], **where) -> LlmUsage:
+async def record_stream(session: AsyncSession, firm_id, *, agent: str, task: str, done: dict[str, Any],
+                        surface: str = "conversation", **where) -> LlmUsage:
     """One row for one streamed round of the conversation, from the service's final event."""
     result = LLMResult(text="", model=done.get("model") or "unknown", provider=done.get("provider") or "none",
                        stop_reason=done.get("stop_reason"), usage=done.get("usage") or {},
                        is_fallback=bool(done.get("is_fallback")), redacted_count=int(done.get("redacted_count") or 0),
                        prompt_fp=done.get("prompt_fp"), tools_fp=done.get("tools_fp"), request_fp=done.get("request_fp"),
-                       latency_ms=done.get("latency_ms"), first_token_ms=done.get("first_token_ms"))
-    return await record(session, firm_id, agent=agent, task=task, result=result, surface="conversation", **where)
+                       latency_ms=done.get("latency_ms"), first_token_ms=done.get("first_token_ms"),
+                       temperature=done.get("temperature"))
+    return await record(session, firm_id, agent=agent, task=task, result=result, surface=surface, **where)
 
 
 def stamp(rows: list[LlmUsage]) -> dict[str, Any]:
@@ -86,6 +97,8 @@ def stamp(rows: list[LlmUsage]) -> dict[str, Any]:
         return sorted({v for v in values if v})
 
     return {"calls": len(rows), "fallback_calls": len(rows) - len(live),
+            # An answer that ran into the length limit is not a finished one (B-625): the reply says so.
+            "cut_off_calls": sum(1 for r in rows if cut_off(r.stop_reason)),
             "models": distinct(r.model for r in live), "providers": distinct(r.provider for r in live),
             "prompt_fps": distinct(r.prompt_fp for r in rows), "tools_fps": distinct(r.tools_fp for r in rows),
             "call_ids": [str(r.id) for r in rows if r.id is not None]}
@@ -100,12 +113,18 @@ async def stamp_for_run(session: AsyncSession, run_id) -> dict[str, Any]:
 async def generate(session: AsyncSession, firm, *, use: str, surface: str, task: str, system: str, prompt: str,
                    max_tokens: int, fallback: Callable[[], str] | None = None, temperature: float = 0.4,
                    agent_key=None, mask: "redaction.Masker | None" = None, run_id=None, user_id=None,
-                   prompt_fp: str | None = None) -> LLMResult:
+                   prompt_fp: str | None = None, partial: bool = False) -> LLMResult:
     """A model call that is not the conversation's: the firm's routing, cost cap, token ceiling and masker, and one
     record of it. `agent_key` is whose foundation overrides and cost cap apply; `mask` is given only by a caller whose
-    words name no client (the administrator's connection test)."""
-    from app.llm.service import firm_llm_creds, llm_service
+    words name no client (the administrator's connection test).
 
+    An answer that ran into the length limit comes back with no words (B-625): a caller that reads a structure out of
+    the answer would otherwise read half of one as the whole. The result still says `cut_off`, and the record keeps the
+    stop reason and the tokens. A caller that writes prose and marks it unfinished itself passes `partial`."""
+    from app.llm.service import firm_llm_creds, llm_service, route_of
+
+    if route_of(task) == "classify":      # sorting into kinds is not writing: asked the same way, it answers the same way (B-624)
+        temperature = 0.0
     gp = await gateway_params(session, firm, base_max_tokens=max_tokens, agent_key=agent_key, mask=mask)
     result = await llm_service.generate(
         task=task, system=system, prompt=prompt, firm_model_config=(firm.model_config_json or {}),
@@ -117,7 +136,40 @@ async def generate(session: AsyncSession, firm, *, use: str, surface: str, task:
     except Exception:  # the record must never break the work it records
         pass
     await note_changes(session, firm, use)
+    if result.cut_off and not partial:
+        result.text = ""
     return result
+
+
+async def converse(session: AsyncSession, firm, *, use: str, surface: str, system: str, messages: list[dict[str, Any]],
+                   tools: list[dict[str, Any]] | None, task: str, model: str | None = None, max_tokens: int = 1500,
+                   temperature: float = 0.5, prompt_fp: str | None = None, user_id=None) -> dict[str, Any]:
+    """One round of the conversation's own kind of call, made outside a conversation: instructions, messages and a tool
+    catalogue, through the same masker, routing, cost cap and token ceiling, and one record of it. What comes back is the
+    final event with the words under `text` and the record under `record`. `model` names the model to run on in place of
+    the firm's routing for `task` (an evaluation of a model the firm has not moved to yet)."""
+    from app.llm.service import firm_llm_creds, llm_service, route_of
+
+    gp = await gateway_params(session, firm, base_max_tokens=max_tokens)
+    routing = dict(firm.model_config_json or {})
+    if model:
+        routing[route_of(task)] = model
+    words, done = [], {}
+    async for event in llm_service.stream(
+            task=task, system=system, messages=messages, tools=tools, mask=gp["mask"], firm_model_config=routing,
+            creds=firm_llm_creds(firm), max_tokens=gp["max_tokens"], temperature=temperature,
+            force_fallback=gp["force_fallback"], prompt_fp=prompt_fp):
+        if event["type"] == "text":
+            words.append(event["text"])
+        elif event["type"] == "done":
+            done = dict(event)
+    done["text"] = "".join(words)
+    try:
+        done["record"] = await record_stream(session, firm.id, agent=use, task=task, done=done, surface=surface, user_id=user_id)
+        await session.flush()      # so the caller can name the record of the call
+    except Exception:  # the record must never break the work it records
+        done["record"] = None
+    return done
 
 
 async def note_changes(session: AsyncSession, firm, use: str) -> None:
@@ -181,27 +233,48 @@ async def gateway_params(session: AsyncSession, firm, *, base_max_tokens: int, a
     }
 
 
+async def month_unpriced(session: AsyncSession, firm, now=None) -> dict:
+    """This month's calls on a model with no price: how many, and on which models. The cap cannot count them, and says so."""
+    rows = (await session.execute(
+        select(LlmUsage.model, func.count()).where(LlmUsage.firm_id == firm.id, LlmUsage.created_at >= month_start(firm, now),
+                                                   LlmUsage.unpriced.is_(True)).group_by(LlmUsage.model))).all()
+    return {"calls": sum(n for _, n in rows), "models": sorted(m for m, _ in rows)}
+
+
 async def summary(session: AsyncSession, firm_id: uuid.UUID) -> dict:
-    """Aggregate usage for the telemetry / foundation panels."""
+    """Aggregate usage for the telemetry / foundation panels. `est_cost` is the sum of what was priced: a call on a model
+    with no price adds nothing to it and is counted under `unpriced_calls`, with its model named."""
     rows = (await session.execute(
         select(LlmUsage).where(LlmUsage.firm_id == firm_id)
     )).scalars().all()
     total_calls = len(rows)
     by_model: dict[str, int] = {}
     by_agent: dict[str, int] = {}
-    in_tok = out_tok = cost = redacted = fallback = 0
+    in_tok = out_tok = cost = redacted = fallback = wrote = read = unpriced = cut = 0
+    unpriced_models: set[str] = set()
     for r in rows:
         by_model[r.model] = by_model.get(r.model, 0) + 1
         by_agent[r.agent] = by_agent.get(r.agent, 0) + 1
         in_tok += r.input_tokens
         out_tok += r.output_tokens
+        wrote += r.cache_write_tokens or 0
+        read += r.cache_read_tokens or 0
         cost += r.est_cost
         redacted += r.redacted_count
         fallback += 1 if r.is_fallback else 0
+        cut += 1 if cut_off(r.stop_reason) else 0
+        if r.unpriced:
+            unpriced += 1
+            unpriced_models.add(r.model)
     return {
         "calls": total_calls,
-        "input_tokens": in_tok, "output_tokens": out_tok, "total_tokens": in_tok + out_tok,
+        "input_tokens": in_tok, "output_tokens": out_tok, "total_tokens": in_tok + out_tok + wrote + read,
+        "cache_write_tokens": wrote, "cache_read_tokens": read,
         "est_cost": round(cost, 4),
+        "unpriced_calls": unpriced, "unpriced_models": sorted(unpriced_models),
+        "cut_off_calls": cut,
+        "prices": {"source": prices.SOURCE, "source_name": prices.SOURCE_NAME, "as_of": prices.AS_OF.isoformat(),
+                   "not_applied": prices.NOT_APPLIED},
         "redacted_entities": redacted,
         "fallback_calls": fallback,
         "fallback_rate": round(fallback / total_calls, 3) if total_calls else 0.0,

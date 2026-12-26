@@ -30,8 +30,16 @@ class LLMResult:
     # None where there is nothing to time: no model answered, or the call was not streamed. Never a guess.
     latency_ms: int | None = None
     first_token_ms: int | None = None
+    # The temperature that was sent, or None where none was: the model refuses one, or no model was called (B-624).
+    temperature: float | None = None
     # The row that records this call (llm/usage.py), once written.
     record: object | None = None
+
+
+    @property
+    def cut_off(self) -> bool:
+        """The answer ran into the length limit and stopped there (B-625). It is not a finished answer."""
+        return str(self.stop_reason or "") == "max_tokens"
 
 
 class LLMProvider(Protocol):

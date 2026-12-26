@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { ShieldCheck, BookOpen, CheckCircle2, Network, Lock, BarChart3, AlertTriangle, Cpu, Save, Settings2 } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import { Card, Spinner } from "@/components/ui";
@@ -173,14 +174,25 @@ export default function Foundation() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
             <Stat label="Model calls" value={usage.calls ?? 0} />
             <Stat label="Tokens" value={(usage.total_tokens ?? 0).toLocaleString(firmLocale())} />
-            <Stat label="Est. cost, all time" value={`$${(usage.est_cost ?? 0).toFixed(2)}`} />
+            <Stat label="Est. cost, all time" value={`$${(usage.est_cost ?? 0).toFixed(2)}`}
+              note={usage.unpriced_calls ? `${usage.unpriced_calls} calls not priced` : undefined} />
             <Stat label="This month" value={`$${(usage.month_cost ?? 0).toFixed(2)}`}
               note={usage.monthly_cap ? `cap $${Number(usage.monthly_cap).toLocaleString(firmLocale())}` : "no cap"}
               over={usage.monthly_cap > 0 && (usage.month_cost ?? 0) >= usage.monthly_cap} />
           </div>
           <Mix title="By model" data={usage.by_model} total={usage.calls} />
           <Mix title="By agent" data={usage.by_agent} total={usage.calls} />
-          <div className="mt-3 text-xs text-ink-muted">Fallback {(((usage.fallback_rate ?? 0) * 100)).toFixed(0)}% · {usage.redacted_entities ?? 0} values masked in agent calls. Prices indicative.</div>
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+            <span className="chip tabular-nums text-ink-muted">fallback {(((usage.fallback_rate ?? 0) * 100)).toFixed(0)}%</span>
+            <span className="chip tabular-nums text-ink-muted">{usage.redacted_entities ?? 0} values masked</span>
+            <span className={`chip tabular-nums ${usage.cut_off_calls ? "text-warn" : "text-ink-muted"}`} data-testid="usage-cut-offs">{usage.cut_off_calls ?? 0} answers cut off</span>
+            {usage.prices && <span className="chip tabular-nums text-ink-muted" data-testid="usage-prices" title={`${usage.prices.source} · ${usage.prices.not_applied}`}>list prices read {usage.prices.as_of}</span>}
+            {(usage.unpriced_models ?? []).length > 0 && (
+              <span className="chip text-warn" data-testid="usage-unpriced" title="A call on a model with no price adds nothing to the cost or to the monthly cap">
+                no price: {usage.unpriced_models.join(", ")} · {usage.unpriced_calls} calls
+              </span>
+            )}
+          </div>
         </Card>
         <Card>
           <div className="flex items-center justify-between mb-3">
@@ -224,20 +236,24 @@ function AIGovernancePanel() {
   }
 
   const overdueKeys = new Set((data.overdue_review as any[]).map((r) => r.use_case_key));
+  // The agents and the conversation are on the AI register, read from the code (B-627): this list keeps what the
+  // register does not carry row by row, the high-stakes tools and the planning engines.
+  const rows = ((useCases?.items || []) as any[]).filter((u) => u.category === "tool" || u.category === "model");
   // A planning engine shows the assumption version it runs on today, beside its review (B-189).
   const modelOf = new Map(((data.models ?? []) as any[]).map((m) => [m.use_case_key, m]));
 
   return (
     <Card className="mb-6">
       <div className="flex items-center justify-between mb-1">
-        <div className="font-semibold text-ink flex items-center gap-2"><Cpu size={17} /> AI use-case inventory</div>
-        <span className="text-xs text-ink-muted">{data.active} active · {data.by_risk_tier.high} high-risk · {data.entitlement_violations.total} violation(s) logged</span>
+        <div className="font-semibold text-ink flex items-center gap-2"><Cpu size={17} /> Tools and planning engines</div>
+        <span className="flex flex-wrap items-center gap-1.5">
+          <span className="chip tabular-nums text-ink-muted">{rows.length} listed</span>
+          <span className="chip tabular-nums text-ink-muted">{rows.filter((u) => u.risk_tier === "high").length} high tier</span>
+          <Link href="/studio/ai-register" className="chip text-ink underline-offset-2 hover:underline" data-testid="ai-inventory-register-link">Agents, conversation and changes: AI register</Link>
+        </span>
       </div>
-      <p className="text-xs text-ink-muted mb-3">
-        Every agent, high-stakes tool and planning engine, with its owner and risk tier.
-      </p>
-      <div className="divide-y divide-border-soft max-h-96 overflow-y-auto">
-        {(useCases?.items || []).map((u: any) => (
+      <div className="divide-y divide-border-soft max-h-96 overflow-y-auto mt-3">
+        {rows.map((u: any) => (
           <div key={u.id} className="py-2.5 flex items-center gap-3">
             {overdueKeys.has(u.use_case_key)
               ? <AlertTriangle size={15} className="text-warn shrink-0" />
@@ -246,6 +262,7 @@ function AIGovernancePanel() {
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="font-medium text-ink text-sm">{u.name}</span>
                 <span className={`chip ${TIER_COLOR[u.risk_tier]}`}>{u.risk_tier}</span>
+                {u.tier_basis === "seeded" && <span className="chip bg-border-soft text-warn" data-testid="ai-inventory-seeded">seeded</span>}
                 <span className="chip bg-border-soft text-ink-muted">{u.category}</span>
                 {modelOf.has(u.use_case_key) && (
                   <span className="chip bg-border-soft text-ink-muted font-mono" data-testid={`ai-model-assumptions-${u.use_case_key}`}
@@ -264,16 +281,6 @@ function AIGovernancePanel() {
           </div>
         ))}
       </div>
-      {data.recent_changes.length > 0 && (
-        <div className="mt-3 pt-3 border-t border-border-soft">
-          <div className="text-xs font-semibold uppercase tracking-wide text-ink-muted mb-1.5">Recent changes</div>
-          {data.recent_changes.slice(0, 5).map((c: any, i: number) => (
-            <div key={i} className="text-xs text-ink-muted py-0.5">
-              {c.changed_at.slice(0, 10)} · {c.changed_by} — {c.description}
-            </div>
-          ))}
-        </div>
-      )}
     </Card>
   );
 }

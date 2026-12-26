@@ -6734,7 +6734,7 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
             return rows(*await self._ad_library_preview(tool_key, inputs))
         if tool_key in ("record_audit", "record_audit_step", "record_audit_finding", "record_finding_step", "record_regulator_action"):   # B-561
             return rows(*await self._audit_findings_preview(tool_key, inputs))
-        if tool_key in ("set_ai_use", "set_ai_use_bar", "record_ai_evaluation", "withdraw_ai_evaluation", "accept_ai_change"):   # B-606 to B-608
+        if tool_key in ("set_ai_use", "set_ai_use_bar", "record_ai_evaluation", "run_ai_evaluation", "withdraw_ai_evaluation", "accept_ai_change"):   # B-606 to B-608
             return rows(*await self._ai_register_preview(tool_key, inputs))
         if tool_key in ("record_data_notice", "record_data_request"):   # B-609, B-610
             return rows(*await self._data_protection_preview(tool_key, inputs))
