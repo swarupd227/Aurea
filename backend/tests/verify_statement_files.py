@@ -15,7 +15,7 @@ from __future__ import annotations
 import asyncio
 import sys
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -366,6 +366,24 @@ async def apart(s) -> None:
     await s.flush()
     r = await g.load([f"A/10,{isin(15)},100"], on=day)
     check("reported, never guessed", (nc(covered(r, split)), await g.breaks(split)), ([("SPLIT-ME", "split_since")], []))
+    # B-622: the same at the hour it used to fail. Half past midnight in India on the day after the file's day is 19:00 UTC on
+    # the file's day, so a UTC date called the split "not since". The instant is fixed, so no hour of the day hides it.
+    edge = await g.account("Split after midnight")
+    halves = await g.instrument("SPLIT-EDGE", isin(17))
+    await g.hold(edge, halves, 200)
+    await g.link("A/17", edge)
+    action = CorporateAction(firm_id=g.firm.id, instrument_id=halves.id, action_type="split", ex_date=day, details={"ratio": 2})
+    s.add(action)
+    await s.flush()
+    after_midnight = datetime.combine(day + timedelta(days=1), time(0, 30), tzinfo=firm_time.zone(g.firm)).astimezone(timezone.utc)
+    s.add(CorporateActionEntitlement(firm_id=g.firm.id, corporate_action_id=action.id, account_id=edge.id, shares_entitled=100,
+                                     status="posted", posted_at=after_midnight))
+    await s.flush()
+    r = await g.load([f"A/17,{isin(17)},100"], on=day)
+    check("posted half past midnight in India, the day after the file's day: UTC still says the file's day",
+          (after_midnight.date() == day, firm_time.today(g.firm, after_midnight) > day), (True, True))
+    check("and it is reported, never guessed, whatever the hour", (nc(covered(r, edge)), await g.breaks(edge)),
+          ([("SPLIT-EDGE", "split_since")], []))
 
     print("\n=== The book is rolled back to the file's date ===")
     rolled = await g.account("Rolled back")

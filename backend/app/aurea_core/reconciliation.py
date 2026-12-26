@@ -140,8 +140,11 @@ async def book_as_of(session: AsyncSession, account: Account, as_of: date) -> di
                CorporateActionEntitlement.status.in_(("posted", "verified", "claim_raised")),
                CorporateAction.action_type.in_(("split", "reverse_split")))
     )).all()
+    # `as_of` is a day on the firm's calendar and `posted_at` an instant, so the instant is read on that calendar: a split
+    # posted at one in the morning in India is still the day before in UTC (B-622).
+    firm = await session.get(Firm, account.firm_id) if rows else None
     for ent, action in rows:
-        if ent.posted_at is not None and ent.posted_at.date() > as_of:
+        if ent.posted_at is not None and firm_time.today(firm, ent.posted_at) > as_of:
             not_comparable.add(action.instrument_id)
 
     return {"positions": positions, "cash": cash, "cash_comparable": cash_ok,
