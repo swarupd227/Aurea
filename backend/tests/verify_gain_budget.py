@@ -540,10 +540,21 @@ async def main() -> int:
             mz, az = await book(nz, wei, "Wei one", nz_core.id, constraints={"cgt_budget": 5000}, units=1000, instrument_=nz_eq)
             await sold(az, 4000, instrument_=nz_eq)
             before = await sensed(nz, mz)
-            check("the mandate's budget applies whole, with nothing netted off", (before["cgt_budget"], before["gain_budget"]), (5000, None))
+            # A household taxed in New Zealand carries no gain budget at all (B-704): a gain on shares held on capital
+            # account is not taxed there. This section used to take New Zealand as its example of a budget applied whole.
+            check("a New Zealand taxpayer's stored budget is not carried, and it says why",
+                  (before["cgt_budget"], before["gain_budget"], bool(before.get("gain_budget_off"))), (None, None, True))
             rec = await propose(nz, mz)
-            check("the proposal carries no taxpayer block", ("gain_budget" in rec.payload, rec.payload["cgt_budget"]), (False, 5000))
-            check("a revision's figure replaces it as before", (await sensed(nz, mz, cgt_budget=9000))["cgt_budget"], 9000)
+            check("the proposal carries no taxpayer block and no budget", ("gain_budget" in rec.payload, rec.payload["cgt_budget"]), (False, None))
+            check("a revision's figure is not carried either", (await sensed(nz, mz, cgt_budget=9000))["cgt_budget"], None)
+            # Elsewhere, as before: a household of the same firm taxed in the UK.
+            hart = await family(nz, "The Hartley Family")
+            hart.values = {"jurisdiction": "UK"}
+            james = await person(nz, hart, "James Hartley")
+            mu, _au = await book(nz, james, "James one", nz_core.id, constraints={"cgt_budget": 5000}, units=1000, instrument_=nz_eq)
+            there = await sensed(nz, mu)
+            check("the mandate's budget applies whole, with nothing netted off", (there["cgt_budget"], there["gain_budget"]), (5000, None))
+            check("a revision's figure replaces it as before", (await sensed(nz, mu, cgt_budget=9000))["cgt_budget"], 9000)
             shown = await card(users["nann"], "execute_orders", sell(mz, 900, "NZEQ"))
             check("a direct order reads no budget", said_budget(shown), "")
             check("nothing to review", await gb.review_orders(s, nz, rec.payload["order_set"]), [])

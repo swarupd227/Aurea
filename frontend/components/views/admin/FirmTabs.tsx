@@ -56,8 +56,8 @@ export function FirmTab() {
 
   function changeJurisdiction(jur: string) {
     // A jurisdiction with no entry is not New Zealand: it takes no regulator and no regime.
-    const defaults = JURISDICTION_DEFAULTS[jur] || JURISDICTION_DEFAULTS.MULTI;
-    setForm({ ...f, jurisdiction: jur, regulator: defaults.regulator, base_currency: defaults.base_currency });
+    const known = JURISDICTION_DEFAULTS[jur];
+    setForm({ ...f, jurisdiction: jur, regulator: known ? known.regulator : "", base_currency: known ? known.base_currency : f.base_currency });
   }
 
   const domainsBefore: string[] = data.settings?.allowed_domains || [];

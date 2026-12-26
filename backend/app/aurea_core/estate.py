@@ -22,7 +22,7 @@ from app.models.tenant import Firm
 
 TRUST_NOTES = {
     # No section number: the duties were read on the Ministry of Justice's page, their numbers were not (B-720).
-    "NZ": "Trusts Act 2019: considering regularly whether to use the trustees' powers, and investing prudently, are each a "
+    "NZ": "NZ Trusts Act 2019: considering regularly whether to use the trustees' powers, and investing prudently, are each a "
           "default duty the trust deed may modify or exclude. Read the deed for what applies.",
     "UK": "UK Trustee Act 2000 imposes an active investment duty. Trust must be registered with HMRC TRS.",
     "US": "Confirm pour-over will and beneficiary designations. Review step-up in basis and state law compliance.",
