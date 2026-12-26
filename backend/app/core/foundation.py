@@ -38,6 +38,10 @@ DEFAULTS: dict = {
     # Sign-in lockout (B-604, aurea_core/access_log.py): no line is assumed. 0 is none, and both must be set for a lockout.
     "signin_lockout_failures": 0,
     "signin_lockout_minutes": 0,
+    # How long the security and access log is kept, as the firm states it, and where that comes from (B-636). None is
+    # assumed: both are empty until compliance states them. Stating a period removes nothing; nothing here deletes a record.
+    "access_log_retention_source": "",
+    "access_log_retention": "",
 }
 
 

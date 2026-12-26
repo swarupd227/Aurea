@@ -657,11 +657,6 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
 
         try:
             result = await executor(inputs)
-            if inputs.get("household_id") and self.role != UserRole.CLIENT:
-                from app.aurea_core import client_basis
-
-                await client_basis.record(self.session, self.firm_id, inputs.get("household_id"), role=self.role, user_id=self.user_id,
-                                          surface="conversation")   # B-591: a person read this household's file
             if isinstance(result, dict):
                 # An Indian law figure in a result carries what counsel said about it, "not reviewed" by default (India row 14).
                 from app.aurea_core import counsel_review
@@ -677,14 +672,26 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
 
     async def _note_household(self, tool_key: str, inputs: dict[str, Any], *, refused: bool) -> None:
         """Who opened which household (B-604, aurea_core/access_log.py): a tool given a household's id that answered is a read
-        by this person; one refused for a household of another firm is an entitlement event. The log's own tool is not a
-        read of the household. Never raises, so the log cannot fail the tool."""
+        by this person; one refused for a household of another firm is an entitlement event. The same write is the client's
+        "who opened my file" row (B-591, B-638). A tool given a record's id instead (an account, mandate, case, meeting, order,
+        proposal, task, report) is a read of that record's one household, and a list tool the log names is one list read
+        (B-635). The log's own tool is not a read of the household. Never raises, so the log cannot fail the tool."""
         household_id = inputs.get("household_id") if isinstance(inputs, dict) else None
-        if not household_id or tool_key == "read_access_log":
+        if tool_key == "read_access_log" or not isinstance(inputs, dict):
             return
         try:
             from app.aurea_core import access_log
 
+            if not household_id:
+                if refused:
+                    return
+                if tool_key in access_log.LIST_READS["tool"]:
+                    await access_log.note_list(self.session, firm_id=self.firm_id, user_id=self.user_id, role=self.role,
+                                               surface="tool", what=tool_key)
+                elif records := access_log.records_named(inputs):
+                    await access_log.note_record_read(self.session, firm_id=self.firm_id, user_id=self.user_id, role=self.role,
+                                                      records=records, surface="tool", what=tool_key)
+                return
             if not refused:
                 await access_log.note_read(self.session, firm_id=self.firm_id, user_id=self.user_id, role=self.role,
                                            household_id=household_id, surface="tool", what=tool_key)
@@ -3688,7 +3695,10 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
             if kind == "text":
                 return v or "Not set"
             return f"{v:,}" if isinstance(v, (int, float)) else str(v)
-        return [("Control", p["label"]), ("Now", shown(p["now"])), ("Becomes", shown(p["after"])), ("Reason", p["reason"])]
+        out = [("Control", p["label"]), ("Now", shown(p["now"])), ("Becomes", shown(p["after"])), ("Reason", p["reason"])]
+        if p["key"] in ("access_log_retention", "access_log_retention_source"):       # B-636: a statement, never a deletion
+            out.append(("Effect", "Removes nothing · no record is deleted · enforced by nothing"))
+        return out
 
     async def read_autonomy_policies(self, inputs: dict[str, Any]) -> dict[str, Any]:
         from app.aurea_core import autonomy

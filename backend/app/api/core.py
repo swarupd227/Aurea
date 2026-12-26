@@ -37,9 +37,7 @@ async def household_detail(
     from app.aurea_core import firm_time, shelf
 
     classes = await shelf.household_classes(db, firm.id, today=firm_time.today(firm))
-    from app.aurea_core import client_basis
-
-    await client_basis.record(db, firm.id, household_id, role=user.role, user_id=user.id, surface="page")   # B-591
+    # The read is recorded once for both logs by the router's own note (core/access_note.py, B-638): nothing to write here.
     return {**brain, "investor_class": classes.get(household_id)}
 
 

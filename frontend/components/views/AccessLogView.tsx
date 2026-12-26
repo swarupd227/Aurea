@@ -2,7 +2,7 @@
 
 import { Card, ErrorState, SkeletonList } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
-import { AccessCounts, AccessNotLogged, AccessReads, AccessRefusals, AccessSignins } from "@/app/workspace/components/artifacts/AccessLogCard";
+import { AccessCounts, AccessLists, AccessNotLogged, AccessReads, AccessRefusals, AccessSignins } from "@/app/workspace/components/artifacts/AccessLogCard";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 import { ViewHeader } from "./ViewHeader";
 
@@ -19,6 +19,7 @@ export function AccessLogView() {
         <div className={`${box} flex flex-wrap items-center gap-1.5 px-3 py-2`}><AccessCounts result={data} /></div>
         <div className={box}><AccessSignins signins={data.signins} /></div>
         <div className={box}><AccessReads reads={data.reads} /></div>
+        {data.lists && <div className={box}><AccessLists lists={data.lists} /></div>}
         <div className={box}><AccessRefusals refusals={data.refusals} /></div>
         <div className={box}><AccessNotLogged rows={data.not_logged} /></div>
       </div>

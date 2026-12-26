@@ -1,5 +1,5 @@
-/** The security and access log (B-604): failed sign-ins and lockouts, who opened which household, refusals as
- * entitlement events, and what is not recorded. Figures, tables and chips only. */
+/** The security and access log (B-604): failed sign-ins and lockouts, who opened which household, list reads (B-635),
+ * refusals as entitlement events, and what is not recorded. Figures, tables and chips only. */
 
 const th = "px-3 py-1.5 font-medium";
 const td = "px-3 py-1.5 align-top";
@@ -27,9 +27,16 @@ export function AccessCounts({ result }: { result: any }) {
       <span className={`chip tabular-nums ${s.failed ? "text-warn" : "text-ink-muted"}`} data-testid="access-count-failed">{s.failed} failed sign-ins</span>
       <span className={`chip tabular-nums ${s.locked_out ? "text-crit" : "text-ink-muted"}`} data-testid="access-count-locked">{s.locked_out} lockouts</span>
       <span className="chip tabular-nums text-ink-muted" data-testid="access-count-reads">{r.total} household reads</span>
+      {result.lists?.shown && <span className="chip tabular-nums text-ink-muted" data-testid="access-count-lists">{result.lists.total} list reads</span>}
       <span className={`chip tabular-nums ${x.total ? "text-warn" : "text-ink-muted"}`} data-testid="access-count-refusals">{x.total} refusals</span>
       <span className={`chip tabular-nums ${result.lockout.state === "set" ? "text-ink-muted" : "text-warn"}`} data-testid="access-lockout">lockout line · {String(result.lockout.label).toLowerCase()}</span>
-      <span className="chip text-warn" data-testid="access-retention">kept for · not assessed</span>
+      {result.retention?.state === "stated" ? (
+        <>
+          <span className="chip text-ink-muted" data-testid="access-retention" title={result.retention.source}>firm's stated period · {result.retention.period}</span>
+          <span className="chip text-ink-muted" data-testid="access-retention-source">source · {result.retention.source}</span>
+        </>
+      ) : <span className="chip text-warn" data-testid="access-retention">kept for · not assessed</span>}
+      <span className="chip text-ink-muted" data-testid="access-retention-removes-nothing">removes nothing</span>
       <span className="chip text-warn" data-testid="access-not-complete">log not complete</span>
     </>
   );
@@ -85,6 +92,40 @@ export function AccessReads({ reads }: { reads: any }) {
                   <td className={`${td} whitespace-nowrap tabular-nums text-ink-muted`}>{r.at_said}</td>
                   <td className={td}><Person row={r} /></td>
                   <td className={`${td} text-ink`}>{r.household ?? "No longer on file"}</td>
+                  <td className={td}>
+                    <span className="chip mr-1 text-ink-muted">{r.surface_label}</span>
+                    <span className="break-all font-mono text-[11px] text-ink-muted">{r.what}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** List reads (B-635): the client list, a search, the cockpit. A person and a route or tool; no household is on a row. */
+export function AccessLists({ lists }: { lists: any }) {
+  return (
+    <div data-testid="access-lists">
+      <div className={`${title} flex flex-wrap items-center gap-1.5`}>
+        <span className="mr-auto">List reads</span>
+        <span className="chip tabular-nums text-ink-muted">{lists.people} people</span>
+        <span className="chip tabular-nums text-ink-muted">one row per person and list in {lists.same_read_minutes} min</span>
+        <span className="chip text-warn" data-testid="access-lists-no-household">no household on a row</span>
+      </div>
+      {!lists.shown ? <Empty label="Left out for one household" /> : lists.rows.length === 0 ? <Empty label="None recorded in the window" /> : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead><tr className={head}><th className={th}>When</th><th className={th}>Who</th><th className={th}>List</th><th className={th}>Through</th></tr></thead>
+            <tbody className="divide-y divide-border-soft">
+              {lists.rows.map((r: any, i: number) => (
+                <tr key={i} data-testid="access-list-row">
+                  <td className={`${td} whitespace-nowrap tabular-nums text-ink-muted`}>{r.at_said}</td>
+                  <td className={td}><Person row={r} /></td>
+                  <td className={`${td} text-ink`}>{r.list}</td>
                   <td className={td}>
                     <span className="chip mr-1 text-ink-muted">{r.surface_label}</span>
                     <span className="break-all font-mono text-[11px] text-ink-muted">{r.what}</span>
@@ -168,6 +209,12 @@ export function AccessLogCard({ result }: { result: any }) {
           <summary className="cursor-pointer px-3 py-1.5 text-xs text-ink">Household reads <span className="tabular-nums text-ink-muted">{result.reads.total}</span></summary>
           <AccessReads reads={result.reads} />
         </details>
+        {result.lists && (
+          <details>
+            <summary className="cursor-pointer px-3 py-1.5 text-xs text-ink">List reads <span className="tabular-nums text-ink-muted">{result.lists.total}</span></summary>
+            <AccessLists lists={result.lists} />
+          </details>
+        )}
         <details>
           <summary className="cursor-pointer px-3 py-1.5 text-xs text-ink">Refusals <span className="tabular-nums text-ink-muted">{result.refusals.total}</span></summary>
           <AccessRefusals refusals={result.refusals} />

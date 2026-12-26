@@ -5,7 +5,10 @@ Three things are recorded, each added and never edited, each inside its firm:
   sign-ins      a failed sign-in on an account, a sign-in refused (locked, deactivated, firm switched off) and a lockout, on the
                 audit log (`AuditEvent`) beside the sign-ins already there
   reads         who opened which household: a member of staff reading through a route or a conversation tool that takes the
-                household's id (`HouseholdAccess`)
+                household's id, or the id of a record that belongs to one household (an account, a mandate, an onboarding
+                case, a meeting, an order, a proposal, a task, a report: `household_of_record`), as `HouseholdAccess`
+  list reads    a list across households (the client list, a search, the cockpit: `LIST_READS`, by name) as one row per
+                person and route or tool in ten minutes (`ListAccess`), and never a row per household
   refusals      a role or firm-scope refusal as an entitlement event (`EntitlementViolation`): a route that answered 403, and a
                 household of another firm asked for through a route or a tool, beside the conversation's own refusals
 
@@ -22,6 +25,11 @@ set there is no lockout, and the log says "not set". With them, that many failed
 minutes, since its last successful sign-in, refuse every further attempt until the failures age out. Sessions already open
 are not ended.
 
+**How long it is kept is the firm's to state.** No period is assumed and none is worked out. Compliance may state one in the
+firm's own words with where it comes from (`access_log_retention`, `access_log_retention_source`, rulebook settings with a
+reason on the audit log), and the log then shows it as the firm's stated period. Stating it removes and hides nothing:
+nothing here deletes a record, and the stated period is not enforced by anything.
+
 **Log first.** Every member of staff may still open any household of their firm: a switch that limits that is not built. Who
 reads the log is compliance and the administrator (`decision_rights.ACCESS_LOG_READERS`); no adviser and no client reads
 who looked at what. `NOT_LOGGED` says what is not recorded. The log is not complete, and nothing here says access is
@@ -29,7 +37,10 @@ controlled or that the firm is compliant.
 
     signin_state(session, firm, user)           whether the account is locked now
     signin_failed / signin_refused              record one, in its own commit
-    note_read(...)                              a household read, once per person and household in SAME_READ_MINUTES
+    note_read(...)                              a household read, once per person and household in SAME_READ_MINUTES; the
+                                                same write adds the client's "who opened my file" row (B-638)
+    note_record_read(...)                       the same, for a record that belongs to one household
+    note_list(...)                              a list read, once per person and route or tool in SAME_READ_MINUTES
     note_refusal(...)                           a role or firm-scope refusal
     view(session, firm, role=, days=, household_id=)    the log for its readers
 """
@@ -38,17 +49,18 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import DateTime, String, Uuid, func, insert, literal, select
+from sqlalchemy import Date, DateTime, String, Uuid, func, insert, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aurea_core import firm_time
 from app.core import decision_rights, foundation
 from app.core.db import utcnow
 from app.core.logging import get_logger
-from app.models.access_log import HouseholdAccess
+from app.models.access_log import HouseholdAccess, ListAccess
 from app.models.ai_governance import EntitlementViolation
 from app.models.engagement import Task
 from app.models.enums import TaskStatus, UserRole
+from app.models.file_access import FileAccess
 from app.models.graph import Household
 from app.models.identity import AuditEvent, User
 from app.models.tenant import Firm
@@ -78,11 +90,16 @@ SAME_READ_MINUTES = 10          # one row per person and household inside this; 
 DEFAULT_DAYS, MAX_DAYS, ROWS = 30, 365, 200
 TASK_SOURCE = "access_log"
 LOCKOUT_KEYS = ("signin_lockout_failures", "signin_lockout_minutes")
+RETENTION_KEYS = ("access_log_retention", "access_log_retention_source")
 LOCKED_SAID = "Sign-in is paused on this account after repeated failed attempts. Try again later, or ask your administrator."
 
 NOT_LOGGED = [
     {"what": "A sign-in tried on an address no account has", "instead": "Counted in the server log only; the address typed is not kept"},
-    {"what": "A household read through an account, case, meeting, task, report or a list of households", "instead": "Not recorded: only a route or tool that takes the household's id is"},
+    {"what": "A record that belongs to no single household", "instead": "Not recorded as a household read: an onboarding case not yet opened into a household, a firm-wide proposal, a product list that names several clients, a task or account tied to no household"},
+    {"what": "A household reached through a person, a legal entity, an invoice, a transfer, an exit, a message thread or any record not named here", "instead": "Not recorded: resolved are an account, mandate, onboarding case, meeting, order, proposal, task and report"},
+    {"what": "A list across households other than the client list, the search and the cockpit", "instead": "Not recorded: meetings, tasks, proposals, onboarding cases, reviews, billing, trades and every other list"},
+    {"what": "Which households a list or search showed", "instead": "Not recorded: a list read is one row for the person and the route or tool, with no household on it"},
+    {"what": "A record of another firm asked for by its own id", "instead": "Refused, and not recorded as a firm-scope refusal: only a household's id is"},
     {"what": "A second open of the same household by the same person inside 10 minutes", "instead": "One row"},
     {"what": "A client reading their own household", "instead": "Not recorded"},
     {"what": "An export of the whole firm's client master, transactions or SIP registry", "instead": "One audit entry with who and how many rows; not a row per household. An export of one household is recorded as a read of it"},
@@ -91,7 +108,7 @@ NOT_LOGGED = [
     {"what": "A refusal that answers without a 403", "instead": "Not recorded, apart from a household of another firm"},
     {"what": "The network address and device of a request", "instead": "Not recorded"},
     {"what": "Reads made in the database, a backup or the host", "instead": "Outside the application"},
-    {"what": "How long the log is kept", "instead": "Not assessed: no period is set, and nothing is removed"},
+    {"what": "How long the log is kept", "instead": "Not assessed unless the firm states a period: a stated period is the firm's own, is enforced by nothing and removes nothing"},
     {"what": "Alerts", "instead": "A lockout and a household of another firm raise one task a day for compliance; nothing else alerts"},
     {"what": "Limiting staff to their own households", "instead": "Not built: staff may open any household of the firm"},
 ]
@@ -136,6 +153,17 @@ def lockout(firm: Firm | None) -> dict:
     return {"state": "set" if on else "not_set", "failures": failures if on else None, "minutes": minutes if on else None,
             "label": f"{failures} failed sign-ins in {minutes} minutes" if on else "Not set: no lockout",
             "set_by": "administrator", "keys": list(LOCKOUT_KEYS)}
+
+
+def retention(firm: Firm | None) -> dict:
+    """How long the log is kept: the firm's stated period with its source, or not assessed. Whichever it is, nothing is
+    removed and nothing enforces it."""
+    pol = foundation.policy(firm) if firm is not None else {}
+    period, source = (" ".join(str(pol.get(k) or "").split()) for k in RETENTION_KEYS)
+    stated = bool(period and source)
+    return {"state": "stated" if stated else "not_assessed", "period": period if stated else None, "source": source if stated else None,
+            "label": f"Firm's stated period: {period}" if stated else "Not assessed: no period stated",
+            "stated_by": "compliance", "keys": list(RETENTION_KEYS), "removes_records": False, "enforced": False}
 
 
 async def signin_state(session: AsyncSession, firm: Firm | None, user: User, now: datetime | None = None) -> dict:
@@ -224,16 +252,124 @@ def unknown_account() -> None:
     log.warning("signin_failed_unknown_account")
 
 
+# -- From a record to its household (B-635) -------------------------------------------------------------------
+
+# The name a route or a tool gives the id, and the kind of record it is. An id that is not that kind of record in this firm
+# resolves to nothing, so a name shared with another kind of record (a surveillance case's `case_id`) records no read.
+RECORD_KEYS = {"account_id": "account", "mandate_id": "mandate", "case_id": "case", "meeting_id": "meeting", "order_id": "order",
+               "rec_id": "proposal", "recommendation_id": "proposal", "task_id": "task", "report_id": "report"}
+RECORD_KINDS = {"account": "Account", "mandate": "Mandate", "case": "Onboarding case", "meeting": "Meeting", "order": "Order",
+                "proposal": "Proposal", "task": "Task", "report": "Report"}
+
+# List reads, by name. A route's own pattern or a tool's key; anything not here is not recorded, and NOT_LOGGED says so.
+LIST_READS = {
+    "route": {"GET /api/core/households": "Client list", "GET /api/admin/clients": "Client list (administration)",
+              "GET /api/advisers/my-day": "Cockpit", "GET /api/studio/feed": "Cockpit feed"},
+    "tool": {"search_households": "Search", "search_holdings": "Search of holdings", "read_my_day": "Cockpit"},
+}
+# What a file_access row calls the place (B-591): the client reads "your page" or "a conversation".
+FILE_SURFACES = {"route": "page", "tool": "conversation"}
+
+
+async def _mandate_household(session: AsyncSession, fid: uuid.UUID, mandate_id) -> uuid.UUID | None:
+    from app.models.graph import LegalEntity, Mandate, Person
+
+    if mandate_id is None:
+        return None
+    m = (await session.execute(select(Mandate.person_id, Mandate.entity_id).where(Mandate.id == mandate_id, Mandate.firm_id == fid))).first()
+    if m is None:
+        return None
+    if m.person_id:
+        return (await session.execute(select(Person.household_id).where(Person.id == m.person_id, Person.firm_id == fid))).scalar_one_or_none()
+    if m.entity_id:
+        return (await session.execute(select(LegalEntity.household_id).where(LegalEntity.id == m.entity_id, LegalEntity.firm_id == fid))).scalar_one_or_none()
+    return None
+
+
+async def household_of_record(session: AsyncSession, firm_id, kind: str, record_id) -> uuid.UUID | None:
+    """The one household a record of this firm belongs to, as the record says, or None. Reads only, and guesses nothing: a
+    record tied to no household, or to several, has none."""
+    from app.models.engagement import ClientReport, Meeting
+    from app.models.governance import Recommendation
+    from app.models.graph import Account, Person
+    from app.models.onboarding import OnboardingCase
+    from app.models.trading import Order
+
+    rid, fid = as_uuid(record_id), as_uuid(firm_id)
+    if rid is None or fid is None or kind not in RECORD_KINDS:
+        return None
+
+    async def one(column, model):
+        return (await session.execute(select(column).where(model.id == rid, model.firm_id == fid))).scalar_one_or_none()
+
+    if kind == "meeting":
+        return await one(Meeting.household_id, Meeting)
+    if kind == "task":
+        return await one(Task.household_id, Task)
+    if kind == "report":
+        return await one(ClientReport.household_id, ClientReport)
+    if kind == "mandate":
+        return await _mandate_household(session, fid, rid)
+    if kind == "account":
+        return await _mandate_household(session, fid, await one(Account.mandate_id, Account))
+    if kind == "order":
+        account_id = await one(Order.account_id, Order)
+        if account_id is None:
+            return None
+        return await _mandate_household(session, fid, (await session.execute(
+            select(Account.mandate_id).where(Account.id == account_id, Account.firm_id == fid))).scalar_one_or_none())
+    if kind == "case":
+        row = (await session.execute(select(OnboardingCase.materialized, OnboardingCase.intake).where(
+            OnboardingCase.id == rid, OnboardingCase.firm_id == fid))).first()
+        if row is None:
+            return None
+        # The household it was opened into, else the one its intake names by id. A name is not an id, and a draft has none.
+        return as_uuid((row.materialized or {}).get("household_id")) or as_uuid((row.intake or {}).get("household_id"))
+    row = (await session.execute(select(Recommendation.subject_type, Recommendation.subject_id).where(
+        Recommendation.id == rid, Recommendation.firm_id == fid))).first()
+    if row is None or row.subject_id is None:
+        return None
+    if row.subject_type == "household":
+        return row.subject_id
+    if row.subject_type == "mandate":
+        return await _mandate_household(session, fid, row.subject_id)
+    if row.subject_type == "person":
+        return (await session.execute(select(Person.household_id).where(Person.id == row.subject_id, Person.firm_id == fid))).scalar_one_or_none()
+    if row.subject_type == "meeting":
+        return (await session.execute(select(Meeting.household_id).where(Meeting.id == row.subject_id, Meeting.firm_id == fid))).scalar_one_or_none()
+    if row.subject_type == "account":
+        return await _mandate_household(session, fid, (await session.execute(
+            select(Account.mandate_id).where(Account.id == row.subject_id, Account.firm_id == fid))).scalar_one_or_none())
+    return None
+
+
+def records_named(named) -> list[tuple[str, object]]:
+    """The record ids a request or a tool call named, as (kind, id), in RECORD_KEYS' order. `named` is anything with .get."""
+    found = []
+    for key, kind in RECORD_KEYS.items():
+        value = named.get(key) if named is not None else None
+        if value not in (None, ""):
+            found.append((kind, value))
+    return found
+
+
 # -- Who opened which household ------------------------------------------------------------------------------
 
 async def note_read(session: AsyncSession, *, firm_id, user_id, role, household_id, surface: str, what: str) -> None:
-    """One row for a member of staff reading a household of their own firm, unless they have one for it inside
-    SAME_READ_MINUTES. One statement, fenced by a savepoint, on the caller's transaction. Never raises."""
+    """A member of staff read a household of their own firm. One write feeds both records of it (B-638), inside one savepoint
+    on the caller's transaction, so neither holds a read the other was not offered:
+
+      household_access   who, which household, the route or tool: one row unless they have one for it inside SAME_READ_MINUTES
+      file_access        role, household, the firm's day and the place, for the client's "who opened my file" (B-591): one
+                         row per role, day and place. The client is shown the role and the day, never the person.
+
+    Never raises."""
     try:
         hid, uid, fid = as_uuid(household_id), as_uuid(user_id), as_uuid(firm_id)
         if hid is None or uid is None or fid is None or not _staff(role) or surface not in SURFACES:
             return
         now = utcnow()
+        role_value, place = str(UserRole(role).value), FILE_SURFACES[surface]
         recent = select(HouseholdAccess.id).where(
             HouseholdAccess.firm_id == fid, HouseholdAccess.actor_user_id == uid, HouseholdAccess.household_id == hid,
             HouseholdAccess.occurred_at > now - timedelta(minutes=SAME_READ_MINUTES)).exists()
@@ -241,11 +377,59 @@ async def note_read(session: AsyncSession, *, firm_id, user_id, role, household_
             literal(uuid.uuid4(), Uuid), literal(fid, Uuid), literal(now, DateTime(timezone=True)), literal(uid, Uuid),
             literal(str(UserRole(role).value), String), Household.id, literal(surface, String), literal(str(what)[:160], String),
         ).where(Household.id == hid, Household.firm_id == fid, ~recent)
+        firm = await session.get(Firm, fid)
+        day = firm_time.today(firm) if firm is not None else now.date()
+        seen = select(FileAccess.id).where(FileAccess.household_id == hid, FileAccess.role == role_value, FileAccess.on == day,
+                                           FileAccess.surface == place).exists()
+        file_row = select(
+            literal(uuid.uuid4(), Uuid), literal(fid, Uuid), Household.id, literal(role_value, String), literal(day, Date),
+            literal(place, String), literal(uid, Uuid),
+        ).where(Household.id == hid, Household.firm_id == fid, ~seen)
         async with session.begin_nested():
             await session.execute(insert(HouseholdAccess).from_select(
                 ["id", "firm_id", "occurred_at", "actor_user_id", "actor_role", "household_id", "surface", "what"], row))
+            await session.execute(insert(FileAccess).from_select(
+                ["id", "firm_id", "household_id", "role", "on", "surface", "user_id"], file_row))
     except Exception as exc:
         log.warning("access_log_write_failed", kind="household_read", error=type(exc).__name__)
+
+
+async def note_record_read(session: AsyncSession, *, firm_id, user_id, role, records, surface: str, what: str) -> None:
+    """A read that named a record, not a household: resolve the first of `records` ((kind, id) pairs) that belongs to one
+    household of this firm and record the read of it. A record with no household records nothing. Never raises."""
+    try:
+        if not _staff(role) or surface not in SURFACES:
+            return
+        for kind, record_id in records or []:
+            async with session.begin_nested():
+                hid = await household_of_record(session, firm_id, kind, record_id)
+            if hid is not None:
+                await note_read(session, firm_id=firm_id, user_id=user_id, role=role, household_id=hid, surface=surface, what=what)
+                return
+    except Exception as exc:
+        log.warning("access_log_write_failed", kind="record_read", error=type(exc).__name__)
+
+
+async def note_list(session: AsyncSession, *, firm_id, user_id, role, surface: str, what: str) -> None:
+    """A member of staff read a list across households that LIST_READS names: one row for the person and the route or tool,
+    unless they have one inside SAME_READ_MINUTES. No household is on it. Never raises."""
+    try:
+        uid, fid = as_uuid(user_id), as_uuid(firm_id)
+        if uid is None or fid is None or not _staff(role) or what not in LIST_READS.get(surface, {}):
+            return
+        now = utcnow()
+        recent = select(ListAccess.id).where(
+            ListAccess.firm_id == fid, ListAccess.actor_user_id == uid, ListAccess.surface == surface, ListAccess.what == what,
+            ListAccess.occurred_at > now - timedelta(minutes=SAME_READ_MINUTES)).exists()
+        row = select(
+            literal(uuid.uuid4(), Uuid), Firm.id, literal(now, DateTime(timezone=True)), literal(uid, Uuid),
+            literal(str(UserRole(role).value), String), literal(surface, String), literal(what, String),
+        ).where(Firm.id == fid, ~recent)
+        async with session.begin_nested():
+            await session.execute(insert(ListAccess).from_select(
+                ["id", "firm_id", "occurred_at", "actor_user_id", "actor_role", "surface", "what"], row))
+    except Exception as exc:
+        log.warning("access_log_write_failed", kind="list_read", error=type(exc).__name__)
 
 
 async def outside_firm(session: AsyncSession, firm_id, household_id) -> bool:
@@ -380,6 +564,19 @@ async def view(session: AsyncSession, firm: Firm, *, role, days=None, household_
                   "what": r.what, "at": _iso(r.occurred_at, firm), "at_said": _said_at(r.occurred_at, firm)} for r in read_rows],
     }
 
+    # List reads: the client list, a search, the cockpit. A person and a route or tool, and no household. With one household
+    # asked for they are left out, because nothing on a list read says which households it showed.
+    lists = {"total": 0, "people": 0, "same_read_minutes": SAME_READ_MINUTES, "rows": [], "shown": one is None,
+             "logged": [{"surface": sf, "what": w, "label": label} for sf, named in LIST_READS.items() for w, label in named.items()]}
+    if one is None:
+        list_scope = [ListAccess.firm_id == firm.id, ListAccess.occurred_at >= since]
+        lists["total"], lists["people"] = (await session.execute(
+            select(func.count(), func.count(func.distinct(ListAccess.actor_user_id))).where(*list_scope))).one()
+        lists["rows"] = [{**who(r.actor_user_id), "role": r.actor_role, "surface": r.surface, "surface_label": SURFACES.get(r.surface, r.surface),
+                          "what": r.what, "list": LIST_READS.get(r.surface, {}).get(r.what, r.what),
+                          "at": _iso(r.occurred_at, firm), "at_said": _said_at(r.occurred_at, firm)}
+                         for r in (await session.execute(select(ListAccess).where(*list_scope).order_by(ListAccess.occurred_at.desc()).limit(ROWS))).scalars().all()]
+
     # Refusals: entitlement events, this log's kinds and the conversation's own.
     ref_scope = [EntitlementViolation.firm_id == firm.id, EntitlementViolation.occurred_at >= since]
     by_kind = dict((await session.execute(select(EntitlementViolation.violation_type, func.count()).where(*ref_scope)
@@ -395,7 +592,7 @@ async def view(session: AsyncSession, firm: Firm, *, role, days=None, household_
                   "at": _iso(r.occurred_at, firm), "at_said": _said_at(r.occurred_at, firm)} for r in ref_rows],
     }
     return {"as_of": firm_time.today(firm).isoformat(), "window_days": window, "rows_shown": ROWS, "lockout": lockout(firm),
-            "signins": signins, "reads": reads, "refusals": refusals, "retention": {"state": "not_assessed", "label": "Not assessed: no period set"},
+            "signins": signins, "reads": reads, "lists": lists, "refusals": refusals, "retention": retention(firm),
             "complete": False, "not_logged": NOT_LOGGED, "note": NOTE}
 
 
@@ -406,8 +603,12 @@ def said(result: dict) -> str:
     told = (f"Security and access log, last {result['window_days']} days, as of {result['as_of']}: {s['failed']} failed sign-in(s), "
             f"{s['refused']} refused, {s['locked_out']} lockout(s); lockout line: {result['lockout']['label'].lower()}. "
             f"{r['total']} household read(s){about} recorded, by {r['people']} member(s) of staff across {r['households']} household(s). "
-            f"{x['total']} refusal(s): {x['role_refusals']} by role, {x['firm_scope']} for a household outside the firm.")
+            + (f"{result['lists']['total']} list read(s) (client list, search, cockpit) by {result['lists']['people']} member(s) of staff, "
+               f"with no household on them. " if result["lists"]["shown"] else "")
+            +            f"{x['total']} refusal(s): {x['role_refusals']} by role, {x['firm_scope']} for a household outside the firm.")
     if s["locked_now"]:
         told += f" Locked now: {len(s['locked_now'])} account(s)."
     return (f"{told} Not recorded: {'; '.join(n['what'].lower() for n in result['not_logged'][:5])}, among others. "
-            f"How long the log is kept is not assessed. {NOTE}")
+            + (f"The firm states it keeps the log {result['retention']['period']} (source: {result['retention']['source']}); that is the "
+               "firm's statement, it is enforced by nothing and removes nothing. " if result["retention"]["state"] == "stated"
+               else "How long the log is kept is not assessed. ") + NOTE)

@@ -130,6 +130,25 @@ export default function Foundation() {
             <div className="text-xs text-ink-muted">Gates now: <b className={ev.all_green ? "text-ok" : "text-warn"}>{ev.passed}/{ev.total} green</b></div>
           </Group>
 
+          <Group title="Sign-in & access log" icon={Lock}>
+            <Num label="Failed sign-ins before a lock (0 = none)" v={cfg.signin_lockout_failures} on={(n) => set("signin_lockout_failures", n)} step={1} locked={lock("signin_lockout_failures")} testid="foundation-lockout-failures" />
+            <Num label="Minutes counted, and the lock lasts (0 = none)" v={cfg.signin_lockout_minutes} on={(n) => set("signin_lockout_minutes", n)} step={5} locked={lock("signin_lockout_minutes")} testid="foundation-lockout-minutes" />
+            <div className="flex flex-wrap gap-1">
+              <span className={`chip ${cfg.signin_lockout_failures > 0 && cfg.signin_lockout_minutes > 0 ? "text-ink-muted" : "text-warn"}`} data-testid="foundation-lockout-state">
+                {cfg.signin_lockout_failures > 0 && cfg.signin_lockout_minutes > 0 ? "lockout set" : "no lockout · both figures needed"}
+              </span>
+            </div>
+            <Text label="Source of the log's stated period" v={cfg.access_log_retention_source} on={(t) => set("access_log_retention_source", t)} locked={lock("access_log_retention_source")} blank="None stated" testid="foundation-retention-source" />
+            <Text label="Log kept for (the firm's stated period)" v={cfg.access_log_retention} on={(t) => set("access_log_retention", t)} locked={lock("access_log_retention")} blank="Not assessed" testid="foundation-retention" />
+            <div className="flex flex-wrap gap-1">
+              <span className={`chip ${cfg.access_log_retention && cfg.access_log_retention_source ? "text-ink-muted" : "text-warn"}`} data-testid="foundation-retention-state">
+                {cfg.access_log_retention && cfg.access_log_retention_source ? "firm's stated period" : "not assessed"}
+              </span>
+              <span className="chip text-ink-muted" data-testid="foundation-retention-removes-nothing">removes nothing</span>
+              <span className="chip text-ink-muted">source first</span>
+            </div>
+          </Group>
+
           <Group title="Grounding & context" icon={BookOpen}>
             <Toggle label="Require firm-research citations" v={cfg.require_grounding} on={(b) => set("require_grounding", b)} locked={lock("require_grounding")} />
             <Num label="RAG retrieval depth (top-k)" v={cfg.rag_top_k} on={(n) => set("rag_top_k", n)} step={1} locked={lock("rag_top_k")} />
@@ -457,12 +476,22 @@ function Toggle({ label, v, on, locked }: { label: string; v: boolean; on: (b: b
   );
 }
 /** `blank`: what an unrecorded figure reads, for a setting that may have none. Left empty it stays unrecorded, not zero. */
-function Num({ label, v, on, step = 1, locked, blank }: { label: string; v: number | null; on: (n: any) => void; step?: number; locked?: string; blank?: string }) {
+function Num({ label, v, on, step = 1, locked, blank, testid }: { label: string; v: number | null; on: (n: any) => void; step?: number; locked?: string; blank?: string; testid?: string }) {
   return (
     <div>
       <label className="label">{label} <Owner who={locked} /></label>
-      <input type="number" className="input disabled:opacity-50" step={step} value={v ?? (blank ? "" : 0)} placeholder={blank} disabled={!!locked}
+      <input type="number" className="input disabled:opacity-50" step={step} value={v ?? (blank ? "" : 0)} placeholder={blank} disabled={!!locked} data-testid={testid} aria-label={label}
         onChange={(e) => on(blank && e.target.value === "" ? null : Number(e.target.value))} />
+    </div>
+  );
+}
+/** A control in the firm's own words (a stated period, its source). Empty stays unstated. */
+function Text({ label, v, on, locked, blank, testid }: { label: string; v: string | null; on: (t: string) => void; locked?: string; blank?: string; testid?: string }) {
+  return (
+    <div>
+      <label className="label">{label} <Owner who={locked} /></label>
+      <input type="text" className="input disabled:opacity-50" value={v ?? ""} placeholder={blank} disabled={!!locked} maxLength={400} data-testid={testid} aria-label={label}
+        onChange={(e) => on(e.target.value)} />
     </div>
   );
 }
