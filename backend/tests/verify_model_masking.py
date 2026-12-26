@@ -509,10 +509,12 @@ async def main() -> int:
         start = len(SENT)
         REPLIES[:] = [call_tool("search_households", lambda k: {"query": token_after(k, "Find ").split()[-1]}),
                       say(lambda k: f"{token_after(k, 'Find ')} is in that household.")]
+        # The call this turn made, told from the earlier ones by id: two calls can share a timestamp.
+        earlier = set((await s.execute(select(ToolCall.id).where(ToolCall.tool_key == "search_households"))).scalars().all())
         events = await turn(await thread(), f"Find {deva}")
         absent("typed in Devanagari, neither word goes out, in the words or the tool result", everything(start), "लक्ष्मी", "अय्यर")
-        call = (await s.execute(select(ToolCall).where(ToolCall.tool_key == "search_households")
-                                .order_by(ToolCall.created_at.desc()))).scalars().first()
+        call = next((c for c in (await s.execute(select(ToolCall).where(ToolCall.tool_key == "search_households"))).scalars().all()
+                     if c.id not in earlier), ToolCall(inputs={}))
         check("the tool ran on the name as recorded", (call.inputs or {}).get("query"), "Iyer")
         check("and the reply names her as on file", shown(events), "Lakshmi Iyer is in that household.")
         start = len(SENT)
