@@ -248,8 +248,11 @@ async def main() -> int:
         check("  its record still holds the call and the stop reason", (read.record.stop_reason, read.record.output_tokens), ("max_tokens", 200))
         ctx = SimpleNamespace(session=s, firm=firm, run=None)
         REPLIES[:] = [reply("A paragraph that stops in the", stop="max_tokens")]
-        prose = await narrate(ctx, task="narrative", system="Write.", prompt="Go.", fallback="(none)")
-        check("an agent's narrative that was cut off ends with a note saying so", prose, f"A paragraph that stops in the {CUT_OFF_NOTE}")
+        prose = await narrate(ctx, task="narrative", system="Write.", prompt="Go.", fallback="The plain facts.")
+        check("an agent's narrative that was cut off gives way to its deterministic text: half a paragraph is not passed on", prose, "The plain facts.")
+        REPLIES[:] = [reply("A paragraph that stops in the", stop="max_tokens")]
+        prose = await narrate(ctx, task="narrative", system="Write.", prompt="Go.", fallback="")
+        check("  with no deterministic text, the words end with a note saying they were cut off", prose, f"A paragraph that stops in the\n\n{CUT_OFF_NOTE}")
         REPLIES[:] = [reply("Dear client, your", stop="max_tokens")]
         check("words meant for a client are not used at all when cut off", await written(ctx, task="client_comms", system="Write.", prompt="Go."), None)
         REPLIES[:] = [reply("A whole paragraph.")]

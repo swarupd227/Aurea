@@ -8,7 +8,12 @@ const TONE: Record<string, string> = { gaps: "text-warn", none_listed: "text-ink
 export function BinderHead({ b }: { b: any }) {
   return (
     <>
-      {b.frozen && <span className="chip tabular-nums text-info" title={`${who(b.frozen.frozen_by)} · ${b.frozen.fingerprint}`}>{b.frozen.reference} · frozen {b.frozen.frozen_on}</span>}
+      {b.frozen && (
+        <>
+          <span className="chip tabular-nums text-info" data-testid="binder-reference" title={who(b.frozen.frozen_by)}>{b.frozen.reference} · frozen {b.frozen.frozen_on}</span>
+          {b.frozen.fingerprint && <span className="chip font-mono text-ink-muted" data-testid="binder-fingerprint" title={b.frozen.fingerprint}>{String(b.frozen.fingerprint).slice(0, 12)}</span>}
+        </>
+      )}
       <span className="chip tabular-nums text-ink-muted">{b.period_from} to {b.period_to}</span>
       {b.audit && <span className="chip tabular-nums text-ink-muted">{b.audit}</span>}
       <span className={`chip tabular-nums ${b.totals.gaps ? "text-warn" : "text-ink-muted"}`} data-testid="binder-gap-total">{gaps(b.totals.gaps)}</span>

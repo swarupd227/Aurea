@@ -115,6 +115,11 @@ export function MessageView({
           </div>
         )}
 
+        {/* A decided confirmation reads first and what it produced after it, so a result is never above the Confirm card out of sight. */}
+        {message.pending_action?.decision && (
+          <ConfirmationCard action={message.pending_action} onConfirm={onConfirm} onReject={onReject} />
+        )}
+
         {cards.map((c, i) =>
           c.node ? (
             <div key={i} className="space-y-1.5">
@@ -137,7 +142,7 @@ export function MessageView({
           </div>
         )}
 
-        {message.pending_action && (
+        {message.pending_action && !message.pending_action.decision && (
           <ConfirmationCard action={message.pending_action} onConfirm={onConfirm} onReject={onReject} />
         )}
 

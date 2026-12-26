@@ -215,6 +215,11 @@ async def run(s) -> None:
     mine = await ex(neha).read_audit_binder({})
     check("reading writes nothing", (await count(LedgerEntry), await count(AuditBinderSnapshot)), before)
     check("this financial year to date", (mine["period_from"][5:], mine["period_to"]), ("04-01", today.isoformat()))
+    cut = await B.view(s, firm, neha, gaps=1)       # a screen that lists one gap a section still counts them all
+    whole = await B.view(s, firm, neha)
+    check("a shorter list does not shrink the total", (cut["totals"]["gaps"], max(len(x["gaps"]) for x in cut["sections"])),
+          (whole["totals"]["gaps"], 1))
+    check("and the total is every section's count", whole["totals"]["gaps"], sum(x["gap_count"] for x in whole["sections"]))
     got = by_key(mine)
     check("the sample frame's registers are there", sorted({"agreements", "risk_profiles", "suitability", "fees", "consents",
           "complaints", "advertisements", "capacity", "segregation", "certificates", "policies", "str"} - set(got)), [])

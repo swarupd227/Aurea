@@ -79,6 +79,22 @@ NO_MODEL = "deterministic-fallback"
 ACCEPTS_TEMPERATURE = frozenset({"claude-opus-4-6", "claude-sonnet-4-6", "claude-opus-4-5", "claude-opus-4-5-20251101",
                                  "claude-haiku-4-5", "claude-haiku-4-5-20251001"})
 
+# What each routed task asks for: a classification is not sampled. The conversation's own setting is CONVERSATION.
+# These are what is asked; what a call sent is on its record, and is none where the model takes none.
+TEMPERATURE = {"classify": 0.0, "advice": 0.4, "narrative": 0.5}
+CONVERSATION = 0.5
+
+
+def accepts_temperature(model: str | None) -> bool:
+    """Whether a temperature is sent to this model. A model not known to accept one is sent none, a model not on the
+    list included: the provider's default is then what it runs on, and the call's record says none was sent."""
+    return model in ACCEPTS_TEMPERATURE
+
+
+def temperature_for(task: str | None) -> float:
+    """The temperature a routed task asks for; a task that is not a route asks as advice does."""
+    return TEMPERATURE.get(task or "", TEMPERATURE["advice"])
+
 
 def price_of(model: str | None) -> Price | None:
     return PRICES.get(model or "")
@@ -105,7 +121,8 @@ def cost(model: str | None, input_tokens: int = 0, output_tokens: int = 0, cache
 def table() -> dict:
     """The list as a person reads it: each model's prices, the source and the day it was read."""
     def row(model: str, p: Price) -> dict:
-        out = {"model": model, "input": p.input, "output": p.output, "cache_write": p.cache_write, "cache_read": p.cache_read}
+        out = {"model": model, "input": p.input, "output": p.output, "cache_write": p.cache_write, "cache_read": p.cache_read,
+               "temperature": accepts_temperature(model)}
         if p.long is not None:
             out["over_prompt_tokens"] = p.long_over
             out["over"] = {"input": p.long.input, "output": p.long.output, "cache_write": p.long.cache_write,

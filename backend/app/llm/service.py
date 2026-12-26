@@ -83,8 +83,10 @@ class LLMService:
         allow_fallback: bool = True,
         force_fallback: bool = False,
         prompt_fp: str | None = None,
+        schema: dict | None = None,
     ) -> LLMResult:
-        """`prompt_fp` is the fingerprint of the caller's instructions as written, where it has a template; without one
+        """`schema` asks for tool-shaped output (B-625): the result's `data` is the schema's shape, unmasked, and None when
+        the model gave none or was cut off. `prompt_fp` is the fingerprint of the caller's instructions as written, where it has a template; without one
         the system text as given is fingerprinted, before masking, so the same instructions read the same every call."""
         model = self.model_for(task, firm_model_config)
         keys = self._keys(creds)
@@ -111,9 +113,14 @@ class LLMService:
             try:
                 result = await provider.complete(
                     system=system, messages=messages, model=use_model, api_key=key,
-                    max_tokens=max_tokens, temperature=temperature,
+                    max_tokens=max_tokens, temperature=temperature, **({"schema": schema} if schema else {}),
                 )
                 result.text = mask.restore(result.text)
+                if result.data is not None:
+                    import json
+
+                    # A structure cut off at the length limit is incomplete, so it is not handed on as data.
+                    result.data = None if result.cut_off else json.loads(mask.restore(json.dumps(result.data)))
                 result.redacted_count = mask.count
                 result.prompt_fp, result.request_fp = prompt_fp, request_fp
                 result.latency_ms = _ms(began)

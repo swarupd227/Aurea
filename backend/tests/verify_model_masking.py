@@ -230,6 +230,17 @@ async def main() -> int:
         kept = ("₹1,50,00,000", "12500000", "4200000.55", "Rs 250000000", "2026-03-31", "2025-2026", "1961",
                 str(hh.id), "Tata Consultancy Services", "85%", "5000-10000")
 
+        print("\n=== B-682: the stored-text guard leaves a hash alone ===")
+        from app.core import aadhaar as guard
+        number = aadhaar("23456789012")
+        hashed = "6a72dc" + number + "9f0e1d2c3b4a59687766554433"[:22]
+        check("twelve digits inside a hash are not cut, wherever the hash is kept",
+              (guard.cut(hashed), guard.cut_value([hashed], "holding_keys"), guard.cut_value({"holding_key": hashed}, "lines")),
+              (hashed, [hashed], {"holding_key": hashed}))
+        check("the same digits standing alone still are, and so is a labelled one in an identifier column",
+              (guard.cut(f"Her number is {number}."), guard.cut_value(f"Aadhaar {number}", "reference")),
+              (f"Her number is XXXX XXXX {number[-4:]}.", f"Aadhaar XXXX XXXX {number[-4:]}"))
+
         print("\n=== E1: the conversation ===")
         t = await thread()
         asked = ("Find Lakshmi Iyer of Kaveri Looms Private Limited. PAN ABCPI1234E, phone +91 98765 43210, "
@@ -289,9 +300,10 @@ async def main() -> int:
         print("\n=== E2: the meeting companion ===")
         ctx = SimpleNamespace(session=s, firm=mine, run=None, config={})
         start = len(SENT)
-        REPLIES[:] = [say(lambda k: json.dumps({"summary": [re.search(r"\[PERSON_\d+\]", json.dumps(k["messages"])).group(0)
-                                                             + " is worried"], "sentiment": "cautious",
-                                                 "action_items": [], "proposed_goals": []}))]
+        # The notes come back as the fields of record_meeting_notes (B-625), never as JSON in free text.
+        REPLIES[:] = [call_tool("record_meeting_notes",
+                                lambda k: {"summary": [re.search(r"\[PERSON_\d+\]", json.dumps(k["messages"])).group(0) + " is worried"],
+                                           "sentiment": "cautious", "action_items": [], "proposed_goals": []})]
         notes = await MeetingCompanionAgent()._llm_extract(
             ctx, "Adviser: Hello Lakshmi.\nLakshmi Iyer: PAN ABCPI1234E, we need 12500000 by 2030.")
         absent("the transcript goes out masked", everything(start), "Lakshmi", "Iyer", "ABCPI1234E")
@@ -509,10 +521,12 @@ async def main() -> int:
         start = len(SENT)
         REPLIES[:] = [call_tool("search_households", lambda k: {"query": token_after(k, "Find ").split()[-1]}),
                       say(lambda k: f"{token_after(k, 'Find ')} is in that household.")]
+        # The call this turn made, told from the earlier ones by id: two calls can share a timestamp.
+        earlier = set((await s.execute(select(ToolCall.id).where(ToolCall.tool_key == "search_households"))).scalars().all())
         events = await turn(await thread(), f"Find {deva}")
         absent("typed in Devanagari, neither word goes out, in the words or the tool result", everything(start), "लक्ष्मी", "अय्यर")
-        call = (await s.execute(select(ToolCall).where(ToolCall.tool_key == "search_households")
-                                .order_by(ToolCall.created_at.desc()))).scalars().first()
+        call = next((c for c in (await s.execute(select(ToolCall).where(ToolCall.tool_key == "search_households"))).scalars().all()
+                     if c.id not in earlier), ToolCall(inputs={}))
         check("the tool ran on the name as recorded", (call.inputs or {}).get("query"), "Iyer")
         check("and the reply names her as on file", shown(events), "Lakshmi Iyer is in that household.")
         start = len(SENT)

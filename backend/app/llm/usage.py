@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.llm import prices, redaction
-from app.llm.base import LLMResult
+from app.llm.base import LLMResult, is_cut_off
 from app.models.telemetry import LlmUsage
 
 # The surfaces a model is called from. A use's key says which one of them (an agent's key, "conversation", ...).
@@ -22,7 +22,7 @@ SURFACES = ("conversation", "agent", "skill", "persona", "admin_test", "evaluati
 EVALUATION = "evaluation"      # a fixed case run against a model (aurea_core/ai_eval_run.py): recorded, and no part of a use's own figures
 CONVERSATION, CLIENT_CONVERSATION = "conversation", "client_conversation"
 
-CUT_OFF = "max_tokens"         # the provider's stop reason for an answer that ran into the length limit (B-625)
+CUT_OFF = "max_tokens"         # the stop reason a cut-off answer is recorded under; every reason that reads cut off is llm/base.CUT_OFF_REASONS (B-625)
 
 
 def est_cost(model: str, input_tokens: int, output_tokens: int, cache_write_tokens: int = 0,
@@ -34,8 +34,8 @@ def est_cost(model: str, input_tokens: int, output_tokens: int, cache_write_toke
 
 
 def cut_off(stop_reason) -> bool:
-    """Whether an answer ran into the length limit and stopped there, unfinished."""
-    return str(stop_reason or "") == CUT_OFF
+    """Whether an answer ran into the length limit and stopped there, unfinished (llm/base.is_cut_off)."""
+    return is_cut_off(stop_reason)
 
 
 async def record(session: AsyncSession, firm_id, *, agent: str, task: str, result: LLMResult, surface: str | None = None,
@@ -52,10 +52,9 @@ async def record(session: AsyncSession, firm_id, *, agent: str, task: str, resul
         provider=result.provider, input_tokens=i, output_tokens=o,
         est_cost=cost or 0.0, unpriced=cost is None, is_fallback=bool(result.is_fallback),
         cache_write_tokens=None if wrote is None else int(wrote), cache_read_tokens=None if read is None else int(read),
-        temperature=getattr(result, "temperature", None),
         redacted_count=int(getattr(result, "redacted_count", 0) or 0),
         surface=surface, prompt_fp=getattr(result, "prompt_fp", None), tools_fp=getattr(result, "tools_fp", None),
-        request_fp=getattr(result, "request_fp", None), stop_reason=(result.stop_reason or None) and str(result.stop_reason)[:24],
+        request_fp=getattr(result, "request_fp", None), temperature=getattr(result, "temperature", None), stop_reason=(result.stop_reason or None) and str(result.stop_reason)[:24],
         thread_id=thread_id, message_id=message_id, run_id=run_id, user_id=user_id,
         latency_ms=getattr(result, "latency_ms", None), first_token_ms=getattr(result, "first_token_ms", None),
     )
@@ -111,12 +110,13 @@ async def stamp_for_run(session: AsyncSession, run_id) -> dict[str, Any]:
 
 
 async def generate(session: AsyncSession, firm, *, use: str, surface: str, task: str, system: str, prompt: str,
-                   max_tokens: int, fallback: Callable[[], str] | None = None, temperature: float = 0.4,
+                   max_tokens: int, fallback: Callable[[], str] | None = None, temperature: float | None = None,
                    agent_key=None, mask: "redaction.Masker | None" = None, run_id=None, user_id=None,
-                   prompt_fp: str | None = None, partial: bool = False) -> LLMResult:
+                   prompt_fp: str | None = None, partial: bool = False, schema: dict | None = None) -> LLMResult:
     """A model call that is not the conversation's: the firm's routing, cost cap, token ceiling and masker, and one
     record of it. `agent_key` is whose foundation overrides and cost cap apply; `mask` is given only by a caller whose
-    words name no client (the administrator's connection test).
+    words name no client (the administrator's connection test). `schema` asks for tool-shaped output: the result's
+    `data` is the schema's fields, and None when the model gave none or was cut off.
 
     An answer that ran into the length limit comes back with no words (B-625): a caller that reads a structure out of
     the answer would otherwise read half of one as the whole. The result still says `cut_off`, and the record keeps the
@@ -126,10 +126,13 @@ async def generate(session: AsyncSession, firm, *, use: str, surface: str, task:
     if route_of(task) == "classify":      # sorting into kinds is not writing: asked the same way, it answers the same way (B-624)
         temperature = 0.0
     gp = await gateway_params(session, firm, base_max_tokens=max_tokens, agent_key=agent_key, mask=mask)
+    if temperature is None:  # each routed task states its own setting (llm/prices.TEMPERATURE, B-624)
+        temperature = prices.temperature_for(route_of(task))
     result = await llm_service.generate(
         task=task, system=system, prompt=prompt, firm_model_config=(firm.model_config_json or {}),
         creds=firm_llm_creds(firm), max_tokens=gp["max_tokens"], temperature=temperature, fallback=fallback,
-        mask=gp["mask"], allow_fallback=gp["allow_fallback"], force_fallback=gp["force_fallback"], prompt_fp=prompt_fp)
+        mask=gp["mask"], allow_fallback=gp["allow_fallback"], force_fallback=gp["force_fallback"], prompt_fp=prompt_fp,
+        **({"schema": schema} if schema else {}))
     try:
         result.record = await record(session, firm.id, agent=use, task=task, result=result, surface=surface,
                                      run_id=run_id, user_id=user_id)
@@ -252,6 +255,7 @@ async def summary(session: AsyncSession, firm_id: uuid.UUID) -> dict:
     by_agent: dict[str, int] = {}
     in_tok = out_tok = cost = redacted = fallback = wrote = read = unpriced = cut = 0
     unpriced_models: set[str] = set()
+    unpriced_by_model: dict[str, int] = {}
     for r in rows:
         by_model[r.model] = by_model.get(r.model, 0) + 1
         by_agent[r.agent] = by_agent.get(r.agent, 0) + 1
@@ -266,12 +270,13 @@ async def summary(session: AsyncSession, firm_id: uuid.UUID) -> dict:
         if r.unpriced:
             unpriced += 1
             unpriced_models.add(r.model)
+            unpriced_by_model[r.model] = unpriced_by_model.get(r.model, 0) + 1
     return {
         "calls": total_calls,
         "input_tokens": in_tok, "output_tokens": out_tok, "total_tokens": in_tok + out_tok + wrote + read,
         "cache_write_tokens": wrote, "cache_read_tokens": read,
         "est_cost": round(cost, 4),
-        "unpriced_calls": unpriced, "unpriced_models": sorted(unpriced_models),
+        "unpriced_calls": unpriced, "unpriced_models": sorted(unpriced_models), "unpriced_by_model": unpriced_by_model,
         "cut_off_calls": cut,
         "prices": {"source": prices.SOURCE, "source_name": prices.SOURCE_NAME, "as_of": prices.AS_OF.isoformat(),
                    "not_applied": prices.NOT_APPLIED},

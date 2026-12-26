@@ -131,7 +131,9 @@ async def run_agent(
         # rather than raising another (atlas/proposals.py).
         pools: dict | None = None
         refreshed: list[str] = []
-        if (agent.scheduled and agent.refreshes_open_proposals and drafts) or agent.expires_unraised:
+        # Not on a revision (B-457): it raises its own proposal, and api/studio.revise closes the one it revises. Refreshing
+        # would rewrite that original in place, raise nothing new, and the revise would then dismiss it, leaving none.
+        if trigger != "revise" and ((agent.scheduled and agent.refreshes_open_proposals and drafts) or agent.expires_unraised):
             pools = {}
             for ident, recs in (await proposals.open_from_earlier_runs(
                     session, firm_id=firm.id, agent_key=agent_key, run_id=run.id)).items():
@@ -556,8 +558,12 @@ async def rollback(
     if agent:
         result = await agent.rollback(ctx, rec)
 
+    # A consent request still waiting on the client is withdrawn with it, so the mandate is not held (B-488).
+    from app.aurea_core import consent as consent_mod
+
+    withdrawn = await consent_mod.withdraw(session, rec=rec, by=actor_label, note=note)
     rec.status = RecommendationStatus.ROLLED_BACK
-    rec.payload = {**(rec.payload or {}), "rollback_result": result}
+    rec.payload = {**(rec.payload or {}), "rollback_result": {**result, **({"consent_withdrawn": True} if withdrawn else {})}}
     rec.decision_note = (note or rec.decision_note)
     await activity.emit(
         session, firm_id=firm.id, agent_key=rec.agent_key, kind=ActivityKind.ROLLED_BACK,

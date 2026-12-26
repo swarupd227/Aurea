@@ -202,8 +202,17 @@ async def add(s: AsyncSession, firm: Firm) -> int:
         item = out["item_id"]
         await consolidation.record_step(s, firm, ops, by=BY, item_id=item, step="consented", on=ago(20),
                                         evidence=_evidence("The holder's signed consent, filed in the client folder"))
-        await consolidation.record_step(s, firm, ops, by=BY, item_id=item, step="submitted", on=ago(18),
-                                        evidence=_evidence("Registrar's acknowledgement of the request"))
+        try:
+            await consolidation.record_step(s, firm, ops, by=BY, item_id=item, step="submitted", on=ago(18),
+                                            evidence=_evidence("Registrar's acknowledgement of the request"))
+        except consolidation.ConsolidationError:
+            # B-682: this fails about once in forty builds and nobody has seen why. Say what was on file, then fail as before.
+            it = await s.get(ConsolidationItem, uuid.UUID(str(item)))
+            rows = (await s.execute(select(ConsolidationDecision).where(ConsolidationDecision.household_id == it.household_id))).scalars().all()
+            print(f"B-682 folio {n} {row.account_label}: item keys {[k[:8] for k in it.holding_keys]}; line key "
+                  f"{consolidation.holding_key(row)[:8]}; decisions "
+                  f"{sorted((d.holding_key[:8], d.seq, d.decision, str(d.created_at)) for d in rows)}", flush=True)
+            raise
         if n < 5:
             await consolidation.record_step(s, firm, ops, by=BY, item_id=item, step="confirmed", on=ago(8 - n),
                                             reference=f"RTA-DEMO-{n + 1:04d}", evidence=_evidence("Registrar's confirmation letter"))

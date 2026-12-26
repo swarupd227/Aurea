@@ -35,7 +35,7 @@ from app.compliance.rules import CheckContext, client_consent as consent_rule
 from app.core.db import Base
 from app.llm.executors import ExecutorError, ToolExecutors
 from app.models.consent import TradeConsent
-from app.models.enums import AgentKey, AutonomyTier, HumanAction, MarketType, UserRole
+from app.models.enums import AgentKey, AutonomyTier, HumanAction, MarketType, RecommendationStatus, UserRole
 from app.models.governance import LedgerEntry, Recommendation
 from app.models.graph import Account, Household, Mandate, Person
 from app.models.identity import User
@@ -312,6 +312,18 @@ async def main() -> int:
                 check("an answer after a rollback is refused", False, True)
             except runtime.AlreadyDecidedError:
                 check("an answer after a rollback is refused", True, True)
+            row5 = (await s.execute(select(TradeConsent).where(TradeConsent.recommendation_id == r5.id))).scalar_one()
+            check("the request is withdrawn with it (B-488)", (row5.status, row5.recorded_by), ("withdrawn", "a@x"))
+            check("the proposal says so", (r5.payload["client_consent"]["status"], r5.payload["rollback_result"].get("consent_withdrawn")), ("withdrawn", True))
+            check("and its mandate is not held for the next run", await consent.waiting_on_mandate(s, m5.id), None)
+            check("nor listed as awaiting", [c for c in await consent.awaiting(s, firm) if c["recommendation_id"] == str(r5.id)], [])
+            # A request left awaiting by a rollback before B-488 holds nothing either.
+            m5b, _ = await book(firm, "Dasb", track="investment_adviser")
+            r5b = await approve(firm, await propose(firm, m5b))
+            check("a live request holds its mandate", (await consent.waiting_on_mandate(s, m5b.id)) is not None, True)
+            r5b.status = RecommendationStatus.ROLLED_BACK
+            await s.flush()
+            check("one stranded on a rolled-back proposal does not", await consent.waiting_on_mandate(s, m5b.id), None)
 
             print("\n=== Discretionary Portfolio Manager ===")
             m6, a6 = await book(firm, "Kapoor", track="pms_discretionary", mandate_type="discretionary")

@@ -27,6 +27,7 @@ from pathlib import Path
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.llm.base import CUT_OFF_REASONS, is_cut_off
 from app.core import decision_rights
 from app.core.db import utcnow
 from app.llm import fingerprint
@@ -42,7 +43,7 @@ from app.models.tenant import Firm
 
 MODEL_TASKS = ("advice", "narrative", "classify")
 WINDOW_DAYS = 90
-CUT_OFF, EVALUATION = "max_tokens", "evaluation"      # llm/usage.CUT_OFF and .EVALUATION, which this module must not import at load
+EVALUATION = "evaluation"      # llm/usage.EVALUATION, which this module must not import at load
 KINDS = {"conversation": "Conversation", "agent": "Agent", "skill": "Skill", "persona": "Persona", "admin_test": "Connection test",
          "embedding": "Local embedding", "engine": "Planning engine", "outside": "Outside agents"}
 CERTIFIES = ("A register of where AI is used, read from the code and from what people recorded. It certifies nothing: it "
@@ -298,7 +299,7 @@ async def _call_figures(session: AsyncSession, firm_id: uuid.UUID) -> tuple[dict
         select(LlmUsage.agent, func.count(), func.max(LlmUsage.created_at),
                func.sum(case((LlmUsage.is_fallback.is_(True), 1), else_=0)),
                func.count(LlmUsage.prompt_fp), func.count(LlmUsage.request_fp),
-               func.sum(case((LlmUsage.stop_reason == CUT_OFF, 1), else_=0)),
+               func.sum(case((LlmUsage.stop_reason.in_(sorted(CUT_OFF_REASONS)), 1), else_=0)),
                func.sum(case((LlmUsage.surface == EVALUATION, 1), else_=0)))
         .where(LlmUsage.firm_id == firm_id, LlmUsage.created_at >= since).group_by(LlmUsage.agent))).all()
     by_use = {agent: {"calls": n, "last_call_at": last.isoformat() if last else None, "fallback_calls": int(fb or 0),
@@ -457,7 +458,7 @@ async def recent_calls(session: AsyncSession, firm: Firm, use_key: str, limit: i
                                   .order_by(LlmUsage.created_at.desc()).limit(limit))).scalars().all()
     return [{"id": str(r.id), "at": r.created_at.isoformat() if r.created_at else None,
              "task": r.task, "model": r.model, "provider": r.provider, "is_fallback": bool(r.is_fallback),
-             "stop_reason": r.stop_reason, "cut_off": r.stop_reason == CUT_OFF,
+             "stop_reason": r.stop_reason, "cut_off": is_cut_off(r.stop_reason),
              "input_tokens": r.input_tokens, "output_tokens": r.output_tokens,
              # Prompt caching (B-633): None where the call reported neither, or was made before they were kept.
              "cache_write_tokens": r.cache_write_tokens, "cache_read_tokens": r.cache_read_tokens,
