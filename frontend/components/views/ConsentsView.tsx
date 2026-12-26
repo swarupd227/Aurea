@@ -5,12 +5,13 @@ import { useApi } from "@/lib/hooks";
 import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 import { ConsentRequestsCard } from "@/app/workspace/components/artifacts/ConsentRequestsCard";
 import { DataNotices, DataProtectionCounts, DataPurposes } from "@/app/workspace/components/artifacts/DataProtectionCard";
+import { DataRequestCounts, DataRequestRows } from "@/app/workspace/components/artifacts/DataRequestsCard";
 import { ViewLink } from "./ViewNav";
 import { AllClients, ViewHeader } from "./ViewHeader";
 
 const th = "px-4 py-2 font-medium";
 
-type Tab = "registry" | "requests" | "notices";
+type Tab = "registry" | "requests" | "notices" | "data_requests";
 
 function Tabs({ tab, household }: { tab: Tab; household: string | null }) {
   const requests = tab === "requests";
@@ -23,6 +24,7 @@ function Tabs({ tab, household }: { tab: Tab; household: string | null }) {
       <ViewLink href={to(one)} className={tabClass(tab === "registry")} aria-current={tab === "registry" ? "page" : undefined} data-testid="consents-tab-registry">Registry</ViewLink>
       <ViewLink href={to(["tab=requests", ...one])} className={tabClass(requests)} aria-current={requests ? "page" : undefined} data-testid="consents-tab-requests">Trade requests</ViewLink>
       <ViewLink href={to(["tab=notices", ...one])} className={tabClass(tab === "notices")} aria-current={tab === "notices" ? "page" : undefined} data-testid="consents-tab-notices">Privacy notices</ViewLink>
+      <ViewLink href={to(["tab=data_requests", ...one])} className={tabClass(tab === "data_requests")} aria-current={tab === "data_requests" ? "page" : undefined} data-testid="consents-tab-data-requests">Data requests</ViewLink>
     </div>
   );
 }
@@ -44,7 +46,29 @@ function Requests({ household }: { household: string | null }) {
 /** Every consent a client gave or withdrew, with its evidence, what stands, and disclosures due again; and, on its
  * second tab, the requests for consent to trades. */
 export function ConsentsView({ household = null, tab = null }: { household?: string | null; tab?: string | null }) {
-  return tab === "requests" ? <Requests household={household} /> : tab === "notices" ? <Notices household={household} /> : <Registry household={household} />;
+  return tab === "requests" ? <Requests household={household} /> : tab === "notices" ? <Notices household={household} />
+    : tab === "data_requests" ? <DataRequests household={household} /> : <Registry household={household} />;
+}
+
+/** Requests people made about their own data (B-610). One is recorded in the conversation, behind its Confirm card. */
+function DataRequests({ household }: { household: string | null }) {
+  const { data, loading, error, refetch } = useApi<any>(household ? `/api/data-requests?household=${household}` : "/api/data-requests", [household]);
+  const box = "overflow-hidden rounded-lg border border-border bg-surface";
+  return (
+    <div className="view-container" data-testid="consents-data-requests">
+      <ViewHeader title="Consents" actions={household ? <AllClients href="/studio/consents?tab=data_requests" /> : undefined} />
+      <Tabs tab="data_requests" household={household} />
+      {error ? <Card><ErrorState what="the data requests" message={error} onRetry={refetch} /></Card>
+        : loading || !data || (data.household_id ?? null) !== household ? <SkeletonList count={3} />
+        : !data.applies ? <Empty>Kept for a firm in India only.</Empty>
+        : (
+          <div className="flex flex-col gap-3">
+            <div className={`${box} flex flex-wrap items-center gap-1.5 px-3 py-2`}><DataRequestCounts result={data} /></div>
+            <div className={box}><DataRequestRows requests={data.requests} onClient={!!household} /></div>
+          </div>
+        )}
+    </div>
+  );
 }
 
 /** The firm's privacy notice versions and each household's purposes as they stand (B-609). A version is recorded in the

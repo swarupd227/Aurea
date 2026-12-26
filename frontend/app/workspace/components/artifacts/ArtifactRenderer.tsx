@@ -168,6 +168,7 @@ import { AIGovernanceCard } from "./AIGovernanceCard";
 import { AiRegisterCard } from "./AiRegisterCard";
 import { AccessLogCard } from "./AccessLogCard";
 import { DataProtectionCard } from "./DataProtectionCard";
+import { DataRequestsCard } from "./DataRequestsCard";
 import { CompositesCard } from "./CompositesCard";
 import { CompositeReportCard } from "./CompositeReportCard";
 import { FirmDefinitionCheckCard } from "./FirmDefinitionCheckCard";
@@ -1235,6 +1236,11 @@ export function artifactCard(artifact: Artifact) {
         // The firm's privacy notice versions (B-609).
         if (!Array.isArray(artifact.result?.notices)) return null;
         return <DataProtectionCard result={artifact.result as any} />;
+      case "read_data_requests":
+      case "record_data_request":
+        // The register of requests people made about their own data (B-610).
+        if (!Array.isArray(artifact.result?.requests) || !artifact.result?.clock) return null;
+        return <DataRequestsCard result={artifact.result as any} />;
       case "read_access_log":
         // The security and access log (B-604).
         if (!artifact.result?.signins || !artifact.result?.reads || !artifact.result?.refusals) return null;

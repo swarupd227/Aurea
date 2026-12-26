@@ -217,12 +217,20 @@ async def purposes_for(session: AsyncSession, firm_id: uuid.UUID, household_id: 
 
 
 async def stopped(session: AsyncSession, firm_id: uuid.UUID, household_id: uuid.UUID, processing: str) -> dict | None:
-    """Why this processing does not run for the household: a purpose covering it stands withdrawn. None when nothing stops it."""
+    """Why this processing does not run for the household: a purpose covering it stands withdrawn, or the household's data
+    is restricted on an erasure request compliance accepted (aurea_core/data_requests.py). None when nothing stops it."""
     for p in await purposes_for(session, firm_id, household_id):
         if p["processing"] == processing and p["state"] == "withdrawn":
             return {"why": "consent_withdrawn", "purpose": p["purpose"], "on": p["on"],
                     "said": (f"{PROCESSING[processing]} does not run for this household: its consent to {p['purpose']!r} was withdrawn on "
                              f"{firm_time.spoken(date.fromisoformat(p['on']))}. A new consent is recorded from the client's evidence (record_consent).")}
+    from app.aurea_core import data_requests
+
+    held = await data_requests.restriction(session, firm_id, household_id)
+    if held:
+        return {"why": "restricted", "reference": held["reference"], "on": held["on"],
+                "said": (f"{PROCESSING[processing]} does not run for this household: its data is restricted under request "
+                         f"{held['reference']}, which compliance accepted.")}
     return None
 
 

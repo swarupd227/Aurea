@@ -508,6 +508,11 @@ _TOOLS = [
     # Personal data: the privacy notice (B-609).
     ("record_data_notice", "Record Privacy Notice Version (tool)", "tool", "Head of Compliance", "medium",
      "Records one version of the firm's own privacy notice from its document. Confirm-gated, compliance only; it writes no wording."),
+    # The data request register (B-610).
+    ("read_data_requests", "Read Data Requests (tool)", "tool", "Head of Compliance", "low",
+     "Reads the requests people made about their own data, with each one's steps, state and age. Staff only; it changes nothing."),
+    ("record_data_request", "Record Data Request (tool)", "tool", "Head of Compliance", "medium",
+     "Records a request or a step on one from its evidence. Confirm-gated; compliance alone assigns, decides and marks one done."),
     # The security and access log (B-604).
     ("read_access_log", "Read Security and Access Log (tool)", "tool", "Head of Compliance", "low",
      "Reads failed sign-ins, who opened which household and refusals. Compliance and the administrator only; it changes nothing."),

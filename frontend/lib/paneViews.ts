@@ -772,6 +772,10 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     // The firm's privacy notice versions (B-609): a tab of the Consents page.
     case "record_data_notice":
       return "/studio/consents?tab=notices";
+    // The data request register (B-610): a tab of the Consents page.
+    case "read_data_requests":
+    case "record_data_request":
+      return typeof r.household_id === "string" ? `/studio/consents?tab=data_requests&household=${r.household_id}` : "/studio/consents?tab=data_requests";
     // The security and access log (B-604).
     case "read_access_log":
       return "/studio/access-log";

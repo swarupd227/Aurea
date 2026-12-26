@@ -5391,6 +5391,48 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.COMPLIANCE},
     ),
 
+    # --- The data request register (B-610): app/llm/data_protection_executors.py ---
+    "read_data_requests": Tool(
+        key="read_data_requests",
+        name="Read Data Requests",
+        speaking_agent="astra",
+        description="India: the register of requests a person made about their own data (access, correction, erasure, grievance, nomination), as staff recorded each from its evidence: who asked and in what capacity, when it arrived, its age in days, who owns it, the steps taken and where it stands. Give household_id for one client or reference for one request. The response time is NOT assessed (counsel is to state the rule): say so, give the age, and call a request late only against a due day a person recorded. Erasure is recorded as a restriction: nothing is deleted or anonymised, persona profiling stops for the household, every other read is not stopped, and counsel is to confirm. Never say a request was answered in time, that the register is complete or that the firm is compliant. A decision's basis is shown to compliance only.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("household_id", "uuid", "One household", required=False),
+                ToolInput("reference", "string", "One request, as DR-0001", required=False)],
+        output=ToolOutput("object", "The requests, their steps, state, age and owner"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS, UserRole.COMPLIANCE, UserRole.BRANCH_LEADER},
+    ),
+
+    "record_data_request": Tool(
+        key="record_data_request",
+        name="Record Data Request",
+        speaking_agent="astra",
+        description="India: records on the data request register, from its evidence. A NEW request (no reference): kind (access, correction, erasure, grievance or nomination), made_by, capacity (self, nominee, guardian or representative), channel (email, letter, call, in_person, portal, whatsapp), evidence (where it is filed), summary (what they asked, in a line, in the person's own sense: add nothing), household_id when it is about a client, nominee_name for a nomination, received_on, and a due_on only with due_basis (where the day comes from: never work one out or suggest one). A STEP on one (reference and step): acknowledged or withdrawn (the person withdrew it) by whoever looks after clients; assigned (owner_email), decided (outcome accepted, part or refused, with note, the basis, which compliance alone reads) and fulfilled by compliance only. Accepting an erasure deletes and anonymises nothing: it restricts the household, which stops persona profiling only. A request and a step are never edited. Never write anything about screening or monitoring into it.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this on the data request register?",
+        inputs=[ToolInput("reference", "string", "For a step: the request, as DR-0001. Leave out for a new request", required=False),
+                ToolInput("step", "string", "For a step: acknowledged, assigned, decided, fulfilled or withdrawn", required=False),
+                ToolInput("kind", "string", "New request: access, correction, erasure, grievance or nomination", required=False),
+                ToolInput("household_id", "uuid", "New request: the household it is about, if a client", required=False),
+                ToolInput("made_by", "string", "New request: who asked", required=False),
+                ToolInput("capacity", "string", "New request: self, nominee, guardian or representative (default self)", required=False),
+                ToolInput("channel", "string", "New request: email, letter, call, in_person, portal or whatsapp", required=False),
+                ToolInput("summary", "string", "New request: what they asked, in a line", required=False),
+                ToolInput("nominee_name", "string", "New nomination: the person nominated", required=False),
+                ToolInput("received_on", "string", "New request: the day it arrived, YYYY-MM-DD (default today)", required=False),
+                ToolInput("due_on", "string", "New request: a due day only as the person gave it, YYYY-MM-DD", required=False),
+                ToolInput("due_basis", "string", "New request: where that due day comes from", required=False),
+                ToolInput("evidence", "string", "Where the evidence of the request or the step is filed", required=True),
+                ToolInput("on", "string", "Step: the day it happened, YYYY-MM-DD (default today)", required=False),
+                ToolInput("outcome", "string", "Decided step: accepted, part or refused", required=False),
+                ToolInput("note", "string", "Decided step: what the decision rests on", required=False),
+                ToolInput("owner_email", "string", "Assigned step: the owner's email", required=False)],
+        output=ToolOutput("object", "The request as it now stands"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS, UserRole.COMPLIANCE, UserRole.BRANCH_LEADER},
+    ),
+
     # --- The security and access log (B-604): app/llm/access_log_executors.py ---
     "read_access_log": Tool(
         key="read_access_log",
@@ -7628,7 +7670,7 @@ TOOLS: dict[str, Tool] = {
         confirmation=None,
         inputs=[
             ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, errors, incidents, audits, audit_binder, pmla_supervision, regulatory_changes, associations, surveillance, communications, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, models, capacity, construction, operations, compliance_scoreboard, quarter_close, anchor_map, agent_history, provenance, composites, prices, beneficiary_audit, licences, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, ai_register, access_log, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
-            ToolInput("tab", "string", "For admin: the tab to open on - firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage. For advice_file: programs, the program-selection file, or illiquid, AIF commitments against the illiquidity budget (India). For consents: notices, the firm's privacy notice versions and each household's purposes (India)", required=False),
+            ToolInput("tab", "string", "For admin: the tab to open on - firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage. For advice_file: programs, the program-selection file, or illiquid, AIF commitments against the illiquidity budget (India). For consents: notices, the firm's privacy notice versions and each household's purposes, or data_requests, the register of requests people made about their own data (India)", required=False),
             ToolInput("household_id", "uuid", "For client or message_thread, and for kyc_registry, ips, reviews, protection, risk_profiles, net_worth, exits, equity_comp, plan, client_file, advice_file, communications, cash, trades, tax_documents, consents, consolidation, tax, estate, family, behavioural, regulatory_countdown, canvas, canvas_retirement, canvas_goals, canvas_next_gen or canvas_questionnaire to open on one client: the household, as a tool returned it this turn", required=False),
             ToolInput("recommendation_id", "uuid", "For recommendations: the proposal to bring to the top, as read_recommendations returned it this turn", required=False),
             ToolInput("invoice_id", "uuid", "For billing: the bill to open, as read_billing or explain_invoice returned it this turn", required=False),
@@ -11172,7 +11214,8 @@ OPEN_VIEWS: dict[str, tuple[str, str, set[UserRole]]] = {
 ADMIN_TABS = ("firm", "branding", "users", "clients", "assignments", "segments", "mandates", "model-portfolios", "connectors",
               "schedules", "notifications", "data-quality", "rule-impact", "audit", "agents", "research", "models", "usage")
 # Tabs of the Consents page open_view may open it on: the privacy notices (B-609), for whoever reads the consent registry.
-CONSENT_TABS: dict[str, tuple[str, set[UserRole]]] = {"notices": ("privacy notices", {_A, _P, _C, _O, _B})}
+CONSENT_TABS: dict[str, tuple[str, set[UserRole]]] = {"notices": ("privacy notices", {_A, _P, _C, _O, _B}),
+                                                      "data_requests": ("data requests", {_A, _P, _C, _O, _B})}
 # The views of every client that can open on one, through `?household=`.
 ONE_CLIENT_VIEWS = {"kyc_registry", "ips", "reviews", "protection", "risk_profiles", "net_worth", "exits", "equity_comp", "plan", "client_file", "advice_file", "communications", "cash", "trades", "tax_documents",
                     "tax", "estate", "family", "behavioural", "regulatory_countdown", "consents", "consolidation",

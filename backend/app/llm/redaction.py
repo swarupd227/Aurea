@@ -431,6 +431,7 @@ def _sources():
     from app.models.cash_movement import CashRequest, StandingInstruction
     from app.models.client_file import TrustedContact
     from app.models.crm import CrmContact
+    from app.models.data_protection import DataRequest
     from app.models.exits import ClientExit
     from app.models.graph import Account, AccountBeneficiary, Household, LegalEntity, Person
     from app.models.health_cover import HealthPolicy
@@ -455,7 +456,8 @@ def _sources():
              (VerificationAttempt, "party_name"), (User, "full_name"), (GuardianshipRecord, "guardian_name"),
              (HufRecord, "karta_name"), (BankLink, "owner_name"), (ClientExit, "executor"), (WillStatus, "executor"),
              (ProtectionPolicy, "nominee"), (InwardRemittance, "remitter_name"), (IndiaCredit, "payer_name"),
-             (PayerException, "payer_name"), (AifCommitment, "investor_name")]
+             (PayerException, "payer_name"), (AifCommitment, "investor_name"), (DataRequest, "made_by"),
+             (DataRequest, "nominee_name")]
     wholes = [(LegalEntity, "name"), (Account, "name"), (StandingInstruction, "payee"), (CashRequest, "payee")]
     known = [(Person, "email", "EMAIL"), (CrmContact, "email", "EMAIL"), (TrustedContact, "email", "EMAIL"),
              (User, "email", "EMAIL"), (CrmContact, "phone", "PHONE"), (TrustedContact, "phone", "PHONE"),

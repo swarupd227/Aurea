@@ -302,7 +302,8 @@ ANCHORS: tuple[Anchor, ...] = (
                "names its notice version and purposes; a withdrawn purpose stops persona profiling only, every other read is not stopped, "
                "and the lawful basis for each purpose is not assessed"),
         Unread("Data-principal rights: access, correction, erasure and grievance",
-               "Not built: a client saying a figure is wrong raises a task, and there is no request register; whether erasure may be a restriction is for counsel"),
+               "Not read. A request is recorded on a register from its evidence and decided by compliance; the response time is not assessed, "
+               "an accepted erasure restricts and deletes nothing, and whether that meets the Act is for counsel"),
         Unread("Personal data breach notice to the Data Protection Board and the people affected",
                "No clock is worked; a report to either is recorded as made, in the incident register"),
         Unread("Aadhaar Act and UIDAI regulations for the identity tier",
