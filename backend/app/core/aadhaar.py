@@ -30,7 +30,7 @@ _AMOUNT_BEFORE = re.compile(r"(?:[₹$£€¥+]|\b(?:rs\.?|inr|nzd|usd|gbp|aud|e
 _AMOUNT_AFTER = re.compile(r"^[.,]\d|^\s?(?:inr|nzd|usd|gbp|aud|eur|sgd|rupees|dollars|units|shares)\b", re.I)
 # A column or a JSON key that holds an identifier rather than words.
 _IDENTIFIER = re.compile(r"(?i)(?:^|_)(?:id|number|no|folio|demat|reference|ref|hash|token|key|secret|password|external|config|"
-                         r"account|isin|symbol|code|phone|mobile|sha|fingerprint|url|utr)(?:$|_)")
+                         r"account|isin|symbol|code|phone|mobile|sha|fingerprint|url|utr)s?(?:$|_)")
 
 _D = ((0, 1, 2, 3, 4, 5, 6, 7, 8, 9), (1, 2, 3, 4, 0, 6, 7, 8, 9, 5), (2, 3, 4, 0, 1, 7, 8, 9, 5, 6),
       (3, 4, 0, 1, 2, 8, 9, 5, 6, 7), (4, 0, 1, 2, 3, 9, 5, 6, 7, 8), (5, 9, 8, 7, 6, 0, 4, 3, 2, 1),
@@ -59,6 +59,10 @@ def _whole(text: str, m: re.Match, uuids: list[tuple[int, int]], labelled_only: 
     if labelled_only or _SAYS_OTHER.search(before) or _AMOUNT_BEFORE.search(before) or _AMOUNT_AFTER.match(after):
         return False
     if re.match(r"[ -]?\d{4}", after) or re.search(r"\d{4}[ -]$", before):      # sixteen digits: a card, not this
+        return False
+    # Part of a longer run of letters and digits: a hash, a key, a reference. Twelve digits inside a SHA-1 pass the
+    # check digit about one time in ten, and cutting them breaks the record that hash names (B-682).
+    if re.search(r"[0-9A-Za-z]$", before) or re.match(r"[0-9A-Za-z]", after):
         return False
     digits = re.sub(r"\D", "", m.group())
     return digits[0] in "23456789" and checksum_holds(digits)

@@ -230,6 +230,17 @@ async def main() -> int:
         kept = ("₹1,50,00,000", "12500000", "4200000.55", "Rs 250000000", "2026-03-31", "2025-2026", "1961",
                 str(hh.id), "Tata Consultancy Services", "85%", "5000-10000")
 
+        print("\n=== B-682: the stored-text guard leaves a hash alone ===")
+        from app.core import aadhaar as guard
+        number = aadhaar("23456789012")
+        hashed = "6a72dc" + number + "9f0e1d2c3b4a59687766554433"[:22]
+        check("twelve digits inside a hash are not cut, wherever the hash is kept",
+              (guard.cut(hashed), guard.cut_value([hashed], "holding_keys"), guard.cut_value({"holding_key": hashed}, "lines")),
+              (hashed, [hashed], {"holding_key": hashed}))
+        check("the same digits standing alone still are, and so is a labelled one in an identifier column",
+              (guard.cut(f"Her number is {number}."), guard.cut_value(f"Aadhaar {number}", "reference")),
+              (f"Her number is XXXX XXXX {number[-4:]}.", f"Aadhaar XXXX XXXX {number[-4:]}"))
+
         print("\n=== E1: the conversation ===")
         t = await thread()
         asked = ("Find Lakshmi Iyer of Kaveri Looms Private Limited. PAN ABCPI1234E, phone +91 98765 43210, "
