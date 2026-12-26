@@ -241,7 +241,7 @@ async def main() -> int:
         absent("no name goes out", everything(start), *names)
         absent("no PAN, phone, email, UPI or account number goes out", everything(start), *ids)
         present("figures, dates, years, the household id and the instrument go out as written", first, *kept)
-        check("the model is told what a placeholder is", "placeholder" in SENT[start]["system"].lower(), True)
+        check("the model is told what a placeholder is", "placeholder" in json.dumps(SENT[start]["system"]).lower(), True)
         check("two rounds were run", len(SENT) - start, 2)
         second = SENT[start + 1]["messages"]
         check("the tool result went back masked",
