@@ -11,6 +11,7 @@ import { useViewNav, ViewLink } from "./ViewNav";
 import { ViewHeader, chip } from "./ViewHeader";
 import { PoliciesTable, type PoliciesData } from "./Policies";
 import { PreferencesTable, type PreferenceRow } from "@/app/workspace/components/artifacts/PreferencesCard";
+import { AgentValueCard } from "@/app/workspace/components/artifacts/AgentValueCard";
 
 const STATUS: Record<string, { dot: string; label: string }> = {
   working: { dot: "bg-accent animate-pulse", label: "Working" },
@@ -26,6 +27,8 @@ export function WorkforceView() {
   const { data, loading, error, refetch } = useApi<any[]>("/api/atlas/workforce");
   const { data: policies } = useApi<PoliciesData>("/api/autonomy/policies");
   const { data: preferences } = useApi<{ preferences: PreferenceRow[]; holds: number; notes: number }>("/api/preferences");
+  // What each agent is worth (B-593): compliance, a branch leader or the admin; anyone else is refused and sees nothing.
+  const { data: value } = useApi<any>("/api/studio/agent-value");
   const [open, setOpen] = useState<string | null>(null);
   const runner = useAgentRunner();
 
@@ -78,6 +81,8 @@ export function WorkforceView() {
           <PoliciesTable data={policies} />
         </Card>
       )}
+
+      {value?.agents && <div className="mb-5"><AgentValueCard result={value} /></div>}
 
       <div className="grid gap-5 cq-lg:grid-cols-3">
         <div className="space-y-3 cq-lg:col-span-2">

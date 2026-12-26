@@ -7730,6 +7730,20 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.BRANCH_LEADER, UserRole.ADVISER, UserRole.ADMIN},
     ),
 
+    # B-593: what each agent is worth, from its proposals, beside its tier. It changes no tier.
+    "read_agent_value": Tool(
+        key="read_agent_value",
+        name="Read Agent Value",
+        speaking_agent="astra",
+        description="Per agent over a period on the firm's clock (90 days unless asked): proposals raised and where each stands (open, approved, modified, carried out by a person or on its own, refused, rolled back, expired), the shares of what a person decided that were approved, modified, refused or rolled back, the median and slowest-tenth hours from raise to decision, and hours reclaimed at a fixed number of minutes per proposal a person decided (an assumption: say so, never call it measured), with the proposals behind each figure, beside the agent's tier as configured and as the licence caps it. For supervision and the administrator; it changes no tier and ranks nothing.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("days", "number", "The period in days, 7 to 730 (default 90)", required=False),
+                ToolInput("agent_key", "string", "One agent only", required=False)],
+        output=ToolOutput("object", "Each agent's figures, evidence and tier, and the firm's totals"),
+        roles_required={UserRole.COMPLIANCE, UserRole.BRANCH_LEADER, UserRole.ADMIN},
+    ),
+
     "read_analytics": Tool(
         key="read_analytics",
         name="Read Analytics",

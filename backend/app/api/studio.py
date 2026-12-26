@@ -383,6 +383,19 @@ async def draft_communication(
     return {"subject": subject, "body": body_text, "tone": body.tone, "output_type": body.output_type}
 
 
+@router.get("/agent-value")
+async def agent_value_route(days: int | None = None, agent_key: str | None = None, firm: Firm = Depends(current_firm),
+                            user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    """What each agent is worth, from its proposals, beside its tier (B-593). Compliance, a branch leader or the admin."""
+    from app.aurea_core import agent_value
+
+    try:
+        agent_value.check_reader(user.role)
+        return await agent_value.for_firm(db, firm, days=days, agent_key=agent_key)
+    except agent_value.AgentValueError as exc:
+        raise HTTPException(403 if "is read by" in str(exc) else 400, str(exc))
+
+
 @router.get("/capacity")
 async def capacity(firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
     """Capacity & outcomes — how AI-reclaimed time is translating into client outcomes."""

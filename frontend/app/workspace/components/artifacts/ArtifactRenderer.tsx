@@ -158,6 +158,7 @@ import { AdviserCapacityCard } from "./AdviserCapacityCard";
 import { LifeSignalsCard } from "./LifeSignalsCard";
 import { PrivateMarketsCard } from "./PrivateMarketsCard";
 import { FamilyOfficeCard } from "./FamilyOfficeCard";
+import { AgentValueCard } from "./AgentValueCard";
 import { AdvisersCard } from "./AdvisersCard";
 import { PoliciesCard } from "./PoliciesCard";
 import { RulebookCard } from "./RulebookCard";
@@ -499,6 +500,9 @@ export function artifactCard(artifact: Artifact) {
       case "record_private_fund_event":
         if (!Array.isArray(artifact.result?.commitments) || !artifact.result?.pacing) return null;
         return <PrivateMarketsCard result={artifact.result as any} />;
+      case "read_agent_value":
+        if (!Array.isArray(artifact.result?.agents) || !artifact.result?.period) return null;
+        return <AgentValueCard result={artifact.result as any} />;
       case "read_family_office":
       case "record_family_charter":
       case "record_family_meeting":
