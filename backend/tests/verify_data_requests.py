@@ -237,6 +237,48 @@ async def main() -> int:
             check("the other firm's register is empty", (await ex["othercomp"].read_data_requests({}))["requests"], [])
             check("nothing in the register reads a monitoring or screening record",
                   [w for w in ("txn_monitoring", "aml_review", "AmlInvestigation", "screening") if w in open(data_requests.__file__, encoding="utf-8").read().replace("no screening or monitoring record", "")], [])
+
+            print("\n=== The demonstration records ===")
+            from seed import india_data_protection_demo as demo_seed
+
+            check("a firm that is not the demonstration firm gets none", (await demo_seed.add(s, firm), await demo_seed.add(s, other)), (0, 0))
+            demo = Firm(id=uuid.uuid4(), name="India demo", slug="india-demo", base_currency="INR", jurisdiction="IN",
+                        settings={"licences": ["investment_adviser"], "demonstration": True,
+                                  "foundation": {"persona_profiling": True, "persona_basis": "As the privacy notice states"}})
+            s.add(demo)
+            await s.flush()
+            officer = User(id=uuid.uuid4(), firm_id=demo.id, email="officer@demo", full_name="Officer", role=UserRole.COMPLIANCE, hashed_password="x")
+            s.add_all([officer, User(id=uuid.uuid4(), firm_id=demo.id, email="rm@demo", full_name="Adviser", role=UserRole.ADVISER, hashed_password="x")])
+            people = {}
+            for name in ("Agarwal family", "Bose family", "Chopra family", "Dutta family"):
+                h = Household(id=uuid.uuid4(), firm_id=demo.id, name=name)
+                s.add(h)
+                await s.flush()
+                people[name] = Person(id=uuid.uuid4(), firm_id=demo.id, household_id=h.id, full_name=name.split()[0] + " Senior")
+                s.add(people[name])
+            await s.flush()
+            wrote = await demo_seed.add(s, demo)
+            dex = ToolExecutors(s, officer.id, officer.role, demo.id)
+            reg = await dex.read_data_requests({})
+            check("one notice, seven consents, three requests and their seven steps", wrote, 1 + 7 + 3 + 7)
+            check("three requests in three states, in the module's own references",
+                  sorted((r["reference"], r["kind"], r["state"]) for r in reg["requests"]),
+                  [("DR-0001", "access", "acknowledged"), ("DR-0002", "correction", "done"), ("DR-0003", "erasure", "accepted")])
+            check("each is marked a demonstration, with invented evidence and no due day",
+                  [(r["simulated"], "Invented demonstration record" in r["evidence"], r["due_on"]) for r in reg["requests"]], [(True, True, None)] * 3)
+            check("the clock stays not assessed, and each got its task", (reg["clock"]["state"], (await s.execute(select(func.count()).select_from(Task).where(
+                Task.firm_id == demo.id, Task.source == data_requests.TASK_SOURCE))).scalar_one()), ("not_assessed", 3))
+            dp = (await dex.read_consents({}))["data_protection"]
+            check("the notice says it is invented and not the firm's", (dp["standing"]["simulated"], "not the firm's notice" in dp["standing"]["version"],
+                                                                      all("Demonstration" in p["label"] for p in dp["standing"]["purposes"])), (True, True, True))
+            check("three households carry it, one with the persona purpose withdrawn, the fourth nothing",
+                  [(h["household"], bool(h["notice_given"]), h["granted"], h["withdrawn"], h["stopped"]) for h in dp["households"]],
+                  [("Agarwal family", True, 3, 0, []), ("Bose family", True, 2, 1, ["persona"]), ("Chopra family", True, 3, 0, []),
+                   ("Dutta family", False, 0, 0, [])])
+            runs = [(await persona.build(s, demo, person_id=str(people[n].id), use_model=False)).get("stopped", {}).get("why") for n in people]
+            check("profiling runs, is stopped by the withdrawal, is stopped by the restriction, and runs", runs, [None, "consent_withdrawn", "restricted", None])
+            check("seeding twice adds nothing", await demo_seed.add(s, demo), 0)
+            check("and the register is as it was", len((await dex.read_data_requests({}))["requests"]), 3)
     finally:
         await db.dispose()
     print(f"\n{len(PASS)} passed, {len(FAIL)} failed")

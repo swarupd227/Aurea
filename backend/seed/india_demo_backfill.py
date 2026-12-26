@@ -414,6 +414,10 @@ async def main() -> None:
         from seed import india_incident_drill
 
         drill_rows = await india_incident_drill.add(s, firm)
+        # B-609, B-610: an invented, labelled privacy notice, consents under it and three data requests, each only where none is on file.
+        from seed import india_data_protection_demo
+
+        data_protection_rows = await india_data_protection_demo.add(s, firm)
         await s.commit()
         from app.conduit.service import sync_market_data
         priced = await sync_market_data(s, firm.id)
@@ -496,6 +500,7 @@ async def main() -> None:
     print(f"Segregation control: {control.get('exceptions', 0)} exception(s), {control['raised']} task(s) raised.")
     print(f"Communications record: {comms_rows} invented demonstration entr(ies) added.")
     print(f"Incident drill: {drill_rows} invented demonstration record(s) added.")
+    print(f"Data protection demonstration: {data_protection_rows} invented demonstration record(s) added.")
     print(f"Fee-debit authority: {fee_authorities} demonstration record(s) added.")
     print("Quarter close demonstration: " + ", ".join(f"{n} {k}" for k, n in close_rows.items()) + " record(s) added.")
     for line in close_skipped:

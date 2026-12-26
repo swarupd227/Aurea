@@ -17,7 +17,7 @@ in a CSV and are named in `LEFT_OUT`. Nothing about screening, monitoring, the a
 client list (`decision_rights.DATA_EXPORTERS`). An adviser, operations and a client export nothing here.
 
 **Every export is on the audit log**: who, which file, how many rows, which household if one, which data request if one,
-and that the PAN was masked. Never the contents. A file opened in a spreadsheet runs nothing: a text cell that starts with
+that the PAN was masked and that account and folio numbers are as on record (the owner's decision, 26 Dec). Never the contents. A file opened in a spreadsheet runs nothing: a text cell that starts with
 =, +, - or @ is written with a leading apostrophe (`safe`).
 
     summary(session, firm, role=)                               what can be exported, with row counts, and the exports made
@@ -241,7 +241,7 @@ async def download(session: AsyncSession, firm: Firm, user: User, dataset: str, 
     text = to_csv(COLUMNS[p["dataset"]], p["rows"])
     platform_admin.audit(session, firm.id, user, EVENT, subject=p["dataset"], detail={
         "dataset": p["dataset"], "rows": p["count"], "scope": "household" if household_id else "firm",
-        "household_id": str(household_id) if household_id else None, "request": p["request"], "pan": "masked", "format": "csv"})
+        "household_id": str(household_id) if household_id else None, "request": p["request"], "pan": "masked", "account_numbers": "account and folio numbers as on record", "format": "csv"})
     await session.flush()
     return p["filename"], text, p["count"]
 

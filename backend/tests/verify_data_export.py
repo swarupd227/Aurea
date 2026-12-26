@@ -148,6 +148,7 @@ async def main() -> int:
             check("two households, three people and entities, two mandates, two accounts", sorted(r["record"] for r in rows),
                   ["account", "account", "household", "household", "legal_entity", "mandate", "mandate", "person", "person"])
             check("only this firm's", [r for r in rows if "Other" in (r["household"] or "") or "Other" in r["name"]], [])
+            check("account and folio numbers are as on record, not masked", {r["account_number"] for r in rows if r["record"] == "account"}, {"FOLIO-1"})
             check("a PAN is masked, a person's and an entity's", sorted({r["pan_masked"] for r in rows if r["pan_masked"]}), ["\u2022" * 6 + "234K"])
             check("no whole PAN is anywhere in the file", [p for p in (PAN, "AAATI1234K") if p in text], [])
             check("the mask keeps only the tail a person checks against", all(r["pan_masked"].endswith(("234K",)) and r["pan_masked"] != PAN for r in rows if r["pan_masked"]), True)
@@ -178,6 +179,7 @@ async def main() -> int:
                   [("comp@t", 9, "firm"), ("admin@t", 2, "firm"), ("comp@t", 1, "household")])
             check("the one household is named by its id, and the PAN as masked", (by["sip_registry"].detail["household_id"], by["sip_registry"].detail["pan"]),
                   (str(homes["Iyer family"].id), "masked"))
+            check("and says account and folio numbers are as on record", {e.detail["account_numbers"] for e in events}, {"account and folio numbers as on record"})
             logged = json.dumps([e.detail for e in events])
             check("never the contents", [w for w in ("Iyer", "Rao", "FOLIO-1", "calc", PAN) if w in logged], [])
             check("nothing on the decision ledger, and no task", ((await s.execute(select(func.count()).select_from(LedgerEntry))).scalar_one(),

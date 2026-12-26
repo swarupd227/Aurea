@@ -783,6 +783,27 @@ async def main() -> int:
                                     subject=Subject("firm", firm.id, firm.name), require_human=True)
             await s.flush()
             check("its rerun refreshes the tax proposals, it adds none", (await s.execute(open_tax)).scalar_one(), before)
+
+            print("\n=== The data protection demonstration (B-609, B-610) ===")
+            import inspect
+
+            from app.aurea_core import data_protection, data_requests
+            from seed import india_data_protection_demo
+
+            wrote = await india_data_protection_demo.add(s, firm)
+            reg = await data_requests.for_firm(s, firm, role=UserRole.COMPLIANCE)
+            view = await data_protection.view(s, firm)
+            check("the seeded firm gets a notice, consents and three requests, each marked invented",
+                  (wrote > 10, view["standing"]["simulated"], sorted((r["kind"], r["state"]) for r in reg["requests"]),
+                   all(r["simulated"] and "Invented demonstration record" in r["evidence"] and r["due_on"] is None for r in reg["requests"]),
+                   reg["clock"]["state"]),
+                  (True, True, [("access", "acknowledged"), ("correction", "done"), ("erasure", "accepted")], True, "not_assessed"))
+            homes = (await s.execute(select(Household).where(Household.firm_id == firm.id).order_by(Household.name))).scalars().all()
+            whys = sorted(w["why"] for w in [await data_protection.stopped(s, firm.id, h.id, "persona") for h in homes] if w)
+            check("one household has withdrawn the persona purpose, one is restricted, the rest are not stopped",
+                  (whys, len(homes) > 2), (["consent_withdrawn", "restricted"], True))
+            check("seeding twice adds nothing", await india_data_protection_demo.add(s, firm), 0)
+            check("and the backfill runs it", "india_data_protection_demo.add(s, firm)" in inspect.getsource(india_demo_backfill.main), True)
     finally:
         await db.dispose()
     print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
