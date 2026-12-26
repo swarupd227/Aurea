@@ -136,10 +136,33 @@ async def blocked(session: AsyncSession, *, firm, rec: Recommendation) -> str | 
     return None
 
 
+# A proposal whose consent can still be answered. One rolled back, dismissed or expired asks the client nothing (B-488).
+_LIVE = ("approved", "modified")
+
+
 async def waiting_on_mandate(session: AsyncSession, mandate_id) -> TradeConsent | None:
+    """A request the client may still answer on this mandate. One left awaiting on a proposal that is no longer live
+    (rolled back before B-488 withdrew it) holds nothing."""
     return (await session.execute(
-        select(TradeConsent).where(TradeConsent.mandate_id == mandate_id, TradeConsent.status == "awaiting")
+        select(TradeConsent).join(Recommendation, Recommendation.id == TradeConsent.recommendation_id)
+        .where(TradeConsent.mandate_id == mandate_id, TradeConsent.status == "awaiting", Recommendation.status.in_(_LIVE))
     )).scalars().first()
+
+
+async def withdraw(session: AsyncSession, *, rec: Recommendation, by: str, note: str | None = None) -> TradeConsent | None:
+    """Rolling back a proposal still waiting on its client withdraws the request (B-488): nothing more is asked, nothing
+    can be recorded on it, and its mandate is free for the next run. An answer already on record stays as it was."""
+    row = (await session.execute(
+        select(TradeConsent).where(TradeConsent.recommendation_id == rec.id).with_for_update())).scalar_one_or_none()
+    if row is None or row.status != "awaiting":
+        return None
+    row.status = "withdrawn"
+    row.recorded_by = by
+    row.recorded_at = utcnow()
+    row.note = note or "The proposal was rolled back before the client answered."
+    await session.flush()
+    stamp(rec, _state(row))
+    return row
 
 
 def check_answer(firm, *, channel: str, evidence_ref: str | None, by_client: bool = False) -> bool:
@@ -232,7 +255,7 @@ async def _rows(session: AsyncSession, firm, *conditions, limit: int) -> list[di
 
 
 async def awaiting(session: AsyncSession, firm) -> list[dict]:
-    return await _rows(session, firm, TradeConsent.status == "awaiting", limit=50)
+    return await _rows(session, firm, TradeConsent.status == "awaiting", Recommendation.status.in_(_LIVE), limit=50)
 
 
 async def recent(session: AsyncSession, firm) -> list[dict]:

@@ -557,38 +557,37 @@ async def upsert_policy(
     body: PolicyUpsert, user: User = AdminOnly,
     firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db),
 ):
-    if refused := licences.refusal(firm, body.tier):
-        raise HTTPException(status_code=422, detail=refused)
-    existing = (
-        await db.execute(
-            select(AutonomyPolicy).where(
-                AutonomyPolicy.firm_id == firm.id, AutonomyPolicy.agent_key == body.agent_key,
-                AutonomyPolicy.mandate_type == body.mandate_type,
-            )
-        )
-    ).scalar_one_or_none()
-    if existing:
-        existing.tier = body.tier
-        existing.guardrails = body.guardrails
-        existing.rationale = body.rationale
-    else:
-        db.add(AutonomyPolicy(
-            firm_id=firm.id, agent_key=body.agent_key, mandate_type=body.mandate_type,
-            tier=body.tier, guardrails=body.guardrails, rationale=body.rationale,
-        ))
-    await db.flush()
+    """The same change as `/api/autonomy/policies` and the set_autonomy_policy tool (B-623): through
+    `aurea_core/autonomy.set_policy`, with its reason, the licence cap and an audit entry. The rationale is the reason."""
+    from app.aurea_core import autonomy
+
+    try:
+        await autonomy.set_policy(db, firm, actor=user, agent_key=body.agent_key.value,
+                                  mandate_type=body.mandate_type.value if body.mandate_type else None,
+                                  tier=str(body.tier.value if hasattr(body.tier, "value") else body.tier),
+                                  guardrails=body.guardrails, reason=body.rationale)
+    except autonomy.AutonomyError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     return {"ok": True}
 
 
 @router.delete("/policies/{policy_id}")
 async def delete_policy(
-    policy_id: uuid.UUID, user: User = AdminOnly,
+    policy_id: uuid.UUID, reason: str | None = None, user: User = AdminOnly,
     firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db),
 ):
+    """Removing a policy puts the agent back on its default tier, so it is recorded like any other change (B-623): it
+    needs a reason and goes on the audit log, through `autonomy.set_policy` with tier "default"."""
+    from app.aurea_core import autonomy
+
     p = await db.get(AutonomyPolicy, policy_id)
     if not p or p.firm_id != firm.id:
         raise HTTPException(status_code=404, detail="Policy not found")
-    await db.delete(p)
+    try:
+        await autonomy.set_policy(db, firm, actor=user, agent_key=p.agent_key, mandate_type=p.mandate_type,
+                                  tier="default", guardrails=None, reason=reason)
+    except autonomy.AutonomyError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     return {"ok": True}
 
 

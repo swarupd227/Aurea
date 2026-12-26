@@ -226,7 +226,7 @@ async def main() -> None:
     check("a call from before latency was recorded is counted as a call and not as a time", (m["calls"], m["timed_calls"]), (27, 26))
     check("the median and the 95th percentile are values that were measured", (m["p50_ms"], m["p95_ms"]), (sorted(times)[12], 2400))
     check("no first-token time for a use that does not stream", m["first_token_p50_ms"], None)
-    check("the cost is worked from the tokens and the price list, not the stored estimate", 0.0015 < m["cost_per_call_usd"] < 0.0017, True)
+    check("the cost is worked from the tokens and the price list, not the stored estimate", 0.0019 < m["cost_per_call_usd"] < 0.0021, True)
     parts = {x["key"]: x["state"] for x in d["use"]["against_bar"]["parts"]}
     check("each part reads against what was stated", parts, {"quality": "not_assessed", "p50": "not_met", "p95": "met", "cost": "met"})
     check("one part below is the use below its bar", d["use"]["against_bar"]["state"], "not_met")

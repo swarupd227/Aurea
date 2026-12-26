@@ -37,6 +37,8 @@ from app.models.thread import (
     PendingAction, PendingActionStatus,
 )
 from app.atlas import narration
+from app.llm import prices
+from app.llm.base import CUT_OFF_NOTE, is_cut_off
 from app.llm import fingerprint, follow_ups, redaction, usage as llm_usage
 from app.llm.executors import ExecutorError, ToolExecutors
 from app.llm.service import firm_llm_creds, llm_service
@@ -284,6 +286,7 @@ class Gateway:
                 round_text = ""
                 tool_uses: list[dict[str, Any]] = []
                 content_blocks: list[dict[str, Any]] = []
+                cut = False
                 hold = not used_tools       # nothing read yet this turn: the words wait for the round to end
 
                 async for event in self._stream_tokens(messages):
@@ -297,8 +300,18 @@ class Gateway:
                     elif event["type"] == "_final":
                         tool_uses = event["tool_uses"]
                         content_blocks = event["content_blocks"]
+                        cut = is_cut_off(event.get("stop_reason"))
 
-                if hold and not tool_uses and _FIGURE.search(round_text):
+                if cut:
+                    # Stopped at the length limit (B-625): a tool call cut off mid-way is never run, and the words say they
+                    # are not finished, as they are shown and as they are stored.
+                    tool_uses = []
+                    note = ("\n\n" if (round_text or accumulated_text) else "") + CUT_OFF_NOTE
+                    if not hold:
+                        yield {"type": "token", "text": note}
+                    round_text += note
+
+                if hold and not cut and not tool_uses and _FIGURE.search(round_text):
                     if not asked_to_read:
                         asked_to_read = True
                         messages[-1] = _noted(messages[-1], _READ_FIRST)
@@ -313,7 +326,7 @@ class Gateway:
                     accumulated_text.append(round_text)
 
                 if not tool_uses:
-                    if not reminded and _PROMISED.search(round_text.strip()):
+                    if not cut and not reminded and _PROMISED.search(round_text.strip()):
                         reminded = True
                         messages.append({"role": "assistant", "content": round_text})
                         messages.append({"role": "user", "content": _ACT_NOW})
@@ -601,10 +614,11 @@ class Gateway:
 
         tool_uses: list[dict[str, Any]] = []
         content_blocks: list[dict[str, Any]] = []
+        stop_reason = None
         async for event in llm_service.stream(
             task=CONVERSATION_TASK, system=system_prompt, messages=messages, tools=tools, mask=gp["mask"],
             firm_model_config=(firm.model_config_json or {}), creds=firm_llm_creds(firm),
-            max_tokens=gp["max_tokens"], temperature=0.5, force_fallback=gp["force_fallback"],
+            max_tokens=gp["max_tokens"], temperature=prices.CONVERSATION, force_fallback=gp["force_fallback"],
             prompt_fp=fingerprint.of(template),      # the instructions as written, before the day and the role
         ):
             if event["type"] == "text":
@@ -612,6 +626,7 @@ class Gateway:
             elif event["type"] == "done":
                 tool_uses = event.get("tool_uses", [])
                 content_blocks = event.get("content_blocks", [])
+                stop_reason = event.get("stop_reason")
                 try:
                     self._calls.append(await llm_usage.record_stream(
                         self.session, self.firm_id, agent=self.use_key, task=CONVERSATION_TASK, done=event,
@@ -620,7 +635,7 @@ class Gateway:
                     pass
                 await llm_usage.note_changes(self.session, firm, self.use_key)
 
-        yield {"type": "_final", "tool_uses": tool_uses, "content_blocks": content_blocks}
+        yield {"type": "_final", "tool_uses": tool_uses, "content_blocks": content_blocks, "stop_reason": stop_reason}
 
     async def confirm_pending_action(
         self,

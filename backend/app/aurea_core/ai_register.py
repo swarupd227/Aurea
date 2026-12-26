@@ -23,6 +23,8 @@ from pathlib import Path
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.llm import prices
+from app.llm.base import CUT_OFF_REASONS
 from app.core import decision_rights
 from app.core.db import utcnow
 from app.llm import fingerprint
@@ -181,10 +183,11 @@ async def _call_figures(session: AsyncSession, firm_id: uuid.UUID) -> tuple[dict
     rows = (await session.execute(
         select(LlmUsage.agent, func.count(), func.max(LlmUsage.created_at),
                func.sum(case((LlmUsage.is_fallback.is_(True), 1), else_=0)),
-               func.count(LlmUsage.prompt_fp), func.count(LlmUsage.request_fp))
+               func.count(LlmUsage.prompt_fp), func.count(LlmUsage.request_fp),
+               func.sum(case((LlmUsage.stop_reason.in_(sorted(CUT_OFF_REASONS)), 1), else_=0)))
         .where(LlmUsage.firm_id == firm_id, LlmUsage.created_at >= since).group_by(LlmUsage.agent))).all()
     by_use = {agent: {"calls": n, "last_call_at": last.isoformat() if last else None, "fallback_calls": int(fb or 0),
-                      "with_fingerprint": fp, "sent": sent} for agent, n, last, fb, fp, sent in rows}
+                      "with_fingerprint": fp, "sent": sent, "cut_off_calls": int(cut or 0)} for agent, n, last, fb, fp, sent, cut in rows}
     ever = set((await session.execute(select(LlmUsage.agent).where(LlmUsage.firm_id == firm_id).distinct())).scalars().all())
     total = sum(v["calls"] for v in by_use.values())
     stamped = sum(v["with_fingerprint"] for v in by_use.values())
@@ -239,8 +242,8 @@ async def register(session: AsyncSession, firm: Firm, *, use: str | None = None)
             # What a person said is good enough, what was measured, and the one against the other (aurea_core/ai_bar.py).
             **(bars[u.key] if calls_model else {"bar": None, "measured": None, "against_bar": None}),
             "awaiting_acceptance": [a["kind"] for a in awaiting_by_use.get(u.key, [])],
-            **{k: v for k, v in (by_use.get(u.key) or {"calls": 0, "last_call_at": None, "fallback_calls": 0}).items()
-               if k in ("calls", "last_call_at", "fallback_calls")},
+            **{k: v for k, v in (by_use.get(u.key) or {"calls": 0, "last_call_at": None, "fallback_calls": 0, "cut_off_calls": 0}).items()
+               if k in ("calls", "last_call_at", "fallback_calls", "cut_off_calls")},
         })
 
     in_code = {u.key for u in cat}
@@ -322,6 +325,9 @@ async def recent_calls(session: AsyncSession, firm: Firm, use_key: str, limit: i
              "task": r.task, "model": r.model, "provider": r.provider, "is_fallback": bool(r.is_fallback),
              "stop_reason": r.stop_reason, "input_tokens": r.input_tokens, "output_tokens": r.output_tokens,
              "masked": r.redacted_count,
+             # What was sent, and the list price's cost: None is "not priced" or "none sent", never a guess (B-624).
+             "temperature": r.temperature, "cost": None if r.is_fallback else prices.cost(r.model, r.input_tokens, r.output_tokens),
+             "priced": bool(r.is_fallback or prices.priced(r.model)),
              # Milliseconds, or None: a call from before latency was recorded, one no model answered, one not streamed.
              "latency_ms": r.latency_ms, "first_token_ms": r.first_token_ms, "streamed": r.surface == "conversation",
              "prompt_fp": r.prompt_fp, "tools_fp": r.tools_fp, "request_fp": r.request_fp,

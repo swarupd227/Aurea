@@ -415,7 +415,7 @@ async def bootstrap() -> None:
     async with engine.begin() as conn:
         for column in ("surface VARCHAR(24)", "prompt_fp VARCHAR(64)", "tools_fp VARCHAR(64)", "request_fp VARCHAR(64)",
                        "stop_reason VARCHAR(24)", "thread_id UUID", "message_id UUID", "run_id UUID", "user_id UUID",
-                       "latency_ms INTEGER", "first_token_ms INTEGER"):
+                       "latency_ms INTEGER", "first_token_ms INTEGER", "temperature DOUBLE PRECISION"):
             await conn.execute(text(f"ALTER TABLE llm_usage ADD COLUMN IF NOT EXISTS {column}"))
         await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_llm_usage_message_id ON llm_usage (message_id)"))
         await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_llm_usage_run_id ON llm_usage (run_id)"))

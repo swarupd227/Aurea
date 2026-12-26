@@ -13,7 +13,7 @@ from typing import Any, Callable
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.llm import redaction
+from app.llm import prices, redaction
 from app.llm.base import LLMResult
 from app.models.telemetry import LlmUsage
 
@@ -21,18 +21,14 @@ from app.models.telemetry import LlmUsage
 SURFACES = ("conversation", "agent", "skill", "persona", "admin_test")
 CONVERSATION, CLIENT_CONVERSATION = "conversation", "client_conversation"
 
-# Indicative prices, USD per 1M tokens (input, output). Labelled "est." in the UI.
-PRICES = {
-    "claude-opus-4-8": (15.0, 75.0),
-    "claude-sonnet-4-6": (3.0, 15.0),
-    "claude-haiku-4-5-20251001": (0.8, 4.0),
-    "claude-haiku-4-5": (0.8, 4.0),
-}
+# List prices with their source and date (llm/prices.py, B-624). Labelled "est." in the UI.
+PRICES = prices.PRICES
 
 
 def est_cost(model: str, input_tokens: int, output_tokens: int) -> float:
-    pin, pout = PRICES.get(model, (5.0, 15.0))
-    return round((input_tokens * pin + output_tokens * pout) / 1_000_000, 6)
+    """The call's cost at list price. A model not priced here adds nothing, and is counted as unpriced in `summary`:
+    before B-624 it was charged a made-up 5/15."""
+    return prices.cost(model, input_tokens, output_tokens) or 0.0
 
 
 async def record(session: AsyncSession, firm_id, *, agent: str, task: str, result: LLMResult, surface: str | None = None,
@@ -46,7 +42,7 @@ async def record(session: AsyncSession, firm_id, *, agent: str, task: str, resul
         est_cost=est_cost(result.model, i, o), is_fallback=bool(result.is_fallback),
         redacted_count=int(getattr(result, "redacted_count", 0) or 0),
         surface=surface, prompt_fp=getattr(result, "prompt_fp", None), tools_fp=getattr(result, "tools_fp", None),
-        request_fp=getattr(result, "request_fp", None), stop_reason=(result.stop_reason or None) and str(result.stop_reason)[:24],
+        request_fp=getattr(result, "request_fp", None), temperature=getattr(result, "temperature", None), stop_reason=(result.stop_reason or None) and str(result.stop_reason)[:24],
         thread_id=thread_id, message_id=message_id, run_id=run_id, user_id=user_id,
         latency_ms=getattr(result, "latency_ms", None), first_token_ms=getattr(result, "first_token_ms", None),
     )
@@ -73,7 +69,7 @@ async def record_stream(session: AsyncSession, firm_id, *, agent: str, task: str
                        stop_reason=done.get("stop_reason"), usage=done.get("usage") or {},
                        is_fallback=bool(done.get("is_fallback")), redacted_count=int(done.get("redacted_count") or 0),
                        prompt_fp=done.get("prompt_fp"), tools_fp=done.get("tools_fp"), request_fp=done.get("request_fp"),
-                       latency_ms=done.get("latency_ms"), first_token_ms=done.get("first_token_ms"))
+                       latency_ms=done.get("latency_ms"), first_token_ms=done.get("first_token_ms"), temperature=done.get("temperature"))
     return await record(session, firm_id, agent=agent, task=task, result=result, surface="conversation", **where)
 
 
@@ -98,19 +94,22 @@ async def stamp_for_run(session: AsyncSession, run_id) -> dict[str, Any]:
 
 
 async def generate(session: AsyncSession, firm, *, use: str, surface: str, task: str, system: str, prompt: str,
-                   max_tokens: int, fallback: Callable[[], str] | None = None, temperature: float = 0.4,
+                   max_tokens: int, fallback: Callable[[], str] | None = None, temperature: float | None = None,
                    agent_key=None, mask: "redaction.Masker | None" = None, run_id=None, user_id=None,
-                   prompt_fp: str | None = None) -> LLMResult:
+                   prompt_fp: str | None = None, schema: dict | None = None) -> LLMResult:
     """A model call that is not the conversation's: the firm's routing, cost cap, token ceiling and masker, and one
     record of it. `agent_key` is whose foundation overrides and cost cap apply; `mask` is given only by a caller whose
     words name no client (the administrator's connection test)."""
-    from app.llm.service import firm_llm_creds, llm_service
+    from app.llm.service import firm_llm_creds, llm_service, route_of
 
     gp = await gateway_params(session, firm, base_max_tokens=max_tokens, agent_key=agent_key, mask=mask)
+    if temperature is None:  # each routed task states its own setting (B-624): a classification is not sampled
+        temperature = prices.temperature_for(route_of(task))
     result = await llm_service.generate(
         task=task, system=system, prompt=prompt, firm_model_config=(firm.model_config_json or {}),
         creds=firm_llm_creds(firm), max_tokens=gp["max_tokens"], temperature=temperature, fallback=fallback,
-        mask=gp["mask"], allow_fallback=gp["allow_fallback"], force_fallback=gp["force_fallback"], prompt_fp=prompt_fp)
+        mask=gp["mask"], allow_fallback=gp["allow_fallback"], force_fallback=gp["force_fallback"], prompt_fp=prompt_fp,
+        **({"schema": schema} if schema else {}))
     try:
         result.record = await record(session, firm.id, agent=use, task=task, result=result, surface=surface,
                                      run_id=run_id, user_id=user_id)
@@ -190,7 +189,10 @@ async def summary(session: AsyncSession, firm_id: uuid.UUID) -> dict:
     by_model: dict[str, int] = {}
     by_agent: dict[str, int] = {}
     in_tok = out_tok = cost = redacted = fallback = 0
+    unpriced: dict[str, int] = {}
     for r in rows:
+        if not r.is_fallback and not prices.priced(r.model):
+            unpriced[r.model] = unpriced.get(r.model, 0) + 1
         by_model[r.model] = by_model.get(r.model, 0) + 1
         by_agent[r.agent] = by_agent.get(r.agent, 0) + 1
         in_tok += r.input_tokens
@@ -202,6 +204,9 @@ async def summary(session: AsyncSession, firm_id: uuid.UUID) -> dict:
         "calls": total_calls,
         "input_tokens": in_tok, "output_tokens": out_tok, "total_tokens": in_tok + out_tok,
         "est_cost": round(cost, 4),
+        # A model with no list price is counted, never priced at a guess (B-624).
+        "unpriced_calls": sum(unpriced.values()), "unpriced_models": unpriced,
+        "prices": {"source": prices.SOURCE, "as_of": prices.AS_OF, "basis": prices.BASIS},
         "redacted_entities": redacted,
         "fallback_calls": fallback,
         "fallback_rate": round(fallback / total_calls, 3) if total_calls else 0.0,

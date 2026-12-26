@@ -46,6 +46,28 @@ def _parse_amount(text: str) -> float | None:
     return val if val >= 100 else None
 
 
+
+# The shape the meeting companion's notes come back in (B-625): a tool the model must call, not JSON in free text.
+NOTES_SCHEMA = {
+    "name": "record_meeting_notes",
+    "description": "The notes, follow-ups and goals a meeting transcript states, never estimated.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "summary": {"type": "array", "items": {"type": "string"}, "maxItems": 5, "description": "Up to 5 short factual bullets"},
+            "sentiment": {"type": "string", "enum": ["positive", "neutral", "cautious"]},
+            "action_items": {"type": "array", "items": {"type": "string"}, "description": "Short imperative adviser commitments"},
+            "proposed_goals": {"type": "array", "items": {"type": "object", "properties": {
+                "name": {"type": "string"},
+                "kind": {"type": "string", "enum": ["retirement", "education", "property", "legacy", "other"]},
+                "target_amount": {"type": "number", "description": "0 if no amount was said"},
+                "target_date": {"type": ["string", "null"], "description": "YYYY-MM-DD only if the transcript states a date"}},
+                "required": ["name", "kind", "target_amount"]}},
+        },
+        "required": ["summary", "sentiment", "action_items", "proposed_goals"],
+    },
+}
+
 class MeetingCompanionAgent(BaseAgent):
     key = AgentKey.MEETING_COMPANION
     name = "Meeting Companion & Note"
@@ -142,28 +164,20 @@ class MeetingCompanionAgent(BaseAgent):
         creds = firm_llm_creds(ctx.firm)
         if not llm_service.enabled(creds):
             return None
-        system = (firm_voice(ctx) + " You extract structured data from a meeting transcript. "
-                  "Respond with ONLY a JSON object, no prose, no code fences.")
-        prompt = (
-            "From the transcript below, return a JSON object with keys:\n"
-            '  "summary": array of up to 5 short factual bullet strings,\n'
-            '  "sentiment": one of "positive", "neutral", "cautious",\n'
-            '  "action_items": array of short imperative follow-up strings (adviser commitments),\n'
-            '  "proposed_goals": array of objects {"name","kind","target_amount" (number, or 0 if none was said), '
-            '"target_date" (YYYY-MM-DD only if the transcript states a date, else null)}. Never estimate an amount or a date.\n'
-            "Use kind from: retirement, education, property, legacy, other.\n\n"
-            f"Transcript:\n{transcript}"
-        )
+        system = (firm_voice(ctx) + " You extract structured data from a meeting transcript by calling record_meeting_notes. "
+                  "Never estimate an amount or a date: an amount nobody said is 0, a date nobody said is null.")
+        prompt = f"Transcript:\n{transcript}"
         # Through the one recorded path (B-602): the firm's routing, cost cap and masker, and a record tied to this run.
         run = getattr(ctx, "run", None)
         res = await usage_mod.generate(ctx.session, ctx.firm, use=str(self.key), surface="agent", task="advice",
                                        system=system, prompt=prompt, max_tokens=700, fallback=lambda: "",
-                                       agent_key=self.key, run_id=getattr(run, "id", None))
-        if res.is_fallback or not res.text.strip():
+                                       agent_key=self.key, run_id=getattr(run, "id", None), schema=NOTES_SCHEMA)
+        # Tool-shaped output (B-625): the notes are the schema's fields, never fished out of free text, and a reply cut off
+        # at the length limit gives none, because half a list of follow-ups reads as the whole list.
+        if res.is_fallback or res.cut_off or not isinstance(res.data, dict):
             return None
         try:
-            m = re.search(r"\{.*\}", res.text, re.S)
-            data = json.loads(m.group(0) if m else res.text)
+            data = res.data
             out = {
                 "summary": [str(x) for x in (data.get("summary") or [])][:5],
                 "sentiment": data.get("sentiment") if data.get("sentiment") in ("positive", "neutral", "cautious") else "neutral",

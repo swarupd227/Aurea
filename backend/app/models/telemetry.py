@@ -32,6 +32,7 @@ class LlmUsage(Base):
     tools_fp: Mapped[str | None] = mapped_column(String(64), default=None)
     request_fp: Mapped[str | None] = mapped_column(String(64), default=None)
     stop_reason: Mapped[str | None] = mapped_column(String(24), default=None)
+    temperature: Mapped[float | None] = mapped_column(Float, default=None)       # what was sent; none when refused (B-624)
     thread_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
     message_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None, index=True)
     run_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None, index=True)

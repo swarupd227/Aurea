@@ -183,7 +183,7 @@ TOOLS: dict[str, Tool] = {
             ToolInput("place_of_supply", "string", "The place of supply (a state), as the certificate or the firm's tax adviser states it. Leave out with withdraw", required=False),
             ToolInput("document", "string", "The certificate or order this is from, and where it is filed", required=True),
             ToolInput("reason", "string", "Why it changes, for the audit log", required=True),
-            ToolInput("withdraw", "string", "yes to record that the registration on file was cancelled", required=False),
+            ToolInput("withdraw", "boolean", "true to record that the registration on file was cancelled", required=False),
         ],
         output=ToolOutput("object", "The billing position, with the registration recorded"),
         roles_required={UserRole.ADMIN},
@@ -1757,7 +1757,7 @@ TOOLS: dict[str, Tool] = {
             ToolInput("held_on", "string", "The day it was held, YYYY-MM-DD", required=True),
             ToolInput("scenario", "string", "What was rehearsed", required=True),
             ToolInput("result", "string", "passed, gaps or failed", required=True),
-            ToolInput("clock_rehearsed", "string", "yes or no", required=True),
+            ToolInput("clock_rehearsed", "boolean", "yes or no", required=True),
             ToolInput("document", "string", "The drill record and where it is filed", required=True),
             ToolInput("findings", "string", "What it found (needed unless passed)", required=False),
             ToolInput("next_drill_on", "string", "The next day the record states, YYYY-MM-DD", required=False),
@@ -3549,7 +3549,7 @@ TOOLS: dict[str, Tool] = {
             ToolInput("source_id", "string", "For a carried-in finding, from read_audit_findings", required=False),
             ToolInput("audit", "string", "The audit's AUD- reference", required=False),
             ToolInput("found_on", "string", "The day it was found, YYYY-MM-DD", required=False),
-            ToolInput("adverse", "string", "yes or no, only as the report states", required=False),
+            ToolInput("adverse", "boolean", "yes or no, only as the report states", required=False),
         ],
         output=ToolOutput("object", "The register after recording"),
         roles_required={UserRole.COMPLIANCE},
@@ -4779,7 +4779,7 @@ TOOLS: dict[str, Tool] = {
         change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
         confirmation="Change this rule?",
         inputs=[ToolInput("rule_id", "string", "The rule's id or code", required=True), ToolInput("reason", "string", "Why", required=True),
-                ToolInput("enabled", "string", "true or false", required=False), ToolInput("severity", "string", "high, medium or low", required=False)],
+                ToolInput("enabled", "boolean", "true or false", required=False), ToolInput("severity", "string", "high, medium or low", required=False)],
         output=ToolOutput("object", "The rulebook"),
         roles_required={UserRole.COMPLIANCE},
     ),
@@ -5317,7 +5317,7 @@ TOOLS: dict[str, Tool] = {
         inputs=[ToolInput("key", "string", "The block's short name, for example past_performance", required=True),
                 ToolInput("title", "string", "Its heading; may be left out when changing an existing block", required=False),
                 ToolInput("words", "string", "The words exactly as given; not needed to withdraw", required=False),
-                ToolInput("withdraw", "string", "true to withdraw the block", required=False),
+                ToolInput("withdraw", "boolean", "true to withdraw the block", required=False),
                 ToolInput("reason", "string", "Why, in the user's words", required=True)],
         output=ToolOutput("object", "The pack setup with the record made"),
         roles_required={UserRole.COMPLIANCE},
@@ -5605,7 +5605,7 @@ TOOLS: dict[str, Tool] = {
             ToolInput("percentage", "number", "Share of this designation class, 0-100", required=True),
             ToolInput("designation_class", "string", "primary|contingent (default primary)", required=False),
             ToolInput("relationship_to_owner", "string", "e.g. spouse, child", required=False),
-            ToolInput("per_stirpes", "string", "true if per stirpes (default false)", required=False),
+            ToolInput("per_stirpes", "boolean", "true if per stirpes (default false)", required=False),
         ],
         output=ToolOutput("object", "The added beneficiary"),
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM,
@@ -5702,7 +5702,7 @@ TOOLS: dict[str, Tool] = {
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[
-            ToolInput("runnable_only", "string", "true to list only the agents this role may start from a conversation", required=False),
+            ToolInput("runnable_only", "boolean", "true to list only the agents this role may start from a conversation", required=False),
         ],
         output=ToolOutput("object", "Agents with tier, status, paused reason, run counts and can_run"),
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM,
@@ -6062,7 +6062,7 @@ TOOLS: dict[str, Tool] = {
             ToolInput("sold_on", "string", "The day it was sold, YYYY-MM-DD", required=True),
             ToolInput("cost", "number", "What it cost", required=True),
             ToolInput("proceeds", "number", "What it sold for", required=True),
-            ToolInput("resident_individual_or_huf", "string", "yes if the seller is a resident individual or HUF, else no", required=True),
+            ToolInput("resident_individual_or_huf", "boolean", "yes if the seller is a resident individual or HUF, else no", required=True),
             ToolInput("cii_acquired", "number", "The cost inflation index for the year of purchase, from the notification", required=False),
             ToolInput("cii_sold", "number", "The cost inflation index for the year of sale, from the notification", required=False),
         ],
@@ -7056,7 +7056,7 @@ TOOLS: dict[str, Tool] = {
             ToolInput("scope", "string", "household or book", required=False),
             ToolInput("output_kind", "string", "insight, task or note", required=False),
             ToolInput("default_tier", "string", "tier_1 or tier_2", required=False),
-            ToolInput("enabled", "string", "true or false", required=False),
+            ToolInput("enabled", "boolean", "true or false", required=False),
             ToolInput("visibility", "string", "private, shared or public", required=False),
             ToolInput("shared_with", "list[string]", "For shared: colleagues' full names or emails", required=False),
         ],
@@ -7640,8 +7640,8 @@ TOOLS: dict[str, Tool] = {
             ToolInput("insurer", "string", "The insurer that gave the quote", required=True),
             ToolInput("variant", "string", "immediate or deferred", required=True),
             ToolInput("rate", "number", "The quoted rate, percent a year of the purchase price", required=True),
-            ToolInput("return_of_purchase_price", "string", "yes or no: whether the purchase price is returned, as quoted", required=True),
-            ToolInput("joint_life", "string", "yes or no: whether it continues to a second life, as quoted", required=True),
+            ToolInput("return_of_purchase_price", "boolean", "yes or no: whether the purchase price is returned, as quoted", required=True),
+            ToolInput("joint_life", "boolean", "yes or no: whether it continues to a second life, as quoted", required=True),
             ToolInput("quote_date", "string", "The quote's date, YYYY-MM-DD", required=True),
             ToolInput("document", "string", "The quote, and where it is filed", required=True),
             ToolInput("purchase_price", "number", "The purchase price the quote is for, if it states one", required=False),
@@ -8959,7 +8959,7 @@ TOOLS: dict[str, Tool] = {
             ToolInput("lower_pct", "number", "The lower guardrail: percent below the start rate at which the draw is raised", required=False),
             ToolInput("cut_pct", "number", "How much the draw is cut, as a percentage", required=False),
             ToolInput("raise_pct", "number", "How much the draw is raised, as a percentage", required=False),
-            ToolInput("skip_inflation", "string", "true to skip the inflation increase after a year the portfolio fell", required=False),
+            ToolInput("skip_inflation", "boolean", "true to skip the inflation increase after a year the portfolio fell", required=False),
         ],
         output=ToolOutput("object", "Guardrail spending beside fixed spending"),
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE, UserRole.BRANCH_LEADER},
@@ -8982,7 +8982,7 @@ TOOLS: dict[str, Tool] = {
             ToolInput("cut_pct", "number", "How much the draw is cut, as a percentage", required=True),
             ToolInput("raise_pct", "number", "How much the draw is raised, as a percentage", required=True),
             ToolInput("start_rate_pct", "number", "The starting withdrawal rate the IPS sets, as a percentage; leave out if it sets none", required=False),
-            ToolInput("skip_inflation", "string", "true to skip the inflation increase after a year the portfolio fell", required=False),
+            ToolInput("skip_inflation", "boolean", "true to skip the inflation increase after a year the portfolio fell", required=False),
         ],
         output=ToolOutput("object", "The mandate read against the new terms"),
         roles_required={UserRole.ADVISER},
@@ -9553,11 +9553,11 @@ TOOLS: dict[str, Tool] = {
         confirmation="Change this agent's switches?",
         inputs=[ToolInput("agent_key", "string", "The agent, e.g. drift_rebalancing", required=True),
                 ToolInput("reason", "string", "Why", required=True),
-                ToolInput("enabled", "string", "true or false", required=False),
+                ToolInput("enabled", "boolean", "true or false", required=False),
                 ToolInput("tier", "string", "tier_1, tier_2 or tier_3", required=False),
-                ToolInput("paused", "string", "true or false", required=False),
+                ToolInput("paused", "boolean", "true or false", required=False),
                 ToolInput("schedule_cron", "string", "A 5-field cron, e.g. 0 6 * * 1-5", required=False),
-                ToolInput("schedule_enabled", "string", "true or false", required=False)],
+                ToolInput("schedule_enabled", "boolean", "true or false", required=False)],
         output=ToolOutput("object", "The record and its changes"),
         roles_required={UserRole.ADMIN},
     ),
@@ -9588,7 +9588,7 @@ TOOLS: dict[str, Tool] = {
                 ToolInput("full_name", "string", "Their full name", required=False),
                 ToolInput("role", "string", "Their new role", required=False),
                 ToolInput("title", "string", "Their job title", required=False),
-                ToolInput("active", "string", "true or false", required=False),
+                ToolInput("active", "boolean", "true or false", required=False),
                 ToolInput("reason", "string", "Why", required=False)],
         output=ToolOutput("object", "The record and its changes"),
         roles_required={UserRole.ADMIN},
@@ -9608,7 +9608,7 @@ TOOLS: dict[str, Tool] = {
                 ToolInput("fee_tier_bps", "number", "Fee rate in basis points a year", required=False),
                 ToolInput("min_aum_usd", "number", "Minimum assets, in the firm's own currency (the name is the old one)", required=False),
                 ToolInput("description", "string", "Description", required=False),
-                ToolInput("active", "string", "true or false", required=False)],
+                ToolInput("active", "boolean", "true or false", required=False)],
         output=ToolOutput("object", "The record and its changes"),
         roles_required={UserRole.ADMIN},
     ),
@@ -9640,7 +9640,7 @@ TOOLS: dict[str, Tool] = {
         inputs=[ToolInput("mandate_id", "uuid", "The mandate, from read_admin_settings mandates", required=True),
                 ToolInput("reason", "string", "Why", required=True),
                 ToolInput("mandate_type", "string", "advisory, discretionary or execution_only", required=False),
-                ToolInput("active", "string", "true or false", required=False)],
+                ToolInput("active", "boolean", "true or false", required=False)],
         output=ToolOutput("object", "The record and its changes"),
         roles_required={UserRole.ADMIN},
     ),
@@ -9653,7 +9653,7 @@ TOOLS: dict[str, Tool] = {
         change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
         confirmation="Change this alert?",
         inputs=[ToolInput("event_type", "string", "high_severity_flag, agent_paused, recommendation_pending or daily_digest", required=True),
-                ToolInput("enabled", "string", "true or false", required=False),
+                ToolInput("enabled", "boolean", "true or false", required=False),
                 ToolInput("recipients", "list[string]", "Emails of this firm's people, or staff roles", required=False)],
         output=ToolOutput("object", "The record and its changes"),
         roles_required={UserRole.ADMIN},
@@ -9750,8 +9750,8 @@ TOOLS: dict[str, Tool] = {
         change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
         confirmation="Change this connector?",
         inputs=[ToolInput("connector_id", "uuid", "The connector, from read_admin_settings connectors", required=True),
-                ToolInput("live", "string", "true for the real feed, false for mock", required=False),
-                ToolInput("enabled", "string", "true or false", required=False),
+                ToolInput("live", "boolean", "true for the real feed, false for mock", required=False),
+                ToolInput("enabled", "boolean", "true or false", required=False),
                 ToolInput("sync_cron", "string", "A 5-field cron", required=False)],
         output=ToolOutput("object", "The record and its changes"),
         roles_required={UserRole.OPERATIONS, UserRole.ADMIN},
@@ -10831,7 +10831,7 @@ TOOLS: dict[str, Tool] = {
             ToolInput("person_id", "uuid", "The child", required=True),
             ToolInput("outcome", "string", "ineligible, not_opened or opened", required=True),
             ToolInput("document", "string", "The birth certificate, application or note it rests on, and where it is filed", required=True),
-            ToolInput("girl_child", "string", "yes or no, as the birth certificate states it", required=False),
+            ToolInput("girl_child", "boolean", "yes or no, as the birth certificate states it", required=False),
             ToolInput("reason", "string", "Why it was considered and not opened", required=False),
         ],
         output=ToolOutput("object", "The record and the check it stood on"),
@@ -11337,6 +11337,9 @@ def _json_schema_type(type_name: str) -> dict[str, Any]:
         return {"type": "string", "description": "A UUID"}
     if type_name == "number":
         return {"type": "number"}
+    if type_name == "boolean":
+        # A yes-or-no is a JSON boolean to the model (B-487): it went as text, and text "false" is not empty.
+        return {"type": "boolean"}
     if type_name.startswith("list["):
         inner = type_name[len("list["):-1]
         item_type = {"type": "object"} if inner in ("object", "dict") else {"type": "string"}
@@ -11369,3 +11372,27 @@ def anthropic_tool_schema(tool: Tool) -> dict[str, Any]:
 def anthropic_tools_for_role(role: UserRole) -> list[dict[str, Any]]:
     """The Claude tool-use schema list for every tool this role may call."""
     return [anthropic_tool_schema(t) for t in tools_for_role(role).values()]
+
+
+YES_WORDS = ("true", "yes", "y", "1", "on")
+NO_WORDS = ("false", "no", "n", "0", "off")
+
+
+def coerce_inputs(tool_key: str, inputs: dict[str, Any]) -> dict[str, Any]:
+    """A yes-or-no input as a real True or False, however the model or a person wrote it (B-487), before any executor reads
+    it: `bool("false")` is True. Empty is not given; a word that is neither is left for the executor to refuse."""
+    tool = TOOLS.get(tool_key)
+    if not tool or not isinstance(inputs, dict):
+        return inputs
+    out = dict(inputs)
+    for spec in tool.inputs:
+        if spec.type_name != "boolean" or spec.name not in out or isinstance(out[spec.name], bool):
+            continue
+        said = "" if out[spec.name] is None else str(out[spec.name]).strip().lower()
+        if said in YES_WORDS:
+            out[spec.name] = True
+        elif said in NO_WORDS:
+            out[spec.name] = False
+        elif said == "":
+            out.pop(spec.name)
+    return out

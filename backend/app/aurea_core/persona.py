@@ -225,7 +225,8 @@ async def _model_points(session: AsyncSession, firm: Firm, who: str, texts: list
     result = await usage_mod.generate(session, firm, use="persona", surface="persona", task="classify", system=system,
                                       prompt=f"Person: {who}\n\nArticles:\n{numbered}", max_tokens=900, temperature=0.0,
                                       fallback=lambda: "")
-    if result.is_fallback or not result.text.strip():
+    # A list cut off at the length limit is refused (B-625): its last points are missing or half-written.
+    if result.is_fallback or result.cut_off or not result.text.strip():
         return None
     raw = result.text[result.text.find("["): result.text.rfind("]") + 1]
     try:

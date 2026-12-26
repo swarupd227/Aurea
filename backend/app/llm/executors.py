@@ -191,6 +191,9 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
 
     async def execute(self, tool_key: str, inputs: dict[str, Any]) -> dict[str, Any]:
         """Execute a tool by key and return the result."""
+        from app.core.tools import coerce_inputs
+
+        inputs = coerce_inputs(tool_key, inputs)     # a yes-or-no reaches every executor as True or False (B-487)
 
         executor_map = {
             "read_household": self.read_household,
@@ -6566,6 +6569,9 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
         """What a Confirm card names, so a person confirms this task and not "a task": the record
         and the change, read now, as label and value rows. Raises what executing would raise, so
         a change that would only fail is refused instead of offered. None for a tool without one."""
+        from app.core.tools import coerce_inputs
+
+        inputs = coerce_inputs(tool_key, inputs)
         def rows(*pairs: tuple[str, Any]) -> dict[str, Any]:
             return {"rows": [{"label": k, "value": str(v)} for k, v in pairs if v]}
 

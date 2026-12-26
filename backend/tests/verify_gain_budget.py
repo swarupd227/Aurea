@@ -551,6 +551,19 @@ async def main() -> int:
                           "taxed in India")
             read = await ex(users["nann"]).execute("read_gain_budget", {"household_id": str(chen.id)})
             check("and the read says it does not apply", read["applies"], False)
+
+            print("\n=== Revising from the studio (B-457) ===")
+            from app.api import studio
+            out = await studio.revise_recommendation(rec.id, studio.ReviseIn(note="Hold the gain lower", cgt_budget=4000),
+                                                     user=users["nann"], firm=nz, db=s)
+            await s.flush()
+            await s.refresh(rec)
+            now_open = (await s.execute(select(Recommendation).where(
+                Recommendation.subject_id == mz.id, Recommendation.agent_key == AgentKey.DRIFT_REBALANCING,
+                Recommendation.status == "proposed"))).scalars().all()
+            check("the original is closed as superseded", (rec.status, (rec.decision_note or "").startswith("Superseded")), ("dismissed", True))
+            check("and one new proposal stands in its place", [(r.id != rec.id, r.payload.get("revised_from")) for r in now_open], [(True, str(rec.id))])
+            check("the revise says what it raised", bool(out.get("new_recommendation")), True)
     finally:
         await db.dispose()
 

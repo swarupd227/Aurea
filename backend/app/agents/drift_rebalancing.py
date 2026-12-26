@@ -222,11 +222,13 @@ class DriftRebalancingAgent(BaseAgent):
                 if other := await stand_in(await s.get(Instrument, uuid.UUID(p["instrument_id"]))):
                     model_picks[p["asset_class"]] = pick_of(other, substitute_for=p["symbol"])
 
+        # Where a buy goes when nothing is held to say: the account with the most cash (B-453), for scheme lines and picks alike.
+        cash_account = max(accounts, key=lambda a: float(a.cash_balance or 0), default=None)
         # A governed model is bought by its scheme lines (B-432): each in the licence's plan, with its recorded substitute.
         lines = await scheme_lines.read(
             s, firm_id=ctx.firm.id, resolved=resolved, exclusions=exclusions, barred=off_shelf, prices=prices,
             restricted=restricted, stand_ins=swaps,
-            account=max(accounts, key=lambda a: float(a.cash_balance or 0), default=None),
+            account=cash_account,
             unit_dp=lambda inst: indian_unit_dp(inst.symbol, inst.market_symbol, inst.values_tags) if india else None,
         ) if approved else None
         # A model-change campaign (B-437): while this mandate's campaign proposal is being raised or is open, what the
@@ -295,6 +297,7 @@ class DriftRebalancingAgent(BaseAgent):
             "cgt_budget": cgt_budget,
             "gain_budget": gain_budget.slim(taxpayer) if taxpayer else None,
             "positions": positions,
+            "cash_account": {"id": str(cash_account.id), "custodian": cash_account.custodian or "—"} if cash_account else None,
             "model_picks": [
                 {**pick, "price": float(p.close) if (p := prices.get(uuid.UUID(pick["instrument_id"]))) else 0.0}
                 for pick in model_picks.values()
@@ -337,12 +340,15 @@ class DriftRebalancingAgent(BaseAgent):
         # wins; an existing non-excluded holding is the fallback for classes the model does
         # not name.
         model_instruments = {}
+        # With nothing held, a pick has no holding to follow, so it goes to the account with the most cash (B-453): an order
+        # that names no account cannot be placed. With holdings, `optimise` places it where the mandate's other money is.
+        home = (sensed.get("cash_account") or {}) if not sensed["positions"] else {}
         for pick in sensed.get("model_picks", []):
             model_instruments[pick["asset_class"]] = Position(
                 holding_id="", instrument_id=pick["instrument_id"], symbol=pick["symbol"],
                 name=pick["name"], asset_class=pick["asset_class"], market_value=0.0,
-                price=float(pick.get("price") or 0.0), cost_basis=0.0, account_id="",
-                custodian="", tradeable=(pick.get("market_type") == MarketType.PUBLIC), unit_dp=pick.get("unit_dp"),
+                price=float(pick.get("price") or 0.0), cost_basis=0.0, account_id=home.get("id") or "",
+                custodian=home.get("custodian") or "", tradeable=(pick.get("market_type") == MarketType.PUBLIC), unit_dp=pick.get("unit_dp"),
             )
         for p in positions:
             if not p.excluded:

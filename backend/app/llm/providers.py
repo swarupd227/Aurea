@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any, AsyncGenerator
 
+from app.llm.prices import accepts_temperature
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.llm.base import LLMMessage, LLMResult
@@ -29,18 +30,25 @@ class AnthropicProvider:
 
     async def complete(
         self, *, system: str, messages: list[LLMMessage], model: str, api_key: str,
-        max_tokens: int = 1024, temperature: float = 0.4,
+        max_tokens: int = 1024, temperature: float = 0.4, schema: dict | None = None,
     ) -> LLMResult:
         kwargs = dict(
             model=model, system=system, max_tokens=max_tokens,
             messages=[{"role": m.role, "content": m.content} for m in messages],
         )
-        # Some newer models (e.g. claude-opus-4-8) deprecate the `temperature` parameter.
-        if "opus-4-8" not in model:
-            kwargs["temperature"] = temperature
+        # A model that refuses a temperature gets none, and the call records that none was sent (B-624).
+        sent = temperature if accepts_temperature(model) else None
+        if sent is not None:
+            kwargs["temperature"] = sent
+        if schema:
+            # Tool-shaped output (B-625): the model answers by calling the one tool, so the shape is the schema's and
+            # nothing is fished out of free text.
+            kwargs["tools"] = [{"name": schema["name"], "description": schema.get("description", ""), "input_schema": schema["input_schema"]}]
+            kwargs["tool_choice"] = {"type": "tool", "name": schema["name"]}
         resp = await self._client(api_key).messages.create(**kwargs)
         text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
-        return LLMResult(text=text, model=model, provider=self.name, stop_reason=resp.stop_reason,
+        data = next((b.input for b in resp.content if getattr(b, "type", "") == "tool_use"), None) if schema else None
+        return LLMResult(text=text, model=model, provider=self.name, stop_reason=resp.stop_reason, data=data, temperature=sent,
                          usage={"input_tokens": resp.usage.input_tokens,
                                 "output_tokens": resp.usage.output_tokens})
 
@@ -62,8 +70,9 @@ class AnthropicProvider:
         "assistant" message if it continues the loop with tool results.
         """
         kwargs: dict[str, Any] = dict(model=model, system=system, max_tokens=max_tokens, messages=messages)
-        if "opus-4-8" not in model:
-            kwargs["temperature"] = temperature
+        sent = temperature if accepts_temperature(model) else None
+        if sent is not None:
+            kwargs["temperature"] = sent
         if tools:
             kwargs["tools"] = tools
 
@@ -85,7 +94,7 @@ class AnthropicProvider:
         usage = getattr(final, "usage", None)
         yield {
             "type": "done", "tool_uses": tool_uses, "content_blocks": content_blocks,
-            "stop_reason": final.stop_reason,
+            "stop_reason": final.stop_reason, "temperature": sent,
             "usage": {"input_tokens": int(getattr(usage, "input_tokens", 0) or 0),
                       "output_tokens": int(getattr(usage, "output_tokens", 0) or 0)},
         }
@@ -103,16 +112,30 @@ class OpenAIProvider:
 
     async def complete(
         self, *, system: str, messages: list[LLMMessage], model: str, api_key: str,
-        max_tokens: int = 1024, temperature: float = 0.4,
+        max_tokens: int = 1024, temperature: float = 0.4, schema: dict | None = None,
     ) -> LLMResult:
+        import json
+
+        extra: dict[str, Any] = {}
+        if schema:
+            system = system + "\nAnswer with one JSON object matching this schema, and nothing else: " + json.dumps(schema["input_schema"])
+            extra["response_format"] = {"type": "json_object"}
         resp = await self._client(api_key).chat.completions.create(
             model=model or settings.openai_model, max_tokens=max_tokens, temperature=temperature,
             messages=[{"role": "system", "content": system}]
-            + [{"role": m.role, "content": m.content} for m in messages],
+            + [{"role": m.role, "content": m.content} for m in messages], **extra,
         )
         choice = resp.choices[0]
-        return LLMResult(text=choice.message.content or "", model=model, provider=self.name,
-                         stop_reason=choice.finish_reason)
+        text = choice.message.content or ""
+        data = None
+        if schema and choice.finish_reason not in ("length",):
+            try:
+                parsed = json.loads(text)
+                data = parsed if isinstance(parsed, dict) else None
+            except ValueError:
+                data = None
+        return LLMResult(text=text, model=model, provider=self.name, stop_reason=choice.finish_reason, data=data,
+                         temperature=temperature)
 
 
 def get_provider(name: str) -> AnthropicProvider | OpenAIProvider | None:

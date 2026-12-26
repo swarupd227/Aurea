@@ -475,6 +475,16 @@ async def main() -> int:
             check("a New Zealand run is as before, to its own gain budget", (orders_of(rec), "new_money" in rec.payload),
                   ([("sell", "NZEQ", 750.0), ("buy", "NZB", 1750.0)], False))
 
+            print("\n=== B-453: an ungoverned mandate holding only cash ===")
+            hc, mc, ac, _ = await book("Cashonly", f=nz, pair=(nzq, nzb))
+            for row in (await s.execute(select(Holding).where(Holding.account_id == ac.id))).scalars().all():
+                await s.delete(row)
+            await s.flush()
+            rec = await run(mc, nz)
+            check("it buys", bool(rec and [o for o in rec.payload["order_set"] if o["side"] == "buy"]), True)
+            check("and every order names the account its cash is in", sorted({o["account_id"] for o in rec.payload["order_set"]}) if rec else None,
+                  [str(ac.id)])
+
             print("\n=== The tools ===")
             h11, m11, a11, _ = await book("Gupta", sips=both)
             terms = {"mandate_id": str(m11.id), "months": 2, "reason": "Investing monthly; avoid selling"}
