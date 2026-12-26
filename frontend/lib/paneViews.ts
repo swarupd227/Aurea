@@ -788,6 +788,7 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
     case "set_ai_use":
     case "set_ai_use_bar":
     case "record_ai_evaluation":
+    case "run_ai_evaluation":
     case "withdraw_ai_evaluation":
     case "accept_ai_change":
       return "/studio/ai-register";

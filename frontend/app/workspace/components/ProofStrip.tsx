@@ -1,4 +1,4 @@
-import { Wrench, DatabaseZap, Cpu } from "lucide-react";
+import { Wrench, DatabaseZap, Cpu, Scissors } from "lucide-react";
 import { sourceLabel } from "@/lib/sourceLabel";
 import type { Artifact, ModelStamp } from "../types";
 
@@ -57,6 +57,12 @@ export function ProofStrip({ tools, artifacts, model }: { tools: string[]; artif
         <span className={`inline-flex items-center gap-1.5 ${made.live ? "text-ink-muted" : "text-warn"}`} title={made.title} data-testid="proof-model">
           <Cpu className="h-3 w-3 shrink-0" aria-hidden />
           {made.text}
+        </span>
+      )}
+      {(model?.cut_off_calls ?? 0) > 0 && (
+        <span className="inline-flex items-center gap-1.5 text-warn" title="The model's answer ran into its length limit, so this reply is unfinished." data-testid="proof-cut-off">
+          <Scissors className="h-3 w-3 shrink-0" aria-hidden />
+          cut off at the length limit
         </span>
       )}
       {pricing && (

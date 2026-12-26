@@ -61,6 +61,8 @@ export interface ModelStamp {
   prompt_fps: string[];
   tools_fps: string[];
   call_ids: string[];
+  /** Calls whose answer ran into the length limit and stopped there (B-625). Absent on a reply from before it was kept. */
+  cut_off_calls?: number;
 }
 
 export type ThreadStatus = "idle" | "awaiting_confirmation";

@@ -15,7 +15,10 @@ export function AiRegisterView() {
   const box = "overflow-hidden rounded-lg border border-border bg-surface";
   return (
     <div className="view-container" data-testid="ai-register-view">
-      <ViewHeader title="AI register" meta={<span className="chip tabular-nums text-ink-muted">as of {reviewDay(String(data.as_of).slice(0, 10))}</span>} />
+      <ViewHeader title="AI register" meta={<>
+        {data.prices && <span className="chip tabular-nums text-ink-muted" data-testid="ai-register-prices" title={data.prices.source}>list prices read {reviewDay(String(data.prices.as_of).slice(0, 10))}</span>}
+        <span className="chip tabular-nums text-ink-muted">as of {reviewDay(String(data.as_of).slice(0, 10))}</span>
+      </>} />
       <div className="flex flex-col gap-3">
         <div className={`${box} px-3 py-2`}><AiMeasures measures={data.measures} /></div>
         {data.awaiting_acceptance.length > 0 && <div className={box}><AiAwaiting rows={data.awaiting_acceptance} /></div>}
