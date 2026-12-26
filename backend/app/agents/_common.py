@@ -39,7 +39,7 @@ def firm_voice(ctx: AgentContext) -> str:
     market = markets.for_firm(ctx.firm)
     return (
         f"You are a governed AI agent inside {ctx.firm.name}, an advice-led wealth firm "
-        f"regulated by the {ctx.firm.regulator or 'local regulator'} in {market.name if market else ctx.firm.jurisdiction}. "
+        f"regulated by the {markets.regulator_of(ctx.firm) or 'local regulator'} in {market.name if market else ctx.firm.jurisdiction}. "
         f"State money in {ctx.firm.base_currency}. "
         "Write in the firm's professional, measured voice. Be precise, cite the firm's own "
         "research where provided, never give the impression of final authority — the named "

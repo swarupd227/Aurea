@@ -37,61 +37,74 @@ class Framework:
 
 
 # ── New Zealand — Financial Markets Conduct Act + FAP Code of Conduct + AML/CFT ───────────────────
+# The Code's standards are cited as version 2 numbers them, read on 26 Dec 2026 (B-705): 1 treat clients fairly,
+# 2 act with integrity, 3 give financial advice that is suitable, 4 ensure the client understands the advice,
+# 5 protect client information, 6 to 8 competence, 9 continuing development. The pack used to cite 3 for understanding,
+# 5 for competence and 6 for suitability. The version's start date is law_figures' nz_code_conduct_v2_start.
+_NZ_CODE = "Code of Professional Conduct for Financial Advice Services, version 2 (in force 1 November 2025)"
 NZ_FMA = Framework(
     regime="NZ-FMA",
     name="Financial Markets Conduct — Regulated Financial Advice",
-    version="2026.1",
-    effective="2026-01-01",
+    version="2026.2",
+    effective="2026-12-26",
     authority="Financial Markets Authority (New Zealand)",
     rules=(
-        Rule("fmc.s22.no_unsubstantiated", "FMC Act s22",
-             "Financial Markets Conduct Act 2013, s22 — Unsubstantiated representations",
+        # s 22 is false or misleading representations; an unsubstantiated representation is s 23 (B-706).
+        Rule("fmc.s23.no_unsubstantiated", "FMC Act s 23",
+             "Financial Markets Conduct Act 2013, s 23 — Unsubstantiated representations",
              "No misleading or unsubstantiated representations", "conduct", "medium", ("*",),
              "no_overpromise", "Client-facing statements must not present outcomes as guaranteed."),
         Rule("code.std1.fair_dealing", "Code Std 1",
-             "Code of Professional Conduct for Financial Advice Services, Standard 1 — Treat clients fairly",
+             f"{_NZ_CODE}, Standard 1 — Treat clients fairly",
              "Treat clients fairly (no excessive trading)", "conduct", "medium",
              ("drift_rebalancing", "next_best_action"), "turnover",
              "Avoid churning — turnover must stay within the firm's fair-dealing limit."),
-        Rule("code.std3.understandable", "Code Std 3",
-             "Code Standard 3 — Ensure the client understands the financial advice",
+        Rule("code.std4.understandable", "Code Std 4",
+             f"{_NZ_CODE}, Standard 4 — Ensure that the client understands the financial advice",
              "Advice is explainable to the client", "disclosure", "medium", ("*",),
              "explainable", "A plain-language rationale must accompany every recommendation."),
-        Rule("code.std6.suitability", "Code Std 6",
-             "Code Standard 6 — Ensure the advice is suitable",
+        Rule("code.std3.suitability", "Code Std 3",
+             f"{_NZ_CODE}, Standard 3 — Give financial advice that is suitable",
              "Advice suitable to the client's mandate", "suitability", "medium",
              ("drift_rebalancing", "next_best_action", "research_reporting"), "mandate_suitability",
              "The action must fall within the client's mandate type and scope."),
-        Rule("code.std6.product_target_market", "Code Std 6",
-             "Code Standard 6 — Ensure the advice is suitable (a product offered only to clients in its target market)",
+        Rule("code.std3.product_target_market", "Code Std 3",
+             f"{_NZ_CODE}, Standard 3 — Give financial advice that is suitable (a product offered only to clients in its "
+             "target market)",
              "Offered only within the product's target market", "suitability", "medium", ("product_match",),
              "target_market"),
-        Rule("code.std6.guardrails", "Code Std 6",
-             "Code Standard 6 — Suitability (acting within agreed limits)",
+        Rule("code.std3.guardrails", "Code Std 3",
+             f"{_NZ_CODE}, Standard 3 — Give financial advice that is suitable (acting within agreed limits)",
              "Within mandate guardrails", "suitability", "high", ("*",), "within_guardrails",
              "No guardrail breach (position limits, eligibility, reconciliation) may remain unresolved."),
-        Rule("best_interest.cgt_budget", "Code Std 5",
-             "Code Standard 5 — Competence (tax-aware advice) & client's interests",
-             "Realised gains within the client's CGT budget", "tax", "high",
+        # Not a Code standard and not a statutory limit: it cited Standard 5, which is protecting client information.
+        # A New Zealand taxpayer's share gains are taxed only where the shares are held on revenue account (Inland
+        # Revenue IS 24/10), so the rebalancer carries no gain budget for one (aurea_core/gain_budget.applies) and
+        # this reads "no budget applies" (B-704). It still checks a budget on a household taxed elsewhere.
+        Rule("best_interest.cgt_budget", "Mandate budget",
+             "The client's mandate: a capital gains budget agreed with the client, not a statutory limit. Not applied to "
+             "a New Zealand taxpayer, whose share gains are taxed only on revenue account (Inland Revenue IS 24/10)",
+             "Realised gains within the client's budget", "tax", "high",
              ("drift_rebalancing",), "cgt_budget",
-             "Tax-managed: realised gains must not exceed the client's capital-gains budget."),
+             "Tax-managed: realised gains stay inside what the client agreed, where gains are taxed at all."),
         Rule("code.std2.grounding", "Code Std 2",
-             "Code Standard 2 — Act with integrity (advice on a proper basis)",
+             f"{_NZ_CODE}, Standard 2 — Act with integrity (advice on a proper basis)",
              "Investment advice grounded in firm research", "conduct", "low",
              ("drift_rebalancing", "research_reporting"), "grounding",
              "Investment advice should cite the firm's research basis."),
-        Rule("code.std3.narrative_groundedness", "Code Std 3",
-             "Code Standard 3 — Ensure the client understands the financial advice (rationale must describe the actual recommendation)",
+        Rule("code.std4.narrative_groundedness", "Code Std 4",
+             f"{_NZ_CODE}, Standard 4 — Ensure that the client understands the financial advice (rationale must describe "
+             "the actual recommendation)",
              "Rationale grounded in the recommendation payload", "disclosure", "medium",
              ("drift_rebalancing", "next_best_action", "research_reporting"),
              "narrative_instrument_check",
              "The plain-language rationale must reference the asset classes and trade direction in the order set, not a generic or disconnected narrative."),
-        Rule("code.std6.data_confidence", "Code Std 6",
-             "Code Standard 6 — Suitability (reliable information)",
+        Rule("code.std3.data_confidence", "Code Std 3",
+             f"{_NZ_CODE}, Standard 3 — Give financial advice that is suitable (reasonable grounds, reliable information)",
              "Decision confidence above the firm threshold", "suitability", "medium", ("*",),
              "confidence", "Advice must rest on sufficiently reliable, reconciled data."),
-        Rule("code.std6.suitability_inputs", "Code Std 6",
-             "Code Standard 6 — Suitability (sufficient information about the client)",
+        Rule("code.std3.suitability_inputs", "Code Std 3",
+             f"{_NZ_CODE}, Standard 3 — Give financial advice that is suitable (regard to the client's circumstances)",
              "Suitability inputs collected", "suitability", "low", ("*",),
              "suitability_complete",
              "A suitability control that cannot be applied because its input was never "
@@ -102,17 +115,55 @@ NZ_FMA = Framework(
              "AML/CFT screening cleared or escalated", "aml", "high",
              ("onboarding_kyc_aml", "book_integration"), "aml_screening",
              "No sanctions match; PEP / adverse-media hits escalated for enhanced due diligence."),
+        # Not checked: no evaluator reads the four disclosure stages yet (B-732), so this reads "not checked" (B-708).
         Rule("disclosure.material", "Disclosure Regs 2020",
              "Financial Markets Conduct (Regulated Financial Advice Disclosure) Amendment Regulations "
              "2020 — Disclosure of material information",
              "Material limitations disclosed", "disclosure", "low", ("*",), "disclosure",
-             "Any material limitation or guardrail breach is surfaced to the adviser and recorded."),
-        Rule("fmc.s446.records", "FMC Act s446",
-             "Financial Markets Conduct Act 2013, s446 — Record-keeping obligations",
+             "Not checked here: no evaluator reads what was disclosed to the client, or when."),
+        # It cited FMC Act s 446, which applies the client money rules to a DIMS licensee and its custodian (B-707).
+        # The advice record's own source (the FAP licence standard condition) has not been read, so none is cited
+        # (B-721). What was read is named so nobody mistakes it for this rule: s 431ZE is client money records, FMC
+        # Regulations reg 193 is DIMS documents, s 431T(5) and reg 229M are the nominated representative record.
+        Rule("nz.records.ledger", "Records (not sourced)",
+             "Record-keeping for regulated financial advice: the provision is not yet sourced here. FMC Act s 431ZE "
+             "(client money and property records), FMC Regulations 2014 reg 193 (DIMS documents) and FMC Act s 431T(5) "
+             "with reg 229M (nominated representatives) were read and are separate duties this rule does not check",
              "Decision written to the tamper-evident ledger", "records", "low", ("*",), "records",
-             "Every recommendation is recorded in the hash-chained decision ledger."),
+             "Every recommendation is recorded in the hash-chained decision ledger. Whether that meets a record-keeping "
+             "duty is not checked."),
     ),
 )
+
+# A rule id that changed keeps resolving: a firm's saved configuration (settings.compliance) and stored assessments
+# name the id as it was. Old id -> the id the pack carries now.
+RENAMED: dict[str, str] = {
+    "fmc.s22.no_unsubstantiated": "fmc.s23.no_unsubstantiated",
+    "code.std3.understandable": "code.std4.understandable",
+    "code.std6.suitability": "code.std3.suitability",
+    "code.std6.product_target_market": "code.std3.product_target_market",
+    "code.std6.guardrails": "code.std3.guardrails",
+    "code.std3.narrative_groundedness": "code.std4.narrative_groundedness",
+    "code.std6.data_confidence": "code.std3.data_confidence",
+    "code.std6.suitability_inputs": "code.std3.suitability_inputs",
+    "fmc.s446.records": "nz.records.ledger",
+}
+
+
+def current_id(rule_id):
+    """The id a rule carries now, for one stored under its old id."""
+    return RENAMED.get(rule_id, rule_id)
+
+
+def current_ids(ids):
+    """A saved set or list of rule ids, or a mapping keyed by them, read under the ids the pack carries now. Where a
+    mapping holds both the old id and the new, the new one's value stands."""
+    if isinstance(ids, dict):
+        out = {current_id(k): v for k, v in ids.items() if k in RENAMED}
+        out.update({k: v for k, v in ids.items() if k not in RENAMED})
+        return out
+    return {current_id(i) for i in (ids or ())}
+
 
 # ── United Kingdom — FCA COBS + Consumer Duty (shows the engine is multi-regime) ──────────────────
 UK_FCA = Framework(
@@ -378,6 +429,14 @@ def framework_for(firm) -> Framework:
     # Read as markets.py reads it, the one place a jurisdiction is resolved (GB is UK, India is IN, and an
     # unset column is the column's own default). There is no default here of its own.
     juris = markets.code(getattr(firm, "jurisdiction", None))
+    # A jurisdiction that names a market decides, whatever regulator is stored beside it. The regulator used to be read
+    # first, and the column's default was "SEBI", so a New Zealand firm created without one ran under India's rules
+    # (B-460, B-461). A regulator's name is read only for a country with no market here.
+    market = markets.get(juris)
+    if market is not None and market.regime in FRAMEWORKS:
+        return FRAMEWORKS[market.regime]
+    if juris in _EU_JURIS:
+        return FRAMEWORKS["EU-MiFID"]
     if juris in ("IN", "INDIA") or _names(reg, "SEBI", "SECURITIES AND EXCHANGE BOARD OF INDIA"):
         return FRAMEWORKS["IN-SEBI"]
     if _names(reg, "FCA") or juris in ("UK", "GB", "UNITED KINGDOM"):

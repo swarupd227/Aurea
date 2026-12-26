@@ -14,6 +14,16 @@ from app.core.db import Base
 from app.models.enums import AgentKey, AutonomyTier, MandateType
 
 
+def _market_regulator(context) -> str | None:
+    """The regulator of the market a firm is being created in, for a firm created without one. It was a fixed "SEBI"
+    whatever the country, so a New Zealand firm was stored as SEBI's and checked against India's rules (B-460, B-461).
+    A country with no market here stores none."""
+    from app.aurea_core import markets
+
+    market = markets.get(context.get_current_parameters().get("jurisdiction"))
+    return market.regulator if market else None
+
+
 class Firm(Base):
     """A tenant. The platform supports many; the demo seeds one."""
 
@@ -22,9 +32,10 @@ class Firm(Base):
     slug: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(200))
     legal_name: Mapped[str | None] = mapped_column(String(200))
-    # Jurisdiction drives regulatory framing (India, SEBI, by default).
+    # Jurisdiction drives regulatory framing (India by default). The regulator is the firm's own where one is said,
+    # else its market's (`_market_regulator`): never India's for a firm somewhere else.
     jurisdiction: Mapped[str] = mapped_column(String(8), default="IN")
-    regulator: Mapped[str | None] = mapped_column(String(120), default="SEBI")
+    regulator: Mapped[str | None] = mapped_column(String(120), default=_market_regulator)
     base_currency: Mapped[str] = mapped_column(String(3), default="INR")
 
     # Branding for Studio + Canvas white-labelling.

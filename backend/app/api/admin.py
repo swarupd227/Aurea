@@ -223,8 +223,9 @@ async def get_compliance(user: User = AdminDep, firm: Firm = Depends(current_fir
     from app.compliance.ontology import FRAMEWORKS, framework_for
     fw = framework_for(firm)
     cfg = (firm.settings or {}).get("compliance") or {}
-    disabled = set(cfg.get("disabled") or [])
-    sev = cfg.get("severity") or {}
+    from app.compliance.ontology import current_ids
+    disabled = current_ids(set(cfg.get("disabled") or []))
+    sev = current_ids(cfg.get("severity") or {})
     return {
         "regime": fw.regime, "name": fw.name, "version": fw.version, "authority": fw.authority,
         "available_regimes": list(FRAMEWORKS.keys()),
