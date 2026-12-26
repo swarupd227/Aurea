@@ -4,6 +4,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Protocol
 
+# A model that stopped because it ran out of room (B-625): Anthropic's max_tokens and context window, OpenAI's length.
+CUT_OFF_REASONS = frozenset({"max_tokens", "length", "model_context_window_exceeded"})
+CUT_OFF_NOTE = "[Cut off at the length limit: this answer is not complete. Ask me to continue.]"
+
+
+def is_cut_off(stop_reason) -> bool:
+    return str(stop_reason or "") in CUT_OFF_REASONS
+
 
 @dataclass
 class LLMMessage:
@@ -34,12 +42,13 @@ class LLMResult:
     temperature: float | None = None
     # The row that records this call (llm/usage.py), once written.
     record: object | None = None
-
+    # What a structured call returned in its schema's shape (B-625), already unmasked; None for a plain call.
+    data: dict | None = None
 
     @property
     def cut_off(self) -> bool:
-        """The answer ran into the length limit and stopped there (B-625). It is not a finished answer."""
-        return str(self.stop_reason or "") == "max_tokens"
+        """The model stopped at the length limit (B-625): what it wrote is not finished and is never shown or stored as if it were."""
+        return is_cut_off(self.stop_reason)
 
 
 class LLMProvider(Protocol):

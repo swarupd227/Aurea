@@ -37,6 +37,8 @@ from app.models.thread import (
     PendingAction, PendingActionStatus,
 )
 from app.atlas import narration
+from app.llm import prices
+from app.llm.base import CUT_OFF_NOTE, is_cut_off
 from app.llm import fingerprint, follow_ups, redaction, usage as llm_usage
 from app.llm.executors import ExecutorError, ToolExecutors
 from app.llm.service import firm_llm_creds, llm_service
@@ -64,10 +66,10 @@ _FIGURE = re.compile(r"\d[\d,]*(?:\.\d+)?\s?%|[$£€₹]\s?\d|\b\d{1,3}(?:,\d{3
 _READ_FIRST = ("[A note from the system, not from the person, who is not to hear of it: call the tool for what is asked "
                "before giving any figure, then answer. If it cannot be read, say in one sentence that you could not get it.]")
 _NO_FIGURES = "I couldn't read that from the record just now, so I won't give a figure. Ask me again and I'll look it up."
-# An answer that ran into the length limit is not a finished answer (B-625). The reply says so in words, its record says
-# so (`stop_reason`), and the reply's stamp carries it for the chip. A tool call in a round that was cut off is not run:
-# its inputs may be half written.
-_CUT_OFF = "(This reply reached its length limit and stops here, unfinished. Ask me to carry on.)"
+# An answer that ran into the length limit is not a finished answer (B-625). The reply says so in words (the one note,
+# llm/base.CUT_OFF_NOTE), its record says so (`stop_reason`), and the reply's stamp carries it for the chip. A tool call
+# in a round that was cut off is not run: its inputs may be half written.
+_CUT_OFF = CUT_OFF_NOTE
 _CARD_ONLY = "[I showed a card for that change; what became of it follows.]"
 
 # A question, as opposed to a request put as one ("could you record it?"). Live on 3 Nov, "What follow-ups
@@ -288,7 +290,7 @@ class Gateway:
                 round_text = ""
                 tool_uses: list[dict[str, Any]] = []
                 content_blocks: list[dict[str, Any]] = []
-                cut_off = False
+                cut = False
                 hold = not used_tools       # nothing read yet this turn: the words wait for the round to end
 
                 async for event in self._stream_tokens(messages):
@@ -302,16 +304,24 @@ class Gateway:
                     elif event["type"] == "_final":
                         tool_uses = event["tool_uses"]
                         content_blocks = event["content_blocks"]
-                        cut_off = event.get("cut_off", False)
-                if cut_off:
-                    tool_uses = []      # a call whose inputs may be half written is not run
+                        cut = is_cut_off(event.get("stop_reason"))
 
+                if cut:
+                    tool_uses = []      # stopped at the length limit (B-625): a tool call cut off mid-way is never run
+
+                # Figures from no read are withheld from a cut-off reply as from any other.
                 if hold and not tool_uses and _FIGURE.search(round_text):
                     if not asked_to_read:
                         asked_to_read = True
                         messages[-1] = _noted(messages[-1], _READ_FIRST)
                         continue
                     round_text = _NO_FIGURES
+                if cut:
+                    # The words say they are not finished, as they are shown and as they are stored.
+                    note = ("\n\n" if (round_text or accumulated_text) else "") + CUT_OFF_NOTE
+                    if not hold:
+                        yield {"type": "token", "text": note}
+                    round_text += note
                 if hold and round_text:
                     if accumulated_text:
                         yield {"type": "token", "text": "\n\n"}
@@ -320,13 +330,8 @@ class Gateway:
                 if round_text:
                     accumulated_text.append(round_text)
 
-                if cut_off:
-                    yield {"type": "token", "text": ("\n\n" if accumulated_text else "") + _CUT_OFF}
-                    accumulated_text.append(_CUT_OFF)
-                    break
-
                 if not tool_uses:
-                    if not reminded and _PROMISED.search(round_text.strip()):
+                    if not cut and not reminded and _PROMISED.search(round_text.strip()):
                         reminded = True
                         messages.append({"role": "assistant", "content": round_text})
                         messages.append({"role": "user", "content": _ACT_NOW})
@@ -614,11 +619,11 @@ class Gateway:
 
         tool_uses: list[dict[str, Any]] = []
         content_blocks: list[dict[str, Any]] = []
-        cut_off = False
+        stop_reason = None
         async for event in llm_service.stream(
             task=CONVERSATION_TASK, system=system_prompt, messages=messages, tools=tools, mask=gp["mask"],
             firm_model_config=(firm.model_config_json or {}), creds=firm_llm_creds(firm),
-            max_tokens=gp["max_tokens"], temperature=0.5, force_fallback=gp["force_fallback"],
+            max_tokens=gp["max_tokens"], temperature=prices.CONVERSATION, force_fallback=gp["force_fallback"],
             prompt_fp=fingerprint.of(template),      # the instructions as written, before the day and the role
         ):
             if event["type"] == "text":
@@ -626,7 +631,7 @@ class Gateway:
             elif event["type"] == "done":
                 tool_uses = event.get("tool_uses", [])
                 content_blocks = event.get("content_blocks", [])
-                cut_off = llm_usage.cut_off(event.get("stop_reason"))
+                stop_reason = event.get("stop_reason")
                 try:
                     self._calls.append(await llm_usage.record_stream(
                         self.session, self.firm_id, agent=self.use_key, task=CONVERSATION_TASK, done=event,
@@ -635,7 +640,7 @@ class Gateway:
                     pass
                 await llm_usage.note_changes(self.session, firm, self.use_key)
 
-        yield {"type": "_final", "tool_uses": tool_uses, "content_blocks": content_blocks, "cut_off": cut_off}
+        yield {"type": "_final", "tool_uses": tool_uses, "content_blocks": content_blocks, "stop_reason": stop_reason}
 
     async def confirm_pending_action(
         self,

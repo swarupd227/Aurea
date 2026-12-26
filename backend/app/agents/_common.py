@@ -4,9 +4,7 @@ from __future__ import annotations
 from app.atlas.base import AgentContext
 from app.aurea_core import markets
 from app.llm import usage as usage_mod
-
-
-CUT_OFF_NOTE = "[Cut off at the length limit: unfinished.]"
+from app.llm.base import CUT_OFF_NOTE
 
 
 async def narrate(
@@ -18,18 +16,20 @@ async def narrate(
     fallback: str,
     max_tokens: int = 900,
 ) -> str:
-    """Generate grounded text — with per-firm model + key config, PII redaction, and usage telemetry. Words that ran into
-    the length limit end with a note saying so (B-625): they are never left reading as finished."""
+    """Generate grounded text — with per-firm model + key config, PII redaction, and usage telemetry. A reply cut off at
+    the length limit is never passed on as finished (B-625): the deterministic text stands in, or, with none, the words
+    say they were cut off."""
     result = await _generate(ctx, task=task, system=system, prompt=prompt, fallback=fallback, max_tokens=max_tokens)
-    return f"{result.text.rstrip()} {CUT_OFF_NOTE}" if result.cut_off else result.text
+    if result.cut_off:
+        return fallback if (fallback or "").strip() else (result.text or "").rstrip() + "\n\n" + CUT_OFF_NOTE
+    return result.text
 
 
 async def written(ctx: AgentContext, *, task: str, system: str, prompt: str, max_tokens: int = 900) -> str | None:
     """What a model wrote, or None. For words that may reach a client, where no stand-in is ever supplied (B-498)."""
     result = await _generate(ctx, task=task, system=system, prompt=prompt, fallback="", max_tokens=max_tokens)
-    if result.is_fallback or result.cut_off:      # half an answer is not words to put before a client (B-625)
-        return None
-    return (result.text or "").strip() or None
+    # Words cut off at the length limit never reach a client as if finished (B-625): none is better than half.
+    return None if (result.is_fallback or result.cut_off) else (result.text or "").strip() or None
 
 
 async def _generate(ctx: AgentContext, *, task: str, system: str, prompt: str, fallback: str, max_tokens: int):
