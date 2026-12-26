@@ -176,6 +176,7 @@ async def household_brain(
         "persons": [
             {
                 "id": str(p.id), "full_name": p.full_name, "preferred_name": p.preferred_name,
+                "native_name": p.native_name,     # as a person recorded it, or None: not on file (aurea_core/native_name.py)
                 "segment": p.segment, "is_next_gen": p.is_next_gen, "kyc": p.kyc,
                 "profile": p.profile,
                 "date_of_birth": p.date_of_birth.isoformat() if p.date_of_birth else None,

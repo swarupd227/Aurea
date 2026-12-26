@@ -279,6 +279,7 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
             "end_standing_instruction": self.end_standing_instruction,
             "read_sips": self.read_sips,
             "record_pan": self.record_pan,
+            "record_native_name": self.record_native_name,
             "record_sip": self.record_sip,
             "end_sip": self.end_sip,
             "start_phase_in": self.start_phase_in,
@@ -2748,6 +2749,38 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
             raise ExecutorError(str(exc))
         return [("Holder", r["name"]), ("Kind", r["kind"].upper() if r["kind"] == "huf" else r["kind"].capitalize()),
                 ("PAN", pan.mask(r["pan"])), ("Replaces", r["replaces"]), ("Document", r["document"])]
+
+    def _native_name_args(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        return {"person_id": _parse_uuid(inputs.get("person_id") or "", "person_id"), "native_name": inputs.get("native_name"),
+                "source": inputs.get("source")}
+
+    async def record_native_name(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import native_name
+        from app.models.identity import User
+
+        if self.role not in (UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS):
+            raise ExecutorError("A name in its own script is recorded by an adviser, a paraplanner or operations.")
+        try:
+            done = await native_name.record(self.session, await self._firm(), actor=await self.session.get(User, self.user_id),
+                                            **self._native_name_args(inputs))
+        except native_name.NativeNameError as exc:
+            raise ExecutorError(str(exc))
+        return {**done, "message": f"Recorded how {done['name']}'s name is written. It is hidden from the model when typed that way."}
+
+    async def _native_name_preview(self, inputs: dict[str, Any]) -> list[tuple[str, Any]]:
+        from app.aurea_core import native_name
+
+        if self.role not in (UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.OPERATIONS):
+            raise ExecutorError("A name in its own script is recorded by an adviser, a paraplanner or operations.")
+        try:
+            r = await native_name.prepare(self.session, await self._firm(), **self._native_name_args(inputs))
+        except native_name.NativeNameError as exc:
+            raise ExecutorError(str(exc))
+        if r["unchanged"]:
+            raise ExecutorError("That spelling is already on file for them.")
+        return [("Person", r["name"]), ("In its own script", r["native_name"]), ("Replaces", r["replaces"]), ("Source", r["source"]),
+                ("Used for", "Hiding the name from the model"),
+                ("One placeholder with the name on file", "Yes" if r["words_match"] else "No: the word counts differ")]
 
     async def read_sips(self, inputs: dict[str, Any]) -> dict[str, Any]:
         from app.aurea_core import markets, sip
@@ -6557,6 +6590,8 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
             return rows(*await self._stp_preview(tool_key, inputs))
         if tool_key == "record_pan":
             return rows(*await self._pan_preview(inputs))
+        if tool_key == "record_native_name":
+            return rows(*await self._native_name_preview(inputs))
         if tool_key == "record_guardrail_terms":
             return rows(*await self._guardrail_preview(inputs))
         if tool_key in ("record_employer_benefit", "end_employer_benefit"):

@@ -411,6 +411,10 @@ async def bootstrap() -> None:
             for column in ("withdrawn_at TIMESTAMPTZ", "withdrawn_by VARCHAR(200)", "withdrawal_reason TEXT"):
                 await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column}"))
 
+    # B-632: a person's name in its own script, recorded by a person. Empty on every row before: not recorded.
+    async with engine.begin() as conn:
+        await conn.execute(text("ALTER TABLE person ADD COLUMN IF NOT EXISTS native_name VARCHAR(200)"))
+
     # B-623: an autonomy policy taken off is kept, marked. One scope has one policy among those still standing, so the
     # constraint over every row gives way to an index over the rows not withdrawn.
     async with engine.begin() as conn:

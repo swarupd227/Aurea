@@ -46,6 +46,8 @@ class Person(Sourced, Base):
     )
     full_name: Mapped[str] = mapped_column(String(200))
     preferred_name: Mapped[str | None] = mapped_column(String(120))
+    # The name as written in its own script, recorded by a person so the masker can hide it (aurea_core/native_name.py).
+    native_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     email: Mapped[str | None] = mapped_column(String(254))
     date_of_birth: Mapped[date | None] = mapped_column(Date)
     segment: Mapped[ClientSegment] = mapped_column(String(32), default=ClientSegment.PRIVATE_WEALTH)
