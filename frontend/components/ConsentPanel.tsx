@@ -20,6 +20,7 @@ export function ConsentChips({ consent }: { consent?: any }) {
   if (!consent || consent.status === "awaiting") return null;
   if (consent.status === "not_permitted") return <span className="chip text-warn">This licence may not execute</span>;
   if (consent.status === "expired") return <span className="chip text-crit" data-testid="rec-consent-state">Consent request expired</span>;
+  if (consent.status === "withdrawn") return <span className="chip text-ink-muted" data-testid="rec-consent-state">Consent request withdrawn</span>;
   return (
     <>
       <span className={`chip ${consent.status === "given" ? "text-ok" : "text-warn"}`} data-testid="rec-consent-state"
