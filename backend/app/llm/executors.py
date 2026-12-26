@@ -4976,6 +4976,7 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
                 **({"message_to_client": client_outreach.words(r.modified_payload or r.payload)}
                    if client_outreach.sends_words(r.agent_key) else {}),
                 **self._proposed_trades(r),
+                **({"licence": (r.modified_payload or r.payload or {})["licence"]} if (r.modified_payload or r.payload or {}).get("licence") else {}),
             }
             for r in recs
         ]

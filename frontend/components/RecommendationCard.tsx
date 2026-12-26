@@ -10,6 +10,7 @@ import { ConfidenceBar, StatusBadge, TierBadge } from "./ui";
 import { DriftBars } from "./Charts";
 import { ViewLink, useViewNav } from "./views/ViewNav";
 import { ConsentPanel, ConsentChips } from "./ConsentPanel";
+import { LicenceChips } from "./LicenceChips";
 import { MeetingBrief } from "./MeetingBrief";
 import { DecisionMemory } from "./DecisionMemory";
 import { BUCKET_TEXT } from "@/app/workspace/components/artifacts/TaxPositionCard";
@@ -122,14 +123,7 @@ function DriftAnalysis({ payload, ev, orders }: { payload: any; ev: any; orders:
       </div>
       {/* The licence the mandate sits under and what it asks of the client (B-624 reads it as the licence track). */}
       {payload.licence && (
-        <div className="flex flex-wrap gap-1.5" data-testid="rec-licence">
-          <span className="chip" data-testid="rec-licence-name">{payload.licence.name}</span>
-          {payload.licence.per_trade_consent
-            ? <span className="chip text-warn" data-testid="rec-licence-consent">orders need the client's consent</span>
-            : payload.licence.may_execute
-              ? <span className="chip text-ink-muted" data-testid="rec-licence-consent">no per-trade consent needed</span>
-              : <span className="chip text-warn" data-testid="rec-licence-consent">the firm does not place orders</span>}
-        </div>
+        <div className="flex flex-wrap gap-1.5"><LicenceChips licence={payload.licence} id="rec-licence-basis" /></div>
       )}
       {/* The approved model version these orders were worked to (B-431). */}
       {payload.model_version && (
