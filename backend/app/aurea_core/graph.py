@@ -7,6 +7,7 @@ from collections import defaultdict
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.aurea_core import markets
 from app.aurea_core.valuation import account_valuation
 from app.models.balance_sheet import BalanceItem
 from app.models.graph import Account, Goal, Household, LegalEntity, Mandate, Person, RelationshipEdge
@@ -163,6 +164,9 @@ async def household_brain(
     return {
         "tax_returns": returns_on_file,
         "currency": firm.base_currency if firm else None,
+        # Where the household is taxed: its own jurisdiction, else its firm's (markets.of_household), so a reader of the
+        # brain need not be handed the firm to know which market's tax rules apply.
+        "jurisdiction": markets.code((household.values or {}).get("jurisdiction") or (firm.jurisdiction if firm else None)),
         # The firm's returns and inflation indexes, so every engine reading the brain projects on them (B-167).
         "planning": assumption_set(firm.settings if firm else None, firm.jurisdiction if firm else None),
         "household": {

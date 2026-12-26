@@ -9145,6 +9145,25 @@ TOOLS: dict[str, Tool] = {
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER},
     ),
 
+    # ── New Zealand tax inputs, recorded by a person from a document (B-714) ─────────────────────────
+    "record_nz_tax_inputs": Tool(
+        key="record_nz_tax_inputs",
+        name="Record NZ Tax Inputs",
+        speaking_agent="astra",
+        description="Record what the New Zealand tax report reads about one person, from the document that states it: pir (the prescribed investor rate: 0.105, 0.175 or 0.28, as the client or their PIE statement gives it, never worked out from income), kiwisaver_rate (a member rate in force: 0.035, 0.04, 0.06, 0.08 or 0.10; 0.03 only with kiwisaver_temporary_reduction true, from Inland Revenue's letter), employer_contribution_rate (the employment agreement's), and properties ([{address, title_registered_on (YYYY-MM-DD, the day the title was registered: the bright-line start date, not the agreement date), main_home (true or false, whether the main home exclusion applies as the person read it), value}]). Give only what the person stated; a figure not given is left as it stands, and a property is matched by its address. source_document names the document. For a household taxed in New Zealand only. Nothing is worked out and no tax advice is given.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="This will record these New Zealand tax inputs on the person's file. Continue?",
+        inputs=[ToolInput("person_id", "uuid", "The person (from read_household)", required=True),
+                ToolInput("pir", "number", "Prescribed investor rate: 0.105, 0.175 or 0.28", required=False),
+                ToolInput("kiwisaver_rate", "number", "KiwiSaver member rate, as a fraction (0.04 for 4%)", required=False),
+                ToolInput("kiwisaver_temporary_reduction", "boolean", "True where Inland Revenue granted a temporary reduction to 3%", required=False),
+                ToolInput("employer_contribution_rate", "number", "The employer's contribution rate, as a fraction", required=False),
+                ToolInput("properties", "list[object]", "Properties: [{address, title_registered_on, main_home, value}]", required=False),
+                ToolInput("source_document", "string", "Which document these are read from", required=True)],
+        output=ToolOutput("object", "The inputs on file for the person"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER},
+    ),
+
     "run_plan_scenario": Tool(
         key="run_plan_scenario",
         name="Run Plan Scenario",

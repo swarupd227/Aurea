@@ -160,10 +160,12 @@ class OnboardingAgent(BaseAgent):
             )
         ).scalars().first()
 
-        # An Indian mandate takes the gain budget the intake gave and no other (B-425); elsewhere, as before.
+        # An Indian mandate takes the gain budget the intake gave and no other (B-425). So does a New Zealand one: 10,000
+        # nobody stated is not a budget, and a gain budget is not applied to a New Zealand taxpayer at all (B-704).
+        # Elsewhere, as before.
         constraints = {"cgt_budget": intake.get("cgt_budget", 10000),
                        "values_exclusions": intake.get("values_exclusions", [])}
-        if markets.code(ctx.firm.jurisdiction) == "IN" and intake.get("cgt_budget") in (None, ""):
+        if markets.code(ctx.firm.jurisdiction) in ("IN", "NZ") and intake.get("cgt_budget") in (None, ""):
             del constraints["cgt_budget"]
 
         proposal = {

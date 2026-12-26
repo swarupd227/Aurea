@@ -457,6 +457,7 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
             "read_social_security": self.read_social_security,
             "read_tax_returns": self.read_tax_returns,
             "record_tax_return": self.record_tax_return,
+            "record_nz_tax_inputs": self.record_nz_tax_inputs,
             "run_plan_scenario": self.run_plan_scenario,
             "save_plan_scenario": self.save_plan_scenario,
             "read_plan_scenarios": self.read_plan_scenarios,
@@ -6790,6 +6791,8 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
             return rows(*await self._assumption_preview(inputs))
         if tool_key == "record_tax_return":
             return rows(*await self._return_preview(inputs))
+        if tool_key == "record_nz_tax_inputs":
+            return rows(*await self._nz_tax_inputs_preview(inputs))
         if tool_key == "save_plan_scenario":
             return rows(*await self._scenario_preview(inputs))
         if tool_key == "import_linkedin_connections":
@@ -8972,6 +8975,52 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
         r = next(x for x in rows if x["id"] == str(row.id))
         return {**r, "household_id": str(household_id), "standing": True,
                 "message": f"Recorded the {r['tax_year']} return ({r['filing_label']}) from {r['document']}."}
+
+    # ── New Zealand tax inputs, recorded from a document (B-714) ─────────────────────────────
+
+    NZ_TAX_FACTS = ("person_id", "pir", "kiwisaver_rate", "kiwisaver_temporary_reduction", "employer_contribution_rate",
+                    "properties", "source_document")
+
+    async def _nz_tax_inputs_preview(self, inputs: dict[str, Any]) -> list[tuple[str, Any]]:
+        """The Confirm card: who, each figure as it will stand, each property with its dates, and the document."""
+        from app.aurea_core import markets, nz_tax_inputs
+
+        try:
+            ready = await nz_tax_inputs.prepare(self.session, await self._firm(), self.role,
+                                                **{k: inputs.get(k) for k in self.NZ_TAX_FACTS})
+        except nz_tax_inputs.NzTaxInputError as exc:
+            raise ExecutorError(str(exc))
+        c, pct = ready["changes"], nz_tax_inputs._pct
+        out: list[tuple[str, Any]] = [("Person", ready["person"].full_name)]
+        if "pir" in c:
+            out.append(("PIR", pct(c["pir"])))
+        if "kiwisaver_rate" in c:
+            out.append(("KiwiSaver rate", pct(c["kiwisaver_rate"]) + (" · temporary reduction" if c.get("kiwisaver_temporary_reduction") else "")))
+        if "employer_contribution_rate" in c:
+            out.append(("Employer rate", pct(c["employer_contribution_rate"])))
+        say = markets.money_for(await self._firm())
+        for i, p in enumerate(c.get("properties") or [], 1):
+            parts = [p["address"]]
+            if p.get("title_registered_on"):
+                parts.append(f"title registered {p['title_registered_on']}")
+            if "main_home" in p:
+                parts.append("main home" if p["main_home"] else "not the main home")
+            if p.get("value") is not None:
+                parts.append(say(p["value"]))
+            out.append((f"Property {i}", " · ".join(parts)))
+        out += [("Document", ready["document"]), ("After this", "On the person's file with who recorded it; the tax report reads it")]
+        return out
+
+    async def record_nz_tax_inputs(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        from app.aurea_core import nz_tax_inputs
+
+        me = await self._me()
+        try:
+            out = await nz_tax_inputs.record(self.session, await self._firm(), self.role, by=me.full_name or me.email, actor=me,
+                                             **{k: inputs.get(k) for k in self.NZ_TAX_FACTS})
+        except nz_tax_inputs.NzTaxInputError as exc:
+            raise ExecutorError(str(exc))
+        return {**out, "message": f"Recorded {out['person']}'s New Zealand tax inputs from {out['document']}."}
 
     # ── Plan scenarios, saved and ranked (B-179) ─────────────────────────────────────────────
 
