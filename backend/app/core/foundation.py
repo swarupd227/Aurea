@@ -38,6 +38,14 @@ DEFAULTS: dict = {
     # Sign-in lockout (B-604, aurea_core/access_log.py): no line is assumed. 0 is none, and both must be set for a lockout.
     "signin_lockout_failures": 0,
     "signin_lockout_minutes": 0,
+    # What an AI use's bar is measured over (B-628, aurea_core/ai_bar.py): the window and the fewest calls and decided
+    # proposals a figure needs. These are the product's own figures, named as that until compliance sets the firm's.
+    "ai_bar_window_days": 90,
+    "ai_bar_min_calls": 20,
+    "ai_bar_min_decided": 10,
+    # The share of a family's cases that must pass when Astra runs an evaluation (B-631, aurea_core/ai_eval_run.py).
+    # No mark is assumed: 0 is none set, and a run then reports each case and reads not assessed.
+    "ai_eval_pass_mark": 0.0,
 }
 
 

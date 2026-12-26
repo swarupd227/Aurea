@@ -20,12 +20,29 @@ configure_logging()
 log = get_logger("aurea.api")
 
 
+async def _ai_change_control() -> None:
+    """Read every firm's AI uses against the code that has just started (B-627, aurea_core/ai_changes.at_startup), so a
+    prompt or tool catalogue a deployment changed is on the change log, and put to compliance as a task, before anyone
+    calls it. It never stops the product starting: a failure is logged and the next model call still detects the change."""
+    try:
+        from app.aurea_core import ai_changes
+        from app.core.db import SessionLocal
+
+        async with SessionLocal() as session:
+            done = await ai_changes.at_startup(session)
+            await session.commit()
+        log.info("ai_change_control_checked", **done)
+    except Exception as exc:  # noqa: BLE001 - start-up goes on
+        log.warning("ai_change_control_check_failed", error=str(exc))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     log.info("api_startup", env=settings.app_env, llm_enabled=settings.llm_enabled)
     if settings.simulations:   # stand-ins for systems we do not have yet; AUREA_SIMULATIONS=off removes them
         from app.simulations import install_all
         log.info("simulations_installed", simulations=install_all())
+    await _ai_change_control()
     yield
     await engine.dispose()
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 
 from fastapi import HTTPException
+from sqlalchemy import delete as sa_delete
 from sqlalchemy import select
 
 from app.api import ai_governance as routes
@@ -87,8 +88,69 @@ async def main() -> None:
     by = {u["key"]: u for u in reg["uses"]}
     check("  the title is kept as a title", (by["drift_rebalancing"]["owner"], by["drift_rebalancing"]["owner_title"]), (None, "Portfolio team lead"))
     check("a use on the inventory carries its tier", by["drift_rebalancing"]["risk_tier"], "high")
-    check("  and is held, because it calls a model", by["drift_rebalancing"]["held"], True)
+    # B-626: a tier the seed wrote is nobody's decision. It is shown as seeded and holds nothing until compliance confirms it.
+    check("  marked as the seed's, which nobody decided", (by["drift_rebalancing"]["tier_basis"], by["drift_rebalancing"]["tier_seeded"]), ("seeded", True))
+    check("  so it holds nothing yet, and says it would", (by["drift_rebalancing"]["held"], by["drift_rebalancing"]["would_hold_if_confirmed"]), (False, True))
+    check("the register counts the seeded tiers, and the high ones among them",
+          (inv["seeded_tiers"], inv["seeded_high_tiers"]),
+          (sum(1 for u in reg["uses"] if u["tier_seeded"]), sum(1 for u in reg["uses"] if u["would_hold_if_confirmed"])))
+    check("  and no use is held on a seeded tier", reg["measures"]["evaluation"]["held_uses"], 0)
+    change = {"task": "advice", "model": "claude-sonnet-4-6", "reason": "Trying another model for advice."}
+    check("a model change that reaches a seeded high tier is not held by it",
+          (await card(p.ada, "set_model_routing", change))["Evaluations relied on"].startswith("None"), True)
+    confirm = {"use": "drift_rebalancing", "risk_tier": "high", "reason": "It places orders on client books."}
+    await refused("an administrator confirms no tier", ex(p.ada).preview_change("set_ai_use", confirm), "compliance's to set")
+    await refused("confirming takes a reason", ex(p.meera).preview_change("set_ai_use", {**confirm, "reason": ""}), "reason")
+    shown = await card(p.meera, "set_ai_use", confirm)
+    check("the card says the seeded tier is being confirmed", shown["Risk tier"], "high, seeded → high, confirmed as the firm's own")
+    out = await run(p.meera, "set_ai_use", confirm)
+    held = out["detail"]["use"]
+    check("confirmed, it is compliance's own and now holds", (held["tier_basis"], held["tier_seeded"], held["held"]), ("person", False, True))
+    entry = (await s.execute(select(AIChangeLogEntry).where(AIChangeLogEntry.use_key == "drift_rebalancing",
+                                                            AIChangeLogEntry.change_type == "risk_tier"))).scalars().one()
+    check("  on the change log with the reason, the tier unchanged", (entry.previous_value, entry.new_value, entry.reason, entry.actor_user_id),
+          ("high", "high", confirm["reason"], p.meera.id))
+    event = (await s.execute(select(AuditEvent).where(AuditEvent.event_type == "ai.use_set"))).scalars().one()
+    check("  and on the audit log as a confirmation of a seeded tier", (event.detail["confirmed_seeded_tier"], event.detail["tier_was_seeded"]), (True, True))
+    await refused("the model change is now held", ex(p.ada).preview_change("set_model_routing", change), "no standing pass", "Drift")
+    await refused("confirming twice records nothing", ex(p.meera).preview_change("set_ai_use", confirm), "Nothing to record")
+    reset = {"use": "meeting_prep", "risk_tier": "medium", "reason": "It drafts for an adviser who reads it first."}
+    low = await run(p.meera, "set_ai_use", reset)
+    check("setting another tier on a seeded use makes it compliance's too", (low["detail"]["use"]["risk_tier"], low["detail"]["use"]["tier_basis"]), ("medium", "person"))
+    await s.execute(sa_delete(AIChangeLogEntry).where(AIChangeLogEntry.use_key.in_(("drift_rebalancing", "meeting_prep"))))
+    await s.execute(sa_delete(AuditEvent).where(AuditEvent.event_type == "ai.use_set"))
+    await s.commit()
+    by = {u["key"]: u for u in (await ex(p.meera).execute("read_ai_register", {}))["uses"]}
     check("a high-tier agent that calls no model is not held", (by["billing"]["risk_tier"], by["billing"]["held"]), ("high", False))
+
+    print("\n=== The backfill marks what the seed wrote before the mark was kept, and nothing a person touched ===")
+    from seed.ai_governance_backfill import mark_seeded
+    old = {r.use_case_key: r for r in (await s.execute(select(AIUseCase).where(AIUseCase.firm_id == f.other.id))).scalars().all()}
+    check("the other firm has no inventory yet", old, {})
+    await seed_firm(s, f.other)
+    rows = {r.use_case_key: r for r in (await s.execute(select(AIUseCase).where(AIUseCase.firm_id == f.other.id))).scalars().all()}
+    for r in rows.values():
+        r.tier_basis = None                       # as a row seeded before B-626 reads
+    rows["drift_rebalancing"].risk_tier = "medium"                              # a tier someone changed on the old route
+    rows["glide_path"].owner_user_id = p.zed.id                                 # a person named as owner
+    rows["client_care"].last_reviewed_at = utcnow()                             # marked reviewed
+    s.add(AIChangeLogEntry(firm_id=f.other.id, use_case_id=rows["ips_drafting"].id, change_type="risk_tier", description="x",
+                           changed_by="zed@other.test", changed_at=utcnow()))   # a tier decision on the change log
+    s.add(AuditEvent(firm_id=f.other.id, actor_id=p.zed.id, actor_email=p.zed.email, event_type="ai.use_set", subject="Estate",
+                     detail={"use": "estate_succession"}))                      # and one on the audit log
+    await s.commit()
+    touched = {"drift_rebalancing", "glide_path", "client_care", "ips_drafting", "estate_succession"}
+    marked = await mark_seeded(s, f.other)
+    await s.commit()
+    check("every row the seed wrote and nobody touched is marked", marked, len(rows) - len(touched))
+    check("  the five a person touched are left as they were", {k: rows[k].tier_basis for k in touched}, {k: None for k in touched})
+    check("  an unmarked high tier still holds, as it did", ai_register.holds(rows["ips_drafting"]) or rows["ips_drafting"].risk_tier != "high", True)
+    check("run again it marks nothing", await mark_seeded(s, f.other), 0)
+    check("the backfill writes no log of its own", await count(s, AuditEvent, AuditEvent.firm_id == f.other.id), 1)
+    await s.execute(sa_delete(AIUseCase).where(AIUseCase.firm_id == f.other.id))
+    await s.execute(sa_delete(AIChangeLogEntry).where(AIChangeLogEntry.firm_id == f.other.id))
+    await s.execute(sa_delete(AuditEvent).where(AuditEvent.firm_id == f.other.id))
+    await s.commit()
     check("tools are counted against the code's", inv["tools_in_code"], len(TOOLS))
     check("  with those the inventory lacks", inv["tools_missing"], len(TOOLS) - inv["tools_on_inventory"])
     check("the other firm's register is its own", {u["risk_tier"] for u in (await ex(p.zed, f.other).execute("read_ai_register", {}))["uses"]}, {None})
@@ -226,7 +288,7 @@ async def main() -> None:
     check("a call from before latency was recorded is counted as a call and not as a time", (m["calls"], m["timed_calls"]), (27, 26))
     check("the median and the 95th percentile are values that were measured", (m["p50_ms"], m["p95_ms"]), (sorted(times)[12], 2400))
     check("no first-token time for a use that does not stream", m["first_token_p50_ms"], None)
-    check("the cost is worked from the tokens and the price list, not the stored estimate", 0.0015 < m["cost_per_call_usd"] < 0.0017, True)
+    check("the cost is worked from the tokens and the price list, not the stored estimate", 0.0019 < m["cost_per_call_usd"] <= 0.002, True)      # claude-haiku-4-5 at its list price, 1 in and 5 out
     parts = {x["key"]: x["state"] for x in d["use"]["against_bar"]["parts"]}
     check("each part reads against what was stated", parts, {"quality": "not_assessed", "p50": "not_met", "p95": "met", "cost": "met"})
     check("one part below is the use below its bar", d["use"]["against_bar"]["state"], "not_met")
@@ -255,7 +317,8 @@ async def main() -> None:
     check("it is measured on the model it runs on now", (m["models"], m["calls"]), (["mystery-model"], 20))
     check("the cost is not assessed, and says which model has no price", (m["cost_per_call_usd"], m["unpriced_models"]), (None, ["mystery-model"]))
     cost = next(x for x in d["use"]["against_bar"]["parts"] if x["key"] == "cost")
-    check("  so that part of the bar is not assessed", (cost["state"], cost["why"]), ("not_assessed", "no price for mystery-model"))
+    check("  so that part of the bar is not assessed", (cost["state"], cost["why"]),
+          ("not_assessed", "no price for mystery-model in the price list (20 of 20 calls)"))
     check("latency is still measured", m["p95_ms"], 500)
     firm.model_config_json = {}
     await s.commit()
@@ -282,6 +345,76 @@ async def main() -> None:
     d = (await ex(p.meera).execute("read_ai_register", {"use": "drift_rebalancing"}))["detail"]["use"]
     check("nine approved of twelve decided is 75%", (d["measured"]["approved"], d["measured"]["decided"], d["measured"]["approval_rate"]), (9, 12, 0.75))
     check("  below a bar of 80%", (d["bar"]["min_approval_rate"], d["against_bar"]["state"]), (0.8, "not_met"))
+    # B-628: a proposal approved and then rolled back is decided, is not an approval that stood, and is shown apart.
+    check("the rolled-back one is counted apart from the dismissed", (d["measured"]["dismissed"], d["measured"]["rolled_back"]), (2, 1))
+    check("  and the bar's reading names it", d["against_bar"]["parts"][0]["measured"], "75% of 12, 1 rolled back")
+
+    print("\n=== Every missing figure carries its own reason (B-634) ===")
+    figures = ("p50_ms", "p95_ms", "first_token_p50_ms", "cost_per_call_usd", "cost_per_turn_usd", "cost_per_proposal_usd", "approval_rate")
+    reg = await ex(p.meera).execute("read_ai_register", {})
+    missing = [(u["key"], k) for u in reg["uses"] if u["measured"] for k in figures
+               if u["measured"][k] is None and not u["measured"]["reasons"].get(k)]
+    check("no use has a figure missing without a reason beside it", missing, [])
+    stated = [(u["key"], k) for u in reg["uses"] if u["measured"] for k in figures
+              if u["measured"][k] is not None and u["measured"]["reasons"].get(k)]
+    check("  and no figure that was measured carries one", stated, [])
+    conv = next(u for u in reg["uses"] if u["key"] == "conversation")["measured"]
+    check("too few calls says how many and how many are needed, on a model that is priced",
+          (conv["cost_per_call_usd"], conv["unpriced_models"], conv["reasons"]["cost_per_call_usd"]), (None, [], "0 calls in 90 days; 20 needed"))
+    drift = next(u for u in reg["uses"] if u["key"] == "drift_rebalancing")["measured"]
+    check("an agent's calls belong to no turn, and says so", drift["reasons"]["cost_per_turn_usd"], "not a conversation: its calls belong to no turn")
+    check("the conversation raises no proposals, and says so", (conv["reasons"]["cost_per_proposal_usd"], conv["reasons"]["approval_rate"]),
+          ("raises no proposals", "raises no proposals a person decides"))
+
+    print("\n=== Cost a turn and cost a proposal, where the records allow (B-628) ===")
+    opus = TASK_DEFAULTS["advice"]
+    from app.models.thread import Thread, ThreadKind, ThreadMessage, MessageRole
+    thread = Thread(firm_id=firm.id, kind=ThreadKind.ASK_ASTRA, created_by_user_id=p.sunita.id, title="t")
+    s.add(thread)
+    await s.flush()
+    for i in range(20):
+        reply = ThreadMessage(thread_id=thread.id, role=MessageRole.ASTRA, text="x", suggestions=[])
+        s.add(reply)
+        await s.flush()
+        for _ in range(2):      # two rounds a turn
+            s.add(LlmUsage(firm_id=firm.id, agent="conversation", task="advice", model=opus, provider="anthropic", surface="conversation",
+                           input_tokens=1000, output_tokens=200, cache_read_tokens=10_000, cache_write_tokens=0, latency_ms=900,
+                           message_id=reply.id))
+    s.add(LlmUsage(firm_id=firm.id, agent="conversation", task="advice", model=opus, provider="anthropic", surface="evaluation",
+                   input_tokens=900_000, output_tokens=0, latency_ms=1))      # a case run against the model is no part of the use's figures
+    await s.commit()
+    conv = (await ex(p.meera).execute("read_ai_register", {"use": "conversation"}))["detail"]["use"]["measured"]
+    a_call = round((1000 * 5 + 10_000 * 0.5 + 200 * 25) / 1_000_000, 6)
+    check("a call is priced with what it read from the cache at the cache's price", (conv["calls"], conv["cost_per_call_usd"]), (40, a_call))
+    check("a turn is the calls that share a reply", (conv["turns"], conv["cost_per_turn_usd"]), (20, round(2 * a_call, 6)))
+    for _ in range(12):
+        s.add(LlmUsage(firm_id=firm.id, agent="drift_rebalancing", task="narrative", model=TASK_DEFAULTS["narrative"], provider="anthropic",
+                       surface="agent", input_tokens=2000, output_tokens=400, latency_ms=700, run_id=agent_run.id))
+    await s.commit()
+    drift = (await ex(p.meera).execute("read_ai_register", {"use": "drift_rebalancing"}))["detail"]["use"]["measured"]
+    check("a proposal's cost is the calls made in runs over the proposals raised",
+          (drift["calls_in_runs"], drift["proposals_raised"], drift["cost_per_proposal_usd"]),
+          (12, 16, round(12 * (2000 * 5 + 400 * 25) / 1_000_000 / 16, 6)))
+    check("  twelve calls are too few for a cost a call, and it says so", (drift["cost_per_call_usd"], drift["reasons"]["cost_per_call_usd"]),
+          (None, "12 calls in 90 days; 20 needed"))
+
+    print("\n=== The window and the floors are the firm's, set by compliance (B-628) ===")
+    check("until set they are the product's, named as that",
+          (drift["window_days"], drift["min_calls"], drift["min_decided"], set(drift["figures_basis"].values())), (90, 20, 10, {"the product's default"}))
+    floor = {"key": "ai_bar_min_calls", "value": 10, "reason": "A small firm makes few calls."}
+    await refused("an administrator sets none of them", ex(p.ada).preview_change("set_agent_control", floor), "compliance's to set")
+    await refused("a floor of nought would measure on nothing", ex(p.meera).preview_change("set_agent_control", {**floor, "value": 0}), "at least 1")
+    await run(p.meera, "set_agent_control", floor)
+    await run(p.meera, "set_agent_control", {"key": "ai_bar_window_days", "value": 30, "reason": "A month is what we review."})
+    await s.refresh(firm)
+    drift = (await ex(p.meera).execute("read_ai_register", {"use": "drift_rebalancing"}))["detail"]["use"]["measured"]
+    check("the firm's figures are used and named as the firm's",
+          (drift["window_days"], drift["min_calls"], drift["figures_basis"]["min_calls"], drift["figures_basis"]["min_decided"]),
+          (30, 10, "the firm's", "the product's default"))
+    check("  and twelve calls are now enough to measure", drift["cost_per_call_usd"], round((2000 * 5 + 400 * 25) / 1_000_000, 6))
+    bars = (await ex(p.meera).execute("read_ai_register", {}))["measures"]["bars"]
+    check("the register's own summary says whose figures they are", (bars["window_days"], bars["figures_basis"]["window_days"]), (30, "the firm's"))
+    check("the other firm keeps the product's", (await ex(p.zed, f.other).execute("read_ai_register", {}))["measures"]["bars"]["min_calls"], 20)
 
 
 if __name__ == "__main__":

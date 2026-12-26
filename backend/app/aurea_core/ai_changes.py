@@ -17,22 +17,37 @@ An entry is added and never edited (`AIChangeLogEntry`), and says where it came 
   routing      an administrator changed the model a task runs on, with a reason (platform_admin.update_firm), held to the
                same evaluations before it is made.
 
+  rebased      not a change: the same module, now fingerprinted as its instructions and no longer as the whole file
+               (B-627). The entry pairs the two fingerprints, so what stood, what was detected and what was evaluated
+               on the file's fingerprint still read as being of the code that runs.
+
 Detecting is not stopping: instructions or tools a deployment changed are already running when they are detected, and stay
 "awaiting acceptance" until a person accepts them. Nothing here pauses a use, rolls anything back or says a change is safe.
-Reading what is awaiting writes nothing; only a model call (`observe`) or a person adds an entry.
+Reading what is awaiting writes nothing; only a model call (`observe`), the check at start-up (`at_startup`) or a person
+adds an entry.
+
+A change is looked for when a use is next called and, since B-627, when the product starts: `at_startup` reads every
+use that already has a baseline against the code that has just been deployed, for every firm, so a changed prompt or
+tool catalogue is on the log before anyone calls it. A use nobody has called has no baseline and gets none at start-up:
+its first call still sets it.
+
+What is awaiting acceptance is put to compliance as a task, one open task for each use (`raise_tasks`): a further change
+to the same use rewrites that task, and a task a person closed is not raised again for the same change. Accepting the
+last thing awaiting for a use completes its task. The task is a pointer to the register; it accepts nothing.
 """
 from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aurea_core import ai_governance, ai_register
 from app.core import decision_rights
 from app.llm import fingerprint
-from app.models.ai_governance import AIChangeLogEntry
-from app.models.enums import UserRole
+from app.models.ai_governance import AIChangeLogEntry, AIEvaluation
+from app.models.engagement import Task
+from app.models.enums import TaskStatus, UserRole
 from app.models.identity import AuditEvent, User
 from app.models.tenant import Firm
 
@@ -42,6 +57,9 @@ _ALIASES = {"prompt": "prompt", "instructions": "prompt", "tools": "tool_definit
 SYSTEM = "system"
 _SEEN_ORIGINS = ("first_seen", "detected", "accepted", "routing")
 _STANDS_ORIGINS = ("first_seen", "accepted", "routing")
+REBASED = "rebased"
+TASK_SOURCE = "ai_change_control"
+_LOCK = 608627          # one start-up check at a time across the processes that share a database
 # (firm, key, kind, value) a read has shown to be the log's latest, so a call need not ask again. Only ever a fact read
 # from the database: an entry just added is not cached, because its transaction may yet be rolled back.
 _IN_STEP: set[tuple] = set()
@@ -67,13 +85,36 @@ def _watched(firm: Firm, use: ai_register.Use) -> list[tuple[str, str, str]]:
 
 
 async def _entries(session: AsyncSession, firm_id: uuid.UUID, keys: list[str] | None = None) -> list[AIChangeLogEntry]:
-    q = select(AIChangeLogEntry).where(AIChangeLogEntry.firm_id == firm_id, AIChangeLogEntry.origin.in_(_SEEN_ORIGINS))
+    """The entries that say what ran, oldest first, each read through the firm's rebasings: a fingerprint of a whole
+    module that was later paired with the fingerprint of its instructions reads as the latter (`_Seen`)."""
+    q = select(AIChangeLogEntry).where(AIChangeLogEntry.firm_id == firm_id, AIChangeLogEntry.origin.in_((*_SEEN_ORIGINS, REBASED)))
     if keys is not None:
         q = q.where(AIChangeLogEntry.use_key.in_(keys))
-    return list((await session.execute(q.order_by(AIChangeLogEntry.changed_at, AIChangeLogEntry.created_at))).scalars().all())
+    rows = list((await session.execute(q.order_by(AIChangeLogEntry.changed_at, AIChangeLogEntry.created_at))).scalars().all())
+    same = {(r.use_key, r.previous_value): r.new_value for r in rows if r.origin == REBASED}
+    return [_Seen(r, same.get((r.use_key, r.new_value), r.new_value)) for r in rows if r.origin != REBASED]
 
 
-def _latest(entries: list[AIChangeLogEntry], key: str, kind: str, origins: tuple[str, ...]) -> AIChangeLogEntry | None:
+class _Seen:
+    """A log entry as the comparisons read it: its own row, and its value after any rebasing."""
+
+    __slots__ = ("row", "new_value")
+
+    def __init__(self, row: AIChangeLogEntry, value: str | None):
+        self.row, self.new_value = row, value
+
+    def __getattr__(self, name):
+        return getattr(self.row, name)
+
+
+async def rebasings(session: AsyncSession, firm_id: uuid.UUID) -> dict[tuple[str, str], str]:
+    """(use, a whole module's fingerprint) -> the fingerprint of the instructions read out of that same module."""
+    rows = (await session.execute(select(AIChangeLogEntry.use_key, AIChangeLogEntry.previous_value, AIChangeLogEntry.new_value)
+                                  .where(AIChangeLogEntry.firm_id == firm_id, AIChangeLogEntry.origin == REBASED))).all()
+    return {(k, before): after for k, before, after in rows}
+
+
+def _latest(entries: list, key: str, kind: str, origins: tuple[str, ...]):
     return next((e for e in reversed(entries) if e.use_key == key and e.change_type == kind and e.origin in origins), None)
 
 
@@ -90,9 +131,10 @@ def _name(key: str) -> str:
     return use.name if use else key
 
 
-async def observe(session: AsyncSession, firm: Firm, use_key: str) -> list[AIChangeLogEntry]:
+async def observe(session: AsyncSession, firm: Firm, use_key: str, *, baseline: bool = True) -> list[AIChangeLogEntry]:
     """Called when a model call has been recorded for a use (llm/usage.py): compare what the use runs on now with what
-    the log last saw, and add a first_seen or a detected entry where they differ. Returns what it added."""
+    the log last saw, and add a first_seen or a detected entry where they differ. Returns what it added. With
+    `baseline` off (the check at start-up) a use the log has never met is left alone: nothing has called it."""
     use = ai_register.use_named(use_key)
     if use is None:
         return []
@@ -107,6 +149,8 @@ async def observe(session: AsyncSession, firm: Firm, use_key: str) -> list[AICha
             if last is not None and last.new_value == now:
                 _IN_STEP.add((firm.id, key, kind, now))
                 continue
+            if last is None and not baseline:
+                continue
             origin = "first_seen" if last is None else "detected"
             row = await ai_governance.log_change(
                 session, firm.id, use_case_id=None, change_type=kind, description=_describe(_name(key), kind, origin),
@@ -116,7 +160,118 @@ async def observe(session: AsyncSession, firm: Firm, use_key: str) -> list[AICha
                 session.add(AuditEvent(firm_id=firm.id, actor_id=None, actor_email=SYSTEM, event_type="ai.change_detected",
                                        subject=_name(key), detail={"key": key, "kind": kind, "before": last.new_value,
                                                                    "after": now, "entry_id": str(row.id)}))
+        if any(row.origin == "detected" for row in added):
+            await raise_tasks(session, firm)
     return added
+
+
+async def rebase(session: AsyncSession, firm: Firm) -> list[AIChangeLogEntry]:
+    """For each use whose instructions are now read out of its module: where the log or an evaluation holds the
+    fingerprint of that module as it is today, add the entry that pairs it with the instructions' fingerprint. It is the
+    same code, so nothing has changed and nothing is detected. A module that was also edited in the same deployment
+    matches nothing here and is detected as a change, because which of the two happened cannot be told apart."""
+    have = await rebasings(session, firm.id)
+    added = []
+    for use in ai_register.catalogue():
+        if not use.module_fp or not use.prompt_fp or (use.key, use.module_fp) in have:
+            continue
+        logged = (await session.execute(select(AIChangeLogEntry.id).where(
+            AIChangeLogEntry.firm_id == firm.id, AIChangeLogEntry.use_key == use.key, AIChangeLogEntry.change_type == "prompt",
+            AIChangeLogEntry.new_value == use.module_fp).limit(1))).first()
+        evaluated = (await session.execute(select(AIEvaluation.id).where(
+            AIEvaluation.firm_id == firm.id, AIEvaluation.use_key == use.key, AIEvaluation.prompt_fp == use.module_fp)
+            .execution_options(include_withdrawn=True).limit(1))).first()
+        if logged is None and evaluated is None:
+            continue
+        added.append(await ai_governance.log_change(
+            session, firm.id, use_case_id=None, change_type="prompt",
+            description=f"{use.name}: fingerprinted as its instructions, no longer as its whole module; nothing changed",
+            changed_by=SYSTEM, previous_value=use.module_fp, new_value=use.prompt_fp, use_key=use.key, origin=REBASED))
+    return added
+
+
+async def check_firm(session: AsyncSession, firm: Firm) -> dict:
+    """What start-up does for one firm: pair the fingerprints of code that has not changed, read every use that has a
+    baseline against the code that runs, and put what is awaiting acceptance to compliance as tasks."""
+    rebased = await rebase(session, firm)
+    _IN_STEP.clear()
+    detected = []
+    for use in ai_register.catalogue():
+        detected += await observe(session, firm, use.key, baseline=False)
+    tasks = await raise_tasks(session, firm)
+    return {"rebased": len(rebased), "detected": len(detected), "tasks": tasks}
+
+
+async def at_startup(session: AsyncSession) -> dict:
+    """Read every firm against the code that has just started (B-627). One process at a time where the database can
+    hold a lock, so two replicas starting together do not both write the same detection."""
+    if session.bind is not None and session.bind.dialect.name == "postgresql":
+        await session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _LOCK})
+    out = {"firms": 0, "rebased": 0, "detected": 0, "tasks": 0}
+    for firm in (await session.execute(select(Firm))).scalars().all():
+        done = await check_firm(session, firm)
+        out["firms"] += 1
+        out["rebased"] += done["rebased"]
+        out["detected"] += done["detected"]
+        out["tasks"] += done["tasks"]["raised"] + done["tasks"]["refreshed"]
+    return out
+
+
+# --- telling someone -----------------------------------------------------------------------------------------------------
+
+def _task_title(name: str) -> str:
+    return f"AI change awaiting acceptance: {name}"[:280]
+
+
+def _task_detail(waiting: list[dict]) -> str:
+    lines = [f"{w['kind_label']}: accepted {w['accepted']}, runs now {w['now']}" for w in sorted(waiting, key=lambda w: w["kind"])]
+    return ("\n".join(lines) + "\nIt is already running. Accepting it is compliance's, with a reason, from the AI register; a "
+            "high-tier use needs a passing evaluation recorded by someone else first.")
+
+
+async def raise_tasks(session: AsyncSession, firm: Firm) -> dict:
+    """One open task for compliance for each use with something awaiting acceptance. A further change to the same use
+    rewrites its open task; a task a person closed is not raised again while the same change is all that is awaiting."""
+    from app.aurea_core import firm_time, india_reminders
+
+    by_key: dict[str, list[dict]] = {}
+    for w in await awaiting(session, firm):
+        by_key.setdefault(w["use_key"], []).append(w)
+    out = {"raised": 0, "refreshed": 0}
+    if not by_key:
+        return out
+    mine = (await session.execute(select(Task).where(Task.firm_id == firm.id, Task.source == TASK_SOURCE))).scalars().all()
+    owner = None
+    for key, waiting in by_key.items():
+        name = waiting[0]["name"]
+        title, detail = _task_title(name), _task_detail(waiting)
+        same_use = [t for t in mine if t.title == title]
+        open_one = next((t for t in same_use if str(t.status) == TaskStatus.OPEN.value), None)
+        if open_one is not None:
+            if open_one.detail != detail:
+                open_one.detail = detail
+                out["refreshed"] += 1
+            continue
+        if any(t.detail == detail for t in same_use):
+            continue      # a person closed the task for exactly this change
+        owner = owner or await india_reminders.compliance_owner(session, firm)
+        session.add(Task(firm_id=firm.id, household_id=None, title=title, detail=detail, status=TaskStatus.OPEN,
+                         due_date=firm_time.today(firm), source=TASK_SOURCE, subject_label=name,
+                         assigned_to=owner.id if owner else None, assigned_by=None))
+        out["raised"] += 1
+    await session.flush()
+    return out
+
+
+async def _settle_task(session: AsyncSession, firm: Firm, key: str, name: str) -> None:
+    """After an acceptance: the use's open task is completed when nothing of its is still awaiting, else rewritten."""
+    left = [w for w in await awaiting(session, firm) if w["use_key"] == key]
+    for t in (await session.execute(select(Task).where(Task.firm_id == firm.id, Task.source == TASK_SOURCE,
+                                                       Task.title == _task_title(name), Task.status == TaskStatus.OPEN))).scalars().all():
+        if left:
+            t.detail = _task_detail(left)
+        else:
+            t.status = TaskStatus.DONE
 
 
 async def awaiting(session: AsyncSession, firm: Firm) -> list[dict]:
@@ -219,6 +374,7 @@ async def accept(session: AsyncSession, firm: Firm, actor: User, **terms) -> dic
                                                       "after": w["now_value"], "reason": p["reason"], "entry_id": str(row.id),
                                                       "evaluations": [r["evaluation_id"] for r in p["rests_on"]]}))
     await session.flush()
+    await _settle_task(session, firm, p["key"], p["name"])
     return {"id": str(row.id), "use_key": p["key"], "name": p["name"], "kind": p["kind"], "kind_label": KINDS[p["kind"]],
             "rests_on": p["rests_on"]}
 

@@ -2,7 +2,14 @@
 catalogue, for firms that predate these tables — every agent and the highest-stakes
 conversational tools get a named owner and a risk tier, not an empty register.
 
-Idempotent: skips a firm that already has any AIUseCase row.
+Idempotent: adds only the rows a firm does not have, by key.
+
+A tier the seed writes is nobody's decision, and is marked as that (`tier_basis` "seeded", B-626): it reads as seeded on
+the register and holds no model change or acceptance until compliance confirms it or sets another through `set_ai_use`,
+with a reason. Rows seeded before the mark existed are marked here too (`mark_seeded`), and only where nothing says a
+person decided: the owner is still the seed's role title with no person named, nobody marked it reviewed, the tier is still the seed's, and neither
+the change log nor the audit log holds a tier decision for the use. A row a person touched is left as it is. Run again,
+it marks nothing more.
 
     python -m seed.ai_governance_backfill
 """
@@ -14,7 +21,8 @@ from sqlalchemy import select
 
 from app.core.db import SessionLocal
 from app.core.logging import configure_logging, get_logger
-from app.models.ai_governance import AIUseCase
+from app.models.ai_governance import AIChangeLogEntry, AIUseCase
+from app.models.identity import AuditEvent
 from app.models.tenant import Firm
 
 log = get_logger("aurea.seed.ai_governance_backfill")
@@ -635,7 +643,7 @@ async def seed_firm(session, firm) -> int:
             continue
         session.add(AIUseCase(
             firm_id=firm.id, use_case_key=key, name=name, category=category, owner=owner,
-            risk_tier=risk_tier, description=description, status="active",
+            risk_tier=risk_tier, description=description, status="active", tier_basis="seeded",
         ))
         added += 1
     if added:
@@ -643,14 +651,41 @@ async def seed_firm(session, firm) -> int:
     return added
 
 
+async def mark_seeded(session, firm) -> int:
+    """Mark the rows the seed wrote before `tier_basis` was kept; returns how many. A row is the seed's when its owner
+    title and tier are still what the seed writes for its key, no person is named as owner, nobody has marked it reviewed,
+    and no tier decision for it is on the change log or the audit log. Anything else is left unmarked: it reads, and holds, as it did."""
+    seeded = {key: (owner, tier) for key, _name, _category, owner, tier, _description in _AGENTS + _TOOLS + _MODELS}
+    rows = (await session.execute(select(AIUseCase).where(AIUseCase.firm_id == firm.id, AIUseCase.tier_basis.is_(None)))).scalars().all()
+    if not rows:
+        return 0
+    decided = set((await session.execute(select(AIChangeLogEntry.use_case_id).where(
+        AIChangeLogEntry.firm_id == firm.id, AIChangeLogEntry.change_type == "risk_tier"))).scalars().all())
+    decided_keys = set((await session.execute(select(AIChangeLogEntry.use_key).where(
+        AIChangeLogEntry.firm_id == firm.id, AIChangeLogEntry.change_type == "risk_tier"))).scalars().all())
+    for detail in (await session.execute(select(AuditEvent.detail).where(
+            AuditEvent.firm_id == firm.id, AuditEvent.event_type == "ai.use_set"))).scalars().all():
+        decided_keys.add((detail or {}).get("use"))
+    marked = 0
+    for row in rows:
+        if (seeded.get(row.use_case_key) == (row.owner, row.risk_tier) and row.owner_user_id is None
+                and row.last_reviewed_at is None and row.id not in decided and row.use_case_key not in decided_keys):
+            row.tier_basis = "seeded"
+            marked += 1
+    if marked:
+        log.info("ai_use_case_tiers_marked_seeded", firm=firm.slug, count=marked)
+    return marked
+
+
 async def backfill() -> None:
     async with SessionLocal() as s:
         firms = (await s.execute(select(Firm))).scalars().all()
-        created = 0
+        created = marked = 0
         for firm in firms:
+            marked += await mark_seeded(s, firm)      # before seeding: a row added now is already marked
             created += await seed_firm(s, firm)
         await s.commit()
-        print(f"\nSeeded {created} AI use-case inventory row(s) across {len(firms)} firm(s).\n")
+        print(f"\nSeeded {created} AI use-case inventory row(s) and marked {marked} seeded tier(s) across {len(firms)} firm(s).\n")
 
 
 if __name__ == "__main__":

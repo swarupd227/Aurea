@@ -69,6 +69,8 @@ def _out(row: AIEvaluation) -> dict:
     return {"id": str(row.id), "use_key": row.use_key, "model": row.model, "prompt_fp": row.prompt_fp, "tools_fp": row.tools_fp,
             "cases": row.cases or {}, "result": row.result, "risk_tier_at": row.risk_tier_at, "document": row.document,
             "evaluated_on": row.evaluated_on.isoformat(), "note": row.note, "recorded_by": row.recorded_by_name,
+            # Run by Astra against the model (B-631, aurea_core/ai_eval_run.py), not recorded from a person's own evidence.
+            "run_by_astra": bool(row.run_by_astra), "run": row.run_detail if row.run_by_astra else None,
             "withdrawn": row.withdrawn_at is not None, "withdrawal_reason": row.withdrawal_reason}
 
 
@@ -79,11 +81,23 @@ async def _rows(session: AsyncSession, firm: Firm, use_key: str | None = None, *
     q = q.order_by(AIEvaluation.evaluated_on.desc(), AIEvaluation.recorded_at.desc())
     if withdrawn:
         q = q.execution_options(include_withdrawn=True)
-    return list((await session.execute(q)).scalars().all())
+    rows = list((await session.execute(q)).scalars().all())
+    # An evaluation recorded on a whole module's fingerprint, later paired with that of the instructions read out of the
+    # same module (B-627, ai_changes.rebase), is of those instructions: it is read as that, and its row is left as it is.
+    from app.aurea_core import ai_changes
+
+    same = await ai_changes.rebasings(session, firm.id)
+    for row in rows:
+        row.same_words_as = same.get((row.use_key, row.prompt_fp))
+    return rows
 
 
 def _runs_now(row: AIEvaluation, use: ai_register.Use, model: str) -> bool:
-    return row.model == model and row.prompt_fp == use.prompt_fp and row.tools_fp == use.tools_fp
+    """Whether an evaluation is of what the use runs on now. One recorded when an agent's instructions were fingerprinted
+    as its whole module (before B-627) still is, while that module is exactly as it was."""
+    same_words = (row.prompt_fp == use.prompt_fp or (use.module_fp is not None and row.prompt_fp == use.module_fp)
+                  or (use.prompt_fp is not None and getattr(row, "same_words_as", None) == use.prompt_fp))
+    return row.model == model and same_words and row.tools_fp == use.tools_fp
 
 
 def _standing(rows: list[AIEvaluation], use: ai_register.Use, models: list[str]) -> dict:
@@ -273,13 +287,13 @@ async def withdraw(session: AsyncSession, firm: Firm, actor: User, **terms) -> d
 
 async def held_gaps(session: AsyncSession, firm: Firm, actor: User, reaches: list[tuple[ai_register.Use, str]]) -> tuple[list[dict], list[str]]:
     """For each (use, model) a change reaches: the evaluations it rests on, and what is missing for the uses that are held.
-    A use is held when the tier the firm recorded for it is one of `decision_rights.AI_TIERS_HELD`."""
+    A use is held when the tier the firm recorded for it is one of `decision_rights.AI_TIERS_HELD` and a person decided
+    that tier: one the seed wrote holds nothing until compliance confirms it (B-626, `ai_register.holds`)."""
     rows = await _rows(session, firm)
     tiers = await ai_register.recorded(session, firm.id)
     rests_on, gaps = [], []
     for use, model in reaches:
-        tier = ai_register.tier_of(tiers.get(use.key))
-        if tier not in decision_rights.AI_TIERS_HELD:
+        if not ai_register.holds(tiers.get(use.key)):
             continue
         latest = next((r for r in rows if r.use_key == use.key and _runs_now(r, use, model)), None)
         if latest is None:

@@ -77,6 +77,9 @@ DATA_EXPORTERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE, UserRole.A
 AI_USE_TIER_OWNERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE})
 AI_USE_KEEPERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE, UserRole.ADMIN})
 AI_EVALUATION_RECORDERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE, UserRole.ADMIN})
+# Running Astra's own fixed cases against a model (aurea_core/ai_eval_run.py) spends against the firm's cost cap and
+# records an evaluation in the starter's name, so it is theirs who may record one. Relying on it still takes someone else.
+AI_EVALUATION_RUNNERS: frozenset[UserRole] = AI_EVALUATION_RECORDERS
 AI_CHANGE_ACCEPTERS: frozenset[UserRole] = frozenset({UserRole.COMPLIANCE})
 # What is good enough for a use (aurea_core/ai_bar.py) is stated by whoever sets its tier: both are a judgement of the use,
 # and the administrator who runs the models does not mark their own work.

@@ -5529,6 +5529,20 @@ TOOLS: dict[str, Tool] = {
         output=ToolOutput("object", "The register after recording"),
         roles_required={UserRole.ADMIN, UserRole.COMPLIANCE},
     ),
+    "run_ai_evaluation": Tool(
+        key="run_ai_evaluation",
+        name="Run AI Evaluation",
+        speaking_agent="astra",
+        description="Runs Astra's own fixed evaluation cases against a model for one of the two conversations (conversation, client_conversation): invented questions held in code, one real model call each through the firm's masked gateway, each answer read by code. It spends against the firm's monthly cost cap. The pass mark is compliance's (ai_eval_pass_mark in the rulebook); with none set every case is reported and the result reads not assessed. The result is recorded as an evaluation run by Astra in the name of whoever started it, and a change that rests on it must be made by someone else. Report each family's result and reason exactly as returned; never call a not-assessed result a pass, and never say it certifies the model. Any other use has no cases here: its evaluation is recorded with record_ai_evaluation. Compliance or an administrator.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Run these cases against the model?",
+        inputs=[
+            ToolInput("use", "string", "conversation or client_conversation, from read_ai_register", required=True),
+            ToolInput("model", "string", "The model to run the cases against; the one the use runs on now if not given", required=False),
+        ],
+        output=ToolOutput("object", "The register after the run, with the use's evaluations and each case's outcome"),
+        roles_required={UserRole.ADMIN, UserRole.COMPLIANCE},
+    ),
     "withdraw_ai_evaluation": Tool(
         key="withdraw_ai_evaluation",
         name="Withdraw AI Evaluation",
