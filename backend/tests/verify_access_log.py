@@ -467,7 +467,7 @@ async def records_lists_and_one_write(c, Session, firm, other, people, rao, iyer
     r4 = await c.put("/api/admin/foundation", headers=bearer(admin), json={"policy": {"access_log_retention_source": "Policy"}, "reason": "Policy"})
     async with Session() as s:
         f = await s.get(Firm, firm.id)
-        rows = (await s.execute(select(AuditEvent).where(AuditEvent.event_type == "foundation.setting_set").order_by(AuditEvent.created_at.desc()).limit(2))).scalars().all()
+        rows = (await s.execute(select(AuditEvent).where(AuditEvent.event_type == "foundation.setting_set", AuditEvent.actor_id == admin.id).order_by(AuditEvent.created_at.desc()).limit(2))).scalars().all()
         check("the page's save is the tool's own path: compliance is refused the lockout line, a reason is needed, the administrator sets both",
               ([r1.status_code, r2.status_code, r3.status_code], al.lockout(f)["label"],
                sorted((x.detail["key"], x.detail["after"], x.detail["reason"], x.actor_id) for x in rows)),

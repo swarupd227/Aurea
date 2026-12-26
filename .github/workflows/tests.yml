@@ -33,7 +33,9 @@ jobs:
       - name: Install
         run: |
           python -c "import sqlite3, sys; print(sys.version); print('sqlite', sqlite3.sqlite_version)"
-          pip install --no-cache-dir -r backend/requirements.txt
+          # The laptop's set: without the embedding model, so research search takes the path SQLite can run
+          # (the vector path is Postgres only). tzdata because a slim image may carry no time zones.
+          pip install --no-cache-dir -r backend/requirements_local.txt tzdata
       - name: Run this shard's suites
         run: python scripts/ci_suites.py ${{ matrix.shard }} 10 2
       - name: Keep the logs
