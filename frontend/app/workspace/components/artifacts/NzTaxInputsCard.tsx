@@ -1,7 +1,8 @@
 /** What is on file for one person's New Zealand tax report, as a person recorded it from a document
  * (aurea_core/nz_tax_inputs.py, B-714): the prescribed investor rate, the KiwiSaver and employer rates, and each
  * property with its title registration date. Figures and chips; a figure not on file says so. */
-import { money } from "@/lib/format";
+import { money, who } from "@/lib/format";
+import { reviewDay } from "./ReviewsCard";
 
 const pct = (v: number | null | undefined) => (v == null ? "not on file" : `${v}%`);
 
@@ -12,7 +13,8 @@ export function NzTaxInputsCard({ result }: { result: any }) {
       <div className="flex flex-wrap items-center gap-2 border-b border-border-soft px-3 py-2">
         <div className="text-sm font-medium text-ink">NZ tax inputs · {result.person}</div>
         <span className="chip text-ink-muted">from the document</span>
-        {result.recorded_by && <span className="chip text-ink-muted" title={result.document}>{result.recorded_by} · {result.recorded_on}</span>}
+        {result.document && <span className="chip max-w-full whitespace-normal text-left text-ink-muted" data-testid="nz-tax-document">{result.document}</span>}
+        {result.recorded_by && <span className="chip text-ink-muted" title={result.document}>{who(result.recorded_by)} · {reviewDay(result.recorded_on)}</span>}
       </div>
       <div className="flex flex-wrap gap-1.5 px-3 py-2">
         <span className={`chip tabular-nums ${result.pir_pct == null ? "text-warn" : "text-ink"}`}>PIR {pct(result.pir_pct)}</span>
@@ -25,11 +27,11 @@ export function NzTaxInputsCard({ result }: { result: any }) {
           <tbody className="divide-y divide-border-soft">
             {properties.map((p) => (
               <tr key={p.address} data-testid="nz-tax-property">
-                <td className="max-w-0 truncate px-3 py-1.5 text-ink">{p.address}</td>
+                <td className="min-w-[8rem] px-3 py-1.5 text-ink">{p.address}</td>
                 <td className="px-3 py-1.5">
                   <div className="flex flex-wrap justify-end gap-1">
                     {p.title_registered_on
-                      ? <span className="chip tabular-nums text-ink-muted">title registered {p.title_registered_on}</span>
+                      ? <span className="chip tabular-nums text-ink-muted">title registered {reviewDay(p.title_registered_on)}</span>
                       : <span className="chip text-warn">title date not on file</span>}
                     {p.main_home != null && <span className="chip text-ink-muted">{p.main_home ? "main home" : "not the main home"}</span>}
                   </div>

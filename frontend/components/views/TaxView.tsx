@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Card, Empty, ErrorState, SkeletonList } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { firmMarket, money, firmLocale } from "@/lib/format";
+import { reviewDay } from "@/app/workspace/components/artifacts/ReviewsCard";
 import { TaxPositionCard } from "@/app/workspace/components/artifacts/TaxPositionCard";
 import { AfterTaxRows, TaxReviewRows } from "@/app/workspace/components/artifacts/IndiaTaxPlanningCard";
 import { GainBudgetLaw, GainBudgetRows } from "@/app/workspace/components/artifacts/GainBudgetCard";
@@ -166,7 +167,7 @@ function Withdrawals({ data, ccy }: { data: { sequences: any[]; count: number; g
       {(data.kiwisaver_early_access ?? []).length > 0 && (
         <div className="flex flex-wrap items-center gap-1 border-b border-border-soft px-4 py-2" data-testid="tax-nz-kiwisaver-access" title={data.kiwisaver_access_source}>
           <span className="chip text-ink">KiwiSaver · NZ Super age 65</span>
-          {(data.kiwisaver_early_access ?? []).map((g) => <span key={g} className="chip text-ink-muted">{g}</span>)}
+          {(data.kiwisaver_early_access ?? []).map((g) => <span key={g} className="chip max-w-full whitespace-normal text-left text-ink-muted">{g}</span>)}
         </div>
       )}
       {byYear.length > 0 && (
@@ -805,10 +806,10 @@ function NewZealand({ data, ccy }: { data: any; ccy: string }) {
                 chips={<>
                   <Chip tone={BRIGHT_LINE[f.status]?.tone}>{BRIGHT_LINE[f.status]?.label ?? words(f.status)}</Chip>
                   {f.title_registered_on
-                    ? <Chip>title registered {f.title_registered_on}</Chip>
+                    ? <Chip>title registered {reviewDay(f.title_registered_on)}</Chip>
                     : <Chip tone="text-warn">title registration date not on file</Chip>}
-                  {!f.title_registered_on && f.acquired_on && <Chip>date on file {f.acquired_on}</Chip>}
-                  {f.period_ends_on && <Chip>period ends {f.period_ends_on}</Chip>}
+                  {!f.title_registered_on && f.acquired_on && <Chip>date on file {reviewDay(f.acquired_on)}</Chip>}
+                  {f.period_ends_on && <Chip>period ends {reviewDay(f.period_ends_on)}</Chip>}
                   <Chip tone={f.main_home === "not on file" ? "text-warn" : undefined}>main home {f.main_home}</Chip>
                 </>}
                 figure={f.property_value ? m(f.property_value) : undefined} />
@@ -822,7 +823,7 @@ function NewZealand({ data, ccy }: { data: any; ccy: string }) {
       {notModelled.length > 0 && (
         <Section title="Not modelled" count={notModelled.length} testId="tax-nz-not-modelled" chips={<Chip tone="text-warn">estimates</Chip>}>
           <div className="flex flex-wrap gap-1 px-4 py-3">
-            {notModelled.map((n) => <span key={n} className="chip max-w-full truncate text-ink-muted" title={n}>{n}</span>)}
+            {notModelled.map((n) => <span key={n} className="chip max-w-full whitespace-normal text-left text-ink-muted">{n}</span>)}
           </div>
         </Section>
       )}
