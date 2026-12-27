@@ -3,7 +3,7 @@
 import { Card, Empty, Spinner, StatTile } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import {
-  DimsRows, LimitChips, LimitRows, NzLicenceRows, RegisterChips, RegisterRows,
+  DimsRows, LimitChips, LimitRows, NzLicenceRows, RegisterChips, RegisterRows, day,
 } from "@/app/workspace/components/artifacts/NzLicenceCard";
 import { ViewHeader } from "./ViewHeader";
 
@@ -20,7 +20,7 @@ export function NzLicenceView() {
     <div className="view-container" data-testid="nz-licence-view">
       <ViewHeader
         title="Licences & FMA"
-        meta={data?.applies ? <span className="chip text-ink-muted">As recorded · <span className="font-mono tabular-nums">{data.as_of}</span></span> : null}
+        meta={data?.applies ? <span className="chip text-ink-muted">As recorded · <span className="font-mono tabular-nums">{day(data.as_of)}</span></span> : null}
       />
       {loading && <Spinner />}
       {!loading && !data?.applies && <Empty>Not a New Zealand firm</Empty>}
@@ -50,12 +50,19 @@ export function NzLicenceView() {
             <Card className="mt-4 !p-0" data-testid="nz-licence-waiting">
               <div className="px-3 py-2 text-sm font-semibold text-ink">Waiting for a client's answer · {waiting.length}</div>
               <table className="w-full text-[11px]">
+                <thead>
+                  <tr className="text-left text-ink-faint">
+                    <th className="px-3 py-1 font-normal">Client</th>
+                    <th className="py-1 font-normal">Proposal</th>
+                    <th className="px-3 py-1 text-right font-normal">Orders</th>
+                  </tr>
+                </thead>
                 <tbody>
                   {waiting.map((w) => (
                     <tr key={w.recommendation_id} className="border-t border-border-soft">
                       <td className="px-3 py-1 text-ink">{w.subject}</td>
                       <td className="py-1 text-ink-muted">{w.title}</td>
-                      <td className="px-3 py-1 text-right font-mono tabular-nums text-ink-muted">{(w.orders ?? []).length} order(s)</td>
+                      <td className="px-3 py-1 text-right font-mono tabular-nums text-ink-muted">{(w.orders ?? []).length}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -86,6 +93,12 @@ export function NzLicenceView() {
           <Card className="mt-4 !p-0" data-testid="nz-licence-sources">
             <div className="px-3 py-2 text-sm font-semibold text-ink">Sources</div>
             <table className="w-full text-[11px]">
+              <thead>
+                <tr className="text-left text-ink-faint">
+                  <th className="px-3 py-1 font-normal">Source</th>
+                  <th className="px-3 py-1 text-right font-normal">Read</th>
+                </tr>
+              </thead>
               <tbody>
                 {(data.sources ?? []).map((s: any) => (
                   <tr key={s.key} className="border-t border-border-soft">

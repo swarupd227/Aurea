@@ -1,6 +1,12 @@
 import type { ReactNode } from "react";
 import { pct, titleCase, who } from "@/lib/format";
 import { LicenceChips } from "./LicenceCard";
+import { reviewDay } from "./ReviewsCard";
+
+// Dates the firm reads in its own format; a stored instant is cut to its day first.
+export const day = (v: string | null | undefined) => reviewDay(v ? String(v).slice(0, 10) : null);
+// Chips that carry a firm's own words wrap whole and are never cut.
+const WORDS = "chip max-w-full whitespace-normal text-left";
 
 const SHOWN = 6;
 const cls = (s: string | null | undefined) => titleCase((s ?? "").replace(/_/g, " "));
@@ -55,15 +61,15 @@ export function NzLicenceRows({ view }: { view: any }) {
           ? <span className="chip text-ink" title={view.class_source}>FAP class {view.fap_class} · FMA excerpt</span>
           : (view.held ?? []).includes("nz_fap") && <span className="chip text-warn">FAP class not on file</span>}
         {view.fsp_number && <span className="chip text-ink-muted">FSP <span className="font-mono tabular-nums">{view.fsp_number}</span></span>}
-        {view.document && <span className="chip text-ink-muted">{view.document}</span>}
-        {view.recorded_by && <span className="chip text-ink-muted">{who(view.recorded_by)} · <span className="font-mono tabular-nums">{view.recorded_on}</span></span>}
+        {view.document && <span className={`${WORDS} text-ink-muted`}>{view.document}</span>}
+        {view.recorded_by && <span className="chip text-ink-muted">{who(view.recorded_by)} · <span className="font-mono tabular-nums">{day(view.recorded_on)}</span></span>}
         {(view.flags ?? []).map((f: any) => f.key === "class_and_register" && (
-          <span key={f.key} className="chip text-warn">Class {f.class} with {f.nominated_representatives} nominated representative(s) on the register</span>
+          <span key={f.key} className={`${WORDS} text-warn`}>Class {f.class} with {f.nominated_representatives} nominated representative(s) on the register</span>
         ))}
       </div>
       {(view.notes ?? []).length > 0 && (
         <div className="flex flex-wrap gap-1.5 px-3 py-2">
-          {view.notes.map((n: string) => <span key={n} className="chip text-ink-muted">{n}</span>)}
+          {view.notes.map((n: string) => <span key={n} className={`${WORDS} text-ink-muted`}>{n}</span>)}
         </div>
       )}
     </div>
@@ -74,7 +80,7 @@ function Limits({ authority }: { authority: any }) {
   const limits = Object.entries(authority.limits ?? {}) as [string, any][];
   return (
     <div className="flex flex-wrap gap-1.5">
-      <span className="chip text-ink">Authority v{authority.version} · <span className="font-mono tabular-nums">{authority.granted_on}</span></span>
+      <span className="chip text-ink">Authority v{authority.version} · <span className="font-mono tabular-nums">{day(authority.granted_on)}</span></span>
       {(authority.investment_types ?? []).map((t: string) => <span key={t} className="chip text-ink-muted">{cls(t)}</span>)}
       {limits.map(([c, l]) => (
         <span key={c} className="chip text-ink-muted">
@@ -100,6 +106,14 @@ export function DimsMandate({ m }: { m: any }) {
       </div>
       {(m.items ?? []).length > 0 && (
         <table className="w-full text-[11px]">
+          <thead>
+            <tr className="text-left text-ink-faint">
+              <th className="py-1 pr-2 font-normal">Document</th>
+              <th className="py-1 pr-2 font-normal">State</th>
+              <th className="py-1 pr-2 font-normal">Dated</th>
+              <th className="py-1 font-normal">Recorded from</th>
+            </tr>
+          </thead>
           <tbody>
             {m.items.map((i: any) => {
               const [label, tone] = ITEM_TONE[i.state] ?? [i.state, "text-ink-muted"];
@@ -107,8 +121,12 @@ export function DimsMandate({ m }: { m: any }) {
                 <tr key={i.key} className="border-t border-border-soft" data-testid="dims-file-item">
                   <td className="py-1 pr-2 text-ink">{i.label}</td>
                   <td className="py-1 pr-2"><span className={`chip ${tone}`}>{label}</span>{i.late && <span className="chip ml-1 text-warn">Dated after the authority</span>}</td>
-                  <td className="py-1 pr-2 font-mono tabular-nums text-ink-muted">{i.dated ?? ""}</td>
-                  <td className="py-1 text-ink-faint">{[i.detail, i.document].filter(Boolean).join(" · ")}</td>
+                  <td className="py-1 pr-2 font-mono tabular-nums text-ink-muted">{i.dated ? day(i.dated) : ""}</td>
+                  <td className="py-1">
+                    <div className="flex flex-wrap gap-1">
+                      {[i.detail, i.document].filter(Boolean).map((t: string) => <span key={t} className={`${WORDS} text-ink-muted`}>{t}</span>)}
+                    </div>
+                  </td>
                 </tr>
               );
             })}
@@ -153,8 +171,8 @@ export function LimitChips({ view }: { view: any }) {
       {!c.report_due && !c.open && !(view.unlogged ?? []).length && <span className="chip text-ink-muted">None open</span>}
       {q && (
         <span className={`chip ${tone}`} data-testid="limit-quarter">
-          {label} · quarter to <span className="font-mono tabular-nums">{q.quarter_end}</span>
-          {q.state === "due" || q.state === "overdue" ? <> · by <span className="font-mono tabular-nums">{q.due_on}</span></> : null}
+          {label} · quarter to <span className="font-mono tabular-nums">{day(q.quarter_end)}</span>
+          {q.state === "due" || q.state === "overdue" ? <> · by <span className="font-mono tabular-nums">{day(q.due_on)}</span></> : null}
         </span>
       )}
     </>
@@ -176,7 +194,7 @@ export function LimitRows({ view, limit }: { view: any; limit?: number }) {
               <th className="py-1 font-normal">Limit</th>
               <th className="py-1 text-right font-normal">Now</th>
               <th className="py-1 pl-3 font-normal">First seen</th>
-              <th className="py-1 font-normal">Days run to</th>
+              <th className="py-1 font-normal">Correct by</th>
               <th className="px-3 py-1 font-normal">State</th>
             </tr>
           </thead>
@@ -188,8 +206,8 @@ export function LimitRows({ view, limit }: { view: any; limit?: number }) {
                   <td className="px-3 py-1 text-ink">{b.mandate}</td>
                   <td className="py-1 text-ink-muted">{cls(b.asset_class)}{b.kind === "type" ? " · type" : ""}</td>
                   <td className="py-1 text-right font-mono tabular-nums text-ink">{pct(b.weight)}</td>
-                  <td className="py-1 pl-3 font-mono tabular-nums text-ink-muted">{b.first_seen_on}</td>
-                  <td className="py-1 font-mono tabular-nums text-ink-muted">{b.correct_by}</td>
+                  <td className="py-1 pl-3 font-mono tabular-nums text-ink-muted">{day(b.first_seen_on)}</td>
+                  <td className="py-1 font-mono tabular-nums text-ink-muted">{day(b.correct_by)}</td>
                   <td className="px-3 py-1">
                     <span className={`chip ${tone}`}>{label}</span>
                     {b.report_reference && <span className="chip ml-1 text-ink-muted">{b.report_reference}</span>}
@@ -202,7 +220,7 @@ export function LimitRows({ view, limit }: { view: any; limit?: number }) {
       )}
       {all.length > rows.length && <div className="px-3 py-1"><span className="chip text-ink-muted">+{all.length - rows.length} more</span></div>}
       <div className="flex flex-wrap gap-1.5 px-3 py-2">
-        {(view.notes ?? []).map((n: string) => <span key={n} className="chip text-ink-muted">{n}</span>)}
+        {(view.notes ?? []).map((n: string) => <span key={n} className={`${WORDS} text-ink-muted`}>{n}</span>)}
       </div>
     </div>
   );
@@ -236,11 +254,15 @@ export function RegisterRows({ people }: { people: any[] }) {
               <div className="flex flex-wrap gap-1.5">
                 {(p.scope_classes ?? []).map((c: string) => <span key={c} className="chip text-ink-muted">{cls(c)}</span>)}
                 {(p.scope_classes ?? []).length === 0 && <span className="chip text-warn">No scope on record</span>}
-                {p.effective_on && <span className="chip text-ink-muted">From <span className="font-mono tabular-nums">{p.effective_on}</span></span>}
-                {(p.expired_on || p.expires_on) && <span className="chip text-ink-muted">{p.expired_on ? "Expired" : "Expires"} <span className="font-mono tabular-nums">{p.expired_on ?? p.expires_on}</span></span>}
+                {p.effective_on && <span className="chip text-ink-muted">From <span className="font-mono tabular-nums">{day(p.effective_on)}</span></span>}
+                {(p.expired_on || p.expires_on) && <span className="chip text-ink-muted">{p.expired_on ? "Expired" : "Expires"} <span className="font-mono tabular-nums">{day(p.expired_on ?? p.expires_on)}</span></span>}
               </div>
             )}
-            {p.document && <div className="text-[11px] text-ink-faint">{[p.scope, p.interposed, p.document, who(p.recorded_by)].filter(Boolean).join(" · ")}</div>}
+            {p.document && (
+              <div className="flex flex-wrap gap-1.5">
+                {[p.scope, p.interposed, p.document, who(p.recorded_by)].filter(Boolean).map((t: string) => <span key={t} className={`${WORDS} text-ink-muted`}>{t}</span>)}
+              </div>
+            )}
           </div>
         );
       })}
