@@ -4,7 +4,7 @@ import { KeyRound } from "lucide-react";
 import { Card, Spinner } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { api } from "@/lib/api";
-import { formatDateFull } from "@/lib/format";
+import { formatDateFull, who } from "@/lib/format";
 
 // B-641: the model key a firm with no key of its own runs on. Typed here only (a secret stays on the page, never in the
 // conversation); shown by its last four; each change carries a reason to the audit log (app/llm/platform_key.py).
@@ -51,7 +51,7 @@ export default function PlatformKeyCard({ onChanged }: { onChanged?: () => void 
               ? <span className={`chip ${src.tone}`} data-testid="platform-key-source">{src.text}</span>
               : <span className="chip bg-crit-bg text-crit" data-testid="platform-key-source">None</span>}
             {data.ending && <span className="chip bg-border-soft font-mono text-ink-soft">••••{data.ending}</span>}
-            {data.set_by && <span className="chip bg-border-soft text-ink-soft">{data.set_by}</span>}
+            {data.set_by && <span className="chip bg-border-soft text-ink-soft">{who(data.set_by)}</span>}
             {data.updated_at && <span className="chip bg-border-soft text-ink-soft tabular-nums">{formatDateFull(data.updated_at)}</span>}
             <span className="chip bg-border-soft text-ink-soft tabular-nums" data-testid="platform-key-firms">
               {data.firms_on_default.length} of {data.firm_count} firms on it
