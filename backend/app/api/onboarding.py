@@ -404,6 +404,11 @@ async def get_case(case_id: uuid.UUID, firm: Firm = Depends(current_firm), db: A
     from app.aurea_core import identity_checks
 
     out["identity_checks"] = await identity_checks.overview(db, firm, case_id=case.id)
+    # New Zealand (B-751): the custodian's account as a person recorded it, or that none is on file.
+    from app.aurea_core import nz_custody
+
+    if nz_custody.applies(firm):
+        out["custodian_account"] = await nz_custody.case_view(db, firm, case)
     return out
 
 
@@ -1181,6 +1186,12 @@ async def create_transfer(
     # opened is rejected, and the client's clock starts again.
     if body.direction == "in" and case.custodian_push_status != "active":
         raise HTTPException(status_code=409, detail="Open the account at the custodian before starting a transfer into it.")
+    # New Zealand (B-751): opened means a person recorded the custodian's account, not a mark an earlier seed left.
+    from app.aurea_core import nz_custody
+
+    if body.direction == "in" and nz_custody.applies(firm) and await nz_custody.in_force(db, case.id) is None:
+        raise HTTPException(status_code=409, detail="No custodian's account is on record for this case. Record the account the "
+                                                    "custodian opened before starting a transfer into it.")
 
     from app.aurea_core.integrations import transfer as transfer_integration
     from app.core.db import utcnow

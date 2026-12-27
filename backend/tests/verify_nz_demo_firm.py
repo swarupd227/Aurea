@@ -114,6 +114,25 @@ async def seeded() -> None:
         transfers = (await s.execute(select(TransferRequest).where(TransferRequest.firm_id == nz.id))).scalars().all()
         check("no ACAT is seeded", [t.transfer_type for t in transfers if t.transfer_type == "acat"], [])
         check("the funding-in-flight case still has a transfer in transit", [t.status for t in transfers if t.status == "in_transit"], ["in_transit"])
+
+        print("\n=== B-803: the seed deepens the firm with the backfill's own code ===")
+        from app.aurea_core import licences, nz_licence
+        from app.models.nz_custody import CustodianAccountRecord
+        from seed import nz_demo_depth_backfill as depth
+
+        check("a firm not marked a demonstration is given nothing", depth.changed(await depth.add(s, nz)), False)
+        nz.settings = {"demonstration": True}      # as seed/run.py creates it
+        out = await depth.add(s, nz)
+        await s.flush()
+        check("both licences are on file, as an invented record", ([l.key for l in licences.in_market(nz, "NZ")], "(invented)" in nz_licence.on_file(nz)["document"]),
+              (["nz_fap", "nz_dims"], True))
+        opened = [c for c in cases if c.custodian_push_status == "active"]
+        records = (await s.execute(select(CustodianAccountRecord).where(CustodianAccountRecord.firm_id == nz.id))).scalars().all()
+        check("each seeded case that reads as opened has the custodian's account on record", (len(records), out["custodian_accounts"]), (len(opened),) * 2)
+        check("under an invented custodian's name, and no real one", sorted({c.custodian_name for c in opened}), [depth.CUSTODIAN])
+        check("the references the seed gave are kept", sorted(r.account_reference for r in records), sorted(c.custodian_account_id for c in opened))
+        check("no case that is not opened is given a custodian", [c.prospect_name for c in cases if c.custodian_push_status != "active" and c.custodian_name], [])
+        check("a second pass adds nothing", depth.changed(await depth.add(s, nz)), False)
     await engine.dispose()
 
 

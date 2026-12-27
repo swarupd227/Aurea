@@ -3063,7 +3063,9 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
 
     def _case_registration_args(self, inputs: dict[str, Any]) -> dict[str, Any]:
         return {"case_id": _parse_uuid(inputs.get("case_id") or "", "case_id"),
-                "fields": {f: inputs.get(f) for f in ("state", "married", "tod", "funding", "contribution_tax_year", "plan_tax_year", "decedent_date_of_death", "year_of_death_rmd", "trust_date", "tax_id_type", "tax_id", "termination_age", "successor", "signed_by", "signed_on", "repatriation_intent")},
+                "fields": {f: inputs.get(f) for f in ("state", "married", "tod", "funding", "contribution_tax_year", "plan_tax_year", "decedent_date_of_death", "year_of_death_rmd", "trust_date", "tax_id_type", "tax_id", "termination_age", "successor", "signed_by", "signed_on", "repatriation_intent",
+                                                                  # New Zealand (B-751): document_matrix.NZ_FIELDS
+                                                                  "legal_form", "control_structure", "binding_powers", "nominees", "settlors_protectors", "beneficiaries_recorded")},
                 "documents": [d for d in (inputs.get("documents") or "").split(",") if d.strip()], "evidence": inputs.get("evidence")}
 
     async def read_document_matrix(self, inputs: dict[str, Any]) -> dict[str, Any]:
@@ -7002,6 +7004,8 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
                  "update_goal": self._goal_preview}
         if tool_key in ("record_nz_licences", "record_dims_custodian", "record_investment_authority", "record_limit_report",
                         "record_adviser_registration"):   # B-725 to B-730
+            return rows(*await self._nz_preview(tool_key, inputs))
+        if tool_key == "record_custodian_account":   # B-751
             return rows(*await self._nz_preview(tool_key, inputs))
         if tool_key == "record_capacity":   # B-557
             return rows(*await self._capacity_preview(inputs))

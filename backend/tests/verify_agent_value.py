@@ -142,7 +142,9 @@ async def main() -> int:
         out = await agent_value.for_firm(s, firm, agent_key=key)
         tier = out["agents"][0]["tier"]
         check("the configured tier, and as the licence caps it", (tier["configured"], tier["effective"]), ("tier_2", "tier_2"))
-        check("per mandate type where one is set", tier["by_mandate"], [{"mandate_type": "discretionary", "configured": "tier_3", "effective": "tier_3"}])
+        # The seeded firm holds New Zealand's two licences since B-803, and neither reaches Tier 3.
+        check("per mandate type where one is set, capped the same way", tier["by_mandate"],
+              [{"mandate_type": "discretionary", "configured": "tier_3", "effective": "tier_2"}])
         cfg_after = [(str(c.agent_key), str(c.default_tier), c.paused) for c in (await s.execute(select(AgentConfig).where(AgentConfig.firm_id == firm.id))).scalars().all()]
         check("reading changes no tier and pauses nothing", cfg_after, cfg_before)
         check("and records no autonomy change", (await s.execute(select(func.count(AutonomyChange.id)))).scalar(), changes_before)

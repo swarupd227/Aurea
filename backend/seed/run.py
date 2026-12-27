@@ -201,15 +201,18 @@ async def seed() -> None:
                          "held_away": 620000,
                          "tax": {
                              "marginal_rate": 0.33, "pir": 0.28,
-                             "kiwisaver_rate": 0.03, "annual_income": 280000,
+                             # Invented. 3% is only a temporary reduction since 1 April 2026 (B-813).
+                             "kiwisaver_rate": 0.04, "annual_income": 280000,
                          },
                          "properties": [
-                             # Approaching 2-year bright-line (safe ~Nov 2026)
-                             {"address": "12 Harbour View Tce, Auckland",
-                              "acquired_on": "2024-11-15", "value": 1850000},
-                             # Approaching 10-year bright-line (safe Jan 2027)
-                             {"address": "47 Lakeside Dr, Queenstown",
-                              "acquired_on": "2017-01-20", "value": 1200000},
+                             # Invented title registration dates (B-813): bright-line runs from the title's
+                             # registration, so one property is inside its two years and one is long past them.
+                             {"address": "12 Harbour View Tce, Auckland", "acquired_on": "2024-11-15",
+                              "title_registered_on": "2025-02-28", "value": 1850000,
+                              "document": "Demonstration data (invented): no record of title was read"},
+                             {"address": "47 Lakeside Dr, Queenstown", "acquired_on": "2017-01-20",
+                              "title_registered_on": "2017-02-10", "value": 1200000,
+                              "document": "Demonstration data (invented): no record of title was read"},
                          ],
                      })
         mei = Person(firm_id=firm.id, household_id=chen.id, full_name="Mei Chen", preferred_name="Mei",
@@ -219,7 +222,7 @@ async def seed() -> None:
                          "risk_profile": "balanced",
                          "tax": {
                              "marginal_rate": 0.175, "pir": 0.175,
-                             "kiwisaver_rate": 0.03, "annual_income": 120000,
+                             "kiwisaver_rate": 0.035, "annual_income": 120000,
                          },
                      })
         lucas = Person(firm_id=firm.id, household_id=chen.id, full_name="Lucas Chen", preferred_name="Lucas",
@@ -364,6 +367,11 @@ async def seed() -> None:
 
         # ── Acquire & onboard: prospect cases + an acquired book ─────────────
         await _acquire_onboard(s, firm)
+
+        # ── New Zealand depth (B-803): licences, tracks, a DIMS file, a custodian, the adviser register. Invented,
+        # and labelled so; the same code a deployed database gets from seed/nz_demo_depth_backfill.py. ─────────────
+        from seed import nz_demo_depth_backfill
+        await nz_demo_depth_backfill.add(s, firm)
 
         # ── Firm research (grounding for agents) ─────────────────────────────
         for doc in _research_docs(firm.id):
