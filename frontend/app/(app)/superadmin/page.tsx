@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Building2, Plus, CheckCircle2, Copy, Check, Power, RefreshCw } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
+import PlatformKeyCard from "@/components/superadmin/PlatformKeyCard";
 import { Card, Spinner } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { api, getUser } from "@/lib/api";
@@ -214,6 +215,8 @@ export default function SuperadminPage() {
         </Card>
       )}
 
+      <PlatformKeyCard onChanged={refetch} />
+
       {loading ? (
         <Spinner />
       ) : (
@@ -235,6 +238,7 @@ export default function SuperadminPage() {
                       <span className={chip}>{f.jurisdiction} · {f.base_currency}</span>
                       <span className={`${chip} tabular-nums`}>{f.user_count} user{f.user_count !== 1 ? "s" : ""}</span>
                       {f.legal_name && <span className={chip}>{f.legal_name}</span>}
+                      <span className={chip} data-testid="superadmin-firm-key">{f.own_model_key ? "Own model key" : "Default model key"}</span>
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">

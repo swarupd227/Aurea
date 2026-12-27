@@ -239,6 +239,12 @@ def prepare_setting(firm: Firm, *, role: UserRole | str, key: str | None, value,
     if key == "access_log_retention" and new and not str(pol.get("access_log_retention_source") or "").strip():
         raise RulebookError("A stated period needs its source on file first: set access_log_retention_source to the firm's policy "
                             "or the rule it comes from, by name. Suggest no period and no source; both are the firm's to state.")
+    # A cap counts only priced calls (B-640), so one is not set while a task runs on a model with no list price.
+    if key == "monthly_cost_cap_usd" and new:
+        from app.llm import prices
+
+        if refused := prices.cap_refusal(float(new), prices.routed_models(firm)):
+            raise RulebookError(refused)
     if key == "access_log_retention_source" and not new and str(pol.get("access_log_retention") or "").strip():
         raise RulebookError("A period is stated, so its source cannot be cleared; clear access_log_retention first.")
     return {"key": key, "label": label, "now": now, "after": new, "reason": reason,

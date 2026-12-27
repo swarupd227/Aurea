@@ -221,6 +221,9 @@ async def gateway_params(session: AsyncSession, firm, *, base_max_tokens: int, a
     """Resolve model-gateway params and the masker from the effective (firm + per-agent) policy. A caller that already
     holds its masker (the conversation keeps one for the turn) passes it."""
     from app.core.foundation import agent_overrides, merge, policy as foundation_policy
+    from app.llm import platform_key
+
+    await platform_key.fresh(session)     # the platform's default key, read again when a minute old (B-641)
     base = foundation_policy(firm)
     ov = await agent_overrides(session, firm.id, agent_key) if agent_key else {}
     pol = merge(base, ov)

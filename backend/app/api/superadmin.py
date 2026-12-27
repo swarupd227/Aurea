@@ -68,8 +68,51 @@ async def list_firms(
             "base_currency": f.base_currency, "is_active": f.is_active,
             "user_count": user_count,
             "created_at": f.created_at.isoformat() if f.created_at else None,
+            # B-641: whether the firm holds its own model key, or runs on the platform's default.
+            "own_model_key": bool((f.llm_config or {}).get("anthropic_api_key")),
         })
     return result
+
+
+# ── The platform's default model key (B-641) ─────────────────────────────────
+# What a firm with no key of its own runs on. Typed on this page only, never through the conversation; never returned
+# whole; each change with a reason on the audit log, without the key (app/llm/platform_key.py).
+class ModelKeyIn(BaseModel):
+    key: str | None = None        # empty clears the saved default, back to the deployment's
+    reason: str | None = None
+
+
+async def _model_key_status(db: AsyncSession) -> dict:
+    from app.llm import platform_key
+
+    await platform_key.load(db)
+    firms = (await db.execute(select(Firm).order_by(Firm.name))).scalars().all()
+    on_default = [f.name for f in firms if not (f.llm_config or {}).get("anthropic_api_key")]
+    return {**platform_key.status(), "firms_on_default": on_default, "firm_count": len(firms)}
+
+
+@router.get("/model-key")
+async def get_model_key(actor: User = Depends(_superadmin_only), db: AsyncSession = Depends(get_db)):
+    return await _model_key_status(db)
+
+
+@router.put("/model-key")
+async def set_model_key(body: ModelKeyIn, actor: User = Depends(_superadmin_only), db: AsyncSession = Depends(get_db)):
+    from app.llm import platform_key
+
+    try:
+        await platform_key.save(db, actor, key=body.key, reason=body.reason)
+    except platform_key.KeyError_ as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return await _model_key_status(db)
+
+
+@router.post("/model-key/test")
+async def test_model_key(actor: User = Depends(_superadmin_only), db: AsyncSession = Depends(get_db)):
+    from app.llm import platform_key
+
+    await platform_key.load(db)
+    return await platform_key.test()
 
 
 class FirmCreate(BaseModel):
