@@ -246,6 +246,12 @@ def prepare_firm(firm: Firm, *, fields: dict | None = None, branding: dict | Non
     if model_config is not None:
         if refused := model_gate_refusal(firm):
             raise AdminError(refused, 409)
+        from app.core.foundation import policy as foundation_policy
+        from app.llm import prices
+
+        cap = float(foundation_policy(firm).get("monthly_cost_cap_usd") or 0)
+        if refused := prices.cap_refusal(cap, {t: m for t, m in model_config.items() if m}):
+            raise AdminError(refused, 409)
         for task, model in model_config.items():
             _diff(changes, f"model.{task}", (firm.model_config_json or {}).get(task), model)
     return Plan("firm", firm, firm.name, changes,
@@ -306,6 +312,11 @@ def prepare_model_routing(firm: Firm, task: str, model: str) -> Plan:
     elif not re.fullmatch(r"[A-Za-z0-9._:/@-]{2,100}", model):
         raise AdminError(f"'{model}' is not a model name.")
     if refused := model_gate_refusal(firm):
+        raise AdminError(refused, 409)
+    from app.core.foundation import policy as foundation_policy
+    from app.llm import prices
+
+    if refused := prices.cap_refusal(float(foundation_policy(firm).get("monthly_cost_cap_usd") or 0), {task: model}):
         raise AdminError(refused, 409)
     before = (firm.model_config_json or {}).get(task) or TASK_DEFAULTS[task]
     changes: list[dict] = []

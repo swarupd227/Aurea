@@ -104,6 +104,27 @@ def is_priced(model: str | None) -> bool:
     return model == NO_MODEL or model in PRICES
 
 
+def routed_models(firm) -> dict[str, str]:
+    """The model each task runs on for a firm: what it routed, else the platform's default."""
+    from app.llm.service import TASK_DEFAULTS
+
+    stored = getattr(firm, "model_config_json", None) or {}
+    return {task: stored.get(task) or default for task, default in TASK_DEFAULTS.items()}
+
+
+def cap_refusal(cap: float, models: dict[str, str]) -> str | None:
+    """B-640: a monthly cost cap counts only what has a list price, so while one is set no task runs on a model without
+    one. The words of the refusal, or None. Nothing is guessed: a firm that needs the model sets the cap to 0 first."""
+    if not cap or cap <= 0:
+        return None
+    unpriced = sorted({m for m in models.values() if m and not is_priced(m)})
+    if not unpriced:
+        return None
+    return (f"{', '.join(unpriced)} {'has' if len(unpriced) == 1 else 'have'} no list price on file, so the monthly cost cap "
+            f"(USD {cap:g}) could not count {'its' if len(unpriced) == 1 else 'their'} calls. Choose a priced model, or set "
+            "the cap to 0 first.")
+
+
 def cost(model: str | None, input_tokens: int = 0, output_tokens: int = 0, cache_write_tokens: int = 0,
          cache_read_tokens: int = 0) -> float | None:
     """What one call cost at the list price, or None for a model with no price. A call no model answered cost nothing."""
