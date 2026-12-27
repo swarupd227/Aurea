@@ -27,14 +27,17 @@ log = get_logger("aurea.seed.person_tax_backfill")
 # The same values as seed/run.py.
 _DETAILS = {
     "Wei Chen": {
-        "tax": {"marginal_rate": 0.33, "pir": 0.28, "kiwisaver_rate": 0.03, "annual_income": 280000},
+        # Invented, as seed/run.py has them since B-813: no 3% KiwiSaver rate, and a title registration date each.
+        "tax": {"marginal_rate": 0.33, "pir": 0.28, "kiwisaver_rate": 0.04, "annual_income": 280000},
         "properties": [
-            {"address": "12 Harbour View Tce, Auckland", "acquired_on": "2024-11-15", "value": 1850000},
-            {"address": "47 Lakeside Dr, Queenstown", "acquired_on": "2017-01-20", "value": 1200000},
+            {"address": "12 Harbour View Tce, Auckland", "acquired_on": "2024-11-15", "title_registered_on": "2025-02-28", "value": 1850000,
+             "document": "Demonstration data (invented): no record of title was read"},
+            {"address": "47 Lakeside Dr, Queenstown", "acquired_on": "2017-01-20", "title_registered_on": "2017-02-10", "value": 1200000,
+             "document": "Demonstration data (invented): no record of title was read"},
         ],
     },
     "Mei Chen": {
-        "tax": {"marginal_rate": 0.175, "pir": 0.175, "kiwisaver_rate": 0.03, "annual_income": 120000},
+        "tax": {"marginal_rate": 0.175, "pir": 0.175, "kiwisaver_rate": 0.035, "annual_income": 120000},
     },
 }
 
