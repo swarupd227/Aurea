@@ -113,7 +113,8 @@ async def for_firm(session: AsyncSession, firm: Firm) -> dict:
                    "severity": sev.get(r.id, r.severity), "default_severity": r.severity, "enabled": r.id not in disabled,
                    "applies_to": list(r.applies_to), "fired_90d": fired.get(r.id, 0)} for r in fw.rules],
         "settings": [{"key": k, "label": label, "kind": kind, "value": pol.get(k), "default": foundation.defaults(firm).get(k),
-                      "set_by_firm": k in stored, "owner": owner_word(who)} for k, (label, kind, who) in SETTINGS.items()],
+                      "set_by_firm": k in stored, "owner": owner_word(who)} for k, (label, kind, who) in SETTINGS.items()
+                     if k not in not_offered(firm)],
         "impact_days": IMPACT_DAYS,
     }
 
@@ -168,6 +169,18 @@ async def set_rule(session: AsyncSession, firm: Firm, *, actor: User, **terms) -
     return await for_firm(session, firm)
 
 
+def not_offered(firm) -> dict[str, str]:
+    """The agent controls that mean nothing in this firm's market, each with why. A New Zealand firm is not offered the
+    default gain budget (B-815): a gain on shares is not taxed there as a matter of course, so no budget is read for a
+    New Zealand taxpayer (B-704)."""
+    from app.aurea_core import markets
+
+    if markets.code(getattr(firm, "jurisdiction", None)) == "NZ":
+        return {"default_cgt_budget": "A default gain budget is not set for a New Zealand firm: a gain on shares is not taxed "
+                                      "there as a matter of course, so no budget is read for a New Zealand taxpayer."}
+    return {}
+
+
 def _value(key: str, raw):
     kind = SETTINGS[key][1]
     if kind == "list":
@@ -204,6 +217,8 @@ def prepare_setting(firm: Firm, *, role: UserRole | str, key: str | None, value,
     key = (key or "").strip()
     if key not in SETTINGS:
         raise RulebookError(f"No agent control {key!r}. They are: {', '.join(SETTINGS)}.")
+    if key in (left_out := not_offered(firm)):
+        raise RulebookError(left_out[key])
     label, _kind, who = SETTINGS[key]
     if UserRole(role) != who:
         raise RulebookError(f"{label} is {owner_word(who)}'s to set. Say whose it is; do not offer to reach the same effect "

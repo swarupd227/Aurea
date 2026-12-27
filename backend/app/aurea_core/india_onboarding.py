@@ -41,8 +41,12 @@ HELD_PAN_LABEL = "PAN held by the KYC registry"
 _NRI = frozenset({"nri_nre", "nri_nro"})
 
 # How money and securities reach an account. An Indian account has no ACAT: securities move off-market between demats.
+# New Zealand (B-811): ACAT, ACH, a rollover and a 1035 exchange are US systems and US tax law, so a New Zealand firm is
+# offered only the wire, which is no market's own. No New Zealand transfer vocabulary has been researched, and none is
+# made up here: the refusal says so.
 TRANSFER_TYPES = {
     "IN": (("demat", "Off-market demat transfer"), ("rtgs_neft", "RTGS or NEFT"), ("upi", "UPI"), ("cheque", "Cheque")),
+    "NZ": (("wire", "Wire transfer"),),
     None: (("acat", "ACAT (securities)"), ("wire", "Wire transfer"), ("ach", "ACH"), ("rollover", "Rollover"), ("exchange_1035", "1035 exchange")),
 }
 
@@ -52,8 +56,21 @@ def applies(firm: Firm | None) -> bool:
     return market is not None and market.code == "IN"
 
 
+def _transfer_market(firm: Firm | None) -> str | None:
+    market = markets.for_firm(firm) if firm else None
+    return market.code if market is not None and market.code in TRANSFER_TYPES else None
+
+
 def transfer_types(firm: Firm | None) -> list[dict]:
-    return [{"value": v, "label": label} for v, label in TRANSFER_TYPES["IN" if applies(firm) else None]]
+    return [{"value": v, "label": label} for v, label in TRANSFER_TYPES[_transfer_market(firm)]]
+
+
+def transfer_types_not_offered(firm: Firm | None) -> str | None:
+    """What a firm's market leaves out, in words a page can show. None where nothing is left out."""
+    if _transfer_market(firm) != "NZ":
+        return None
+    return ("ACAT, ACH, rollover and 1035 exchange are US transfer types and are not available for a New Zealand firm. "
+            "No New Zealand transfer type other than a wire is set up here.")
 
 
 def transfer_refusal(firm: Firm | None, transfer_type: str) -> str | None:
@@ -61,6 +78,9 @@ def transfer_refusal(firm: Firm | None, transfer_type: str) -> str | None:
     if transfer_type in {t["value"] for t in allowed}:
         return None
     said = ", ".join(f"{t['label'].lower() if t['value'] == 'demat' else t['label']} ({t['value']})" for t in allowed)
+    left_out = transfer_types_not_offered(firm)
+    if left_out:
+        return f"For this firm a transfer is: {said}. {left_out}"
     return f"For this firm a transfer is one of: {said}."
 
 

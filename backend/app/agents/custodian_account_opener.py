@@ -4,6 +4,8 @@ Pushes an approved onboarding case to the custodian's account-opening API via
 the pluggable CustodianAdapter.
 Default: mock Schwab.  Production: set AUREA_CUSTODIAN_PROVIDER=schwab.
 An Indian firm gets the simulated depository stand-in instead, and the proposal says it is simulated.
+A New Zealand firm gets no stand-in at all (B-810): with no custodian connected nothing is opened, and the proposal
+names the custodian a person recorded on the case, or says none is on file. It never names a US custodian.
 
 Guards:
   - Only runs on cases in 'approved' status.
@@ -14,10 +16,23 @@ from __future__ import annotations
 
 from app.agents._common import firm_voice, narrate
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
-from app.aurea_core import india_onboarding
+from app.aurea_core import india_onboarding, markets
 from app.aurea_core.integrations import custodian as custodian_integration
 from app.models.enums import AgentKey, AutonomyTier
 from app.models.onboarding import OnboardingCase
+
+
+# The US mock and the name it registers under: never a New Zealand case's custodian.
+US_STAND_INS = ("mock_schwab", "schwab")
+
+
+def custodian_on_file(firm, case) -> str | None:
+    """The custodian a person recorded for this case, else the firm's own setting, else None: not on file. A US
+    stand-in's name left on a case by an earlier seed is not a record of anything."""
+    for named in (getattr(case, "custodian_name", None), (getattr(firm, "settings", None) or {}).get("default_custodian")):
+        if named and str(named).strip().lower() not in US_STAND_INS:
+            return str(named)
+    return None
 
 
 class CustodianAccountOpenerAgent(BaseAgent):
@@ -42,6 +57,7 @@ class CustodianAccountOpenerAgent(BaseAgent):
             "registration_type": getattr(case, "registration_type", None),
             "segment": case.segment,
             "cip_status": getattr(case, "cip_status", None),
+            "custodian_on_file": custodian_on_file(ctx.firm, case),
         }
 
     async def think(self, ctx: AgentContext, sensed: dict) -> list[RecommendationDraft]:
@@ -64,6 +80,22 @@ class CustodianAccountOpenerAgent(BaseAgent):
         india = india_onboarding.applies(ctx.firm)
         if india and provider in (None, "mock_schwab"):
             provider = "mock_depository"      # never a US custodian or a US account code for an Indian case
+        if markets.code(ctx.firm.jurisdiction) == "NZ" and provider in (None, *US_STAND_INS):
+            # No US default for New Zealand (B-810): nothing is opened and nothing is made up. Recording the custodian
+            # and the account it opened is a person's (B-751).
+            named = sensed.get("custodian_on_file")
+            reason = ("No custodian is connected for this firm, so no account was opened anywhere. "
+                      + (f"The custodian recorded for this case is {named}." if named else "No custodian is on file for this case.")
+                      + " A person records the account once the custodian has opened it.")
+            return [RecommendationDraft(
+                title="Custodian account not opened: no custodian connected",
+                summary=f"Custodian {named or 'not on file'} · nothing opened",
+                rationale=reason,
+                confidence=1.0,
+                priority=2,
+                subject=Subject("onboarding_case", sensed["case_id"], sensed["prospect_name"]),
+                payload={"blocked": True, "reason": reason, "custodian_on_file": named},
+            )]
         adapter = custodian_integration.get_adapter(provider)
         result = adapter.open_account(
             prospect_name=sensed["prospect_name"],

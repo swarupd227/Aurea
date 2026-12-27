@@ -80,11 +80,17 @@ RISK_TO_MODEL = {"conservative": "Balanced", "balanced": "Balanced", "growth": "
 
 def _custodian_for(firm, case) -> str | None:
     """The custodian the case named, else the firm's own setting. An Indian firm with neither is left unnamed
-    (a depository participant is recorded when it opens the account), never given an American custodian."""
+    (a depository participant is recorded when it opens the account), never given an American custodian. Nor is a New
+    Zealand firm (B-810): with none recorded the account's custodian is not on file."""
+    home = markets.code(firm.jurisdiction)
+    if home == "NZ":
+        from app.agents.custodian_account_opener import custodian_on_file
+
+        return custodian_on_file(firm, case)
     named = case.custodian_name or ((firm.settings or {}).get("default_custodian"))
     if named:
         return str(named)
-    return None if markets.code(firm.jurisdiction) == "IN" else "BNY Pershing"
+    return None if home == "IN" else "BNY Pershing"
 
 
 class OnboardingAgent(BaseAgent):

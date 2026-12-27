@@ -1352,7 +1352,8 @@ async def case_options(firm: Firm = Depends(current_firm)):
     """What the case page offers in the firm's own market: how money and securities move (aurea_core/india_onboarding.py)."""
     from app.aurea_core import india_onboarding
 
-    return {"transfer_types": india_onboarding.transfer_types(firm)}
+    return {"transfer_types": india_onboarding.transfer_types(firm),
+            "not_offered": india_onboarding.transfer_types_not_offered(firm)}
 
 
 @router.post("/cases/{case_id}/run")

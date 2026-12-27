@@ -6,7 +6,7 @@ import PageHeader from "@/components/PageHeader";
 import { Card, Spinner } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { api, getUser } from "@/lib/api";
-import { firmCurrency, firmLocale } from "@/lib/format";
+import { firmCurrency, firmLocale, firmMarket } from "@/lib/format";
 
 const ICONS: Record<string, any> = {
   governance: ShieldCheck, grounding: BookOpen, eval: CheckCircle2,
@@ -122,7 +122,8 @@ export default function Foundation() {
 
           <Group title="Governance & guardrails" icon={ShieldCheck}>
             <Toggle label="Require human approval everywhere" v={cfg.require_approval_everywhere} on={(b) => set("require_approval_everywhere", b)} locked={lock("require_approval_everywhere")} />
-            <Num label={`Default CGT budget (${firmCurrency()})`} v={cfg.default_cgt_budget} on={(n) => set("default_cgt_budget", n)} step={1000} locked={lock("default_cgt_budget")} blank="None on file" />
+            {/* Not a New Zealand firm's control: no gain budget is read for a New Zealand taxpayer (B-815). */}
+            {firmMarket() !== "NZ" && <Num label={`Default CGT budget (${firmCurrency()})`} v={cfg.default_cgt_budget} on={(n) => set("default_cgt_budget", n)} step={1000} locked={lock("default_cgt_budget")} blank="None on file" />}
             <Num label="Max turnover (%, 0 = none)" v={Math.round((cfg.max_turnover_pct || 0) * 100)} on={(n) => set("max_turnover_pct", n / 100)} step={5} locked={lock("max_turnover_pct")} />
           </Group>
 

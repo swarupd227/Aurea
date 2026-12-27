@@ -942,7 +942,8 @@ async def _gate_scenarios(s, firm):
             aml_risk_tier="low", aml_risk_score=19.0, edd_status="cdd", sla_days=5,
             cip_status="verified", cip_score=0.96, cip_reference_id="mock_socure_5d12e",
             status="approved",
-            custodian_name="schwab", custodian_account_id="SCH-88213004",
+            # No custodian is named (B-810): a New Zealand case is never given a US one, and none is on file here.
+            custodian_name=None, custodian_account_id="ACC-88213004",
             custodian_push_status="active", custodian_push_at=_NOW - timedelta(days=2),
             # Approved cases must carry an activation timestamp — it is the anchor for
             # cycle time, and status=approved without one is inconsistent.
@@ -981,7 +982,7 @@ async def _gate_scenarios(s, firm):
             firm_id=firm.id, case_id=bre.id, transfer_type="wire", direction="in",
             amount=1_240_000, asset_description="Initial funding from the client's own bank account",
             status="in_transit", provider="mock", provider_ref="WIRE-770123",
-            custodian="schwab", initiated_at=_NOW - timedelta(days=4)))
+            custodian=None, initiated_at=_NOW - timedelta(days=4)))
         log.info("seed_scenario", name=bre.prospect_name, scenario="funding in transit")
 
     # ── D. Sanctions match — the hard compliance stop. ────────────────────────
@@ -1007,7 +1008,7 @@ async def _gate_scenarios(s, firm):
             firm_id=firm.id, case_id=pet.id, transfer_type="wire", direction="in",
             amount=2_400_000, asset_description="Initial funding wire",
             status="pending_review", provider="mock", provider_ref="WIRE-559001",
-            custodian="schwab", initiated_at=_NOW - timedelta(days=1),
+            custodian=None, initiated_at=_NOW - timedelta(days=1),
             # Third party with no callback recorded — the imposter-fraud control, unmet.
             is_third_party=True))
         log.info("seed_scenario", name=pet.prospect_name, scenario="PEP / high risk, unscreened")

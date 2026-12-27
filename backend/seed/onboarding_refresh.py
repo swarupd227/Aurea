@@ -193,7 +193,7 @@ async def _backfill_transfers(s, firm) -> list[str]:
                 firm_id=firm.id, case_id=pet.id, transfer_type="wire", direction="in",
                 amount=2_400_000, asset_description="Initial funding wire",
                 status="pending_review", provider="mock", provider_ref="WIRE-559001",
-                custodian="schwab", initiated_at=now - timedelta(days=1),
+                custodian=None, initiated_at=now - timedelta(days=1),      # none named: no US custodian on a New Zealand case (B-810)
                 is_third_party=True,
             ))
             touched.append("Petrenko third-party wire (no callback)")

@@ -4,7 +4,7 @@ import { FileText, ShieldCheck, ShieldAlert, Play, Check, X, Plus, ArrowRight, C
 import { Card, Spinner, Segment, ConfidenceBar, SeverityBadge, ErrorState } from "@/components/ui";
 import { useApi } from "@/lib/hooks";
 import { api, getUser } from "@/lib/api";
-import { titleCase, money, firmLocale } from "@/lib/format";
+import { titleCase, money, firmLocale, firmMarket } from "@/lib/format";
 import { withRef } from "@/lib/refs";
 import { ViewLink, useViewNav } from "./ViewNav";
 import { ViewHeader, chip } from "./ViewHeader";
@@ -332,7 +332,7 @@ export function OnboardingCaseView({ id }: { id: string }) {
                   <div className="tile-label mb-1">Mandate (operational constraints)</div>
                   <Row k="Mandate type" v={titleCase(proposal.mandate?.mandate_type || "—")} />
                   <Row k="Model portfolio" v={proposal.mandate?.model_portfolio || "—"} />
-                  <Row k="CGT budget" v={proposal.mandate?.constraints?.cgt_budget != null ? money(proposal.mandate.constraints.cgt_budget) : "No budget on file"} />
+                  {firmMarket() !== "NZ" && <Row k="CGT budget" v={proposal.mandate?.constraints?.cgt_budget != null ? money(proposal.mandate.constraints.cgt_budget) : "No budget on file"} />}
                 </div>
               </div>
             </Card>
@@ -1700,7 +1700,9 @@ function TransfersPanel({ caseId }: { caseId: string }) {
   const india = inIndia();
   const { data: options } = useApi<any>("/api/onboarding/case-options");
   const types: { value: string; label: string }[] = options?.transfer_types || [];
-  const first = india ? "demat" : "acat";
+  // A New Zealand firm is offered the wire alone: ACAT, ACH, rollover and 1035 are US systems (B-811).
+  const nz = firmMarket() === "NZ";
+  const first = india ? "demat" : nz ? "wire" : "acat";
   const inKind = (t: string) => t === "acat" || t === "demat";
   const typeLabel = (t: string) => types.find((x) => x.value === t)?.label || t.toUpperCase();
   const [form, setForm] = useState({
@@ -1732,7 +1734,8 @@ function TransfersPanel({ caseId }: { caseId: string }) {
     <Card>
       <div className="font-semibold text-ink mb-3 flex items-center gap-2">
         <ArrowDownUp size={16} className="text-ink-muted" /> Transfer tracking
-        <span className="text-[10px] text-ink-faint font-normal">{india ? "(demat / RTGS, NEFT / UPI / cheque)" : "(ACAT / wire / ACH)"}</span>
+        <span className="text-[10px] text-ink-faint font-normal">{india ? "(demat / RTGS, NEFT / UPI / cheque)" : nz ? "(wire)" : "(ACAT / wire / ACH)"}</span>
+        {options?.not_offered && <span className="chip text-ink-muted" title={options.not_offered} data-testid="transfer-types-not-offered">US transfer types not available</span>}
         <button className="btn-outline text-xs ml-auto" onClick={() => setShowForm(!showForm)}>
           <Plus size={12} /> Add
         </button>
@@ -1762,7 +1765,7 @@ function TransfersPanel({ caseId }: { caseId: string }) {
             </div>
             <div>
               <label className="label text-[10px]">{india ? "Depository or bank" : "Custodian"}</label>
-              <input className="input text-xs" value={form.custodian} onChange={(e) => setForm({ ...form, custodian: e.target.value })} placeholder={india ? "CDSL" : "schwab"} />
+              <input className="input text-xs" value={form.custodian} onChange={(e) => setForm({ ...form, custodian: e.target.value })} placeholder={india ? "CDSL" : nz ? "as the custodian is named" : "schwab"} />
             </div>
           </div>
           <div>
@@ -1777,7 +1780,7 @@ function TransfersPanel({ caseId }: { caseId: string }) {
                 <label className="label text-[10px]" htmlFor="t-firm">Delivering firm</label>
                 <input id="t-firm" className="input text-xs" value={form.delivering_firm}
                        onChange={(e) => setForm({ ...form, delivering_firm: e.target.value })}
-                       placeholder={india ? "current broker or participant" : "e.g. Fidelity"} />
+                       placeholder={india ? "current broker or participant" : nz ? "current provider" : "e.g. Fidelity"} />
               </div>
               <div>
                 <label className="label text-[10px]" htmlFor="t-title">Account title on statement</label>

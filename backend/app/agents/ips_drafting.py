@@ -11,7 +11,7 @@ import uuid
 from app.agents._common import firm_voice, narrate
 from app.agents._follow_up import FollowUpOnApproval
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
-from app.aurea_core import ips, ips_sleeves, markets, risk_profile
+from app.aurea_core import ips, ips_sleeves, markets, nz_tax_inputs, risk_profile
 from app.aurea_core.graph import household_brain, list_households
 from app.models.enums import AgentKey, AutonomyTier
 
@@ -164,6 +164,12 @@ class IPSDraftingAgent(FollowUpOnApproval, BaseAgent):
             dims["assessment"] = sensed["assessed"].get(hh["id"], "No scored questionnaire on file")
             dims["policy"] = sensed["policies"].get(hh["id"], "No targets on file")
             dims["jurisdiction"] = dims["jurisdiction"] or ctx.firm.jurisdiction
+            # A realised-gain budget means nothing for a New Zealand taxpayer (B-704), so a figure stored on the mandate
+            # is not printed into their IPS draft (B-815).
+            budgeted = nz_tax_inputs.gain_budget_applies(dims["jurisdiction"])
+            if not budgeted:
+                dims["cgt_budget"] = None
+            budget_line = f"\n    CGT budget: {dims['cgt_budget'] or 'Not set'}" if budgeted else ""
             currency = markets.currency(dims["jurisdiction"], ctx.firm.base_currency)
 
             prompt = f"""Draft a formal Investment Policy Statement (IPS) for the adviser's review.
@@ -177,8 +183,7 @@ R — Risk tolerance (psychological): {dims['risk_tolerance']}
     Risk capacity (financial): {dims['risk_capacity']}
     {dims['assessment']}
 T — Time horizon: {dims['time_horizon_years']} years
-T — Tax situation: {dims['tax_situation']}
-    CGT budget: {dims['cgt_budget'] or 'Not set'}
+T — Tax situation: {dims['tax_situation']}{budget_line}
 L — Liquidity needs: {dims['liquidity']}
 L — Legal & ownership structures: {dims['legal']}
 U — Unique preferences / values exclusions: {dims['unique_preferences']}
