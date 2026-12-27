@@ -5,8 +5,8 @@ B-810  The account opener gives a New Zealand case no Schwab stand-in: with no c
        backfill clears the name on a database seeded before.
 B-811  A New Zealand firm is offered the wire alone, and told ACAT, ACH, rollover and 1035 exchange are not available
        for its market. No New Zealand transfer type is made up.
-B-815  The IPS draft prints no stored CGT budget for a New Zealand taxpayer, and the default gain budget control is not
-       offered to a New Zealand firm.
+B-815  The IPS draft prints no stored CGT budget for a New Zealand taxpayer. The default gain budget control stays a
+       New Zealand firm's, because it is read there for a household taxed elsewhere, and says whom it reaches.
 
 India and the US read as they did. Runs against a throwaway SQLite database.
 
@@ -25,7 +25,7 @@ from app.aurea_core import india_onboarding as io, rulebook
 from app.models.identity import AuditEvent
 from app.models.onboarding import OnboardingCase, TransferRequest
 from app.models.tenant import Firm
-from tests.nz_w1_fixture import check, finish, refused, run, world
+from tests.nz_w1_fixture import check, finish, run, world
 
 US_TYPES = ["acat", "ach", "rollover", "exchange_1035"]
 
@@ -63,9 +63,11 @@ def pure() -> None:
     check("a US firm's default is what it was", onboarding_agent._custodian_for(us, case(None)), "BNY Pershing")
     check("an Indian firm's is still unnamed", onboarding_agent._custodian_for(india, case(None)), None)
 
-    print("\n=== B-815: the default gain budget is not a New Zealand firm's control ===")
-    check("it is left out for a New Zealand firm", list(rulebook.not_offered(nz)), ["default_cgt_budget"])
-    check("and for nobody else", (rulebook.not_offered(us), rulebook.not_offered(india)), ({}, {}))
+    print("\n=== B-815: the default gain budget says whom it reaches at a New Zealand firm ===")
+    check("at a New Zealand firm it reaches households taxed elsewhere", list(rulebook.applies_to(nz)), ["default_cgt_budget"])
+    check("and says no budget is read for a New Zealand taxpayer",
+          rulebook.applies_to(nz)["default_cgt_budget"], "Households taxed outside New Zealand. No gain budget is read for a New Zealand taxpayer.")
+    check("elsewhere it reaches everyone, and says nothing", (rulebook.applies_to(us), rulebook.applies_to(india)), ({}, {}))
 
 
 async def opener_cases() -> None:
@@ -226,19 +228,27 @@ async def gain_budget() -> None:
     d, prompt = await draft(us, brain("NZ"))
     check("a household taxed in New Zealand at a US firm is given none", ("CGT budget" in prompt, d.payload["rrttllu"]["cgt_budget"]), (False, None))
 
-    print("\n=== B-815: the control is not offered to a New Zealand firm ===")
+    print("\n=== B-815: the control stays a New Zealand firm's, and says whom it reaches ===")
+    from app.core import foundation
+
     w = await world(licences=None)
-    listed = [x["key"] for x in (await rulebook.for_firm(w.s, w.firm))["settings"]]
-    check("the control is not listed for a New Zealand firm", "default_cgt_budget" in listed, False)
-    check("its other controls still are", {"min_confidence", "max_turnover_pct"} <= set(listed), True)
-    await refused("setting it is refused, and says why", _set(w, "default_cgt_budget", 20000), "not set for a New Zealand firm", kinds=(rulebook.RulebookError,))
-    check("nothing was stored", ((w.firm.settings or {}).get("foundation") or {}).get("default_cgt_budget"), None)
+    shown = {x["key"]: x for x in (await rulebook.for_firm(w.s, w.firm))["settings"]}
+    check("the control is still listed for a New Zealand firm, because it is read there", "default_cgt_budget" in shown, True)
+    check("with whom it reaches", shown["default_cgt_budget"].get("applies_to"),
+          "Households taxed outside New Zealand. No gain budget is read for a New Zealand taxpayer.")
+    check("no other control carries a reach", [k for k, x in shown.items() if "applies_to" in x], ["default_cgt_budget"])
+    p = rulebook.prepare_setting(w.firm, role=w.compliance.role, key="default_cgt_budget", value=20000, reason="Firm policy")
+    check("its Confirm card is told whom it reaches", p.get("applies_to"), shown["default_cgt_budget"]["applies_to"])
+    out = await _set(w, "default_cgt_budget", 20000)
+    check("compliance still sets it", [x["value"] for x in out["settings"] if x["key"] == "default_cgt_budget"], [20000.0])
+    check("a household taxed elsewhere at that firm reads it",
+          await foundation.default_gain_budget(w.s, w.firm, "drift_rebalancing", foundation.policy(w.firm), indian_household=False), 20000.0)
     await w.s.close()
     await w.db.dispose()
     for j in ("US", "IN"):
         o = await world(licences=None, jurisdiction=j)
-        listed = [x["key"] for x in (await rulebook.for_firm(o.s, o.firm))["settings"]]
-        check(f"{j}: the control is still listed", "default_cgt_budget" in listed, True)
+        listed = {x["key"]: x for x in (await rulebook.for_firm(o.s, o.firm))["settings"]}
+        check(f"{j}: the control is listed as it was, with no reach named", ("default_cgt_budget" in listed, "applies_to" in listed["default_cgt_budget"]), (True, False))
         out = await _set(o, "default_cgt_budget", 20000)
         check(f"{j}: and still set by compliance", [x["value"] for x in out["settings"] if x["key"] == "default_cgt_budget"], [20000.0])
         await o.s.close()

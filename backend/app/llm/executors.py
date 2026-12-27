@@ -3741,6 +3741,8 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
                 return v or "Not set"
             return f"{v:,}" if isinstance(v, (int, float)) else str(v)
         out = [("Control", p["label"]), ("Now", shown(p["now"])), ("Becomes", shown(p["after"])), ("Reason", p["reason"])]
+        if p.get("applies_to"):       # B-815: whom the control reaches, where that is not every client
+            out.insert(1, ("Applies to", p["applies_to"]))
         if p["key"] in ("access_log_retention", "access_log_retention_source"):       # B-636: a statement, never a deletion
             out.append(("Effect", "Removes nothing · no record is deleted · enforced by nothing"))
         return out

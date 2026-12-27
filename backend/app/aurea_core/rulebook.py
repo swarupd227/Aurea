@@ -107,14 +107,15 @@ async def for_firm(session: AsyncSession, firm: Firm) -> dict:
     fired = await _fired(session, firm)
     pol = foundation.policy(firm)
     stored = (firm.settings or {}).get("foundation") or {}
+    reach = applies_to(firm)
     return {
         "regime": fw.regime, "name": fw.name, "version": fw.version, "authority": fw.authority,
         "rules": [{"id": r.id, "code": r.code, "citation": r.citation, "title": r.title, "category": r.category,
                    "severity": sev.get(r.id, r.severity), "default_severity": r.severity, "enabled": r.id not in disabled,
                    "applies_to": list(r.applies_to), "fired_90d": fired.get(r.id, 0)} for r in fw.rules],
         "settings": [{"key": k, "label": label, "kind": kind, "value": pol.get(k), "default": foundation.defaults(firm).get(k),
-                      "set_by_firm": k in stored, "owner": owner_word(who)} for k, (label, kind, who) in SETTINGS.items()
-                     if k not in not_offered(firm)],
+                      "set_by_firm": k in stored, "owner": owner_word(who), **({"applies_to": reach[k]} if k in reach else {})}
+                     for k, (label, kind, who) in SETTINGS.items()],
         "impact_days": IMPACT_DAYS,
     }
 
@@ -169,15 +170,14 @@ async def set_rule(session: AsyncSession, firm: Firm, *, actor: User, **terms) -
     return await for_firm(session, firm)
 
 
-def not_offered(firm) -> dict[str, str]:
-    """The agent controls that mean nothing in this firm's market, each with why. A New Zealand firm is not offered the
-    default gain budget (B-815): a gain on shares is not taxed there as a matter of course, so no budget is read for a
-    New Zealand taxpayer (B-704)."""
+def applies_to(firm) -> dict[str, str]:
+    """Whom a control reaches, where that is narrower than the firm's clients. At a New Zealand firm the default gain
+    budget is read only for a household taxed somewhere else (B-704, B-815): it stays the firm's control, because it is
+    read, and says whom it is read for."""
     from app.aurea_core import markets
 
     if markets.code(getattr(firm, "jurisdiction", None)) == "NZ":
-        return {"default_cgt_budget": "A default gain budget is not set for a New Zealand firm: a gain on shares is not taxed "
-                                      "there as a matter of course, so no budget is read for a New Zealand taxpayer."}
+        return {"default_cgt_budget": "Households taxed outside New Zealand. No gain budget is read for a New Zealand taxpayer."}
     return {}
 
 
@@ -217,8 +217,6 @@ def prepare_setting(firm: Firm, *, role: UserRole | str, key: str | None, value,
     key = (key or "").strip()
     if key not in SETTINGS:
         raise RulebookError(f"No agent control {key!r}. They are: {', '.join(SETTINGS)}.")
-    if key in (left_out := not_offered(firm)):
-        raise RulebookError(left_out[key])
     label, _kind, who = SETTINGS[key]
     if UserRole(role) != who:
         raise RulebookError(f"{label} is {owner_word(who)}'s to set. Say whose it is; do not offer to reach the same effect "
@@ -243,7 +241,8 @@ def prepare_setting(firm: Firm, *, role: UserRole | str, key: str | None, value,
                             "or the rule it comes from, by name. Suggest no period and no source; both are the firm's to state.")
     if key == "access_log_retention_source" and not new and str(pol.get("access_log_retention") or "").strip():
         raise RulebookError("A period is stated, so its source cannot be cleared; clear access_log_retention first.")
-    return {"key": key, "label": label, "now": now, "after": new, "reason": reason}
+    return {"key": key, "label": label, "now": now, "after": new, "reason": reason,
+            **({"applies_to": reach} if (reach := applies_to(firm).get(key)) else {})}
 
 
 async def set_setting(session: AsyncSession, firm: Firm, *, actor: User, **terms) -> dict:
