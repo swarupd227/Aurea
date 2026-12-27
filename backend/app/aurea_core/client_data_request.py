@@ -114,8 +114,10 @@ async def ask_withdraw(session: AsyncSession, firm: Firm, household: Household, 
 async def ask_request(session: AsyncSession, firm: Firm, household: Household, by: User, *, kind: str | None) -> dict:
     """The client raises a data request of a fixed kind. One task for compliance; nothing goes on the register, and no
     response time is stated."""
-    from app.aurea_core import india_reminders
+    from app.aurea_core import india_reminders, nz_privacy_requests
 
+    if nz_privacy_requests.applies(firm):
+        return await _ask_nz(session, firm, household, by, kind=kind)
     if not data_protection.applies(firm):
         raise ClientDataRequestError(NOT_INDIA)
     if household.firm_id != firm.id:
@@ -133,6 +135,41 @@ async def ask_request(session: AsyncSession, firm: Firm, household: Household, b
               "response time." + ("" if owner is not None else " Nobody in compliance is on file, so the task is unassigned."))
     task = Task(firm_id=firm.id, household_id=household.id, title=title, detail=detail, status=TaskStatus.OPEN, source=SOURCE,
                 subject_label=who, assigned_to=owner.id if owner is not None else None, assigned_by=None)
+    session.add(task)
+    await session.flush()
+    return {"task_id": str(task.id), "state": SENT, "to": "compliance", "kind": k, "assigned": owner is not None, "recorded": False}
+
+
+# -- New Zealand (B-795) -------------------------------------------------------------------------------------
+# The Privacy Act gives a person access to, and correction of, their own information. Nothing else is asked from the page.
+NZ_KINDS = {"access": "See my information", "correction": "Correct my information"}
+
+
+async def _ask_nz(session: AsyncSession, firm: Firm, household: Household, by: User, *, kind: str | None) -> dict:
+    """A New Zealand client asks to see or correct their information. One task for compliance, carrying the day of the ask and
+    the Privacy Act's 20 working days counted from it; nothing goes on the register, and the client is told no time."""
+    from app.aurea_core import india_reminders, nz_privacy_requests, nz_working_days
+
+    if household.firm_id != firm.id:
+        raise ClientDataRequestError("Household not found.")
+    k = str(kind or "").strip().lower()
+    if k not in NZ_KINDS:
+        raise ClientDataRequestError(f"A request is one of {', '.join(NZ_KINDS)}.")
+    title, who = request_title(k), _who(by)
+    if await _waiting(session, firm.id, household.id, title, who):
+        raise ClientDataRequestError("You have already raised this: it is open with the firm.")
+    owner = await india_reminders.compliance_owner(session, firm)
+    today = firm_time.today(firm)
+    days = nz_privacy_requests.response_days(today)
+    by_day = nz_working_days.add_privacy_act_working_days(today, days)
+    detail = (f"Raised on the client's own page by {who}, {today.isoformat()}. Nothing is on the data request register: record it with "
+              f"record_data_request (kind {k}, channel portal, capacity self, received_on {today.isoformat()}) after asking the client "
+              f"what they are asking for. Counted from the day of this ask, {days} Privacy Act working days end on {by_day.isoformat()}, "
+              "with public holidays not modelled, so the Act's day can be later; whether the Act's time runs from this ask is for the "
+              "firm's privacy officer to say. The client gave no words here and was told only that the request was sent."
+              + ("" if owner is not None else " Nobody in compliance is on file, so the task is unassigned."))
+    task = Task(firm_id=firm.id, household_id=household.id, title=title, detail=detail, status=TaskStatus.OPEN, due_date=by_day,
+                source=SOURCE, subject_label=who, assigned_to=owner.id if owner is not None else None, assigned_by=None)
     session.add(task)
     await session.flush()
     return {"task_id": str(task.id), "state": SENT, "to": "compliance", "kind": k, "assigned": owner is not None, "recorded": False}

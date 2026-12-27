@@ -61,6 +61,28 @@ async def read_nz(user: User = ReaderDep, firm: Firm = Depends(current_firm), db
     return {**await nz_licence.pack(db, firm), "awaiting_consent": await consent.awaiting(db, firm)}
 
 
+@router.get("/nz/registers")
+async def read_nz_registers(user: User = ReaderDep, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+    """New Zealand: the registers beside the licences (B-735 to B-737, B-795): complaints, the compliance calendar, incidents,
+    the outsourcing record and access and correction requests, each for the roles that read it and None for the rest.
+    Reads only; every record is made in the conversation, behind its Confirm card."""
+    from app.aurea_core import nz_calendar, nz_complaints, nz_incidents, nz_outsourcing, nz_privacy_requests, nz_registration
+
+    if not nz_registration.is_nz(firm):
+        return {"applies": False}
+    role = UserRole(user.role)
+    calendar_readers = {UserRole.COMPLIANCE, UserRole.BRANCH_LEADER, UserRole.OPERATIONS, UserRole.ADMIN}
+    return {
+        "applies": True, "market": "NZ",
+        "registration": nz_registration.summary(firm),
+        "complaints": await nz_complaints.staff_view(db, firm, role) if role in nz_complaints.READERS else None,
+        "calendar": await nz_calendar.overview(db, firm) if role in calendar_readers else None,
+        "incidents": await nz_incidents.staff_view(db, firm, role) if role in nz_incidents.READERS else None,
+        "outsourcing": await nz_outsourcing.staff_view(db, firm, role) if role in nz_outsourcing.READERS else None,
+        "requests": await nz_privacy_requests.for_firm(db, firm, role=role) if role in nz_privacy_requests.RECORDERS else None,
+    }
+
+
 @router.post("/consents/{recommendation_id}")
 async def answer(recommendation_id: uuid.UUID, body: AnswerIn, user: User = ReaderDep,
                  firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):

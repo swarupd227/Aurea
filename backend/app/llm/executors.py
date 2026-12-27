@@ -101,6 +101,7 @@ from app.llm.capacity_register_executors import CapacityRegisterExecutors
 from app.llm.association_executors import AssociationExecutors
 from app.llm.distributor_number_executors import DistributorNumberExecutors
 from app.llm.nz_licence_executors import NzLicenceExecutors
+from app.llm.nz_registers_executors import NzRegistersExecutors
 from app.llm.surveillance_case_executors import SurveillanceCaseExecutors
 from app.llm.communications_executors import CommunicationsExecutors
 from app.llm.recon_queue_executors import ReconQueueExecutors
@@ -175,7 +176,7 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors, CategoryCheckExecutors, SecuritiesLoanExecutors, DebtFactsExecutors, PmsTaxDragExecutors, InternationalRoutesExecutors, EtfFactsExecutors, ProductFileExecutors, ComplianceProgramExecutors, AuditFindingExecutors, AuditBinderExecutors, AdviceProofExecutors, LedgerSealExecutors, PmlaSupervisionExecutors, RegulatoryChangeExecutors, CapacityRegisterExecutors, AssociationExecutors, AdLibraryExecutors, SurveillanceCaseExecutors, CommunicationsExecutors, ComplianceScoreboardExecutors, DistributorNumberExecutors, NzLicenceExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors, CategoryCheckExecutors, SecuritiesLoanExecutors, DebtFactsExecutors, PmsTaxDragExecutors, InternationalRoutesExecutors, EtfFactsExecutors, ProductFileExecutors, ComplianceProgramExecutors, AuditFindingExecutors, AuditBinderExecutors, AdviceProofExecutors, LedgerSealExecutors, PmlaSupervisionExecutors, RegulatoryChangeExecutors, CapacityRegisterExecutors, AssociationExecutors, AdLibraryExecutors, SurveillanceCaseExecutors, CommunicationsExecutors, ComplianceScoreboardExecutors, DistributorNumberExecutors, NzLicenceExecutors, NzRegistersExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -432,6 +433,7 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
             **self._association_map(),   # B-566: app/llm/association_executors.py
             **self._distributor_number_map(),   # B-569: app/llm/distributor_number_executors.py
             **self._nz_licence_map(),   # B-725 to B-730: app/llm/nz_licence_executors.py
+            **self._nz_registers_map(),   # B-735 to B-737: app/llm/nz_registers_executors.py
             **self._surveillance_case_map(),   # B-568: app/llm/surveillance_case_executors.py
             **self._communications_map(),   # B-572: app/llm/communications_executors.py
             "read_crm_pipeline": self.read_crm_pipeline,
@@ -667,6 +669,8 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
         executor = executor_map.get(tool_key)
         if not executor:
             raise ExecutorError(f"No executor for tool '{tool_key}'")
+        # New Zealand reads its own clocks on the registers India's tools keep (B-735 to B-737, B-795); None for any other firm.
+        executor = await self._nz_register_executor(tool_key) or executor
 
         try:
             result = await executor(inputs)
@@ -6629,6 +6633,11 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
 
         from app.aurea_core import firm_time, tasks
 
+        nz_card = await self._nz_register_preview(tool_key, inputs)      # B-735 to B-737, B-795: None for any other firm
+        if nz_card is not None:
+            return rows(*nz_card)
+        if tool_key in ("record_nz_registration", "record_outsourcing"):      # B-735, B-737
+            return rows(*await self._nz_registers_gated_preview(tool_key, inputs))
         if tool_key == "decide_recommendation":
             return await self._report_decision_preview(inputs)
         if tool_key in ("resolve_surveillance_flag", "escalate_surveillance_flag", "evaluate_agents"):
@@ -7596,6 +7605,13 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
         out = await client_view.privacy(self.session, await self._firm(), hid, who=me.full_name or me.email)
         if not out["applies"]:
             out["message"] = "A privacy notice and consent by purpose are recorded here for a firm in India only."
+            return out
+        if out.get("market") == "NZ":      # B-795: a New Zealand client's own asks; no notice register is kept here
+            open_n = sum(1 for r in out["requests"] if r["open"])
+            out["message"] = ((f"{open_n} of your requests are open with the firm. " if open_n else "None of your requests is open with the firm. ")
+                              + "To ask to see or correct the information held about you, use the buttons on your page: they send a "
+                                "request to the firm's compliance team, and nothing changes until a person records it. No response "
+                                "time is stated here.")
             return out
         notice, purposes = out["notice"], out["purposes"]
         granted = sum(1 for p in purposes if p["state"] == "granted")

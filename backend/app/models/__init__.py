@@ -224,3 +224,5 @@ from app.models import family_office  # noqa: F401,E402
 from app.models import nz_dims  # noqa: F401,E402
 # New Zealand: financial advisers and nominated representatives, as recorded (B-730).
 from app.models import adviser_register  # noqa: F401,E402
+# New Zealand: the outsourcing record (B-737).
+from app.models import nz_registers  # noqa: F401,E402

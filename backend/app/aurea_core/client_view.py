@@ -307,6 +307,17 @@ async def privacy(session: AsyncSession, firm: Firm, household_id: uuid.UUID, *,
     Reads only. Not on file does not mean not given."""
     from app.aurea_core import client_data_request, data_protection
 
+    from app.aurea_core import nz_privacy_requests
+
+    if nz_privacy_requests.applies(firm):
+        # New Zealand (B-795): no notice register here; the client may ask to see or correct their information, as a task.
+        asks = await client_data_request.open_asks(session, firm.id, household_id)
+        return {"household_id": str(household_id), "as_of": firm_time.today(firm).isoformat(), "applies": True, "market": "NZ",
+                "notice": None, "purposes": [],
+                "requests": [{"kind": k, "label": label,
+                              "open": bool(asked := asks.get(client_data_request.request_title(k))) and (who is None or who in asked)}
+                             for k, label in client_data_request.NZ_KINDS.items()],
+                "response_time": "not_stated"}
     base = {"household_id": str(household_id), "as_of": firm_time.today(firm).isoformat(), "applies": data_protection.applies(firm)}
     if not base["applies"]:
         return {**base, "notice": None, "purposes": [], "requests": [], "response_time": None}
