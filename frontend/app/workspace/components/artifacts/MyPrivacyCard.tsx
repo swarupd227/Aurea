@@ -17,6 +17,27 @@ export function PrivacyPanel({ result, onWithdraw, onRequest, busy, sent }: { re
   const notice = result.notice ?? {};
   const purposes: any[] = result.purposes ?? [];
   const requests: any[] = result.requests ?? [];
+  // New Zealand (B-795): no notice register here; the client may ask to see or correct their information, as a task.
+  if (result.market === "NZ") {
+    return (
+      <>
+        <div className="flex flex-wrap items-center gap-1.5 px-3 py-2" data-testid="my-privacy-requests">
+          <span className="text-xs text-ink-muted">Your information</span>
+          {requests.map((q) => q.open ? <Chip key={q.kind} testid="my-privacy-request-open">{q.label} · open with the firm</Chip> : onRequest ? (
+            <button key={q.kind} className="btn-outline px-2 py-1 text-xs" disabled={busy} onClick={() => onRequest(q.kind)} data-testid="my-privacy-request-ask">
+              {q.label}
+            </button>
+          ) : <Chip key={q.kind}>{q.label} · none open</Chip>)}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-border-soft px-3 py-2">
+          {sent && <span className="chip bg-ok-bg text-ok" data-testid="my-privacy-sent">{sent}</span>}
+          <Chip testid="my-privacy-not-recorded">a request records nothing</Chip>
+          <Chip>a person records it from your evidence</Chip>
+          <Chip testid="my-privacy-response-time">response time · not stated here</Chip>
+        </div>
+      </>
+    );
+  }
   return (
     <>
       <div className="flex flex-wrap items-center gap-1.5 px-3 py-2" data-testid="my-privacy-notice">
@@ -85,7 +106,9 @@ export function MyPrivacyCard({ result }: { result: any }) {
   return (
     <CardShell testid="my-privacy-card">
       <CardHead title="Your data and consents">
-        {result.applies ? (
+        {result.market === "NZ" ? (
+          <Chip>{(result.requests ?? []).filter((q: any) => q.open).length} open with the firm</Chip>
+        ) : result.applies ? (
           <>
             <Chip>{purposes.filter((p) => p.state === "granted").length} consented</Chip>
             <Chip>{purposes.filter((p) => p.state !== "granted").length} withdrawn</Chip>

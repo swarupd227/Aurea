@@ -455,6 +455,9 @@ async def bootstrap() -> None:
         # B-609: the notice version, purposes and kinds of data on a consent (aurea_core/data_protection.py).
         for column in ("notice_id UUID REFERENCES data_notice(id) ON DELETE SET NULL", "purposes JSON", "data_categories JSON"):
             await conn.execute(text(f"ALTER TABLE consent_record ADD COLUMN IF NOT EXISTS {column}"))
+        # B-795 (New Zealand): an extension's day and the Act's reason for an extension or a refusal, on a data request step.
+        for column in ("until DATE", "ground VARCHAR(32)"):
+            await conn.execute(text(f"ALTER TABLE data_request_step ADD COLUMN IF NOT EXISTS {column}"))
 
         # B-751: a custodian a person recorded is named in full; the column held a connector's short key (32).
         await conn.execute(text("ALTER TABLE onboarding_case ALTER COLUMN custodian_name TYPE VARCHAR(120)"))

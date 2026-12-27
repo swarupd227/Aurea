@@ -63,5 +63,8 @@ class DataRequestStep(Withdrawable, Base):
     note: Mapped[str | None] = mapped_column(String(500), nullable=True, default=None)     # a decision's basis: its deciders read it
     evidence: Mapped[str] = mapped_column(String(300))
     owner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"), nullable=True, default=None)
+    # New Zealand (B-795): the day an extension runs to, and the Act's reason for an extension or a refusal.
+    until: Mapped[date | None] = mapped_column(Date, nullable=True, default=None)
+    ground: Mapped[str | None] = mapped_column(String(32), nullable=True, default=None)
     recorded_by: Mapped[str] = mapped_column(String(200))
     recorded_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"), nullable=True)

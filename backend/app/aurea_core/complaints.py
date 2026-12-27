@@ -580,6 +580,11 @@ async def for_brief(session: AsyncSession, firm: Firm, brief: dict | None, *, ho
     is kept (role None); a register reader is given the household's counts as it is read. Counts alone: never a complainant's
     words. A firm with no register is left as it was, and a brief written before this one is corrected as it is read."""
     history = (brief or {}).get("history")
+    if history and not applies(firm):
+        from app.aurea_core import nz_complaints      # B-735: New Zealand keeps the same register against its own clocks
+
+        if nz_complaints.applies(firm):
+            return await nz_complaints.for_brief(session, firm, brief, household_id=household_id, role=role)
     if not history or not applies(firm):
         return brief
     said: dict = {"register": True}

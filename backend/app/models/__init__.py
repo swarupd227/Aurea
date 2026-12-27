@@ -226,3 +226,5 @@ from app.models import nz_dims  # noqa: F401,E402
 from app.models import adviser_register  # noqa: F401,E402
 # New Zealand: the account a custodian opened for an onboarding case, as a person recorded it (B-751).
 from app.models import nz_custody  # noqa: F401,E402
+# New Zealand: the outsourcing record (B-737).
+from app.models import nz_registers  # noqa: F401,E402

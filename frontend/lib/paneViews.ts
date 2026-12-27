@@ -192,12 +192,21 @@ const ADMIN_TAB: Record<string, string> = {
   assignments: "assignments", audit: "audit", usage: "usage",
 };
 
+// New Zealand runs these registers' own tools on its own clocks (B-735 to B-737, B-795); its results carry market "NZ".
+const NZ_REGISTER_TOOLS = new Set([
+  "read_complaints", "record_complaint", "record_complaint_step", "read_compliance_calendar", "record_compliance_filing",
+  "read_incidents", "record_incident", "record_incident_step", "read_data_requests", "record_data_request",
+  "read_outsourcing", "record_outsourcing", "record_nz_registration",
+]);
+
 /** The pane view a tool result can be opened in, if any - for the "Open" affordance on a card.
  * Ids come from the result itself, never from the model's prose. */
 export function paneRouteForArtifact(toolKey: string, result: Record<string, any> | null | undefined): string | null {
   const r = result || {};
   // A result about one client opens the view on that client, not on everyone.
   const onClient = (route: string) => (typeof r.household_id === "string" ? `${route}?household=${r.household_id}` : route);
+  // New Zealand's registers (B-735 to B-737, B-795) sit on the Licences & FMA page; the result says which market read it.
+  if (r.market === "NZ" && NZ_REGISTER_TOOLS.has(toolKey)) return "/studio/nz-licence";
   switch (toolKey) {
     case "open_view":
       return typeof r.view === "string" ? r.view : null;

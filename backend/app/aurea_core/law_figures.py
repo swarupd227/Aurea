@@ -390,6 +390,184 @@ ALL: tuple[LawFigure, ...] = (
               "class", None, "rule",
               "Anti-Money Laundering and Countering Financing of Terrorism Act 2009 s 23(2) (version as at 1 Jul 2026; read on "
               "the page)", date(2026, 12, 26)),
+    # New Zealand: the registers, the calendar and privacy (B-735 to B-737, B-795, B-796, B-800, B-802). Taken from the
+    # research of 26 Dec 2026 (reports/NZ), not re-read for this build. "read on the page" is a source the research
+    # opened; "FMA excerpt, page not opened" is a figure it saw only in a search excerpt, so check it before relying on it.
+    # -- complaints and the dispute resolution scheme (B-735) --
+    LawFigure("nz_complaint_notice_days", "Complaint: the overview of the internal process and the dispute resolution scheme's "
+              "name and contacts are given no later than this many working days after the complaint, unless resolved sooner",
+              2, "working days",
+              "Financial Markets Conduct Regulations 2014 reg 229F(1)-(3) (version as at 1 Jul 2026; read on the page). The "
+              "definition of working day it uses was not read (B-785)", date(2026, 12, 26)),
+    LawFigure("nz_complaint_meaning", "A complaint: an expression of dissatisfaction about the advice service where a response "
+              "or resolution is expected, expressly or by implication", None, "rule",
+              "Financial Markets Conduct Regulations 2014 reg 229F(4) (version as at 1 Jul 2026; read on the page)",
+              date(2026, 12, 26)),
+    LawFigure("nz_complaint_scheme_months", "Complaint: the client may go to the dispute resolution scheme if there is no final "
+              "decision within the shorter of this many months and any period in the scheme's rules", 2, "months",
+              "Financial Service Providers (Rules for Approved Dispute Resolution Schemes) Regulations 2024 (SL 2024/31) Sch 2 "
+              "cl 1(3), (8) (in force 18 Jul 2024; read on the page). Each scheme's own period was not read", date(2026, 12, 26)),
+    LawFigure("nz_complaint_deadline_notice_months", "Complaint: where the final decision is in writing with a deadline notice, "
+              "the client has this many months to go to the scheme", 3, "months",
+              "Financial Service Providers (Rules for Approved Dispute Resolution Schemes) Regulations 2024 Sch 2 cl 1(4) "
+              "(in force 18 Jul 2024; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_complaint_deadline_extension_months", "Complaint: the scheme may extend the deadline notice's period by up to "
+              "this many months in exceptional circumstances", 9, "months",
+              "Financial Service Providers (Rules for Approved Dispute Resolution Schemes) Regulations 2024 Sch 2 cl 1(5) "
+              "(in force 18 Jul 2024; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_complaint_long_stop_years", "Complaint: the scheme takes none made more than this many years after the person "
+              "became, or should have become, aware of the facts", 6, "years",
+              "Financial Service Providers (Rules for Approved Dispute Resolution Schemes) Regulations 2024 Sch 2 cl 1(7) "
+              "(in force 18 Jul 2024; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_scheme_cap_lump_sum", "Dispute resolution scheme: compensation as a lump sum, the higher of this and an amount "
+              "both sides agree in writing, plus GST if any", 500_000, "NZD",
+              "Financial Service Providers (Rules for Approved Dispute Resolution Schemes) Regulations 2024 Sch 2 cl 2(2)(b), (4) "
+              "(in force 18 Jul 2024; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_scheme_cap_weekly", "Dispute resolution scheme: compensation as regular payments, the highest of this a week, "
+              "a weekly amount in the scheme's rules or an agreed amount, plus GST if any", 2_600, "NZD",
+              "Financial Service Providers (Rules for Approved Dispute Resolution Schemes) Regulations 2024 Sch 2 cl 2(2)(a), (4) "
+              "(in force 18 Jul 2024; read on the page). A scheme's own weekly amount was not read", date(2026, 12, 26)),
+    LawFigure("nz_scheme_cap_special", "Dispute resolution scheme: special compensation for non-financial loss, stress, "
+              "inconvenience or loss of opportunity, up to this plus GST", 10_000, "NZD",
+              "Financial Service Providers (Rules for Approved Dispute Resolution Schemes) Regulations 2024 Sch 2 cl 2(2)(c) "
+              "(in force 18 Jul 2024; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_dispute_scheme_membership", "Every provider belongs to an approved dispute resolution scheme for its services "
+              "to retail clients", None, "rule",
+              "Financial Service Providers (Registration and Dispute Resolution) Act 2008 s 48(1) (version as at 1 Jul 2026; "
+              "read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_dispute_schemes", "The approved dispute resolution schemes: Banking Ombudsman Scheme; Insurance & Financial "
+              "Services Ombudsman Scheme; Financial Services Complaints; Financial Dispute Resolution Service", None, "rule",
+              "IFSO Scheme release (11 Jul 2024) and MBIE's dispute resolution schemes page (22 May 2024), read on the page. "
+              "Whether the list is unchanged since was not verified", date(2026, 12, 26)),
+    LawFigure("nz_fspr_scheme_update_days", "FSPR: dispute resolution scheme details are added to the register within this many "
+              "working days of registering or of being engaged by a financial advice provider", 10, "working days",
+              "Financial Service Providers (Registration and Dispute Resolution) Act 2008 s 17 (version as at 1 Jul 2026) and "
+              "the FSPR 'Preparing to register' page (2026); read on the page. The definition of working day was not read "
+              "(B-785)", date(2026, 12, 26)),
+    # -- the compliance calendar and the levies (B-736) --
+    LawFigure("nz_fspr_annual_confirmation", "FSPR annual confirmation: every year by the due date, confirming the registered "
+              "details and that the provider is not disqualified", None, "rule",
+              "Financial Service Providers (Registration and Dispute Resolution) Act 2008 s 28 (version as at 1 Jul 2026; "
+              "read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_fspr_filing_month", "FSPR annual confirmation: filed in the month chosen at registration, which cannot be "
+              "December or January; none is due in the calendar year of registration", None, "rule",
+              "FSPR 'Before filing your annual confirmation' page (no page date, footer 2026; read on the page). The day in "
+              "the month it falls due was not read", date(2026, 12, 26)),
+    LawFigure("nz_fspr_confirmation_fee", "FSPR annual confirmation fee, plus GST", 75, "NZD",
+              "FSPR 'Schedule of fees and levies' page (last updated 21 Sep 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_fspr_criminal_check_fee", "FSPR criminal history check, each, plus GST", 11.30, "NZD",
+              "FSPR 'Schedule of fees and levies' page (last updated 21 Sep 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_levy_fap_base", "FMA levy, financial advice provider (Class 6H): base, plus GST, paid with the annual "
+              "confirmation", 340, "NZD",
+              "FSPR 'Schedule of fees and levies' page, Class 6H (last updated 21 Sep 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_levy_fap_per_nominated_rep", "FMA levy, financial advice provider (Class 6H): for each nominated "
+              "representative, plus GST", 300, "NZD",
+              "FSPR 'Schedule of fees and levies' page, Class 6H (last updated 21 Sep 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_levy_fap_own_account", "FMA levy, a licensed financial advice provider giving advice on its own account "
+              "(Class 6H), plus GST", 1_180, "NZD",
+              "FSPR 'Schedule of fees and levies' page, Class 6H (last updated 21 Sep 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_levy_financial_adviser", "FMA levy, each financial adviser (Class 6G), plus GST", 400, "NZD",
+              "FSPR 'Schedule of fees and levies' page, Class 6G (last updated 21 Sep 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_levy_dims_bands", "FMA levy, retail DIMS provider (Class 6A), by funds under management, lowest band first, "
+              "plus GST: the first is up to $20 million and the last over $2 billion", (2_200, 4_000, 6_500, 11_800, 17_100, 30_000, 45_000, 90_000),
+              "amounts",
+              "FSPR 'Schedule of fees and levies' page, Class 6A (last updated 21 Sep 2026; read on the page). The bounds of the "
+              "bands between the first and the last were not captured, so no firm's band is worked out", date(2026, 12, 26)),
+    LawFigure("nz_levy_client_money", "FMA levy, client money or property service (Class 6B), plus GST", 3_600, "NZD",
+              "FSPR 'Schedule of fees and levies' page, Class 6B (last updated 21 Sep 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_fap_regulatory_return", "Financial advice provider regulatory return: for 1 July to 30 June, due 30 September",
+              None, "rule",
+              "FMA 'FAP regulatory returns' page and standard condition 3 for full FAP licences: FMA excerpt, page not opened",
+              date(2026, 12, 26)),
+    LawFigure("nz_code_learning_yearly", "Code standard 9: each individual plans and completes learning at least annually, and an "
+              "entity reviews its procedures, systems and expertise at least annually. It sets no hours and no day", None, "rule",
+              "Code of Professional Conduct for Financial Advice Services 2025, version 2, Part 2 standard 9 (read on the page)",
+              date(2026, 12, 26), applies_from=date(2025, 11, 1)),
+    LawFigure("nz_dims_client_report_days", "DIMS client reports: quarterly, and the annual information after the disclosure "
+              "year, each within this many working days", 20, "working days",
+              "Financial Markets Conduct Regulations 2014 regs 210-212 (version as at 1 Jul 2026; read on the page). Which "
+              "quarters and disclosure year they mean, and their working day, were not read (B-785)", date(2026, 12, 26)),
+    LawFigure("nz_custodian_client_report_months", "Custodian's reports to clients: every this many months", 6, "months",
+              "Financial Markets Conduct Regulations 2014 reg 229Q (version as at 1 Jul 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_custodian_assurance_months", "Custodian's assurance engagement: obtained from a qualified auditor within this "
+              "many months after the relevant date each year", 4, "months",
+              "Financial Markets Conduct Regulations 2014 reg 229U(2) (version as at 1 Jul 2026; read on the page). What the "
+              "relevant date is was not read", date(2026, 12, 26)),
+    LawFigure("nz_custodian_assurance_fma_days", "Custodian's assurance report: a copy to the FMA within this many working days",
+              20, "working days",
+              "Financial Markets Conduct Regulations 2014 reg 229U(4) (version as at 1 Jul 2026; read on the page). The "
+              "definition of working day was not read (B-785)", date(2026, 12, 26)),
+    # -- breaches, changes, technology incidents and outsourcing (B-737, B-802) --
+    LawFigure("nz_fmc_contravention_report", "A licensee reports a material breach of a market services licensee obligation, or a "
+              "material change of circumstances, to the FMA as soon as practicable. The Act gives no number of days", None, "rule",
+              "Financial Markets Conduct Act 2013 s 412(1)-(3) (version as at 2 Nov 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_fmc_material_change_meaning", "A material change of circumstances: a change that adversely affects the "
+              "licensee's capacity to perform the service effectively, or means a licensing requirement is no longer met",
+              None, "rule",
+              "Financial Markets Conduct Act 2013 s 410 (version as at 2 Nov 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_fmc_reg191_events", "Insolvency, the bankruptcy of a director and relevant proceedings are reported to the FMA "
+              "as soon as practicable", None, "rule",
+              "Financial Markets Conduct Regulations 2014 reg 191(1) (version as at 1 Jul 2026; read on the page)",
+              date(2026, 12, 26)),
+    LawFigure("nz_fap_service_change_days", "Financial advice provider: the FMA is told in writing within this many working days "
+              "of implementing a material change to the nature of the advice service or how it is provided", 10, "working days",
+              "FMA 'Financial advice provider' page (updated 1 Sep 2026) and standard condition 7 for full FAP licences: FMA "
+              "excerpt, page not opened. The definition of working day was not read (B-785)", date(2026, 12, 26)),
+    LawFigure("nz_fap_tech_event_days", "Financial advice provider: the FMA is told within this many working days of "
+              "discovering an event that materially impacts the information security of critical technology systems",
+              10, "working days",
+              "FMA 'Financial advice provider' page (updated 1 Sep 2026) and standard condition 5 for full FAP licences: FMA "
+              "excerpt, page not opened. The definition of working day was not read (B-785)", date(2026, 12, 26)),
+    LawFigure("nz_fap_outsourcing", "Financial advice provider: the provider stays responsible for meeting its licence "
+              "conditions when another person does the work", None, "rule",
+              "Standard condition 4 for full FAP licences, in the FMA's response to submissions and licence guide: FMA excerpt, "
+              "page not opened", date(2026, 12, 26)),
+    # -- the Privacy Act 2020 (B-795, B-796) and the Privacy Commissioner's guidance (B-796, B-800) --
+    LawFigure("nz_privacy_request_days", "Privacy Act: an access or correction request is decided and the person told as soon as "
+              "reasonably practicable, and no later than this many working days after the day it is received", 20, "working days",
+              "Privacy Act 2020 ss 44(1) (access), 63 (correction) (version as at 8 Oct 2026; read on the page)",
+              date(2026, 12, 26)),
+    LawFigure("nz_privacy_working_day", "Privacy Act working day: not a Saturday or Sunday, not a listed public holiday, and not "
+              "a day from 25 December to 15 January", None, "rule",
+              "Privacy Act 2020 s 7(1) (version as at 8 Oct 2026; read on the page). The list of public holidays is not "
+              "modelled here (B-785)", date(2026, 12, 26)),
+    LawFigure("nz_privacy_extension", "Privacy Act: the time may be extended for a reasonable period for a large quantity of "
+              "information, necessary consultations or complexity; the notice, with the period and the reasons, is given within "
+              "the original 20 working days", None, "rule",
+              "Privacy Act 2020 ss 48 (access), 65 (correction) (version as at 8 Oct 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_privacy_refusal_grounds", "Privacy Act: access is refused only on a ground in sections 49 to 53, and the "
+              "notice gives the reason and the right to complain to the Privacy Commissioner", None, "rule",
+              "Privacy Act 2020 ss 46, 49-53 (version as at 8 Oct 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_privacy_correction_statement", "Privacy Act: where a correction is refused, the person is told they may have a "
+              "statement of correction attached", None, "rule",
+              "Privacy Act 2020 s 63 (version as at 8 Oct 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_privacy_identity", "Privacy Act: only the individual or their representative may ask, and before giving access "
+              "the agency is satisfied of the requestor's identity", None, "rule",
+              "Privacy Act 2020 ss 40, 57 (version as at 8 Oct 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_privacy_charging", "Privacy Act: a private-sector agency may charge only for making information available, for "
+              "assistance where information is released and for attaching a statement of correction, and the charge is reasonable",
+              None, "rule",
+              "Privacy Act 2020 s 66 (version as at 8 Oct 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_privacy_notifiable_notice", "Privacy Act: a notifiable privacy breach (one it is reasonable to believe has caused, "
+              "or is likely to cause, serious harm) is notified to the Privacy Commissioner and to each affected individual as "
+              "soon as practicable after becoming aware of it. The Act gives no number of hours or days", None, "rule",
+              "Privacy Act 2020 ss 112-115 (version as at 8 Oct 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_privacy_notifiable_guidance_hours", "GUIDANCE, not law: the Privacy Commissioner expects to be told of a notifiable "
+              "breach within this many hours of the agency being aware it is notifiable", 72, "hours",
+              "Office of the Privacy Commissioner 'Notify us' page (no page date; read on the page). Guidance: the Act's own "
+              "words are as soon as practicable", date(2026, 12, 26)),
+    LawFigure("nz_privacy_notifiable_fine", "Privacy Act: failing to notify the Commissioner of a notifiable breach without "
+              "reasonable excuse is an offence, with a fine not exceeding", 10_000, "NZD",
+              "Privacy Act 2020 s 118 (version as at 8 Oct 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_privacy_notifiable_provider", "Privacy Act: a breach at a provider holding information for the firm is the firm's "
+              "to notify, and what the provider knows is treated as known by the firm", None, "rule",
+              "Privacy Act 2020 ss 11, 120, 121 (version as at 8 Oct 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_opc_ai_guidance", "GUIDANCE, not law: the Privacy Commissioner's expectations of an agency using AI are senior "
+              "leadership approval, a necessity and proportionality review, a privacy impact assessment before use, transparency "
+              "about use, engagement with Māori, procedures for accuracy and access, human review before acting on outputs, and "
+              "no retention or disclosure of personal information by the tool", None, "rule",
+              "Office of the Privacy Commissioner 'Artificial intelligence and the Information Privacy Principles' (September "
+              "2023) p 1 (read on the page). Whether newer guidance has been issued was not verified", date(2026, 12, 26)),
     # ── India ────────────────────────────────────────────────────────────────────────────────────────
     # An Investment Adviser's fee to an individual or HUF who is not an accredited investor, per family of client
     # across all services, a year. Statutory charges are outside it, and AUA is the value of securities in SEBI's
@@ -1088,7 +1266,7 @@ def value(key: str, today: date | None = None) -> float:
     figure = get(key, today)
     if figure.value is None:
         raise ValueError(f"{key} is a date, not an amount")
-    if figure.unit in ("bands", "tiers", "rates"):
+    if figure.unit in ("bands", "tiers", "rates", "amounts"):
         raise ValueError(f"{key} is a table of {figure.unit}: read it with {figure.unit}()")
     return figure.value
 
@@ -1099,6 +1277,14 @@ def rates(key: str, today: date | None = None) -> tuple[float, ...]:
     if figure.unit != "rates":
         raise ValueError(f"{key} is not a list of rates")
     return tuple(float(r) for r in figure.value)
+
+
+def amounts(key: str, today: date | None = None) -> tuple[float, ...]:
+    """A list of amounts, in the order the source gives them."""
+    figure = get(key, today)
+    if figure.unit != "amounts":
+        raise ValueError(f"{key} is not a list of amounts")
+    return tuple(float(a) for a in figure.value)
 
 
 def bands(key: str, today: date | None = None) -> list[tuple[float, float]]:
