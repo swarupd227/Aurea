@@ -69,6 +69,7 @@ import { PlanRecordCard } from "./PlanRecordCard";
 import { LicenceCard } from "./LicenceCard";
 import { CapacityRegisterCard } from "./CapacityRegisterCard";
 import { AdviserRegisterCard, DimsFileCard, LimitBreaksCard, NzLicenceCard } from "./NzLicenceCard";
+import { NzAnchorsCard, nzRegisterCard } from "./NzRegistersCard";
 import { ComplianceCalendarCard, PreAdviceCard } from "./SebiCard";
 import { PmsCard, PmsReportCard, ResidencyCard } from "./IndiaCard";
 import { PmsTaxDragCard } from "./PmsTaxDragCard";
@@ -236,6 +237,9 @@ export function ArtifactRenderer({ artifact }: { artifact: Artifact }) {
  * results drew a card (and put an "Open" on it) and which did not. */
 export function artifactCard(artifact: Artifact) {
   try {
+    // New Zealand (B-735 to B-737, B-795): the registers' own tools, read against New Zealand's clocks. Null for any other result.
+    const nzCard = nzRegisterCard(artifact.tool_key, artifact.result);
+    if (nzCard) return nzCard;
     switch (artifact.tool_key) {
       case "read_portfolio":
         if (!Array.isArray(artifact.result?.holdings)) return null;
@@ -1297,6 +1301,10 @@ export function artifactCard(artifact: Artifact) {
       case "accept_ai_change":
         // The AI register, its evaluations and change control (B-606 to B-608).
         if (!Array.isArray(artifact.result?.uses) || !artifact.result?.measures) return null;
+        // New Zealand (B-800): the Privacy Commissioner's guidance as anchors beside the register, never a claim.
+        if (artifact.result?.nz_anchors) {
+          return <div className="space-y-2"><AiRegisterCard result={artifact.result as any} /><NzAnchorsCard anchors={artifact.result.nz_anchors} /></div>;
+        }
         return <AiRegisterCard result={artifact.result as any} />;
       case "read_composites":
         if (!Array.isArray(artifact.result?.composites)) return null;

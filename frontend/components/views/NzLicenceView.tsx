@@ -5,6 +5,10 @@ import { useApi } from "@/lib/hooks";
 import {
   DimsRows, LimitChips, LimitRows, NzLicenceRows, RegisterChips, RegisterRows, day,
 } from "@/app/workspace/components/artifacts/NzLicenceCard";
+import {
+  CalendarChips, CalendarRows, ComplaintChips, ComplaintRows, IncidentChips, IncidentRows, LevyRows, Notes, OutsourcingChips,
+  OutsourcingRows, RequestChips, RequestRows, SchemeChips,
+} from "@/app/workspace/components/artifacts/NzRegistersCard";
 import { ViewHeader } from "./ViewHeader";
 
 /** New Zealand: the licences on file, each DIMS mandate's five documents and investment authority, the limit breaks
@@ -12,6 +16,8 @@ import { ViewHeader } from "./ViewHeader";
  * Confirm card. It shows what is recorded and never that the firm complies. */
 export function NzLicenceView() {
   const { data, loading } = useApi<any>("/api/licences/nz");
+  // The registers beside the licences (B-735 to B-737, B-795): each section is there only for a role that reads it.
+  const { data: reg } = useApi<any>("/api/licences/nz/registers");
   const dims: any[] = data?.dims ?? [];
   const waiting: any[] = data?.awaiting_consent ?? [];
   const closed = dims.filter((d) => !d.open).length;
@@ -88,6 +94,77 @@ export function NzLicenceView() {
               </div>
               <RegisterRows people={data.register.people ?? []} />
             </Card>
+          )}
+
+          {reg?.applies && (
+            <>
+              <Card className="mt-4 !p-0" data-testid="nz-registration">
+                <div className="flex flex-wrap items-center gap-1.5 px-3 py-2">
+                  <span className="mr-auto text-sm font-semibold text-ink">Registration details</span>
+                  <SchemeChips scheme={reg.registration?.scheme} />
+                  <span className={`chip ${reg.registration?.confirmation?.state === "on_file" ? "text-ink" : "text-warn"}`}>
+                    FSPR filing month · {reg.registration?.confirmation?.state === "on_file" ? reg.registration.confirmation.month_name : "not on file"}
+                  </span>
+                </div>
+              </Card>
+
+              {reg.calendar?.applies && (
+                <Card className="mt-4 !p-0" data-testid="nz-calendar">
+                  <div className="flex flex-wrap items-center gap-1.5 px-3 py-2">
+                    <span className="mr-auto text-sm font-semibold text-ink">Compliance calendar</span>
+                    <CalendarChips view={reg.calendar} />
+                  </div>
+                  <CalendarRows view={reg.calendar} />
+                  <div className="border-t border-border-soft px-3 py-2 text-sm font-semibold text-ink">Fees and levies</div>
+                  <LevyRows levies={reg.calendar.levies} />
+                  <Notes notes={reg.calendar.notes} />
+                </Card>
+              )}
+
+              {reg.complaints?.applies && (
+                <Card className="mt-4 !p-0" data-testid="nz-complaints">
+                  <div className="flex flex-wrap items-center gap-1.5 px-3 py-2">
+                    <span className="mr-auto text-sm font-semibold text-ink">Complaints</span>
+                    <ComplaintChips view={reg.complaints} />
+                  </div>
+                  <ComplaintRows view={reg.complaints} />
+                  <Notes notes={reg.complaints.notes} />
+                </Card>
+              )}
+
+              {reg.incidents?.applies && (
+                <Card className="mt-4 !p-0" data-testid="nz-incidents">
+                  <div className="flex flex-wrap items-center gap-1.5 px-3 py-2">
+                    <span className="mr-auto text-sm font-semibold text-ink">Incidents and breaches</span>
+                    <IncidentChips view={reg.incidents} />
+                  </div>
+                  <IncidentRows view={reg.incidents} />
+                  <Notes notes={reg.incidents.notes} />
+                </Card>
+              )}
+
+              {reg.outsourcing?.applies && (
+                <Card className="mt-4 !p-0" data-testid="nz-outsourcing">
+                  <div className="flex flex-wrap items-center gap-1.5 px-3 py-2">
+                    <span className="mr-auto text-sm font-semibold text-ink">Outsourcing</span>
+                    <OutsourcingChips view={reg.outsourcing} />
+                  </div>
+                  <OutsourcingRows view={reg.outsourcing} />
+                  <Notes notes={reg.outsourcing.notes} />
+                </Card>
+              )}
+
+              {reg.requests?.applies && (
+                <Card className="mt-4 !p-0" data-testid="nz-requests">
+                  <div className="flex flex-wrap items-center gap-1.5 px-3 py-2">
+                    <span className="mr-auto text-sm font-semibold text-ink">Access and correction requests</span>
+                    <RequestChips view={reg.requests} />
+                  </div>
+                  <RequestRows view={reg.requests} />
+                  <Notes notes={reg.requests.notes} />
+                </Card>
+              )}
+            </>
           )}
 
           <Card className="mt-4 !p-0" data-testid="nz-licence-sources">
