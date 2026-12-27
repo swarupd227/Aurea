@@ -13,7 +13,7 @@ export type PaneViewKey =
   | "meetings" | "meeting" | "tasks" | "reports" | "report" | "messages" | "message_thread" | "ips"
   | "reviews" | "protection" | "risk_profiles" | "reconciliation" | "net_worth" | "exits" | "products" | "equity_comp" | "plan" | "client_file" | "advice_file" | "plans" | "cash" | "trades" | "tax_documents" | "aml" | "consents" | "document_matrix" | "transfers" | "monitoring" | "money_in" | "account_features" | "onboarding_scoreboard" | "repapering" | "onboarding_queues" | "kyc_registry"
   | "consolidation" | "construction" | "anchor_map"
-  | "analytics" | "capacity" | "agent_history" | "provenance" | "composites" | "prices" | "beneficiary_audit" | "licences"
+  | "analytics" | "capacity" | "agent_history" | "provenance" | "composites" | "prices" | "beneficiary_audit" | "licences" | "nz_licence"
   | "models" | "errors" | "incidents" | "audits" | "audit_binder" | "pmla_supervision" | "regulatory_changes" | "associations" | "surveillance" | "communications" | "operations" | "compliance_scoreboard" | "quarter_close"
   | "corporate_actions" | "pipeline" | "tax" | "estate" | "family" | "behavioural" | "regulatory_countdown" | "workforce"
   | "skills" | "ai_register" | "access_log" | "data_exports" | "book_integration" | "book_batch" | "rulebook"
@@ -95,6 +95,7 @@ export const PANE_VIEWS: PaneViewDef[] = [
   { key: "prices", pattern: /^\/studio\/prices\/?$/, base: "/studio/prices", label: "Prices" },
   { key: "beneficiary_audit", pattern: /^\/studio\/beneficiary-audit\/?$/, base: "/studio/beneficiary-audit", label: "Beneficiary audit" },
   { key: "licences", pattern: /^\/studio\/licences\/?$/, base: "/studio/licences", label: "Licences" },
+  { key: "nz_licence", pattern: /^\/studio\/nz-licence\/?$/, base: "/studio/nz-licence", label: "Licences & FMA" },
   { key: "consolidation", pattern: /^\/studio\/consolidation\/?$/, base: "/studio/consolidation", label: "Consolidation" },
   { key: "kyc_registry", pattern: /^\/studio\/kyc-registry\/?$/, base: "/studio/kyc-registry", label: "KYC registry" },
   { key: "corporate_actions", pattern: /^\/studio\/corporate-actions\/?$/, base: "/studio/corporate-actions", label: "Corporate actions" },
@@ -829,6 +830,16 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
       return "/studio/prices";
     case "read_beneficiary_audit":
       return "/studio/beneficiary-audit";
+    case "read_nz_licence":
+    case "record_nz_licences":
+    case "read_dims_file":
+    case "record_dims_custodian":
+    case "record_investment_authority":
+    case "read_limit_breaks":
+    case "record_limit_report":
+    case "read_adviser_register":
+    case "record_adviser_registration":
+      return "/studio/nz-licence";
     case "read_licences":
     case "read_pre_advice":
     case "read_residency":

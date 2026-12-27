@@ -68,6 +68,7 @@ import { FundAcceptanceCard } from "./FundAcceptanceCard";
 import { PlanRecordCard } from "./PlanRecordCard";
 import { LicenceCard } from "./LicenceCard";
 import { CapacityRegisterCard } from "./CapacityRegisterCard";
+import { AdviserRegisterCard, DimsFileCard, LimitBreaksCard, NzLicenceCard } from "./NzLicenceCard";
 import { ComplianceCalendarCard, PreAdviceCard } from "./SebiCard";
 import { PmsCard, PmsReportCard, ResidencyCard } from "./IndiaCard";
 import { PmsTaxDragCard } from "./PmsTaxDragCard";
@@ -860,6 +861,24 @@ export function artifactCard(artifact: Artifact) {
       case "record_client_consent":
         if (!artifact.result?.client_consent) return null;
         return <LicenceCard result={artifact.result as any} />;
+      // New Zealand (B-725 to B-730): licences, the DIMS file, limit breaks and the adviser register.
+      case "read_nz_licence":
+      case "record_nz_licences":
+        if (!artifact.result?.applies || !Array.isArray(artifact.result?.licences)) return null;
+        return <NzLicenceCard result={artifact.result as any} />;
+      case "read_dims_file":
+      case "record_dims_custodian":
+      case "record_investment_authority":
+        if (!Array.isArray(artifact.result?.mandates)) return null;
+        return <DimsFileCard result={artifact.result as any} />;
+      case "read_limit_breaks":
+      case "record_limit_report":
+        if (!Array.isArray(artifact.result?.breaks)) return null;
+        return <LimitBreaksCard result={artifact.result as any} />;
+      case "read_adviser_register":
+      case "record_adviser_registration":
+        if (!Array.isArray(artifact.result?.people)) return null;
+        return <AdviserRegisterCard result={artifact.result as any} />;
       // B-557: the client-to-capacity register.
       case "read_capacity_register":
       case "record_capacity":

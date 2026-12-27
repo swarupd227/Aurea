@@ -48,6 +48,8 @@ def build_registry() -> dict[AgentKey, BaseAgent]:
     from app.agents.quarterly_pack import QuarterlyPackAgent
     # India research (B-446)
     from app.agents.scheme_watch import SchemeWatchAgent
+    # New Zealand DIMS (B-729)
+    from app.agents.dims_limit_monitor import DimsLimitMonitorAgent
 
     agents: list[BaseAgent] = [
         ProtectionPlanningAgent(),
@@ -90,6 +92,7 @@ def build_registry() -> dict[AgentKey, BaseAgent]:
         PlanSummaryAgent(),
         QuarterlyPackAgent(),
         SchemeWatchAgent(),
+        DimsLimitMonitorAgent(),
     ]
     return {a.key: a for a in agents}
 

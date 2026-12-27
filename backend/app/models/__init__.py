@@ -220,3 +220,7 @@ from app.models import private_markets  # noqa: F401,E402
 from app.models import file_access  # noqa: F401,E402
 # A family council's charter and its meetings (B-592).
 from app.models import family_office  # noqa: F401,E402
+# New Zealand: the DIMS investment authority, custodian, limit breaks and their reports (B-727 to B-729).
+from app.models import nz_dims  # noqa: F401,E402
+# New Zealand: financial advisers and nominated representatives, as recorded (B-730).
+from app.models import adviser_register  # noqa: F401,E402

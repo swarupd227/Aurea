@@ -139,6 +139,16 @@ CATALOGUE: dict[str, dict] = {
         "acts": "Drafts client-ready performance summaries and commentary grounded in firm research.",
         "checkpoint": "The household's recorded adviser approves it before the client reads it; compliance may stop it.",
     },
+    AgentKey.DIMS_LIMIT_MONITOR: {
+        "name": "DIMS Limit Monitor", "stage": "Manage & optimise",
+        "default_tier": AutonomyTier.TIER_2, "subject": "firm",
+        "senses": "New Zealand: every discretionary mandate against the limits in its investment authority, the day each "
+                  "break was first seen, and whether the quarter's report is on record.",
+        "acts": "Puts each mandate outside its limits to a person with the date its working days run to, one proposal per "
+                "mandate, and the quarter's report while it is due. Working days are weekdays; holidays are not modelled.",
+        "checkpoint": "The portfolio team or compliance approves, which adds a task. Nothing trades, the authority does not "
+                      "change, and nothing is filed with the FMA from here.",
+    },
     AgentKey.SCHEME_WATCH: {
         "name": "Scheme Watch", "stage": "Manage & optimise",
         "default_tier": AutonomyTier.TIER_2, "subject": "firm",

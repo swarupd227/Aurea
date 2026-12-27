@@ -241,7 +241,7 @@ async def licence_map(session: AsyncSession, firm: Firm) -> dict:
             on_track[track.key] = on_track.get(track.key, 0) + 1
     obligations = {l: sum(1 for o in compliance_calendar.OBLIGATIONS if l in o.licences) for l in licences.LICENCES}
     rows = []
-    for l in licences.LICENCES.values():
+    for l in (x for x in licences.LICENCES.values() if x.market == "IN"):      # this map is India's (governance.applies)
         rows.append({**licences.describe(l), "held": l.key in held, "mandates": on_track.get(l.key, 0), "obligations": obligations[l.key],
                      "allows": ("may place an order" if l.may_execute else "may not place an order")
                                + ("; the client consents to each trade" if l.per_trade_consent else "; acts without a per-trade consent, inside the mandate"

@@ -106,7 +106,7 @@ async def signoff(session: AsyncSession, tm: ProductTargetMarket) -> ProductDist
 
 def fee_only(firm: Firm) -> bool:
     """A firm licensed in India only as an adviser is paid by its clients, so it offers nothing it is paid to distribute."""
-    held = licences.held(firm)
+    held = licences.in_market(firm, "IN")
     return bool(held) and all(l.key != "mutual_fund_distributor" for l in held)
 
 

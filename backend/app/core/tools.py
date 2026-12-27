@@ -798,7 +798,7 @@ TOOLS: dict[str, Tool] = {
         key="read_capacity_register",
         name="Read Capacity Register",
         speaking_agent="astra",
-        description="India: the client-to-capacity register. Which capacity (licence) each mandate is in as a person recorded it from the client's signed agreement, with the agreement's day, the document and the history. A mandate with none reads 'Not recorded' even though a strict default is applied to its orders, so never call it advisory or discretionary on that default. Shows which are due for review because the mandate or its accounts changed. Give household_id for one client.",
+        description="India and New Zealand: the client-to-capacity register. Which capacity (licence) each mandate is in as a person recorded it from the client's signed agreement, with the agreement's day, the document and the history. A mandate with none reads 'Not recorded' even though a strict default is applied to its orders, so never call it advisory or discretionary on that default. Shows which are due for review because the mandate or its accounts changed. Give household_id for one client.",
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[ToolInput("household_id", "uuid", "One client; leave out for the whole firm", required=False)],
@@ -811,12 +811,12 @@ TOOLS: dict[str, Tool] = {
         key="record_capacity",
         name="Record Mandate Capacity",
         speaking_agent="astra",
-        description="India: record the capacity one mandate is in, from the client's signed agreement. It sets what that mandate's orders are held to, including whether the client consents to every trade. Added to the history; nothing is edited. Take every value from the person; never infer the capacity from the mandate's type or from what is applied now. Get mandate_id from read_capacity_register.",
+        description="India and New Zealand: record the capacity (service track) one mandate is in, from the client's signed agreement. In New Zealand the capacity is nz_fap (the advice track: the client answers every trade) or nz_dims (discretionary, which opens only with its five documents on file, see read_dims_file). It sets what that mandate's orders are held to, including whether the client consents to every trade. Added to the history; nothing is edited. Take every value from the person; never infer the capacity from the mandate's type or from what is applied now. Get mandate_id from read_capacity_register.",
         change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
         confirmation="This will record the mandate's capacity as shown. Continue?",
         inputs=[
             ToolInput("mandate_id", "uuid", "The mandate, from read_capacity_register", required=True),
-            ToolInput("capacity", "string", "A licence key the firm holds, e.g. investment_adviser or pms_discretionary", required=True),
+            ToolInput("capacity", "string", "A licence key the firm holds, e.g. investment_adviser or pms_discretionary; nz_fap or nz_dims in New Zealand", required=True),
             ToolInput("agreement_signed_on", "string", "YYYY-MM-DD the client's agreement was signed", required=True),
             ToolInput("document", "string", "The signed agreement and where it is filed, in the person's words", required=True),
             ToolInput("reason", "string", "Why it is recorded again; needed when one is already on record", required=False),
@@ -4314,7 +4314,7 @@ TOOLS: dict[str, Tool] = {
         key="record_consent",
         name="Record Consent",
         speaking_agent="astra",
-        description="Records a consent a client gave or withdrew, from its evidence: kind (e_delivery, householding, data_aggregation, trusted_contact, discretionary_authority, fee_debit; whatsapp (the client opted in to WhatsApp); for a firm in India also advisory_agreement, ai_use_disclosure, investor_charter, risk_profile and non_sebi_declaration, the items before advice in read_pre_advice), status granted or withdrawn, given_by, method (e_signature, signed_form, portal, email, recorded_call), evidence (where it is filed) and given_on. For an onboarding case give case_id; for a client already onboarded, household_id. Delivering disclosures by email or portal needs e_delivery on file, and a fee schedule needs fee_debit. A withdrawal is a new record. For a firm in India also data_notice (the firm's privacy notice was given to the client: notice_version required) and personal_data (the client's consent to purposes the notice names: notice_version required, purposes and data_categories as the notice words them, all of them when left out; a withdrawal may name some purposes and leave the rest). Any other kind may carry notice_version and purposes too. Use only purposes read_consents lists for that version; never invent or reword one.",
+        description="Records a consent a client gave or withdrew, from its evidence: kind (e_delivery, householding, data_aggregation, trusted_contact, discretionary_authority, fee_debit; whatsapp (the client opted in to WhatsApp); for a firm in New Zealand also nz_dims_client_agreement, nz_dims_investment_proposal and nz_dims_service_disclosure, the documents of a DIMS mandate in read_dims_file, each given on the day the document is dated; for a firm in India also advisory_agreement, ai_use_disclosure, investor_charter, risk_profile and non_sebi_declaration, the items before advice in read_pre_advice), status granted or withdrawn, given_by, method (e_signature, signed_form, portal, email, recorded_call), evidence (where it is filed) and given_on. For an onboarding case give case_id; for a client already onboarded, household_id. Delivering disclosures by email or portal needs e_delivery on file, and a fee schedule needs fee_debit. A withdrawal is a new record. For a firm in India also data_notice (the firm's privacy notice was given to the client: notice_version required) and personal_data (the client's consent to purposes the notice names: notice_version required, purposes and data_categories as the notice words them, all of them when left out; a withdrawal may name some purposes and leave the rest). Any other kind may carry notice_version and purposes too. Use only purposes read_consents lists for that version; never invent or reword one.",
         change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
         confirmation="Record this consent?",
         inputs=[
@@ -7699,7 +7699,7 @@ TOOLS: dict[str, Tool] = {
             "reviewed and is next due), protection (each household's protection gaps and policies), risk_profiles "
             "(questionnaire results beside what is on file), reconciliation (the book against custodian statements, and "
             "its breaks), errors (the error register and error account), incidents (the incident register, playbooks, drills and change freezes), audits (audits, inspections, findings and a regulator's actions), audit_binder (India: the audit binder), pmla_supervision (India: AML training, the independent AML test and escalation rehearsals), regulatory_changes (circulars and changes, read and acted on), associations (referrers and content creators on record, and their reviews), surveillance (alerts and flags with their outcomes, and the scenario values), communications (India: advice given by phone or chat as recorded, and attestations), net_worth (what each household owns, owes and spends, and on one client its asset mix) exits (clients leaving and estates being "
-            "settled), products (the approved product list, and for India PMS and AIF manager diligence) equity_comp (grants and concentrated stock) plan (one client's financial plan; with household_id give tab allocation for the allocation policy against actual) client_file (trusted contacts, estate documents, life events) advice_file (the recommendations advisers made, what became of each, and the implementation rate; for India give tab programs for the program-selection file, or tab illiquid for AIF commitments against the illiquidity budget) plans (the firm's plans of record: coverage, freshness, QC pass rate, scenario depth and each household's state) cash (payments out, RMDs, phasing), trades (the blotter; for India also the transaction register), tax_documents (what a tax year should produce), aml (screening hits and EDD files waiting on a person), consolidation (India: holdings held elsewhere being brought together), consents (the consent registry and disclosures due again; tab requests for the requests for a client's consent to trades), document_matrix (documents and detail each registration needs, by state and custodian), transfers (transfers into the firm and their files), monitoring (transaction monitoring alerts and investigations), money_in (bank links, deposits, holds, returns, standing instructions and the SIP failure queue), account_features (margin, options, checkwriting and senior holds), onboarding_scoreboard (onboarding measured: days to invest, stalls, NPS, rejects, capacity), repapering (bulk repapering campaigns and consent), onboarding_queues (the state of each account, the exception queues and the three clocks), kyc_registry (India: the KYC registry status mix, the re-KYC backlog, on-hold remediation and the identity and bank check queue), analytics (the firm's headline figures), models (the model portfolios: versions, reviews and coverage; tab campaigns for the model-change campaigns), capacity (runs, decisions and hours reclaimed), construction (India: the portfolio construction scoreboard), operations (India: the operations scoreboard), compliance_scoreboard (India: the compliance scoreboard), quarter_close (the quarter-end close and its measures), anchor_map (India: each construction rule's source, date and counsel status), agent_history (past agent runs), provenance (the ledger, surveillance flags and agent quality), composites (performance composites), prices (how fresh each price is, price history loaded from files, and for India the exchange, settlement and fund holiday lists), beneficiary_audit (accounts missing beneficiaries), licences (the firm's SEBI licences and consents awaited), corporate_actions (dividends, bonus, rights, buybacks, elections and entitlements), pipeline (prospects and opportunities), tax (the book's tax position, or one client's tax intelligence and wash-sale calendar), estate (one client's estate and succession), family (a family across households), behavioural (one client's behavioural profile), regulatory_countdown (deadlines in law that change what a client should do), workforce (the firm's agents), skills (the firm's own skills), ai_register (where AI is used, each use's tier, evaluation and changes awaiting acceptance) access_log (failed sign-ins, who opened which household, refusals), data_exports (the client master, transactions and SIP registry as CSV downloads, and the exports made), rulebook (the regime's rules as the firm runs them, and the agent controls), book_integration (acquired books), book_batch (one acquired book; give batch_id), canvas (a client's home page as they see it), canvas_retirement (their retirement page), canvas_goals (their goals page), canvas_next_gen (a next-gen member's journey), canvas_questionnaire (their risk questionnaire, to record answers), admin (the firm's settings, users and agents; give tab to open one tab: firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage) or connectors (the firm's connectors and feeds). ips, reviews, protection, risk_profiles, net_worth and "
+            "settled), products (the approved product list, and for India PMS and AIF manager diligence) equity_comp (grants and concentrated stock) plan (one client's financial plan; with household_id give tab allocation for the allocation policy against actual) client_file (trusted contacts, estate documents, life events) advice_file (the recommendations advisers made, what became of each, and the implementation rate; for India give tab programs for the program-selection file, or tab illiquid for AIF commitments against the illiquidity budget) plans (the firm's plans of record: coverage, freshness, QC pass rate, scenario depth and each household's state) cash (payments out, RMDs, phasing), trades (the blotter; for India also the transaction register), tax_documents (what a tax year should produce), aml (screening hits and EDD files waiting on a person), consolidation (India: holdings held elsewhere being brought together), consents (the consent registry and disclosures due again; tab requests for the requests for a client's consent to trades), document_matrix (documents and detail each registration needs, by state and custodian), transfers (transfers into the firm and their files), monitoring (transaction monitoring alerts and investigations), money_in (bank links, deposits, holds, returns, standing instructions and the SIP failure queue), account_features (margin, options, checkwriting and senior holds), onboarding_scoreboard (onboarding measured: days to invest, stalls, NPS, rejects, capacity), repapering (bulk repapering campaigns and consent), onboarding_queues (the state of each account, the exception queues and the three clocks), kyc_registry (India: the KYC registry status mix, the re-KYC backlog, on-hold remediation and the identity and bank check queue), analytics (the firm's headline figures), models (the model portfolios: versions, reviews and coverage; tab campaigns for the model-change campaigns), capacity (runs, decisions and hours reclaimed), construction (India: the portfolio construction scoreboard), operations (India: the operations scoreboard), compliance_scoreboard (India: the compliance scoreboard), quarter_close (the quarter-end close and its measures), anchor_map (India: each construction rule's source, date and counsel status), agent_history (past agent runs), provenance (the ledger, surveillance flags and agent quality), composites (performance composites), prices (how fresh each price is, price history loaded from files, and for India the exchange, settlement and fund holiday lists), beneficiary_audit (accounts missing beneficiaries), licences (the firm's SEBI licences and consents awaited), nz_licence (New Zealand: the firm's licences, each DIMS mandate's documents, limit breaks and the adviser register), corporate_actions (dividends, bonus, rights, buybacks, elections and entitlements), pipeline (prospects and opportunities), tax (the book's tax position, or one client's tax intelligence and wash-sale calendar), estate (one client's estate and succession), family (a family across households), behavioural (one client's behavioural profile), regulatory_countdown (deadlines in law that change what a client should do), workforce (the firm's agents), skills (the firm's own skills), ai_register (where AI is used, each use's tier, evaluation and changes awaiting acceptance) access_log (failed sign-ins, who opened which household, refusals), data_exports (the client master, transactions and SIP registry as CSV downloads, and the exports made), rulebook (the regime's rules as the firm runs them, and the agent controls), book_integration (acquired books), book_batch (one acquired book; give batch_id), canvas (a client's home page as they see it), canvas_retirement (their retirement page), canvas_goals (their goals page), canvas_next_gen (a next-gen member's journey), canvas_questionnaire (their risk questionnaire, to record answers), admin (the firm's settings, users and agents; give tab to open one tab: firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage) or connectors (the firm's connectors and feeds). ips, reviews, protection, risk_profiles, net_worth and "
             "exits, equity_comp, plan, client_file, advice_file, communications, cash, trades, tax_documents, consents, consolidation, kyc_registry, tax, estate, family, behavioural, regulatory_countdown and the canvas views show every client unless given household_id: when the conversation is about one client, look them up "
             "this turn and give it, so the view opens on that client alone. It returns no data and states nothing - answer "
             "first, then open the view when seeing it would help. Reading a view's figures does not open it: only this tool "
@@ -7711,7 +7711,7 @@ TOOLS: dict[str, Tool] = {
         change_state=ToolChangeState.NO,
         confirmation=None,
         inputs=[
-            ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, errors, incidents, audits, audit_binder, pmla_supervision, regulatory_changes, associations, surveillance, communications, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, models, capacity, construction, operations, compliance_scoreboard, quarter_close, anchor_map, agent_history, provenance, composites, prices, beneficiary_audit, licences, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, ai_register, access_log, data_exports, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
+            ToolInput("view", "string", "cockpit, recommendations, clients, client, billing, valuations, onboarding, onboarding_case, meetings, meeting, tasks, reports, report, messages, message_thread, ips, reviews, protection, risk_profiles, reconciliation, errors, incidents, audits, audit_binder, pmla_supervision, regulatory_changes, associations, surveillance, communications, net_worth, exits, products, equity_comp, plan, client_file, advice_file, plans, cash, trades, tax_documents, aml, consents, document_matrix, transfers, monitoring, money_in, account_features, onboarding_scoreboard, repapering, onboarding_queues, kyc_registry, consolidation, analytics, models, capacity, construction, operations, compliance_scoreboard, quarter_close, anchor_map, agent_history, provenance, composites, prices, beneficiary_audit, licences, nz_licence, corporate_actions, pipeline, tax, estate, family, behavioural, regulatory_countdown, workforce, skills, ai_register, access_log, data_exports, rulebook, book_integration, book_batch, canvas, canvas_retirement, canvas_goals, canvas_next_gen, canvas_questionnaire, admin or connectors", required=True),
             ToolInput("tab", "string", "For admin: the tab to open on - firm, branding, users, clients, assignments, segments, mandates, model-portfolios, connectors, schedules, notifications, data-quality, rule-impact, audit, agents, research, models or usage. For advice_file: programs, the program-selection file, or illiquid, AIF commitments against the illiquidity budget (India). For consents: notices, the firm's privacy notice versions and each household's purposes, or data_requests, the register of requests people made about their own data (India)", required=False),
             ToolInput("household_id", "uuid", "For client or message_thread, and for kyc_registry, ips, reviews, protection, risk_profiles, net_worth, exits, equity_comp, plan, client_file, advice_file, communications, cash, trades, tax_documents, consents, consolidation, tax, estate, family, behavioural, regulatory_countdown, canvas, canvas_retirement, canvas_goals, canvas_next_gen or canvas_questionnaire to open on one client: the household, as a tool returned it this turn", required=False),
             ToolInput("recommendation_id", "uuid", "For recommendations: the proposal to bring to the top, as read_recommendations returned it this turn", required=False),
@@ -9220,6 +9220,163 @@ TOOLS: dict[str, Tool] = {
                 ToolInput("source_document", "string", "Which document these are read from", required=True)],
         output=ToolOutput("object", "The inputs on file for the person"),
         roles_required={UserRole.ADVISER, UserRole.PARAPLANNER},
+    ),
+
+    # ── New Zealand: licences, the DIMS file, the investment authority, limit breaks, the adviser register (B-725 to B-730) ──
+    "read_nz_licence": Tool(
+        key="read_nz_licence",
+        name="Read NZ Licences",
+        speaking_agent="astra",
+        description="New Zealand: the firm's licences as its administrator recorded them (a financial advice provider licence with its class, a DIMS licence), what each track lets an agent do, every mandate on the DIMS track with its five documents, the limit breaks and their two clocks, the adviser register, and the proposals waiting for a client's answer. On the advice track every trade waits for the client's own answer to those exact orders: the stricter reading of FMC Act s 432A(2), built until counsel answers; say so when asked why. On the DIMS track a named person approves and nothing is asked of the client per trade. Tier 2 as the ceiling is the platform's design. The licence classes come from an FMA excerpt whose page was not opened. A firm with no licence on file is limited by none of this. Never say the firm complies or is licensed beyond what is recorded.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[],
+        output=ToolOutput("object", "Licences on file, DIMS mandates and their documents, limit breaks, the adviser register, answers awaited"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE,
+                       UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.ADMIN},
+    ),
+
+    "record_nz_licences": Tool(
+        key="record_nz_licences",
+        name="Record NZ Licences",
+        speaking_agent="astra",
+        description="New Zealand: record which licences the firm holds, from the licence itself: nz_fap (financial advice provider) and/or nz_dims (discretionary investment management service), the FAP licence's class (1, 2 or 3) as the licence states it, and the firm's FSP number if the document shows it. From then on every mandate is held to a track: the advice track by default, where each trade waits for the client's answer, until a mandate's track is recorded with record_capacity. Take every value from the person; never look a firm up or infer a licence. An empty list records that none is held.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="This will record the firm's licences as shown, and mandates are held to them from now on. Continue?",
+        inputs=[
+            ToolInput("licences", "list[string]", "nz_fap, nz_dims, both, or empty for none", required=True),
+            ToolInput("fap_class", "number", "The FAP licence class, 1, 2 or 3, as the licence states it", required=False),
+            ToolInput("fsp_number", "string", "The firm's FSP number, as the document shows it", required=False),
+            ToolInput("document", "string", "The licence document and where it is filed, in the person's words", required=False),
+            ToolInput("reason", "string", "Why this is being recorded", required=True),
+        ],
+        output=ToolOutput("object", "The licences on file"),
+        roles_required={UserRole.ADMIN},
+    ),
+
+    "read_dims_file": Tool(
+        key="read_dims_file",
+        name="Read DIMS File",
+        speaking_agent="astra",
+        description="New Zealand: for each mandate on the DIMS track, the five things that must be on file before anything is approved or placed on it (client agreement, written investment authority, investment proposal, service disclosure statement, custodian), each on file or not on file with its date and document, and the investment authority's terms with the book read against them. Not on file does not mean the document does not exist. The agreement, proposal and disclosure statement are recorded with record_consent (kinds nz_dims_client_agreement, nz_dims_investment_proposal, nz_dims_service_disclosure), the authority with record_investment_authority, the custodian with record_dims_custodian. Give mandate_id or household_id for one client.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("mandate_id", "uuid", "One mandate", required=False),
+                ToolInput("household_id", "uuid", "One client's mandates", required=False)],
+        output=ToolOutput("object", "Each DIMS mandate's five documents, its investment authority and the book against it"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE,
+                       UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.ADMIN},
+    ),
+
+    "record_dims_custodian": Tool(
+        key="record_dims_custodian",
+        name="Record DIMS Custodian",
+        speaking_agent="astra",
+        description="New Zealand: record who holds a DIMS mandate's assets, from the custody or client agreement: the custodian's name, the day appointed, the document, whether it is a body corporate, whether it is the licensee itself, and whether it is an associated person of the licensee (then the licence condition that permits it). It counts toward the DIMS file only as a body corporate other than the licensee. Added to the history; nothing is edited. Take every value from the person; never assume a custodian or name one from a connector. Get mandate_id from read_dims_file.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="This will record the custodian for this mandate as shown. Continue?",
+        inputs=[
+            ToolInput("mandate_id", "uuid", "The mandate, from read_dims_file", required=True),
+            ToolInput("name", "string", "The custodian, as the document names it", required=True),
+            ToolInput("appointed_on", "string", "YYYY-MM-DD the custodian was appointed", required=True),
+            ToolInput("document", "string", "The document that appoints it and where it is filed", required=True),
+            ToolInput("body_corporate", "boolean", "True if the document shows a body corporate", required=True),
+            ToolInput("is_licensee", "boolean", "True if the custodian is the licensee itself", required=True),
+            ToolInput("associated", "boolean", "True if it is an associated person of the licensee", required=False),
+            ToolInput("condition_document", "string", "For an associated custodian: the licence condition that permits it", required=False),
+            ToolInput("reason", "string", "Why it is recorded again; needed when one is already on record", required=False),
+        ],
+        output=ToolOutput("object", "The custodian recorded and the mandate's DIMS file"),
+        roles_required={UserRole.ADVISER, UserRole.PORTFOLIO_TEAM, UserRole.OPERATIONS},
+    ),
+
+    "record_investment_authority": Tool(
+        key="record_investment_authority",
+        name="Record Investment Authority",
+        speaking_agent="astra",
+        description="New Zealand: record a DIMS mandate's investment authority from the document the client signed: the day granted, the document, the types of investment allowed (asset classes), the lowest and highest share of each asset type, and whether the document states there are no limits or that they may change without the client's written consent. The rebalancer and direct orders then work inside it. A new version replaces the last and nothing is edited. Take every figure from the person reading the document; never work a limit out from a model, an IPS or a risk profile. Shares are fractions (0.6 for 60%). Get mandate_id from read_dims_file.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="This will record the investment authority as shown, and orders on this mandate work inside it. Continue?",
+        inputs=[
+            ToolInput("mandate_id", "uuid", "The mandate, from read_dims_file", required=True),
+            ToolInput("granted_on", "string", "YYYY-MM-DD the client granted it", required=True),
+            ToolInput("document", "string", "The signed authority and where it is filed", required=True),
+            ToolInput("investment_types", "list[string]", "Asset classes allowed: equity, fixed_income, property, alternatives, multi_asset. Leave out if the document does not restrict types", required=False),
+            ToolInput("limits", "object", "{asset_class: {min, max}} as fractions; cash may carry a limit", required=False),
+            ToolInput("states_no_limits", "boolean", "True only if the document itself says there are no limits", required=False),
+            ToolInput("changeable_without_consent", "boolean", "True only if the document says the limits may change without the client's written consent", required=False),
+            ToolInput("reason", "string", "Why it replaces the one on record; needed when one is", required=False),
+        ],
+        output=ToolOutput("object", "The authority in force and the mandate's DIMS file"),
+        roles_required={UserRole.ADVISER, UserRole.PORTFOLIO_TEAM},
+    ),
+
+    "read_limit_breaks": Tool(
+        key="read_limit_breaks",
+        name="Read Limit Breaks",
+        speaking_agent="astra",
+        description="New Zealand: the log of limit breaks on DIMS mandates (a mandate outside its investment authority), each with the day it was first seen, the date its 5 working days run to, and whether it is open, past its days and not on record as reported, reported or cleared; and the quarterly report's clock (due within 10 working days after the quarter). Working days are counted as weekdays with public holidays not modelled, and quarters are taken as calendar quarters: say so with any date. Whether a break is material is a person's judgement. Nothing is filed with the FMA from here, and nothing is traded to correct a break. Never say a report has been made unless one is on record.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("mandate_id", "uuid", "One mandate; leave out for the firm", required=False)],
+        output=ToolOutput("object", "Limit breaks with their dates and states, and the quarter's report"),
+        roles_required={UserRole.ADVISER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE, UserRole.OPERATIONS, UserRole.BRANCH_LEADER},
+    ),
+
+    "record_limit_report": Tool(
+        key="record_limit_report",
+        name="Record Limit Break Report",
+        speaking_agent="astra",
+        description="New Zealand: record that a person filed a limit break report with the FMA, from the filing: either one break that was not corrected in its working days (break_id from read_limit_breaks) or a quarter's report (quarter_end), with the day filed and the filing's reference. This records a filing that has happened; it files nothing. Take the reference and day from the person; never invent one.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="Record this filing with the FMA as shown? Nothing is filed from here.",
+        inputs=[
+            ToolInput("break_id", "uuid", "The limit break reported, from read_limit_breaks", required=False),
+            ToolInput("quarter_end", "string", "For a quarterly report: the quarter's last day, YYYY-MM-DD", required=False),
+            ToolInput("filed_on", "string", "YYYY-MM-DD the report was filed", required=True),
+            ToolInput("reference", "string", "The filing's reference, as the FMA's acknowledgement shows it", required=True),
+            ToolInput("note", "string", "Anything to keep with it", required=False),
+        ],
+        output=ToolOutput("object", "The filing on record and the limit break log"),
+        roles_required={UserRole.COMPLIANCE},
+    ),
+
+    "read_adviser_register": Tool(
+        key="read_adviser_register",
+        name="Read Adviser Register",
+        speaking_agent="astra",
+        description="New Zealand: who advises for the firm as recorded: each financial adviser and nominated representative, the title clients are shown, a nominated representative's nomination (effective day, expiry, interposed persons) and the scope the provider set, and the advisers with nothing recorded. A nominated representative approves a trade only inside the recorded scope. Nothing here is worked out from what a person has done, and 'not on the register' means nothing is recorded here, never that someone is unregistered. Never call a nominated representative a financial adviser.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[],
+        output=ToolOutput("object", "People on the register with kind, title, nomination and scope"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE,
+                       UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.ADMIN},
+    ),
+
+    "record_adviser_registration": Tool(
+        key="record_adviser_registration",
+        name="Record Adviser Registration",
+        speaking_agent="astra",
+        description="New Zealand: record one person on the adviser register from the engagement or nomination document: kind (financial_adviser or nominated_representative), the title clients are shown, a financial adviser's FSP number if the document shows it, and for a nominated representative the day the nomination takes effect, its expiry date, any interposed persons, the asset classes they may advise on and the scope in the provider's own words. To end a nomination record expired_on. A new version replaces the last; nothing is edited. Take every value from the person; never infer a kind or a scope from someone's role or activity. Get user_id from read_adviser_register.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="This will record this person on the adviser register as shown. Continue?",
+        inputs=[
+            ToolInput("user_id", "uuid", "The person, from read_adviser_register", required=True),
+            ToolInput("kind", "string", "financial_adviser or nominated_representative", required=True),
+            ToolInput("title", "string", "The title clients are shown", required=True),
+            ToolInput("fsp_number", "string", "A financial adviser's FSP number, as the document shows it", required=False),
+            ToolInput("effective_on", "string", "YYYY-MM-DD a nomination takes effect", required=False),
+            ToolInput("expires_on", "string", "YYYY-MM-DD the nomination's expiry date, if it has one", required=False),
+            ToolInput("expired_on", "string", "YYYY-MM-DD the nomination expired, to end it", required=False),
+            ToolInput("interposed", "string", "Any interposed persons, as the nomination names them", required=False),
+            ToolInput("scope_classes", "list[string]", "Asset classes a nominated representative may advise on: equity, fixed_income, property, alternatives, multi_asset", required=False),
+            ToolInput("scope", "string", "The nature and scope in the provider's own words", required=False),
+            ToolInput("document", "string", "The document this is recorded from and where it is filed", required=True),
+            ToolInput("reason", "string", "Why it replaces what is recorded; needed when something is", required=False),
+        ],
+        output=ToolOutput("object", "The adviser register"),
+        roles_required={UserRole.COMPLIANCE, UserRole.BRANCH_LEADER},
     ),
 
     "run_plan_scenario": Tool(
@@ -11335,6 +11492,7 @@ OPEN_VIEWS: dict[str, tuple[str, str, set[UserRole]]] = {
     "prices": ("/studio/prices", "Prices", {_A, _P, _PT, _R, _C, _O, _B}),
     "beneficiary_audit": ("/studio/beneficiary-audit", "Beneficiary audit", {_A, _P, _PT, _C}),
     "licences": ("/studio/licences", "Licences", {_A, _P, _PT, _C, _O, _B}),
+    "nz_licence": ("/studio/nz-licence", "Licences & FMA", {_A, _P, _PT, _C, _O, _B}),
     "corporate_actions": ("/studio/corporate-actions", "Corporate actions", {_A, _P, _O, _C}),
     "pipeline": ("/studio/pipeline", "Growth pipeline", {_A, _P, _PT, _B}),
     "tax": ("/studio/tax", "Tax intelligence", {_A, _P, _PT}),

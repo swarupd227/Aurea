@@ -111,6 +111,11 @@ DEFAULT_SCHEDULES: dict[str, tuple[str, str]] = {
         "Volatility and at-risk signals are time-sensitive; before the adviser's day starts.",
     ),
 
+    AgentKey.DIMS_LIMIT_MONITOR: (
+        "50 6 * * 1-5",
+        "Each business day, just after the morning price run: a limit break's working days start the day it is first "
+        "seen, so it is read the day the prices show it.",
+    ),
     AgentKey.SCHEME_WATCH: (
         "15 7 * * 1-5",
         "Each business day, after the morning price run: a watch trigger's clock starts the day it is raised, so it is "

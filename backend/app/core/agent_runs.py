@@ -54,6 +54,7 @@ _ONLY_RUN_ROLES: dict[AgentKey, frozenset[UserRole]] = {
     AgentKey.IPS_MONITORING: frozenset({R.ADVISER, R.PORTFOLIO_TEAM, R.COMPLIANCE}),
     # The research file is research's and the portfolio team's (B-446).
     AgentKey.SCHEME_WATCH: frozenset({R.RESEARCH_CIO, R.PORTFOLIO_TEAM}),
+    AgentKey.DIMS_LIMIT_MONITOR: frozenset({R.PORTFOLIO_TEAM, R.COMPLIANCE}),
     # An acquired book is the operations desk's, as its page is.
     AgentKey.BOOK_INTEGRATION: frozenset({R.OPERATIONS}),
     # The whole onboarding board, read against each state's SLA, for the people who own its states.
@@ -136,6 +137,7 @@ def forced_to_proposal(agent_key: str | AgentKey) -> bool:
             or decision_rights.commits_a_book(agent_key)
             or key in decision_rights.DISTRIBUTION_AGENTS or key in decision_rights.PLAN_SUMMARY_AGENTS
             or key in decision_rights.RESEARCH_WATCH_AGENTS
+            or key in decision_rights.DIMS_LIMIT_AGENTS      # a report to a regulator is a person's (B-729)
             or key in decision_rights.OUTREACH_AGENTS
             or key in (AgentKey.RESEARCH_REPORTING.value, AgentKey.PROTECTION_PLANNING.value, AgentKey.QUARTERLY_PACK.value))
 

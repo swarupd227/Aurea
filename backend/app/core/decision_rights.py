@@ -162,6 +162,13 @@ OUTREACH_DECIDERS: frozenset[UserRole] = frozenset({UserRole.ADVISER, UserRole.P
 RESEARCH_WATCH_AGENTS: frozenset[str] = frozenset({AgentKey.SCHEME_WATCH.value})
 RESEARCH_WATCH_DECIDERS: frozenset[UserRole] = frozenset({UserRole.RESEARCH_CIO, UserRole.PORTFOLIO_TEAM})
 
+# New Zealand (B-729): a DIMS mandate outside its investment authority, and the quarter's limit break report. Approving
+# takes the correction or the report on as a task: nothing trades and nothing is filed. Correcting a break is the
+# portfolio team's and reporting one to the FMA is compliance's, so those two decide, in every direction. An adviser
+# does not: the break may be in a book they asked for.
+DIMS_LIMIT_AGENTS: frozenset[str] = frozenset({AgentKey.DIMS_LIMIT_MONITOR.value})
+DIMS_LIMIT_DECIDERS: frozenset[UserRole] = frozenset({UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE})
+
 
 def may_see(role: UserRole | str, agent_key: str | AgentKey) -> bool:
     """Whether a proposal from `agent_key` appears in this role's lists. Every proposal does, except supervision,
@@ -230,6 +237,11 @@ def roles_for(agent_key: str | AgentKey, decision: str) -> frozenset[UserRole]:
                         "revise", "rollback"):
             return RESEARCH_WATCH_DECIDERS
         return frozenset()
+    if str(agent_key.value if isinstance(agent_key, AgentKey) else agent_key) in DIMS_LIMIT_AGENTS:
+        if decision in (HumanAction.APPROVE.value, HumanAction.MODIFY.value, HumanAction.DISMISS.value,
+                        "revise", "rollback"):
+            return DIMS_LIMIT_DECIDERS
+        return frozenset()
     if str(agent_key.value if isinstance(agent_key, AgentKey) else agent_key) in OUTREACH_AGENTS:
         if decision in (HumanAction.APPROVE.value, HumanAction.MODIFY.value, "revise"):
             return OUTREACH_DECIDERS
@@ -277,7 +289,7 @@ def queue_action(role: UserRole | str, agent_key: str | AgentKey) -> str | None:
     Recommendations page and in read_recommendations."""
     role = UserRole(role) if not isinstance(role, UserRole) else role
     approve = role in roles_for(agent_key, "approve")
-    if str(agent_key.value if isinstance(agent_key, AgentKey) else agent_key) in SUPERVISION_AGENTS | DISTRIBUTION_AGENTS | CLIENT_REPORT_AGENTS | OUTREACH_AGENTS:
+    if str(agent_key.value if isinstance(agent_key, AgentKey) else agent_key) in SUPERVISION_AGENTS | DISTRIBUTION_AGENTS | CLIENT_REPORT_AGENTS | OUTREACH_AGENTS | DIMS_LIMIT_AGENTS:
         return "decide" if approve else None
     if role in TRADE_VETO | BILLING_VETO:
         return "veto" if role in roles_for(agent_key, "dismiss") and not approve else None
@@ -308,6 +320,8 @@ def check(role: UserRole | str, agent_key: str | AgentKey, decision: str) -> Non
         )
     if str(agent_key.value if isinstance(agent_key, AgentKey) else agent_key) in RESEARCH_WATCH_AGENTS:
         raise DecisionForbidden(f"This decides a watch trigger on the research file, so only research or the portfolio team may {decision} it.")
+    if str(agent_key.value if isinstance(agent_key, AgentKey) else agent_key) in DIMS_LIMIT_AGENTS:
+        raise DecisionForbidden(f"This is a limit break on a discretionary mandate, so only the portfolio team or compliance may {decision} it.")
     if str(agent_key.value if isinstance(agent_key, AgentKey) else agent_key) in OUTREACH_AGENTS:
         who = ("the household's adviser, a paraplanner or compliance" if decision in ("dismiss", "rollback")
                else "the household's adviser or a paraplanner")

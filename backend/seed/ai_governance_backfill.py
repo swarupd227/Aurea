@@ -93,6 +93,8 @@ _AGENTS = [
      "Sets out a client's plan summary from the plan of record's frozen figures alone, no model writing it, and proposes it. The client reads it only once their adviser approves; approving checks the plan is still current."),
     ("quarterly_pack", "Quarterly Client Pack", "agent", "Head of Advice", "medium",
      "Freezes a household's quarter figures from what is on file into a draft client pack, no model writing it, and proposes it. The client reads it only once their recorded adviser approves."),
+    ("dims_limit_monitor", "DIMS Limit Monitor", "agent", "Head of Compliance", "medium",
+     "New Zealand: reads each discretionary mandate against its investment authority and puts each limit break, with the date its working days run to, to a person. Never trades and files nothing with the FMA; approving adds a task."),
     ("scheme_watch", "Scheme Watch", "agent", "Head of Research", "medium",
      "Reads each research thesis's triggers against recorded facts and puts what fired to research with the day it is to be decided by. Never trades; approving moves the shelf to watch, or records an exit where it is already closed."),
 ]

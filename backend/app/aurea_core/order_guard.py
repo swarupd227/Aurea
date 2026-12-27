@@ -129,6 +129,10 @@ async def review(session: AsyncSession, *, firm: Firm, mandate: Mandate, account
     held = exits.order_refusal(mandate, orders)
     held = held or await guardianship.order_refusal(session, firm, mandate)    # a minor's account is run by a guardian
     held = held or await kyc_india.order_refusal(session, firm, mandate)       # an overdue or blocked KYC stops the household (B-273)
+    # New Zealand: a DIMS mandate takes no order until its five documents are on file (B-727).
+    from app.aurea_core import dims_gate, investment_authority
+
+    held = held or await dims_gate.mandate_refusal(session, firm, mandate)
     if held:
         return {"refused": [held], "flags": [], "policy": None, "watched": [], "concentrated": []}
     symbols = [o["symbol"] for o in orders]
@@ -158,6 +162,9 @@ async def review(session: AsyncSession, *, firm: Firm, mandate: Mandate, account
                 and not ips.restricted_by(instruments[o["symbol"]], in_ips)]
     # A purchase a required screen restricts is refused by the shelf's bar below, which gives the screen's own words.
     refused += [_said(found, policy) for found in breaches if not found.get("screen")]
+    # New Zealand: a DIMS mandate's orders stay inside the client's investment authority (B-728).
+    refused += await investment_authority.order_refusals(session, firm, mandate, [
+        {**o, "instrument": instruments[o["symbol"]]} for o in filling])
     # A purchase a sleeve limit or the credit floor cannot read goes ahead and is named (B-429).
     notes = [*(notes or []), *await ips.unread_purchases(session, policy, firm_id=firm.id, orders=[
         {**o, "instrument": instruments[o["symbol"]]} for o in filling])]

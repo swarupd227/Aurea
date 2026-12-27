@@ -71,6 +71,7 @@ import { ProvenanceView } from "@/components/views/ProvenanceView";
 import { CompositesView } from "@/components/views/CompositesView";
 import { PricesView } from "@/components/views/PricesView";
 import { BeneficiaryAuditView } from "@/components/views/BeneficiaryAuditView";
+import { NzLicenceView } from "@/components/views/NzLicenceView";
 import { LicencesView } from "@/components/views/LicencesView";
 import { TaxView } from "@/components/views/TaxView";
 import { EstateView } from "@/components/views/EstateView";
@@ -296,6 +297,8 @@ function ViewBody({ pane }: { pane: PaneMatch }) {
       return <BeneficiaryAuditView />;
     case "licences":
       return <LicencesView />;
+    case "nz_licence":
+      return <NzLicenceView />;
   }
 }
 

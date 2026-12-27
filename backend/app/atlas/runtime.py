@@ -353,6 +353,15 @@ async def decide(
         why = await kyc_india.refusal(session, firm, rec)
         if why:
             raise pre_advice.PreAdviceError(why)
+        # New Zealand: a DIMS mandate's five documents are on file before anything is approved on it (B-727), and a
+        # nominated representative approves only inside the scope recorded for their nomination (B-730).
+        from app.aurea_core import adviser_register, dims_gate
+
+        why = (await dims_gate.refusal(session, firm, rec)
+               or await adviser_register.refusal(session, firm, rec, user_id=actor_id,
+                                                 changed=modified_payload if action == HumanAction.MODIFY else None))
+        if why:
+            raise pre_advice.PreAdviceError(why)
         # An approval that would take a taxpayer over their gain budget holds no headroom and places nothing (B-433).
         from app.aurea_core import gain_budget
 

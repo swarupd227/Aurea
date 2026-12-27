@@ -50,6 +50,17 @@ async def read(user: User = ReaderDep, firm: Firm = Depends(current_firm), db: A
     return {**result, "can_record": user.role in RECORDERS}
 
 
+@router.get("/nz")
+async def read_nz(user: User = ReaderDep, firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+    """New Zealand: the licences on file, each DIMS mandate's documents, the limit breaks and the adviser register
+    (aurea_core/nz_licence.py). Reads only; every record is made in the conversation, behind its Confirm card."""
+    from app.aurea_core import nz_licence
+
+    if not nz_licence.is_nz(firm):
+        return {"applies": False}
+    return {**await nz_licence.pack(db, firm), "awaiting_consent": await consent.awaiting(db, firm)}
+
+
 @router.post("/consents/{recommendation_id}")
 async def answer(recommendation_id: uuid.UUID, body: AnswerIn, user: User = ReaderDep,
                  firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):

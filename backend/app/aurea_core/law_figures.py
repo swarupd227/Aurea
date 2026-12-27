@@ -309,6 +309,63 @@ ALL: tuple[LawFigure, ...] = (
               "Anti-Money Laundering and Countering Financing of Terrorism Act 2009 s 5(1) (version as at 1 Jul 2026; s 130 "
               "repealed); Department of Internal Affairs release 'New Era for AML/CFT regulation' (1 Jul 2026)",
               date(2026, 12, 26), applies_from=date(2026, 7, 1)),
+    # New Zealand licensing, conduct and supervision (reports/NZ research 1, read 26 Dec 2026; B-725 to B-730). The FMC Act
+    # was read on legislation.govt.nz in its version as at 2 Nov 2026 and the FMC Regulations as at 1 Jul 2026. The FMA's
+    # own site could not be opened, so what rests on it says "FMA excerpt, page not opened" and waits for a person to
+    # read the page. None of these is a figure the platform applies to money: each is the provision a control names.
+    LawFigure("nz_fmc_licensed_services", "Market services that need a licence: a financial advice service for retail clients, "
+              "and a discretionary investment management service for retail investors", None, "rule",
+              "Financial Markets Conduct Act 2013 ss 388(b), (c), 389(2), (3) (version as at 2 Nov 2026; read on the page)",
+              date(2026, 12, 26)),
+    LawFigure("nz_fmc_who_may_advise", "Who may give regulated financial advice to a retail client for a provider: a financial "
+              "adviser or a nominated representative it engages, or the provider itself", None, "rule",
+              "Financial Markets Conduct Act 2013 s 431F(1) (version as at 2 Nov 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_fmc_dims_meaning", "A discretionary investment management service: deciding which financial products to buy "
+              "or sell for an investor under an authority to manage their holdings. A right to be consulted or to countermand "
+              "does not change it", None, "rule",
+              "Financial Markets Conduct Act 2013 s 432A(1), (2) (version as at 2 Nov 2026; read on the page). Where advice with "
+              "execution ends and a DIMS begins is a question for counsel (research 1, lawyer question 3)", date(2026, 12, 26)),
+    LawFigure("nz_fap_licence_classes", "Financial advice provider licence classes: 1 a sole adviser business; 2 any number of "
+              "financial advisers and no nominated representatives; 3 nominated representatives as well", None, "rule",
+              "FMA 'Classes of financial advice service for full FAP licences' (November 2020): FMA excerpt, page not opened",
+              date(2026, 12, 26)),
+    LawFigure("nz_dims_client_agreement", "DIMS client agreement: in writing and enforceable, entered into at or before the "
+              "investment authority is granted", None, "rule",
+              "Financial Markets Conduct Act 2013 ss 430, 431 (as at 2 Nov 2026); Financial Markets Conduct Regulations 2014 "
+              "reg 226(1) (as at 1 Jul 2026); read on the page", date(2026, 12, 26)),
+    LawFigure("nz_dims_investment_authority", "DIMS investment authority: written, covering the nature or type of investments "
+              "and the limits on the proportion of each asset type; if there are no limits, or they can change without the "
+              "investor's written consent, it must say so", None, "rule",
+              "Financial Markets Conduct Act 2013 s 437(1)-(3) (version as at 2 Nov 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_dims_investment_proposal", "DIMS investment proposal: in writing to each retail investor at or before the "
+              "investment authority is granted", None, "rule",
+              "Financial Markets Conduct Regulations 2014 reg 206 (version as at 1 Jul 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_dims_service_disclosure", "DIMS service disclosure statement", None, "rule",
+              "Financial Markets Conduct Regulations 2014 regs 204-206 (version as at 1 Jul 2026; read on the page as one "
+              "finding with the investment proposal: when the statement itself must be given was not read)", date(2026, 12, 26)),
+    LawFigure("nz_dims_custody", "DIMS custody: investor money and property held by a body corporate other than the licensee; "
+              "an associated person only if the licence's conditions permit", None, "rule",
+              "Financial Markets Conduct Act 2013 s 445(1)-(3) (version as at 2 Nov 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_dims_limit_break_days", "DIMS limit break: reported to the FMA as soon as practicable if not corrected within "
+              "this many working days of the licensee becoming aware of it", 5, "working days",
+              "Financial Markets Conduct Act 2013 s 438 (as at 2 Nov 2026); Financial Markets Conduct Regulations 2014 reg 230 "
+              "(as at 1 Jul 2026); read on the page. The definition of working day these use was not read (B-785)",
+              date(2026, 12, 26)),
+    LawFigure("nz_dims_limit_report_days", "DIMS limit break report to the FMA, saying whether any limit break occurred: within "
+              "this many working days after each quarter", 10, "working days",
+              "Financial Markets Conduct Regulations 2014 reg 231 (version as at 1 Jul 2026; read on the page). Which quarters "
+              "the regulation means, and its working day, were not read (B-785)", date(2026, 12, 26)),
+    LawFigure("nz_nominated_representative", "Nominated representative: an individual a provider nominates, who is not a "
+              "financial adviser; the provider keeps an up-to-date record with the name, interposed persons, the day the "
+              "nomination takes effect, any expiry date and the day it expired", None, "rule",
+              "Financial Markets Conduct Act 2013 s 431T(1), (2), (5) (as at 2 Nov 2026); Financial Markets Conduct Regulations "
+              "2014 reg 229M (as at 1 Jul 2026); read on the page", date(2026, 12, 26)),
+    LawFigure("nz_nominated_representative_scope", "A provider must limit the nature and scope of the advice its nominated "
+              "representatives give", None, "rule",
+              "Financial Markets Conduct Act 2013 s 431R (version as at 2 Nov 2026; read on the page)", date(2026, 12, 26)),
+    LawFigure("nz_holding_out", "Nobody holds out as a provider, a financial adviser or a nominated representative, or as able "
+              "to give a kind of advice, where that is not the case", None, "rule",
+              "Financial Markets Conduct Act 2013 ss 391, 431G (version as at 2 Nov 2026; read on the page)", date(2026, 12, 26)),
     # ── India ────────────────────────────────────────────────────────────────────────────────────────
     # An Investment Adviser's fee to an individual or HUF who is not an accredited investor, per family of client
     # across all services, a year. Statutory charges are outside it, and AUA is the value of securities in SEBI's

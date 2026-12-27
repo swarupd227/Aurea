@@ -39,7 +39,13 @@ async def adviser_for(session: AsyncSession, firm: Firm, brain: dict) -> dict | 
     from app.aurea_core.advisers import adviser_of
 
     u = await adviser_of(session, firm.id, uuid.UUID(brain["household"]["id"]))
-    return {"name": u.full_name, "title": u.title, "email": u.email} if u else None
+    if u is None:
+        return None
+    # New Zealand (B-730): a client reads the title the adviser register records, so a nominated representative is not
+    # shown as a financial adviser. With nothing recorded, the person's own title, as before.
+    from app.aurea_core import adviser_register
+
+    return {"name": u.full_name, "title": await adviser_register.shown_title(session, firm, u), "email": u.email}
 
 
 def goals(brain: dict, today) -> dict:

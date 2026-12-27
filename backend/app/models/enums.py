@@ -137,6 +137,8 @@ class AgentKey(StrEnum):
     QUARTERLY_PACK = "quarterly_pack"
     # India: watch triggers on the research file (B-446)
     SCHEME_WATCH = "scheme_watch"
+    # New Zealand: a DIMS mandate's limit breaks and their two reporting clocks (B-729)
+    DIMS_LIMIT_MONITOR = "dims_limit_monitor"
 
 
 class ActivityKind(StrEnum):

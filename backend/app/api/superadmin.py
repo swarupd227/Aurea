@@ -105,8 +105,11 @@ async def create_firm(
     held = [k for k in (body.licences or []) if k]
     if bad := [k for k in held if k not in _licences.LICENCES]:
         raise HTTPException(400, f"Not a licence this platform knows: {', '.join(bad)}.")
-    if held and _markets.code(body.jurisdiction) != "IN":
+    home = _markets.code(body.jurisdiction)
+    if any(_licences.LICENCES[k].market == "IN" for k in held) and home != "IN":
         raise HTTPException(400, "A SEBI licence belongs to a firm in India.")
+    if any(_licences.LICENCES[k].market == "NZ" for k in held) and home != "NZ":
+        raise HTTPException(400, "A New Zealand licence belongs to a firm in New Zealand.")
 
     # 1. Create firm
     firm = Firm(

@@ -100,6 +100,7 @@ from app.llm.regulatory_change_executors import RegulatoryChangeExecutors
 from app.llm.capacity_register_executors import CapacityRegisterExecutors
 from app.llm.association_executors import AssociationExecutors
 from app.llm.distributor_number_executors import DistributorNumberExecutors
+from app.llm.nz_licence_executors import NzLicenceExecutors
 from app.llm.surveillance_case_executors import SurveillanceCaseExecutors
 from app.llm.communications_executors import CommunicationsExecutors
 from app.llm.recon_queue_executors import ReconQueueExecutors
@@ -174,7 +175,7 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
                     IndiaMoneyExecutors, HealthCoverExecutors, GoalExecutors, KycRegistryExecutors, IdentityCheckExecutors,
                     PmlaExecutors, RetirementStackExecutors, IndiaTaxPlanningExecutors,
                     AdvicePracticeExecutors, EstateNriExecutors, ClientOnboardingExecutors, PlanningMeasureExecutors,
-                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors, CategoryCheckExecutors, SecuritiesLoanExecutors, DebtFactsExecutors, PmsTaxDragExecutors, InternationalRoutesExecutors, EtfFactsExecutors, ProductFileExecutors, ComplianceProgramExecutors, AuditFindingExecutors, AuditBinderExecutors, AdviceProofExecutors, LedgerSealExecutors, PmlaSupervisionExecutors, RegulatoryChangeExecutors, CapacityRegisterExecutors, AssociationExecutors, AdLibraryExecutors, SurveillanceCaseExecutors, CommunicationsExecutors, ComplianceScoreboardExecutors, DistributorNumberExecutors):
+                    IndiaAgreementsExecutors, ProgramSelectionExecutors, SchemeExecutors, PriceHistoryExecutors, GainBudgetExecutors, CmaExecutors, AssetMixExecutors, ConstructionExecutors, SchemeScreenExecutors, ModelExecutors, HouseholdPolicyExecutors, TransitionExecutors, ResearchFileExecutors, ProgramCostExecutors, FrictionExecutors, NewMoneyExecutors, AnchorExecutors, StpExecutors, ValuesOverlayExecutors, DiligenceExecutors, ModelCampaignExecutors, TrackingExecutors, ConsentRequestExecutors, SipFailureExecutors, ErrorRegisterExecutors, TxnRegisterExecutors, StatementFileExecutors, IncidentExecutors, ReconQueueExecutors, MarketHolidayExecutors, HolderActionExecutors, OperationsExecutors, BenchmarkExecutors, FeeTermsExecutors, ReturnPolicyExecutors, GstExecutors, FeeReviewExecutors, ReportReleaseExecutors, QuarterCloseExecutors, ReportPackExecutors, SavingsChecksExecutors, ProductApprovalExecutors, UnbundlingExecutors, WrapperComparisonExecutors, InsuranceFactsExecutors, BondsExecutors, CategoryCheckExecutors, SecuritiesLoanExecutors, DebtFactsExecutors, PmsTaxDragExecutors, InternationalRoutesExecutors, EtfFactsExecutors, ProductFileExecutors, ComplianceProgramExecutors, AuditFindingExecutors, AuditBinderExecutors, AdviceProofExecutors, LedgerSealExecutors, PmlaSupervisionExecutors, RegulatoryChangeExecutors, CapacityRegisterExecutors, AssociationExecutors, AdLibraryExecutors, SurveillanceCaseExecutors, CommunicationsExecutors, ComplianceScoreboardExecutors, DistributorNumberExecutors, NzLicenceExecutors):
     """Factory for tool executors. Each tool_key maps to an executor function. The Admin and Connectors pages'
     tools are AdminToolExecutors' (app/llm/admin_executors.py)."""
 
@@ -430,6 +431,7 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
             **self._capacity_map(),  # B-557: app/llm/capacity_register_executors.py
             **self._association_map(),   # B-566: app/llm/association_executors.py
             **self._distributor_number_map(),   # B-569: app/llm/distributor_number_executors.py
+            **self._nz_licence_map(),   # B-725 to B-730: app/llm/nz_licence_executors.py
             **self._surveillance_case_map(),   # B-568: app/llm/surveillance_case_executors.py
             **self._communications_map(),   # B-572: app/llm/communications_executors.py
             "read_crm_pipeline": self.read_crm_pipeline,
@@ -6996,6 +6998,9 @@ class ToolExecutors(AdminToolExecutors, AiRegisterExecutors, AccessLogExecutors,
                  "refresh_prices": self._refresh_preview, "run_billing": self._billing_preview,
                  "set_account_registration": self._registration_preview, "add_account_beneficiary": self._beneficiary_preview,
                  "update_goal": self._goal_preview}
+        if tool_key in ("record_nz_licences", "record_dims_custodian", "record_investment_authority", "record_limit_report",
+                        "record_adviser_registration"):   # B-725 to B-730
+            return rows(*await self._nz_preview(tool_key, inputs))
         if tool_key == "record_capacity":   # B-557
             return rows(*await self._capacity_preview(inputs))
         if tool_key in ("mark_conflict_reviewed", "log_wsp_evidence", "record_conflict", "record_obligation"):   # B-559

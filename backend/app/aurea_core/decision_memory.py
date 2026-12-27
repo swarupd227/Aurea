@@ -36,6 +36,7 @@ NEVER_HELD = frozenset({
     AgentKey.BILLING.value, AgentKey.BOOK_INTEGRATION.value, AgentKey.ONBOARDING_KYC_AML.value,
     AgentKey.ADVERSE_MEDIA_PEP.value, AgentKey.EDD_SOW_NARRATOR.value, AgentKey.CIP_IDENTITY_VERIFIER.value,
     AgentKey.SCHEME_WATCH.value,      # a watch trigger runs on a clock (B-446)
+    AgentKey.DIMS_LIMIT_MONITOR.value,   # a limit break runs on the law's clock (B-729)
 })
 DECIDED = [s.value for s in RecommendationStatus if s.value not in ("proposed", "expired")]
 

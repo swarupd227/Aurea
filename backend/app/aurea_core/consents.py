@@ -20,7 +20,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.aurea_core import firm_time, markets
-from app.models.consent_registry import DPDP_KINDS, INDIA_KINDS, KINDS, METHODS, ConsentRecord
+from app.models.consent_registry import DPDP_KINDS, INDIA_KINDS, KINDS, METHODS, NZ_DIMS_KINDS, ConsentRecord
 from app.models.graph import Household
 from app.models.onboarding import DisclosureDelivery, OnboardingCase
 from app.models.tenant import Firm
@@ -32,8 +32,16 @@ LABELS = {"e_delivery": "Electronic delivery", "householding": "Householding", "
           "investor_charter": "Investor charter received", "risk_profile": "Risk profile consented", "whatsapp": "WhatsApp messages from the firm",
           "non_sebi_declaration": "Non-SEBI products declaration",
           # B-609 (aurea_core/data_protection.py): what was recorded, never a reading of the Act.
-          "data_notice": "Privacy notice given", "personal_data": "Personal data consent"}
+          "data_notice": "Privacy notice given", "personal_data": "Personal data consent",
+          # B-727 (aurea_core/dims_gate.py): what a person recorded from the document, never a reading of the Act.
+          "nz_dims_client_agreement": "DIMS client agreement signed", "nz_dims_investment_proposal": "DIMS investment proposal given",
+          "nz_dims_service_disclosure": "DIMS service disclosure statement given"}
 INDIA_ONLY = (*INDIA_KINDS, *DPDP_KINDS)
+NZ_ONLY = NZ_DIMS_KINDS
+# A New Zealand DIMS document is in writing: the agreement is signed, and the proposal and statement are given in writing.
+NZ_METHODS = {"nz_dims_client_agreement": ("e_signature", "signed_form"),
+              "nz_dims_investment_proposal": ("e_signature", "signed_form", "email", "portal"),
+              "nz_dims_service_disclosure": ("e_signature", "signed_form", "email", "portal")}
 # How an Indian client's act is evidenced. The risk profile is consented "either through registered email or physical
 # document" (IA Master Circular para 2.2), read here to include an e-signed document; the agreement is signed.
 INDIA_METHODS = {"advisory_agreement": ("e_signature", "signed_form"),
@@ -144,9 +152,12 @@ async def registry(session: AsyncSession, firm_id: uuid.UUID, *, household_id: u
 
 def kinds_for(firm: Firm | None) -> tuple[str, ...]:
     """The kinds a firm records: India's own only for a firm in India."""
-    if markets.code(getattr(firm, "jurisdiction", None)) == "IN":
-        return KINDS
-    return tuple(k for k in KINDS if k not in INDIA_ONLY)
+    home = markets.code(getattr(firm, "jurisdiction", None))
+    if home == "IN":
+        return tuple(k for k in KINDS if k not in NZ_ONLY)
+    if home == "NZ":
+        return tuple(k for k in KINDS if k not in INDIA_ONLY)
+    return tuple(k for k in KINDS if k not in INDIA_ONLY and k not in NZ_ONLY)
 
 
 async def prepare(session: AsyncSession, firm_id: uuid.UUID, *, case_id: uuid.UUID | None, household_id: uuid.UUID | None, kind: str | None,
@@ -170,6 +181,8 @@ async def prepare(session: AsyncSession, firm_id: uuid.UUID, *, case_id: uuid.UU
     if kind not in kinds_for(firm):
         if kind in INDIA_ONLY:
             raise ConsentError(f"{LABELS[kind]} is recorded for a firm in India only.")
+        if kind in NZ_ONLY:
+            raise ConsentError(f"{LABELS[kind]} is recorded for a firm in New Zealand only.")
         raise ConsentError(f"The consent is one of {', '.join(kinds_for(firm))}.")
     status = (status or "granted").strip().lower()
     if status not in ("granted", "withdrawn"):
@@ -180,6 +193,9 @@ async def prepare(session: AsyncSession, firm_id: uuid.UUID, *, case_id: uuid.UU
     if kind in INDIA_METHODS and method not in INDIA_METHODS[kind]:
         raise ConsentError(f"{LABELS[kind]} is evidenced by {', '.join(m.replace('_', ' ') for m in INDIA_METHODS[kind])}, "
                            f"not {method.replace('_', ' ')} (IA Master Circular, 6 Feb 2026).")
+    if kind in NZ_METHODS and method not in NZ_METHODS[kind]:
+        raise ConsentError(f"{LABELS[kind]} is in writing: {', '.join(m.replace('_', ' ') for m in NZ_METHODS[kind])}, "
+                           f"not {method.replace('_', ' ')}.")
     who, named = (given_by or "").strip(), (evidence or "").strip()
     if len(who) < 2:
         raise ConsentError("Say who gave it.")

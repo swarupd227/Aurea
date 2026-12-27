@@ -65,6 +65,7 @@ export const VIEWS: View[] = [
   { href: "/studio/estate", label: "Estate & succession", icon: Landmark, roles: [A, P, PT], intent: "clients", keywords: ["wills", "heirs", "trust"] },
   { href: "/studio/tax", label: "Tax intelligence", icon: Receipt, roles: [A, P, PT], intent: "clients", keywords: ["harvest", "wash sale", "capital gains"] },
   { href: "/studio/licences", label: "Licences & SEBI", icon: BadgeCheck, roles: [A, P, PT, C, O, B], intent: "clients", market: "IN", keywords: ["sebi", "consent", "investment adviser", "portfolio manager", "pms", "client consent", "before advice", "fee cap", "compliance calendar", "filings", "iaasb"] },
+  { href: "/studio/nz-licence", label: "Licences & FMA", icon: BadgeCheck, roles: [A, P, PT, C, O, B], intent: "govern", market: "NZ", keywords: ["fma", "fap", "dims", "investment authority", "limit break", "nominated representative", "adviser register", "client consent", "custodian"] },
   { href: "/studio/protection", label: "Protection", icon: Umbrella, roles: [A, P, PT, C, O, B], intent: "clients", keywords: ["insurance", "life cover", "disability", "income protection", "tpd", "gap", "health cover", "floater", "top-up", "endowment", "ulip", "surrender"] },
   { href: "/studio/risk-profiles", label: "Risk profiles", icon: SlidersHorizontal, roles: [A, P, PT, C, O, B], intent: "clients", keywords: ["questionnaire", "tolerance", "capacity", "suitability", "risk score"] },
   { href: "/studio/reviews", label: "Client reviews", icon: CalendarCheck, roles: [A, P, PT, C, O, B], intent: "clients", keywords: ["annual review", "cadence", "next review", "overdue", "reverse churning", "ongoing service"] },
@@ -192,7 +193,7 @@ export const SECTIONS: Section[] = [
   { key: "insights", label: "Insights", icon: BarChart3, intent: "operate", members: [
     "/studio/analytics", "/studio/composites", "/studio/capacity", "/studio/construction", "/studio/models"] },
   { key: "compliance", label: "Compliance", icon: ShieldCheck, intent: "govern", members: [
-    "/provenance", "/studio/monitoring", "/studio/surveillance", "/studio/repapering", "/admin/regulatory", "/studio/anchor-map", "/studio/incidents", "/studio/audits", "/studio/audit-binder", "/studio/regulatory-changes", "/studio/associations", "/studio/pmla-supervision", "/studio/compliance-scoreboard", "/studio/access-log", "/studio/data-exports"] },
+    "/provenance", "/studio/monitoring", "/studio/surveillance", "/studio/repapering", "/admin/regulatory", "/studio/anchor-map", "/studio/incidents", "/studio/audits", "/studio/audit-binder", "/studio/regulatory-changes", "/studio/associations", "/studio/pmla-supervision", "/studio/compliance-scoreboard", "/studio/access-log", "/studio/data-exports", "/studio/nz-licence"] },
   { key: "agents", label: "Agents", icon: Workflow, intent: "govern", members: [
     "/studio/workforce", "/studio/agent-history", "/studio/skills", "/studio/ai-register"] },
   { key: "settings", label: "Settings", icon: Settings, intent: "configure", members: [

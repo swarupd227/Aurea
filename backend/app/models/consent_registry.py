@@ -17,8 +17,13 @@ INDIA_KINDS = ("advisory_agreement", "ai_use_disclosure", "investor_charter", "r
 # Personal data (B-609, aurea_core/data_protection.py): the firm's notice given to the client, and the client's consent to
 # the purposes that notice names. Each is what a person recorded from its evidence; neither is read against the Act.
 DPDP_KINDS = ("data_notice", "personal_data")
+# New Zealand DIMS (B-727, aurea_core/dims_gate.py): three of the five things a discretionary service needs on file before
+# it opens. The signed client agreement (FMC Act 2013 ss 430, 431), the written investment proposal (reg 206) and the
+# service disclosure statement (regs 204 to 206), each as a person recorded it from the document. The household stands in
+# for the investor, as it does for an Indian family.
+NZ_DIMS_KINDS = ("nz_dims_client_agreement", "nz_dims_investment_proposal", "nz_dims_service_disclosure")
 KINDS = ("e_delivery", "householding", "data_aggregation", "trusted_contact", "discretionary_authority", "fee_debit", "whatsapp", *INDIA_KINDS,
-         *DPDP_KINDS)
+         *DPDP_KINDS, *NZ_DIMS_KINDS)
 METHODS = ("e_signature", "signed_form", "portal", "email", "recorded_call")
 
 

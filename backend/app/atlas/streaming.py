@@ -33,6 +33,7 @@ THINK_LABELS = {
     "warm_introduction": "Tracing who the firm knows who knows each prospect",
     "product_match": "Reading each client against the product's target market",
     "scheme_watch": "Reading each thesis's triggers against the recorded facts",
+    "dims_limit_monitor": "Reading each discretionary mandate against its investment authority",
     "quarterly_pack": "Freezing the quarter's figures into the client pack",
     "plan_summary": "Setting out the client's plan summary from the plan of record's frozen figures",
 }
@@ -125,6 +126,10 @@ async def stream_run(
         if held:
             yield {"phase": "empty", "summary": f"{name} found {len(held)} thing(s) a person asked it to hold back: "
                    + "; ".join(f"{h['title']} (held by {h['by']} until {h['until']})" for h in held), "held": held}
+            return
+        if (run.context or {}).get("authority_outcome"):
+            # New Zealand (B-728): a set outside the client's investment authority is not proposed, and the run says so.
+            yield {"phase": "empty", "summary": f"{name} proposed nothing: " + " ".join(run.context["authority_outcome"])}
             return
         yield {"phase": "empty", "summary": f"{name} checked — everything is within tolerance."}
         return

@@ -8,7 +8,19 @@ mandate, and it stays answerable for every decision.
 
 A firm holds licences in settings["licences"], and each mandate sits on one service track in
 constraints["service_track"]. A firm with no licences on file is not governed here: this says
-nothing about New Zealand, the US or the UK.
+nothing about the US or the UK.
+
+New Zealand (B-725, B-726). A firm there may hold a financial advice provider licence and a DIMS licence (FMC Act
+2013 s 388(b), (c)), and each mandate sits on the advice track or the DIMS track. On the advice track the firm advises
+and the client decides, so no order is placed until the client's own answer to those exact orders is on record. On
+the DIMS track the firm decides inside the client's written investment authority, and the track opens only with its
+five documents on file (`dims_gate.py`). Section 432A(2) says a right to be consulted or to countermand does not stop
+a service being a DIMS, so on the advice track an adviser's approval alone is never used. This is the stricter
+reading and it waits on counsel (research 1, lawyer question 3, "L1"): if counsel says an adviser's approval of a
+model rebalance client by client is advice with execution, nothing here needs to loosen, and if counsel says it is a
+DIMS, the mandate belongs on the DIMS track. A licence is a market's: an Indian licence says nothing in New Zealand,
+and a New Zealand one is held only by a firm in New Zealand. Both New Zealand tracks stop at Tier 2, which is a design
+choice and not the Act's: a named person approves every order set until a person widens it.
 
 Autonomy stops short of acting alone for every licence, the discretionary one included. A SEBI order
 of May 2026, known here only through one law-firm note, treated quantities, timing and client-level
@@ -21,6 +33,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.aurea_core import markets
 from app.core.read_once import read_once
 from app.models.enums import AutonomyTier
 from app.models.graph import Household, LegalEntity, Mandate, Person
@@ -40,7 +53,10 @@ class Licence:
     # client and takes no distribution commission, so it buys direct plans; a distributor is paid through the
     # regular plan's commission. From the research report (3.4, I13), for counsel to confirm.
     fund_plans: tuple[str, ...] = ("direct",)
+    market: str = "IN"          # the market whose regulator grants it
 
+
+NZ_ADVICE, NZ_DIMS = "nz_fap", "nz_dims"
 
 LICENCES: dict[str, Licence] = {l.key: l for l in (
     Licence("investment_adviser", "Investment Adviser", True, True, AutonomyTier.TIER_2,
@@ -55,12 +71,28 @@ LICENCES: dict[str, Licence] = {l.key: l for l in (
             "SEBI (Portfolio Managers) Regulations"),
     Licence("mutual_fund_distributor", "Mutual Fund Distributor", True, True, AutonomyTier.TIER_1,
             "MF Master Circular (Mar 2026)", ("regular",)),
+    # New Zealand. No plan is barred: direct and regular plans are an Indian distinction.
+    Licence(NZ_ADVICE, "Financial advice provider (advice track)", True, True, AutonomyTier.TIER_2,
+            "FMC Act 2013 ss 388(b), 431F; s 432A(2) read strictly, waiting on counsel", ("direct", "regular"), "NZ"),
+    Licence(NZ_DIMS, "DIMS provider (discretionary track)", True, False, AutonomyTier.TIER_2,
+            "FMC Act 2013 ss 388(c), 432A, 437", ("direct", "regular"), "NZ"),
 )}
+# Where each New Zealand licence's law is cited from (aurea_core/law_figures.py).
+NZ_LAW = {NZ_ADVICE: ("nz_fmc_licensed_services", "nz_fmc_who_may_advise", "nz_fmc_dims_meaning"),
+          NZ_DIMS: ("nz_fmc_licensed_services", "nz_fmc_dims_meaning", "nz_dims_investment_authority")}
 
 
 def held(firm) -> list[Licence]:
+    """The licences on the firm's file. An Indian one is read as it always was; one of another market only by a firm in
+    that market, so a key recorded on the wrong firm governs nothing."""
     keys = ((getattr(firm, "settings", None) or {}).get("licences")) or []
-    return [LICENCES[k] for k in keys if k in LICENCES]
+    home = markets.code(getattr(firm, "jurisdiction", None))
+    return [LICENCES[k] for k in keys if k in LICENCES and LICENCES[k].market in ("IN", home)]
+
+
+def in_market(firm, code: str) -> list[Licence]:
+    """The firm's licences granted in one market."""
+    return [l for l in held(firm) if l.market == code]
 
 
 def describe(licence: Licence | None) -> dict | None:
@@ -152,11 +184,20 @@ async def _overview(session: AsyncSession, firm) -> dict:
         "capacity_register": register,
         "awaiting_consent": await consent.awaiting(session, firm),
         "recent_consents": await consent.recent(session, firm),
-        **(await _india_pack(session, firm) if licences else {}),
+        # India's sections for India's licences, New Zealand's for New Zealand's: neither is given the other's.
+        **(await _india_pack(session, firm) if any(l.market == "IN" for l in licences) else {}),
+        **(await _nz_pack(session, firm) if any(l.market == "NZ" for l in licences) else {}),
     }
     from app.aurea_core import counsel_review
 
     return await counsel_review.annotate(session, firm, result)
+
+
+async def _nz_pack(session: AsyncSession, firm) -> dict:
+    """What a New Zealand licence adds: each DIMS mandate's five documents, its investment authority and the register."""
+    from app.aurea_core import nz_licence
+
+    return {"nz": await nz_licence.pack(session, firm)}
 
 
 async def _india_pack(session: AsyncSession, firm) -> dict:

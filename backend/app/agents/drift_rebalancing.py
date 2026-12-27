@@ -23,7 +23,7 @@ from sqlalchemy import select
 
 from app.agents._common import firm_voice, narrate
 from app.atlas.base import AgentContext, BaseAgent, RecommendationDraft, Subject
-from app.aurea_core import cash_movement, consent, firm_time, frictions, fund_switches, gain_budget, harvest_guard, india_onboarding, ips, ips_sleeves, knowledge, licences, markets, model_governance, new_money, nz_tax_inputs, scheme_lines, shelf, stp_holds, tax_india, values_overlay, wash_sale
+from app.aurea_core import cash_movement, consent, dims_gate, firm_time, frictions, fund_switches, gain_budget, harvest_guard, india_onboarding, investment_authority, ips, ips_sleeves, knowledge, licences, markets, model_governance, new_money, nz_tax_inputs, scheme_lines, shelf, stp_holds, tax_india, values_overlay, wash_sale
 from app.aurea_core.risk_profile import CAPACITY_EQUITY_MAX as _CAPACITY_EQUITY_MAX, model_fit, on_file
 from app.aurea_core.rebalancing import Lot, Position, WashSaleGuard, indian_unit_dp, optimise
 from app.aurea_core.valuation import latest_prices
@@ -318,6 +318,9 @@ class DriftRebalancingAgent(BaseAgent):
             "held_back": (await cash_movement.held_back(s, ctx.firm, mandate))["total"],
             "off_shelf": [str(i) for i in off_shelf],
             "licence": licences.describe(licences.track_for(ctx.firm, mandate)),
+            # New Zealand: the investment authority a DIMS mandate's set is sized inside, stamped for act() (B-728).
+            "authority": (investment_authority.stamp(await investment_authority.in_force(s, mandate.id))
+                          if investment_authority.applies(ctx.firm, mandate) else None),
             "india": {
                 "guard": await harvest_guard.guard(s, ctx.firm, mandate, today=today),
                 "position": await tax_india.position_for(s, ctx.firm, mandate, today=today),
@@ -510,6 +513,15 @@ class DriftRebalancingAgent(BaseAgent):
         )
 
         orders = [_order_dict(o) for o in result.orders]
+        # New Zealand (B-728): a set that would take a DIMS mandate outside its investment authority, or further outside
+        # it, is not proposed. The optimiser is not sized to the authority, so the run says what stopped it and a person
+        # looks at the model against the authority; a break already standing is the limit monitor's.
+        if sensed.get("authority"):
+            mandate = await ctx.session.get(Mandate, ctx.subject.id)
+            outside = await investment_authority.order_refusals(ctx.session, ctx.firm, mandate, orders) if mandate else []
+            if outside:
+                ctx.run.context = {**(ctx.run.context or {}), "authority_outcome": outside}
+                return []
         # B-458: what a running systematic transfer kept back, and what a required sale leaves it.
         required = (await stp_holds.sales(ctx.session, ctx.firm, orders)
                     if any(p.get("transfers") for p in positions) else [])
@@ -544,6 +556,8 @@ class DriftRebalancingAgent(BaseAgent):
         }
         if sensed.get("licence"):
             payload["licence"] = sensed["licence"]
+        if sensed.get("authority"):
+            payload["authority"] = sensed["authority"]
         if india:
             position = india["position"]
             payload["india_tax"] = {
@@ -826,6 +840,21 @@ class DriftRebalancingAgent(BaseAgent):
                 return {"executed": False,
                         "note": (f"Nothing was placed: IPS version {newer.version} has been recorded since this was "
                                  f"proposed. Run the agent again for a fresh set.")}
+            # New Zealand (B-727, B-728): the DIMS track still open, the set sized to the authority still in force, and a
+            # modified set still inside it. A price may carry a set a little further between proposal and approval.
+            closed = await dims_gate.mandate_refusal(ctx.session, ctx.firm, mandate)
+            if closed:
+                return {"executed": False, "note": f"Nothing was placed: {closed}"}
+            if investment_authority.applies(ctx.firm, mandate):
+                granted = await investment_authority.moved_on(ctx.session, mandate, (recommendation.payload or {}).get("authority"))
+                if granted:
+                    return {"executed": False,
+                            "note": (f"Nothing was placed: investment authority version {granted.version} has been recorded "
+                                     f"since this was proposed. Run the agent again for a fresh set.")}
+                outside = await investment_authority.order_refusals(ctx.session, ctx.firm, mandate, order_set,
+                                                                    slack=investment_authority.WORSE_BY)
+                if outside:
+                    return {"executed": False, "note": f"Nothing was placed: {' '.join(outside)} Run the agent again for a fresh set."}
             # A modified set, or a fact recorded since, may leave a purchase outside a sleeve limit or the credit floor (B-429).
             widened = await ips.purchases_widen(ctx.session, mandate, firm=ctx.firm, orders=order_set)
             if widened:
