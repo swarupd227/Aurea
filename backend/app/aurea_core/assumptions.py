@@ -190,7 +190,8 @@ def figures_now(firm: Firm, recorded: AssumptionSetVersion | None, *, sources: d
         source = (sources.get(key) or "Set before the assumption set kept versions") if whose == "firm" \
             else msrc if whose == "market" \
             else "Not set: healthcare reads not assessed" if whose == "none" \
-            else "Platform default: the cash return in this set" if key == "discount_rate" else "Platform default"
+            else "Platform default: the cash return in this set" if key == "discount_rate" \
+            else aset["platform_basis"].get({"inflation.cpi": "cpi_inflation"}.get(key, key)) or "Platform default"
         out[key] = {"key": key, "label": f.label, "unit": f.unit, "value": _num(f.unit, value), "whose": whose, "source": source,
                     **cma_build_up.local_flags(firm.jurisdiction, key, whose)}
     return out

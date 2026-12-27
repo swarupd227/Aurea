@@ -20,7 +20,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, india_onboarding
+from app.aurea_core import firm_time, india_onboarding, ird_number, markets
 from app.models.enums import NIGORootCause, PartyRole
 from app.models.onboarding import OnboardingCase, OnboardingDocument, OnboardingParty
 from app.models.tenant import Firm
@@ -121,6 +121,19 @@ _IN_NOT_ASKED = ("tax_id", "tax_id_type")
 _IN_LABELS = {"letters": "Probate, letters of administration or succession certificate"}
 _IN_PAN_TYPES = ("trust", "entity_corp", "entity_partnership", "estate_inherited")
 _EIN = re.compile(r"^\d{2}-\d{7}$")
+# New Zealand: a trust or company gives its IRD number, checked by Inland Revenue's algorithm (aurea_core/ird_number.py,
+# B-709). EIN or SSN is a US question and is not asked.
+_NZ_NOT_ASKED = ("tax_id_type",)
+_NZ_LABELS = {"tax_id": "IRD number"}
+
+
+def _nz(firm) -> bool:
+    return firm is not None and markets.code(getattr(firm, "jurisdiction", None)) == "NZ"
+
+
+def field_label(field: str, firm=None) -> str:
+    """What a registration detail is called in the firm's market."""
+    return (_NZ_LABELS if _nz(firm) else {}).get(field) or FIELD_LABELS[field]
 
 
 class MatrixError(ValueError):
@@ -147,6 +160,8 @@ def requirements(registration_type: str | None, *, firm: Firm | None = None, cus
         documents = [(key, _IN_LABELS.get(key, label), kinds) for key, label, kinds in documents]
         if registration_type in _IN_PAN_TYPES:
             documents.append(_IN_PAN)
+    if _nz(firm):
+        fields = [f for f in fields if f not in _NZ_NOT_ASKED]
     return {"documents": documents + custodian_overlay(firm, custodian), "fields": fields}
 
 
@@ -186,7 +201,7 @@ def check(case, parties: list, documents: list, *, firm: Firm | None, today: dat
 
     for f in requirements(reg, firm=firm)["fields"]:
         if detail.get(f) in (None, ""):
-            issues.append(_issue(NIGORootCause.STALE_FORM, "high", f, f"Not recorded: {FIELD_LABELS[f]}."))
+            issues.append(_issue(NIGORootCause.STALE_FORM, "high", f, f"Not recorded: {field_label(f, firm)}."))
 
     state = (detail.get("state") or "").upper()
     if reg == "joint_tbe" and state and state not in set(settings.get("tbe_states") or TBE_STATES):
@@ -211,7 +226,10 @@ def check(case, parties: list, documents: list, *, firm: Firm | None, today: dat
         issues.append(_issue(NIGORootCause.STALE_FORM, "high", "plan_tax_year", f"Plan tax year {plan_year} is neither this year nor last."))
 
     tax_id = None if india_onboarding.applies(firm) else detail.get("tax_id")
-    if tax_id and (detail.get("tax_id_type") or "ein") == "ein" and not _EIN.match(str(tax_id)):
+    if tax_id and _nz(firm):
+        if not ird_number.valid(tax_id):
+            issues.append(_issue(NIGORootCause.TITLE_MISMATCH, "critical", "tax_id", ird_number.SAYS))
+    elif tax_id and (detail.get("tax_id_type") or "ein") == "ein" and not _EIN.match(str(tax_id)):
         issues.append(_issue(NIGORootCause.TITLE_MISMATCH, "critical", "tax_id", "An EIN is written NN-NNNNNNN."))
     for f in ("trust_date", "decedent_date_of_death"):
         d = _day(detail.get(f))
@@ -308,7 +326,7 @@ def matrix(firm: Firm) -> dict:
     offered = set(onboarding_start.types_for(firm)) if india else set(MATRIX)
     rows = [{"registration_type": reg,
              "documents": [{"label": label, "any_of": [DOCUMENTS.get(k, k) for k in kinds]} for _, label, kinds in requirements(reg, firm=firm)["documents"]],
-             "fields": [FIELD_LABELS[f] for f in requirements(reg, firm=firm)["fields"]]} for reg in MATRIX if reg in offered]
+             "fields": [field_label(f, firm) for f in requirements(reg, firm=firm)["fields"]]} for reg in MATRIX if reg in offered]
     return {"registrations": rows, "custodians": {c: [DOCUMENTS.get(k, k) for k in forms] for c, forms in (settings.get("custodian_documents") or {}).items()},
             # Which states allow a tenancy is US law, and an Indian firm has neither tenancy.
             "states": None if india else {"tenancy_by_the_entirety": sorted(settings.get("tbe_states") or TBE_STATES),
@@ -319,6 +337,18 @@ def matrix(firm: Firm) -> dict:
 
 
 # ── Recording, from the application or a document ────────────────────────────
+
+def clean_for(firm, field: str, value, reg: str):
+    """One registration detail as it is kept, in the firm's market: a New Zealand firm's tax id is an IRD number and is
+    refused unless it passes Inland Revenue's check; everything else is `_clean`."""
+    if _nz(firm) and field == "tax_id":
+        if not ird_number.valid(value):
+            raise MatrixError(ird_number.SAYS)
+        return ird_number.normalised(value)
+    if _nz(firm) and field in _NZ_NOT_ASKED:
+        raise MatrixError("EIN or SSN is not asked of a New Zealand firm: record the IRD number as the tax id.")
+    return _clean(field, value, reg)
+
 
 def _clean(field: str, value, reg: str):
     if field in ("married", "tod"):
@@ -381,7 +411,8 @@ async def prepare_detail(session: AsyncSession, firm_id: uuid.UUID, *, case_id: 
     if len(named) < 5:
         raise MatrixError("Say where it comes from: the application, the trust certification, the death certificate.")
     reg = case.registration_type or "individual"
-    if india_onboarding.applies(await session.get(Firm, firm_id)) and any((fields or {}).get(f) not in (None, "") for f in _IN_NOT_ASKED):
+    firm = await session.get(Firm, firm_id)
+    if india_onboarding.applies(firm) and any((fields or {}).get(f) not in (None, "") for f in _IN_NOT_ASKED):
         raise MatrixError("A PAN is not typed into registration detail: record the PAN card as a document received (pan_card). The PAN "
                           "itself is recorded against the client from the card, and shown masked.")
     clean = {}
@@ -390,7 +421,7 @@ async def prepare_detail(session: AsyncSession, firm_id: uuid.UUID, *, case_id: 
             continue
         if f not in FIELD_LABELS:
             raise MatrixError(f"{f} is not a registration detail.")
-        clean[f] = _clean(f, v, reg)
+        clean[f] = clean_for(firm, f, v, reg)
     kinds = []
     for k in documents or []:
         k = k.strip().lower()

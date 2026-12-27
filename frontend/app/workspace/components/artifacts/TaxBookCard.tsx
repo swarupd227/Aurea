@@ -41,10 +41,13 @@ export interface TaxBookPayload {
   total_households_scanned: number;
   generated_at: string;
   jurisdictions?: { NZ?: number; US?: number; UK?: number; IN?: number; not_supported?: number };
-  loss_harvest: { opportunities?: any[]; count: number; total_harvestable_loss: number; estimated_tax_saving: number };
+  // New Zealand shows no harvest and no saving: a capital-account loss is not deductible, and no rule prices a PIE
+  // saving. The figures stay nought for older readers; unrealised_losses is the lots below cost, as a count.
+  loss_harvest: { opportunities?: any[]; count: number; total_harvestable_loss: number; estimated_tax_saving: number;
+                  unrealised_losses?: { count: number; total: number } };
   pie_optimisation: { flags?: any[]; count: number; total_annual_saving: number };
   kiwisaver: { recommendations?: any[]; count: number };
-  bright_line: { flags?: any[]; count: number };
+  bright_line: { flags?: any[]; count: number; not_assessed?: number };
   us_households?: BookHousehold[];
   uk_households?: BookHousehold[];
   in_households?: BookHousehold[];
@@ -118,7 +121,8 @@ export function TaxBookCard({ result }: { result: TaxBookPayload }) {
   const uk = result.uk_households ?? [];
   const inr = result.in_households ?? [];
   const nz = (j.NZ ?? 0) > 0 || lh.count > 0 || pie.count > 0 || result.kiwisaver.count > 0 || result.bright_line.count > 0;
-  const nzd = (n: number) => money(n, "NZD");
+  const below = lh.unrealised_losses?.count ?? 0;
+  const unread = result.bright_line.not_assessed ?? 0;
 
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-surface" data-testid="tax-book-card">
@@ -134,17 +138,18 @@ export function TaxBookCard({ result }: { result: TaxBookPayload }) {
       </div>
       {nz && (
         <div className="grid grid-cols-2 divide-x divide-y divide-border-soft sm:grid-cols-4 sm:divide-y-0">
-          <Tile label="NZ harvestable" value={nzd(lh.total_harvestable_loss)} tone={lh.count > 0 ? "text-crit" : "text-ink"} />
-          <Tile label="Saving · top PIR" value={nzd(lh.estimated_tax_saving)} tone="text-ok" />
-          <Tile label="PIE / yr" value={nzd(pie.total_annual_saving)} tone="text-ok" />
+          <Tile label="NZ lots below cost" value={below} />
+          <Tile label="NZ tax saving" value="not assessed" tone="text-ink-muted" />
+          <Tile label="PIE rate gaps" value={pie.count} tone={pie.count > 0 ? "text-warn" : "text-ink"} />
           <Tile label="Bright-line" value={result.bright_line.count} tone={result.bright_line.count > 0 ? "text-warn" : "text-ink"} />
         </div>
       )}
-      {nz && (lh.count > 0 || result.kiwisaver.count > 0 || pie.count > 0) && (
-        <div className="flex flex-wrap gap-1.5 border-t border-border-soft px-3 py-1.5">
-          <Chip>NZ loss lots {lh.count}</Chip>
-          <Chip>PIE flags {pie.count}</Chip>
+      {nz && (
+        <div className="flex flex-wrap gap-1.5 border-t border-border-soft px-3 py-1.5" data-testid="tax-book-nz-basis">
+          <Chip>capital-account loss not deductible</Chip>
+          <Chip>PIE saving not assessed</Chip>
           <Chip>KiwiSaver {result.kiwisaver.count}</Chip>
+          {unread > 0 && <Chip tone="text-warn">bright-line not assessed {unread}</Chip>}
         </div>
       )}
       <Households title="US households" rows={us} kind="US" />

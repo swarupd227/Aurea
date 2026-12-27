@@ -331,8 +331,8 @@ async def for_household(session: AsyncSession, household_id: uuid.UUID, *, firm_
                 if p.group_cover and r["status"] == "in_force" and not not_counted_for(p.kind, p.cover_basis)]
 
     managed = float(brain["totals"]["total_value"])
-    usable, _ = balance_sheet.in_currency(await balance_sheet.current_items(session, household_id, firm_id=firm_id), firm)
-    lines, _ = await balance_sheet.held_away_lines(session, household_id, firm=firm)
+    usable, _ = balance_sheet.in_currency(await balance_sheet.current_items(session, household_id, firm_id=firm_id), firm, brain["currency"])
+    lines, _ = await balance_sheet.held_away_lines(session, household_id, firm=firm, currency=brain["currency"])
     outside = balance_sheet.assets_on_file(persons, usable, lines)
     assets = managed + balance_sheet.liquid_of(outside)
     has_people = len(persons) > 1
@@ -379,7 +379,7 @@ async def for_household(session: AsyncSession, household_id: uuid.UUID, *, firm_
     gaps = [r[k]["gap"] for r in people for k in SCENARIOS if r[k].get("gap")]
     return {
         "household_id": str(household_id), "household": brain["household"]["name"],
-        "currency": firm.base_currency if firm else None, "people": people, "policies": rows,
+        "currency": brain["currency"], "currency_source": brain["currency_source"], "people": people, "policies": rows,
         "assets": {"managed": round(managed, 2), "held_away": round(outside["held_away"], 2),
                    "retirement_accounts": round(outside["retirement_accounts"], 2), "cash": round(outside["cash"], 2),
                    "total": round(assets, 2)},

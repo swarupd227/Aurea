@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from app.aurea_core import goal_tradeoff, markets
+from app.aurea_core import goal_tradeoff, markets, nz_tax_inputs
 
 
 def positions_of(brain: dict) -> list[dict]:
@@ -31,7 +31,8 @@ def book_signals(brain: dict, today: date) -> list[dict]:
                         "payload": {"instrument": p["instrument"], "weight": round(w, 4)}})
 
     # Harvestable losses.
-    losers = [p for p in positions if p["unrealised_gain"] < -500]
+    # Not for a household taxed in New Zealand: a loss on shares held on capital account offsets nothing there (B-703).
+    losers = [p for p in positions if p["unrealised_gain"] < -500] if nz_tax_inputs.capital_gains_taxed(brain.get("jurisdiction")) else []
     if losers:
         tot = sum(p["unrealised_gain"] for p in losers)
         out.append({"kind": "loss_harvest", "priority": 2, "confidence": 0.78,

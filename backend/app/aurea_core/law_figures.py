@@ -26,9 +26,10 @@ class LawFigure:
     label: str
     # A number; None for a figure that is only a date; for unit "bands", a table of (upper bound, rate) with the top
     # band's bound None (it has none), read through bands().
-    value: float | tuple[tuple[float | None, float], ...] | None
+    value: float | tuple[tuple[float | None, float], ...] | tuple[float, ...] | None
     # "USD", "GBP", "NZD", "INR", "rate", "date", "bands" (USD bounds) or "tiers" (USD bounds, then the monthly amounts
     # each tier adds, read through tiers())
+    # or "rates" (the list of rates a person may be on, read through rates())
     unit: str
     source: str                 # the instrument or the official publication it was read from
     as_of: date                 # the day the figure was taken from that source
@@ -238,6 +239,76 @@ ALL: tuple[LawFigure, ...] = (
     LawFigure("nz_ks_govt_income_limit", "KiwiSaver government contribution: none for taxable income above this", 180_000, "NZD",
               "Income Tax Act 2007 ss MK 1-MK 3, as amended by the Taxation (Budget Measures) Act 2025 (2025 No 26): "
               "from 1 Jul 2025", date(2025, 5, 29), applies_from=date(2025, 7, 1)),
+    # New Zealand figures read on 26 Dec 2026 for the market alignment (reports/NZ, B-700 to B-720). Each was read on
+    # the Inland Revenue, legislation.govt.nz or agency page named; where the source is an Inland Revenue guide and the
+    # Act's own section was not opened, the source says "section not read". Only figures something reads are here.
+    LawFigure("nz_code_conduct_v2_start", "Code of Professional Conduct for Financial Advice Services, version 2: in force from",
+              None, "date",
+              "Code of Professional Conduct for Financial Advice Services 2025, version 2, inside cover (approved 20 Aug 2025; "
+              "financialadvicecode.govt.nz)", date(2026, 12, 26), applies_from=date(2025, 11, 1)),
+    # Bright-line: one 2-year period for all residential land with a bright-line end date on or after 1 Jul 2024. It
+    # starts when title is registered and ends when the sale agreement is entered into.
+    LawFigure("nz_bright_line_years", "Bright-line period for residential land, from title registration to the sale agreement",
+              2, "years",
+              "Inland Revenue IR1229 'Bright-line property tax' (March 2026) and 'The bright-line property rule' page; Income Tax "
+              "Act 2007 s CB 6A (section not read)", date(2026, 12, 26), applies_from=date(2024, 7, 1)),
+    LawFigure("nz_bright_line_start", "Bright-line: the 2-year period applies to a sale with an end date on or after", None, "date",
+              "Inland Revenue IR1229 (March 2026); Income Tax Act 2007 s CB 6A (section not read)", date(2026, 12, 26),
+              applies_from=date(2024, 7, 1)),
+    LawFigure("nz_bright_line_main_home_share",
+              "Bright-line main home exclusion: more than this share of the land area, and of the bright-line period", 0.50, "rate",
+              "Inland Revenue IR1229 (March 2026); Income Tax Act 2007 s CB 16A (section not read)", date(2026, 12, 26),
+              applies_from=date(2024, 7, 1)),
+    # KiwiSaver member rates. 3% left the list on 1 Apr 2026 and is available only as a temporary reduction.
+    LawFigure("nz_ks_member_rates", "KiwiSaver member contribution rates a member may choose", (0.035, 0.04, 0.06, 0.08, 0.10), "rates",
+              "Inland Revenue 'Employee contributions to KiwiSaver accounts' (1 Apr 2026), 'Employer contributions' (28 Jul 2026) "
+              "and KS12 (April 2026); KiwiSaver Act 2006 s 64 (section not read)", date(2026, 12, 26), applies_from=date(2026, 4, 1)),
+    LawFigure("nz_ks_default_rate", "KiwiSaver default member and compulsory employer contribution rate", 0.035, "rate",
+              "Inland Revenue 'KiwiSaver changes' page (8 Apr 2026); Taxation (Budget Measures) Act 2025", date(2026, 12, 26),
+              applies_from=date(2026, 4, 1), applies_to=date(2028, 3, 31)),
+    LawFigure("nz_ks_default_rate", "KiwiSaver default member and compulsory employer contribution rate", 0.04, "rate",
+              "Inland Revenue 'KiwiSaver changes' page (8 Apr 2026); Taxation (Budget Measures) Act 2025", date(2026, 12, 26),
+              applies_from=date(2028, 4, 1)),
+    LawFigure("nz_ks_temp_reduction_rate",
+              "KiwiSaver temporary rate reduction: granted by Inland Revenue for 3 to 12 months, then back to the default", 0.03, "rate",
+              "Inland Revenue 'KiwiSaver changes' page (8 Apr 2026)", date(2026, 12, 26), applies_from=date(2026, 4, 1)),
+    LawFigure("nz_ks_first_home_years", "KiwiSaver first home withdrawal: years of membership before it is available", 3, "years",
+              "Inland Revenue 'KiwiSaver benefits' and 'Getting my KiwiSaver savings early' pages; KiwiSaver Act 2006 sch 1 cl 8 "
+              "(section not read)", date(2026, 12, 26)),
+    # Prescribed investor rates. 28% is what a PIE applies when the investor gives no rate or IRD number; it is not a
+    # person's rate, which is worked from their income in the two prior years.
+    LawFigure("nz_pir_rates", "Prescribed investor rates for a New Zealand resident individual", (0.105, 0.175, 0.28), "rates",
+              "Inland Revenue IR861 'Prescribed investor rate' (March 2026); Income Tax Act 2007 sch 6 (schedule not read)",
+              date(2026, 12, 26)),
+    LawFigure("nz_pir_default", "Prescribed investor rate a PIE applies when the investor gives no rate or IRD number", 0.28, "rate",
+              "Inland Revenue IR861 (March 2026); Income Tax Act 2007 sch 6 (schedule not read)", date(2026, 12, 26)),
+    # An IRD number, for validation only (aurea_core/ird_number.py). The upper limit rose from 150,000,000.
+    LawFigure("nz_ird_number_min", "IRD number: invalid below", 10_000_000, "number",
+              "Inland Revenue 'Investment Income Reporting File Upload Specification' V1.6 (February 2026) s 4.3 step 1",
+              date(2026, 12, 26)),
+    LawFigure("nz_ird_number_max", "IRD number: invalid above", 200_000_000, "number",
+              "Inland Revenue 'Investment Income Reporting File Upload Specification' V1.6 (February 2026) s 4.3 step 1; Inland "
+              "Revenue news 'Increase to IRD number validation upper limit' (10 Feb 2026)", date(2026, 12, 26)),
+    # AML/CFT. A suspicious activity report goes to the Commissioner of Police as soon as practicable, and this is the
+    # outer limit; a prescribed transaction report is due within its own days of the transaction.
+    LawFigure("nz_aml_sar_days", "Suspicious activity report: as soon as practicable, and no later than this many working days "
+              "after forming the suspicion", 3, "working days",
+              "Anti-Money Laundering and Countering Financing of Terrorism Act 2009 s 40(1) (version as at 1 Jul 2026)",
+              date(2026, 12, 26)),
+    LawFigure("nz_aml_ptr_cash_threshold", "Prescribed transaction: a domestic physical cash transaction equal to or above", 10_000, "NZD",
+              "Anti-Money Laundering and Countering Financing of Terrorism (Prescribed Transactions Reporting) Regulations 2016 "
+              "reg 6(b) (version as at 1 Jun 2024)", date(2026, 12, 26)),
+    LawFigure("nz_aml_ptr_wire_threshold", "Prescribed transaction: an international wire transfer equal to or above", 1_000, "NZD",
+              "Anti-Money Laundering and Countering Financing of Terrorism (Prescribed Transactions Reporting) Regulations 2016 "
+              "reg 6(a) (version as at 1 Jun 2024)", date(2026, 12, 26)),
+    LawFigure("nz_aml_ptr_days", "Prescribed transaction report: as soon as practicable, and no later than this many working days "
+              "after the transaction", 20, "working days",
+              "Anti-Money Laundering and Countering Financing of Terrorism Act 2009 s 48A(1) (version as at 1 Jul 2026)",
+              date(2026, 12, 26)),
+    LawFigure("nz_aml_single_supervisor_start", "The Department of Internal Affairs is the sole AML/CFT supervisor from", None, "date",
+              "Anti-Money Laundering and Countering Financing of Terrorism Act 2009 s 5(1) (version as at 1 Jul 2026; s 130 "
+              "repealed); Department of Internal Affairs release 'New Era for AML/CFT regulation' (1 Jul 2026)",
+              date(2026, 12, 26), applies_from=date(2026, 7, 1)),
     # ── India ────────────────────────────────────────────────────────────────────────────────────────
     # An Investment Adviser's fee to an individual or HUF who is not an accredited investor, per family of client
     # across all services, a year. Statutory charges are outside it, and AUA is the value of securities in SEBI's
@@ -936,9 +1007,17 @@ def value(key: str, today: date | None = None) -> float:
     figure = get(key, today)
     if figure.value is None:
         raise ValueError(f"{key} is a date, not an amount")
-    if figure.unit in ("bands", "tiers"):
+    if figure.unit in ("bands", "tiers", "rates"):
         raise ValueError(f"{key} is a table of {figure.unit}: read it with {figure.unit}()")
     return figure.value
+
+
+def rates(key: str, today: date | None = None) -> tuple[float, ...]:
+    """A list of rates a person may be on, lowest first."""
+    figure = get(key, today)
+    if figure.unit != "rates":
+        raise ValueError(f"{key} is not a list of rates")
+    return tuple(float(r) for r in figure.value)
 
 
 def bands(key: str, today: date | None = None) -> list[tuple[float, float]]:

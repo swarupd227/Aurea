@@ -1,7 +1,8 @@
 """Tax Intelligence — jurisdiction-dispatched tax optimisation engine.
 
 Jurisdiction routing:
-  NZ  — 5 modules: loss-harvest, PIE regime, KiwiSaver, bright-line, withdrawal sequencing
+  NZ  — PIE rate gap, KiwiSaver contributions, bright-line, an assumed withdrawal order; no loss harvest (a
+        capital-account loss is not deductible), and what is left out is nz_tax_inputs.NOT_MODELLED
   US  — 5 modules: CGT classification + NIIT, RMD planning, gift tracker, Roth conversion, withdrawal sequencing
   UK  — 6 modules: CGT annual exempt amount, ISA allowance, pension allowance, PET clock, dividend allowance, withdrawal sequencing
   IN  — per taxpayer and per demat: aurea_core/tax_india.py
@@ -15,7 +16,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.aurea_core import firm_time, law_figures, markets, tax_india
+from app.aurea_core import firm_time, law_figures, markets, nz_tax_inputs, tax_india
 from app.aurea_core.graph import household_brain, list_households
 from app.aurea_core.wash_sale import WINDOW_DAYS
 from app.models.portfolio import Holding, Instrument, TaxLot
@@ -27,15 +28,11 @@ from app.models.tenant import Firm
 _GOVT_TOPUP_MAX = law_figures.value("nz_ks_govt_max")
 _GOVT_TOPUP_RATE = law_figures.value("nz_ks_govt_rate")
 _GOVT_TOPUP_INCOME_LIMIT = law_figures.value("nz_ks_govt_income_limit")
-_BRIGHT_LINE_SHORT = 2
-_BRIGHT_LINE_LONG = 10
-_HARVEST_THRESHOLD = -5_000
 _WASH_SALE_WINDOW = WINDOW_DAYS
-_KIWISAVER_RATES = [0.03, 0.04, 0.06, 0.08, 0.10]
-# An employer's contribution rate is the employment contract's, read from profile.tax.employer_contribution_rate where a
-# person recorded it; with none on file it is not assumed (it was a fixed 3%, B-120). It does not change which
-# employee rate is best: it is the same at every rate.
-_ASSUMED_GROSS_RETURN = 0.07
+# The bright-line period, the KiwiSaver member rates and the prescribed investor rates are law_figures', read on the
+# firm's date (nz_bright_line_years, nz_ks_member_rates, nz_pir_rates). An employer's contribution rate is the
+# employment contract's, read from profile.tax.employer_contribution_rate where a person recorded it; with none on file
+# it is not assumed (B-120). There is no assumed return here: the 7% that priced a "PIE saving" had no source (B-717).
 
 # ── US constants ──────────────────────────────────────────────────────────────
 _US_NIIT_THRESHOLD_MFJ = 250_000      # NIIT ($200k single / $250k married)
@@ -213,36 +210,38 @@ async def household_wash_sale_calendar(
 
 
 # ════════════════════════════════════════════════════════════════════════════════
-# NZ MODULES (existing — unchanged)
+# NZ MODULES
 # ════════════════════════════════════════════════════════════════════════════════
+# Put right on 26 Dec 2026 against the sources read for the market alignment (reports/NZ; B-700 to B-718). What this
+# report leaves out is nz_tax_inputs.NOT_MODELLED and travels with it. Every figure is an estimate.
 
 def _scan_loss_harvest_nz(lots: list[dict]) -> dict:
-    opportunities = []
-    for lot in lots:
-        unrealised = (lot["current_price"] - lot["cost_per_unit"]) * lot["quantity"]
-        if unrealised < _HARVEST_THRESHOLD:
-            opportunities.append({
-                **lot,
-                "unrealised_loss": round(unrealised, 2),
-                "unrealised_loss_pct": round(
-                    (lot["current_price"] - lot["cost_per_unit"]) / lot["cost_per_unit"] * 100, 1
-                ) if lot["cost_per_unit"] else 0,
-            })
-
-    opportunities.sort(key=lambda x: x["unrealised_loss"])
-    total = sum(o["unrealised_loss"] for o in opportunities)
+    """Lots standing below cost, as a count and a total, and nothing else. A loss on shares held on capital account is
+    not deductible (Inland Revenue IS 24/10), so selling one saves no tax: no harvest is offered and no saving is shown
+    (B-703). It showed 28% of every loss as a saving. Whether a person's shares are on revenue account is a fact nothing
+    here records, so deductibility is "not assessed", never assumed either way."""
+    below = [(lot["current_price"] - lot["cost_per_unit"]) * lot["quantity"] for lot in lots
+             if lot["current_price"] < lot["cost_per_unit"]]
     return {
-        "opportunities": opportunities,
-        "count": len(opportunities),
-        "total_harvestable_loss": round(total, 2),
-        "estimated_tax_saving_at_top_pir": round(abs(total) * 0.28, 2),
+        "opportunities": [],
+        "count": 0,
+        "total_harvestable_loss": 0,
+        "unrealised_losses": {"count": len(below), "total": round(sum(below), 2)},
+        "deductible": "not_assessed",
+        **nz_tax_inputs.LOSS_NOT_DEDUCTIBLE,
     }
 
 
-def _pie_optimisation(brain: dict) -> dict:
+def _pie_optimisation(brain: dict, *, today: date | None = None) -> dict:
+    """Who holds direct investments on a marginal rate above the top prescribed investor rate, as figures: the two
+    rates and the gap in points. A prescribed investor rate is the one a person recorded; with none it reads "not on
+    file", and 28% is never put in its place (that is only what a PIE applies when it is given none). No saving is
+    worked out: the old "value x 7% x the gap" was no rule, the 7% had no source, and a PIE is taxed on its taxable
+    income, not on a portfolio's return (B-717). Nothing here recommends a restructure."""
     persons = brain.get("persons", [])
     mandates = brain.get("mandates", [])
     accounts = brain.get("accounts", [])
+    top_pir = max(law_figures.rates("nz_pir_rates", today))
 
     mandate_value: dict[str, float] = {}
     for acc in accounts:
@@ -250,49 +249,59 @@ def _pie_optimisation(brain: dict) -> dict:
         if mid:
             mandate_value[mid] = mandate_value.get(mid, 0) + (acc.get("total_value") or 0)
 
-    flags = []
+    flags, people = [], []
     for person in persons:
         tax = (person.get("profile") or {}).get("tax") or {}
         marginal = tax.get("marginal_rate")
-        pir = tax.get("pir", 0.28)
-        if not marginal:
+        pir = tax.get("pir")
+        name = person.get("preferred_name") or person["full_name"]
+        people.append({"person_name": name, "pir_pct": round(pir * 100, 1) if pir is not None else None,
+                       "pir_on_file": pir is not None})
+        # The gap is real only above the cap: a rate at or under 28% has a prescribed investor rate to match it.
+        if not marginal or marginal <= top_pir:
             continue
-
-        person_mandates = [m for m in mandates if m.get("person_id") == person["id"]]
-        for m in person_mandates:
-            constraints = m.get("constraints") or {}
-            acct_type = constraints.get("account_type", "direct")
+        for m in (m for m in mandates if m.get("person_id") == person["id"]):
+            acct_type = (m.get("constraints") or {}).get("account_type", "direct")
             value = mandate_value.get(m["id"], 0)
-            estimated_return = value * _ASSUMED_GROSS_RETURN
-            saving = estimated_return * max(0.0, marginal - pir) if marginal > pir else 0.0
-
-            if marginal > pir and acct_type == "direct" and value > 0:
-                flags.append({
-                    "person_name": person.get("preferred_name") or person["full_name"],
-                    "mandate_name": m["name"],
-                    "current_treatment": "direct",
-                    "recommended_treatment": "PIE fund",
-                    "marginal_rate_pct": round(marginal * 100, 1),
-                    "pir_pct": round(pir * 100, 1),
-                    "mandate_value": round(value, 2),
-                    "estimated_annual_saving": round(saving, 2),
-                    "action": (
-                        f"Restructure into a PIE fund to cap tax at PIR "
-                        f"({pir*100:.1f}%) instead of marginal rate ({marginal*100:.1f}%). "
-                        f"Estimated annual saving: ${saving:,.0f}."
-                    ),
-                })
+            if acct_type != "direct" or value <= 0:
+                continue
+            flags.append({
+                "person_name": name,
+                "mandate_name": m["name"],
+                "current_treatment": "direct",
+                "marginal_rate_pct": round(marginal * 100, 1),
+                "pir_pct": round(pir * 100, 1) if pir is not None else None,
+                "pir_on_file": pir is not None,
+                "rate_gap_points": round((marginal - (pir if pir is not None else top_pir)) * 100, 1),
+                "gap_measured_against": "recorded PIR" if pir is not None else "the top prescribed investor rate",
+                "mandate_value": round(value, 2),
+                "estimated_annual_saving": None,
+            })
 
     return {
         "flags": flags,
         "count": len(flags),
-        "total_annual_saving": round(sum(f["estimated_annual_saving"] for f in flags), 2),
+        "people": people,
+        "total_annual_saving": 0,
+        "saving": "not_assessed",
+        "saving_reason": "No rule gives a saving from a portfolio's value: a PIE is taxed on its taxable income",
+        "law": law_figures.cited(("nz_pir_rates", "nz_pir_default"), today) if today else [],
     }
+
+
+def _pct_of(rate: float) -> float | int:
+    """A rate as a percentage figure: 3.5 stays 3.5 and 4.0 reads 4."""
+    pct = round(rate * 100, 2)
+    return int(pct) if pct == int(pct) else pct
 
 
 def _kiwisaver_optimisation(brain: dict, *, today: date) -> dict:
     persons = brain.get("persons", [])
     recommendations = []
+    # The member rates in force on the firm's date. 3% left the list on 1 Apr 2026 and exists only as a temporary
+    # reduction Inland Revenue grants (B-702); the list here was 3, 4, 6, 8, 10.
+    member_rates = law_figures.rates("nz_ks_member_rates", today)
+    reduced = law_figures.value("nz_ks_temp_reduction_rate", today)
 
     for person in persons:
         tax = (person.get("profile") or {}).get("tax") or {}
@@ -309,12 +318,12 @@ def _kiwisaver_optimisation(brain: dict, *, today: date) -> dict:
             return min(_GOVT_TOPUP_MAX, own * _GOVT_TOPUP_RATE) if eligible else 0.0
 
         rate_analysis = []
-        for rate in _KIWISAVER_RATES:
+        for rate in member_rates:
             own = annual_income * rate
             govt = govt_for(own)
             emp = annual_income * employer_rate if employer_rate is not None else None
             rate_analysis.append({
-                "rate_pct": int(rate * 100),
+                "rate_pct": _pct_of(rate),
                 "own_contribution": round(own, 2),
                 "employer_match": round(emp, 2) if emp is not None else None,
                 "govt_topup": round(govt, 2),
@@ -325,86 +334,98 @@ def _kiwisaver_optimisation(brain: dict, *, today: date) -> dict:
         best = max(rate_analysis, key=lambda x: (x["govt_topup"], -x["rate_pct"]))
         current_own = annual_income * current_rate
         current_govt = govt_for(current_own)
+        if current_rate in member_rates:
+            status = "in_force"
+        elif current_rate == reduced:
+            status = "temporary_reduction_recorded" if tax.get("kiwisaver_temporary_reduction") else "temporary_reduction_only"
+        else:
+            status = "not_a_member_rate"
+        captures = current_govt >= best["govt_topup"]
 
         recommendations.append({
             "person_name": person.get("preferred_name") or person["full_name"],
             "annual_income": annual_income,
-            "current_rate_pct": int(current_rate * 100),
-            "recommended_rate_pct": best["rate_pct"],
+            "current_rate_pct": _pct_of(current_rate),
+            "current_rate_status": status,
+            "recommended_rate_pct": _pct_of(current_rate) if captures and status != "not_a_member_rate" else best["rate_pct"],
             "current_govt_topup": round(current_govt, 2),
             "max_govt_topup": _GOVT_TOPUP_MAX if eligible else 0,
             "govt_topup_eligible": eligible,
             "employer_rate_pct": round(employer_rate * 100, 2) if employer_rate is not None else None,
             "employer_match_annual": round(annual_income * employer_rate, 2) if employer_rate is not None else None,
             "rate_analysis": rate_analysis,
-            "law": law_figures.cited(("nz_ks_govt_rate", "nz_ks_govt_max", "nz_ks_govt_income_limit"), today),
+            "law": law_figures.cited(("nz_ks_govt_rate", "nz_ks_govt_max", "nz_ks_govt_income_limit", "nz_ks_member_rates",
+                                      "nz_ks_default_rate", "nz_ks_temp_reduction_rate"), today),
             "not_on_file": [] if employer_rate is not None else ["employer contribution rate"],
             "action": (
-                f"Change KiwiSaver rate from {int(current_rate*100)}% to {best['rate_pct']}% "
-                f"to capture the full government contribution of ${_GOVT_TOPUP_MAX:,.2f}/yr."
-            ) if best["rate_pct"] != int(current_rate * 100) else "KiwiSaver rate captures the government contribution.",
+                "KiwiSaver rate captures the government contribution." if captures else
+                f"At {_pct_of(current_rate)}% the member's own contributions do not reach the full government contribution of "
+                f"${_GOVT_TOPUP_MAX:,.2f}/yr; {best['rate_pct']}% is the lowest member rate that does."
+            ),
         })
 
     return {"recommendations": recommendations, "count": len(recommendations)}
 
 
 def _bright_line_check(brain: dict, *, today: date) -> dict:
-    persons = brain.get("persons", [])
-    flags = []
+    """Each property against the bright-line test as it stands: one 2-year period for all residential land, from the
+    day the title was registered to the day a sale agreement is entered into (Inland Revenue IR1229). So a property
+    whose title was registered less than two years before the firm's today is inside the period, and one registered
+    earlier is outside it.
 
-    for person in persons:
+    It used to read the other way round, flagging a property past its period as "still within" and skipping one inside
+    it, on "2 years for the first property, 10 for any other", which has not been the law since 1 July 2024 (B-700,
+    B-701). A date on file that is not known to be the registration date (`acquired_on`) is not assessed: an agreement
+    date can be months before registration, and the difference decides the answer. The main home exclusion is a fact a
+    person records, never assumed. Outside the period does not mean a sale is untaxed: the other land rules are named
+    in NOT_MODELLED."""
+    years = int(law_figures.value("nz_bright_line_years", today))
+    rows = []
+    for person in brain.get("persons", []):
         properties = (person.get("profile") or {}).get("properties") or []
         for idx, prop in enumerate(properties):
-            acquired_str = prop.get("acquired_on")
-            if not acquired_str:
-                continue
-            try:
-                acquired = date.fromisoformat(acquired_str)
-            except ValueError:
-                continue
-
-            test_years = _BRIGHT_LINE_SHORT if idx == 0 else _BRIGHT_LINE_LONG
-            test_days = test_years * 365
-            days_held = (today - acquired).days
-            days_remaining = test_days - days_held
-
-            if days_remaining > 365:
-                continue
-
-            if days_remaining <= 0:
-                status = "within_bright_line"
-                action = (
-                    f"Property held {days_held} days — still within the {test_years}-year bright-line period. "
-                    "Any sale is a taxable event. Do not sell without specialist tax advice."
-                )
-            else:
-                months = round(days_remaining / 30.4, 1)
-                status = "approaching"
-                action = (
-                    f"Approaching {test_years}-year bright-line in ~{months:.1f} months "
-                    f"({acquired_str} → safe after "
-                    f"{date.fromordinal(acquired.toordinal() + test_days).isoformat()}). "
-                    "If a sale is planned, consider waiting."
-                )
-
-            flags.append({
+            row = {
                 "person_name": person.get("preferred_name") or person["full_name"],
                 "property_address": prop.get("address", f"Property {idx + 1}"),
                 "property_value": prop.get("value"),
-                "acquired_on": acquired_str,
-                "days_held": days_held,
-                "test_years": test_years,
-                "days_until_safe": max(0, days_remaining),
-                "months_until_safe": max(0.0, round(days_remaining / 30.4, 1)),
-                "status": status,
-                "action": action,
-            })
+                "acquired_on": prop.get("acquired_on"),
+                "title_registered_on": prop.get("title_registered_on"),
+                "test_years": years,
+                "main_home": "recorded" if prop.get("main_home") is True else "recorded as not" if prop.get("main_home") is False else "not on file",
+                "period_ends_on": None, "days_since_registration": None, "days_until_period_ends": None,
+            }
+            try:
+                registered = date.fromisoformat(prop["title_registered_on"]) if prop.get("title_registered_on") else None
+            except ValueError:
+                registered = None
+            if registered is None:
+                rows.append({**row, "status": "not_assessed", "reason": "title registration date not on file"})
+                continue
+            try:
+                ends = registered.replace(year=registered.year + years)
+            except ValueError:      # 29 February
+                ends = registered.replace(year=registered.year + years, day=28)
+            row.update({"period_ends_on": ends.isoformat(), "days_since_registration": (today - registered).days,
+                        "days_until_period_ends": max(0, (ends - today).days)})
+            if today >= ends:
+                row["status"] = "outside"
+            elif prop.get("main_home") is True:
+                row["status"] = "main_home_recorded"
+            else:
+                row["status"] = "within"
+            rows.append(row)
 
-    flags.sort(key=lambda x: x["days_until_safe"])
-    return {"flags": flags, "count": len(flags)}
+    flags = sorted((r for r in rows if r["status"] == "within"), key=lambda r: r["days_until_period_ends"])
+    return {
+        "flags": flags, "count": len(flags), "properties": rows,
+        "not_assessed": sum(1 for r in rows if r["status"] == "not_assessed"),
+        "outside": sum(1 for r in rows if r["status"] == "outside"),
+        "main_home_recorded": sum(1 for r in rows if r["status"] == "main_home_recorded"),
+        "law": law_figures.cited(("nz_bright_line_years", "nz_bright_line_start", "nz_bright_line_main_home_share"), today),
+    }
 
 
-def _withdrawal_sequencing_nz(brain: dict) -> dict:
+def _withdrawal_sequencing_nz(brain: dict, *, today: date | None = None) -> dict:
     mandates = brain.get("mandates", [])
     accounts = brain.get("accounts", [])
 
@@ -422,16 +443,17 @@ def _withdrawal_sequencing_nz(brain: dict) -> dict:
 
         if acct_type == "kiwisaver":
             priority, label = 4, "4 — Draw last"
-            rationale = "KiwiSaver: PIR-capped taxation, locked until 65. Preserve as long as possible."
+            # It said "locked until 65". 65 is the NZ Super age, and savings can come out earlier on stated grounds (B-718).
+            rationale = "KiwiSaver: available at the NZ Super age (65), and earlier only on the grounds listed."
         elif acct_type == "pie":
             priority, label = 3, "3 — Third"
-            rationale = "PIE funds: PIR-capped taxation. Preserve after drawing direct holdings."
+            rationale = "PIE fund: taxed inside the fund at the investor's prescribed investor rate."
         elif m.get("mandate_type") in ("advisory", "execution_only"):
             priority, label = 1, "1 — Draw first"
-            rationale = "Direct taxable holdings — draw first to realise losses, then rebuy in PIE wrapper."
+            rationale = "Direct holdings: no lock-in."
         else:
             priority, label = 2, "2 — Second"
-            rationale = "Discretionary — draw after direct advisory, before PIE/KiwiSaver."
+            rationale = "Discretionary: after direct advisory holdings, before a PIE or KiwiSaver."
 
         sequences.append({
             "mandate_name": m["name"], "mandate_type": m.get("mandate_type"),
@@ -442,19 +464,22 @@ def _withdrawal_sequencing_nz(brain: dict) -> dict:
     sequences.sort(key=lambda x: x["withdrawal_priority"])
     return {
         "sequences": sequences, "count": len(sequences),
+        "basis": "assumed",
+        "kiwisaver_early_access": nz_tax_inputs.early_access(today),
+        "kiwisaver_access_source": nz_tax_inputs.KIWISAVER_ACCESS_SOURCE,
         "guidance": (
-            "Draw down accounts in priority order to minimise lifetime tax. "
-            "Realise losses in direct accounts first, then rebuy in PIE to lock future gains at PIR."
+            "An assumed order, not a rule: what can be reached first, KiwiSaver last because of when it can be withdrawn. "
+            "Tax on each draw is not modelled."
         ),
     }
 
 
 def _nz_tax_report(brain: dict, lots: list[dict], *, today: date) -> dict:
     loss_harvest = _scan_loss_harvest_nz(lots)
-    pie_opt = _pie_optimisation(brain)
+    pie_opt = _pie_optimisation(brain, today=today)
     ks_opt = _kiwisaver_optimisation(brain, today=today)
     bright = _bright_line_check(brain, today=today)
-    withdrawal = _withdrawal_sequencing_nz(brain)
+    withdrawal = _withdrawal_sequencing_nz(brain, today=today)
 
     return {
         "jurisdiction": "NZ",
@@ -464,13 +489,20 @@ def _nz_tax_report(brain: dict, lots: list[dict], *, today: date) -> dict:
         "kiwisaver": ks_opt,
         "bright_line": bright,
         "withdrawal_sequencing": withdrawal,
+        "not_modelled": nz_tax_inputs.NOT_MODELLED,
+        "estimate_only": True,
         "summary": {
-            "total_flags": loss_harvest["count"] + pie_opt["count"] + ks_opt["count"] + bright["count"],
-            "harvestable_loss": loss_harvest["total_harvestable_loss"],
-            # A harvest saves once and a PIE switch every year, so they are reported apart, not added (B-120).
-            "estimated_tax_saving": round(loss_harvest["estimated_tax_saving_at_top_pir"], 2),
-            "annual_pie_saving": round(pie_opt["total_annual_saving"], 2),
+            "total_flags": pie_opt["count"] + ks_opt["count"] + bright["count"],
+            # Kept at nought for whoever reads the keys: no harvest is offered and no saving is worked out for a New
+            # Zealand taxpayer (B-703, B-717). `loss_saving` and `pie_saving` say why, so nought is not read as a finding.
+            "harvestable_loss": 0,
+            "estimated_tax_saving": 0,
+            "annual_pie_saving": 0,
+            "loss_saving": "not_assessed",
+            "pie_saving": "not_assessed",
+            "lots_below_cost": loss_harvest["unrealised_losses"]["count"],
             "bright_line_flags": bright["count"],
+            "bright_line_not_assessed": bright["not_assessed"],
         },
     }
 
@@ -1326,6 +1358,8 @@ async def for_firm(session: AsyncSession, firm_id: uuid.UUID, firm_jurisdiction:
     nz_pie: list[dict] = []
     nz_ks: list[dict] = []
     nz_bright: list[dict] = []
+    nz_bright_unread = 0
+    nz_below = {"count": 0, "total": 0.0}
     us_results: list[dict] = []
     uk_results: list[dict] = []
     in_results: list[dict] = []
@@ -1354,6 +1388,9 @@ async def for_firm(session: AsyncSession, firm_id: uuid.UUID, firm_jurisdiction:
                 nz_ks.append({**rec, **hh_ctx})
             for flag in result["bright_line"]["flags"]:
                 nz_bright.append({**flag, **hh_ctx})
+            nz_bright_unread += result["bright_line"]["not_assessed"]
+            nz_below["count"] += result["loss_harvest"]["unrealised_losses"]["count"]
+            nz_below["total"] += result["loss_harvest"]["unrealised_losses"]["total"]
         elif jur == "US":
             us_results.append({**result, **hh_ctx})
         elif jur == "UK":
@@ -1364,7 +1401,7 @@ async def for_firm(session: AsyncSession, firm_id: uuid.UUID, firm_jurisdiction:
             not_supported += 1
 
     nz_harvest.sort(key=lambda x: x["unrealised_loss"])
-    nz_bright.sort(key=lambda x: x["days_until_safe"])
+    nz_bright.sort(key=lambda x: x["days_until_period_ends"])
 
     return {
         "total_households_scanned": len(households),
@@ -1380,14 +1417,17 @@ async def for_firm(session: AsyncSession, firm_id: uuid.UUID, firm_jurisdiction:
         "loss_harvest": {
             "opportunities": nz_harvest, "count": len(nz_harvest),
             "total_harvestable_loss": round(sum(o["unrealised_loss"] for o in nz_harvest), 2),
-            "estimated_tax_saving": round(sum(abs(o["unrealised_loss"]) * 0.28 for o in nz_harvest), 2),
+            # No saving on a New Zealand share loss: a capital-account loss is not deductible (B-703). Nought, with why.
+            "estimated_tax_saving": 0, "deductible": "not_assessed", **nz_tax_inputs.LOSS_NOT_DEDUCTIBLE,
+            "unrealised_losses": {"count": nz_below["count"], "total": round(nz_below["total"], 2)},
         },
         "pie_optimisation": {
             "flags": nz_pie, "count": len(nz_pie),
-            "total_annual_saving": round(sum(f["estimated_annual_saving"] for f in nz_pie), 2),
+            "total_annual_saving": 0, "saving": "not_assessed",      # no rule prices it (B-717)
         },
         "kiwisaver": {"recommendations": nz_ks, "count": len(nz_ks)},
-        "bright_line": {"flags": nz_bright, "count": len(nz_bright)},
+        "bright_line": {"flags": nz_bright, "count": len(nz_bright), "not_assessed": nz_bright_unread},
+        "nz_not_modelled": nz_tax_inputs.NOT_MODELLED,
         # US / UK per-household summaries
         "us_households": [
             {

@@ -28,14 +28,18 @@ class Market:
     statutory_fifo: bool = False    # the law fixes which lots a sale relieves; no firm setting may change it
     basis_on_death: str = "carry"   # step_up: an heir's cost becomes the value at death
     settle_days: int = 2            # weekdays from trade to settlement
+    regulator: str | None = None    # the conduct regulator's short name, for a firm that records none of its own
 
 
 MARKETS: dict[str, Market] = {m.code: m for m in (
-    Market("NZ", "New Zealand", "NZD", "en-NZ", "Pacific/Auckland", "NZ-FMA", True, (4, 1)),
-    Market("US", "United States", "USD", "en-US", "America/New_York", "US-SEC", True, basis_on_death="step_up", settle_days=1),
-    Market("UK", "United Kingdom", "GBP", "en-GB", "Europe/London", "UK-FCA", True, (4, 6), basis_on_death="step_up"),
-    Market("EU", "European Union", "EUR", "en-IE", "Europe/Brussels", "EU-MiFID", False),
-    Market("IN", "India", "INR", "en-IN", "Asia/Kolkata", "IN-SEBI", True, (4, 1), statutory_fifo=True, settle_days=1),
+    Market("NZ", "New Zealand", "NZD", "en-NZ", "Pacific/Auckland", "NZ-FMA", True, (4, 1), regulator="FMA"),
+    Market("US", "United States", "USD", "en-US", "America/New_York", "US-SEC", True, basis_on_death="step_up", settle_days=1,
+           regulator="SEC"),
+    Market("UK", "United Kingdom", "GBP", "en-GB", "Europe/London", "UK-FCA", True, (4, 6), basis_on_death="step_up",
+           regulator="FCA"),
+    Market("EU", "European Union", "EUR", "en-IE", "Europe/Brussels", "EU-MiFID", False, regulator="ESMA"),
+    Market("IN", "India", "INR", "en-IN", "Asia/Kolkata", "IN-SEBI", True, (4, 1), statutory_fifo=True, settle_days=1,
+           regulator="SEBI"),
 )}
 
 _ALIASES = {"GB": "UK", "UNITED KINGDOM": "UK", "USA": "US", "UNITED STATES": "US", "INDIA": "IN",
@@ -55,6 +59,15 @@ def get(value: str | None) -> Market | None:
 
 def for_firm(firm) -> Market | None:
     return get(getattr(firm, "jurisdiction", None))
+
+
+def regulator_of(firm) -> str | None:
+    """The regulator a firm recorded, else its market's. None where neither names one: never another country's (B-461)."""
+    said = (getattr(firm, "regulator", None) or "").strip()
+    if said:
+        return said
+    market = for_firm(firm)
+    return market.regulator if market else None
 
 
 def of_household(firm, values: dict | None) -> Market | None:

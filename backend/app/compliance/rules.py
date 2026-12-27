@@ -66,7 +66,7 @@ class CheckContext:
 
 @dataclass
 class RuleResult:
-    status: str            # pass | fail | na
+    status: str            # pass | fail | na | not_checked (no evaluator reads it yet)
     finding: str = ""
     severity: str | None = None  # override the rule's default severity
 
@@ -163,15 +163,21 @@ def aml_screening(c: CheckContext) -> RuleResult:
     return RuleResult("na", "No screening on this action.")
 
 
+# Nothing reads what was disclosed to a client or when, and nothing reads a record against the duty that asks for it.
+# Both used to return "pass" on every recommendation, which showed a control that enforces nothing (B-708). They say
+# "not checked" until an evaluator exists: not a pass, not a failure, and never counted as either.
+NOT_CHECKED = "not_checked"
+
+
 def disclosure(c: CheckContext) -> RuleResult:
     breaches = (c.evidence or {}).get("guardrail_breaches") or []
-    if breaches:
-        return RuleResult("pass", f"{len(breaches)} material limitation(s) disclosed and recorded.")
-    return RuleResult("pass", "No undisclosed material limitations.")
+    seen = f" {len(breaches)} guardrail breach(es) are on this recommendation for the adviser to read." if breaches else ""
+    return RuleResult(NOT_CHECKED, "Not checked: nothing here reads what was disclosed to the client, or when." + seen)
 
 
 def records(c: CheckContext) -> RuleResult:
-    return RuleResult("pass", "Written to the hash-chained decision ledger.")
+    return RuleResult(NOT_CHECKED, "Not checked: the recommendation is written to the hash-chained decision ledger, and "
+                                   "nothing reads that against a record-keeping duty.")
 
 
 # ── Jurisdiction-specific structural checks (US / EU) ────────────────────────────────────────────

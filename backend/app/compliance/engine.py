@@ -33,8 +33,9 @@ def build_context(rec, policy: dict) -> CheckContext:
 def evaluate(framework: ontology.Framework, ctx: CheckContext, *,
              disabled: set | None = None, severity_overrides: dict | None = None) -> dict:
     """Run every applicable rule. Returns a structured assessment (pure — no I/O)."""
-    disabled = disabled or set()
-    severity_overrides = severity_overrides or {}
+    # A firm's saved configuration may name a rule by an id it used to carry (ontology.RENAMED).
+    disabled = ontology.current_ids(disabled or set())
+    severity_overrides = ontology.current_ids(severity_overrides or {})
     results: list[dict] = []
     for rule in framework.rules:
         if rule.id in disabled:
@@ -56,7 +57,8 @@ def evaluate(framework: ontology.Framework, ctx: CheckContext, *,
         "regime": framework.regime, "framework": framework.name, "version": framework.version,
         "authority": framework.authority, "status": status,
         "evaluated": len(results), "passed": sum(1 for r in results if r["status"] == "pass"),
-        "failed": len(fails), "results": results, "fails": fails,
+        "failed": len(fails), "not_checked": sum(1 for r in results if r["status"] == rules.NOT_CHECKED),
+        "results": results, "fails": fails,
     }
 
 

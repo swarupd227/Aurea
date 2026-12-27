@@ -8,6 +8,7 @@ import { SwitchChips } from "./SwitchRuleChip";
 import { LoadHeld, SaleFrictions } from "@/components/SaleFrictions";
 import { NewMoney } from "@/components/NewMoney";
 import { TransferHold } from "@/components/TransferHold";
+import { LicenceChips } from "@/components/LicenceChips";
 
 // A run narrated into the thread: published when it starts, settled when it finishes. Figures,
 // chips and the beats of the run - the sentence ("what it found, who decides") is the agent's
@@ -48,6 +49,7 @@ interface Proposal {
   confidence: number;
   status: string;
   rebalance?: Rebalance | null;
+  licence?: any;
   brief?: any;
   memory?: any;
 }
@@ -186,7 +188,10 @@ export function AgentRunCard({ data }: { data: AgentRunData }) {
           <tbody className="divide-y divide-border-soft">
             {data.proposals.map((p) => (
               <tr key={p.id}>
-                <td className="px-3 py-1.5 text-ink">{p.title}</td>
+                <td className="px-3 py-1.5 text-ink">
+                  {p.title}
+                  {p.licence && <div className="mt-1"><LicenceChips licence={p.licence} /></div>}
+                </td>
                 <td className="px-3 py-1.5 font-mono text-xs tabular-nums text-ink-muted">P{p.priority}</td>
                 <td className="px-3 py-1.5 text-right font-mono text-xs tabular-nums text-ink-muted">
                   {Math.round(p.confidence * 100)}%

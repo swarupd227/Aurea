@@ -228,6 +228,7 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
       return typeof r.model_id === "string" ? `/studio/models?model=${encodeURIComponent(r.model_id)}` : "/studio/models";
     case "read_tax_returns":
     case "record_tax_return":
+    case "record_nz_tax_inputs":
     case "read_roth_window":
     case "read_after_tax":
     case "read_giving":
@@ -469,6 +470,8 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
       return "/studio/errors";
     case "read_balance_sheet":
     case "record_balance_item":
+    // A household's own currency (B-713): the net worth page is what reads it.
+    case "record_household_currency":
     case "end_balance_item":
     // The asset mix sits on the client's net worth page (B-427); a class recorded for an instrument names no client.
     case "read_asset_mix":

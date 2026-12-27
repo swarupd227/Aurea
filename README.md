@@ -116,7 +116,7 @@ Not tick-boxes — a formal ontology of actual legal obligations across five reg
 | Regime | Coverage |
 |---|---|
 | **India SEBI** | Investment Advisers and Portfolio Managers, per licence (a demonstration: nothing here says a firm is compliant) |
-| **NZ FMA** | FMC Act, FAP Code Standards, CoFI |
+| **NZ FMA** | FMC Act, Code of Professional Conduct for Financial Advice Services (a demonstration: nothing here says a firm is compliant) |
 | **UK FCA** | COBS 9A, Consumer Duty |
 | **US SEC** | Reg BI, Form CRS |
 | **EU MiFID II** | Arts 24 & 25 |

@@ -153,6 +153,8 @@ def proposal_row(rec) -> dict[str, Any]:
     payload = rec.modified_payload or rec.payload or {}
     if str(rec.agent_key) == "drift_rebalancing":
         row["rebalance"] = rebalance_figures(payload)
+    if payload.get("licence"):
+        row["licence"] = payload["licence"]      # the track it was worked under and whether its orders need the client's consent
     if payload.get("brief"):
         row["brief"] = payload["brief"]
     if payload.get("memory"):

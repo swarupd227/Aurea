@@ -74,14 +74,24 @@ async def main() -> int:
                 firm = Firm(id=uuid.uuid4(), name=code, slug=code.lower(), base_currency=currency, jurisdiction=code)
                 s.add(firm)
                 await s.flush()
-                h = await book(s, firm, f"{code} Family", jurisdiction=code, cost=cost)
                 ctx = AgentContext(session=s, firm=firm, run=None, tier=None, guardrails={}, config={}, subject=Subject("firm", None, ""))
                 agent = TaxIntelligenceAgent()
+                if code == "NZ":
+                    # A New Zealand lot below cost is no finding: a loss on shares held on capital account is not
+                    # deductible (B-703). This suite used to take its New Zealand memo from that loss.
+                    await book(s, firm, "Loss Only", jurisdiction=code, cost=cost)
+                    check("NZ raises nothing from a share loss alone", await agent.think(ctx, await agent.sense(ctx)), [])
+                # New Zealand's memo comes from a measured fact: a marginal rate recorded above the top PIR.
+                h = await book(s, firm, f"{code} Family", jurisdiction=code, cost=cost,
+                               tax={"annual_income": 400000, "marginal_rate": 0.39} if code == "NZ" else None)
                 drafts = await agent.think(ctx, await agent.sense(ctx))
                 check(f"{code} raises a memo, and does not raise an error", len(drafts), 1)
                 d = drafts[0]
                 check(f"{code} is about the right household", (d.title, d.subject.id), (f"Tax intelligence — {code} Family", h.id))
-                check(f"{code} says it in its own currency", markets.money(1, currency)[0] in d.summary, True)
+                if code == "NZ":
+                    check("NZ names no saving and no harvestable loss", ("saving" in d.summary, "harvest" in d.summary), (False, False))
+                else:
+                    check(f"{code} says it in its own currency", markets.money(1, currency)[0] in d.summary, True)
                 check(f"{code} carries its own evidence", d.evidence["jurisdiction"], code)
                 check(f"{code} calls a figure an estimate", "estimate" in d.rationale.lower() or "est." in d.summary, True)
             eu = Firm(id=uuid.uuid4(), name="EU", slug="eu", base_currency="EUR", jurisdiction="EU")

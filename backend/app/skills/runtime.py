@@ -111,7 +111,7 @@ async def _facts(session, firm, brain) -> list[str]:
 
 async def _ask(session, firm, skill, brain) -> dict:
     snapshot = _snapshot(brain) + "\n" + "\n".join(await _facts(session, firm, brain))
-    system = _SYSTEM.format(firm=firm.name, reg=firm.regulator or "the local regulator")
+    system = _SYSTEM.format(firm=firm.name, reg=markets.regulator_of(firm) or "the local regulator")
     prompt = (f"Adviser's skill instruction:\n\"{skill.instruction}\"\n\n"
               f"Client household: {brain['household']['name']}\nSnapshot:\n{snapshot}")
     result = await usage_mod.generate(
