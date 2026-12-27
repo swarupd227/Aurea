@@ -2,7 +2,8 @@
 recorded it (B-730).
 
 Under the FMC Act 2013 a person gives regulated financial advice to retail clients as a financial advice provider, as a
-financial adviser engaged by one, or as a nominated representative (s 431G). A nominated representative is nominated by
+financial adviser engaged by one, or as a nominated representative (s 431F), and nobody holds out as one of those
+where it is not the case (s 431G). A nominated representative is nominated by
 the provider (s 431T), the provider keeps a record of the nomination (FMC Regulations 2014 reg 229M: the name, any
 interposed persons, the day it takes effect, an expiry date and the day it expired), and gives advice only within the
 nature and scope the provider set (s 431R). The citations are `law_figures`.
@@ -42,10 +43,10 @@ REFUSED_ROLE = "Compliance or a branch leader records the adviser register, from
 ADVISING_ROLES = frozenset({UserRole.ADVISER, UserRole.PARAPLANNER})
 LABELS = {FINANCIAL_ADVISER: "Financial adviser", NOMINATED_REPRESENTATIVE: "Nominated representative"}
 CLASSES = tuple(c.value for c in AssetClass if c != AssetClass.CASH)
-CITATION = "FMC Act 2013 ss 431G, 431R, 431T; FMC Regulations 2014 reg 229M"
+CITATION = "FMC Act 2013 ss 431F, 431G, 431R, 431T; FMC Regulations 2014 reg 229M"
 SOURCES = ("nz_fmc_who_may_advise", "nz_nominated_representative", "nz_nominated_representative_scope", "nz_holding_out")
 # Titles that say "financial adviser" of a person recorded as a nominated representative are refused: the title is what
-# a client reads, and it must not say more than the record does (s 431G; holding out).
+# a client reads, and it must not say more than the record does (s 431G, holding out).
 ADVISER_WORDS = ("financial adviser", "financial advisor")
 
 
