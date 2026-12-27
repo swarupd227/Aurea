@@ -101,6 +101,11 @@ FIELD_LABELS = {
     "signed_on": "Application signed on", "tod": "Transfer on death",
     "country_of_residence": "Country of residence", "guardian_name": "Guardian", "guardian_relationship": "Guardian's relationship to the minor",
     "repatriation_intent": "Repatriation intent",
+    # New Zealand only (B-751): what the AML/CFT regulations ask about a company or a trust, recorded from its documents.
+    "legal_form": "Legal form and proof of existence", "control_structure": "Ownership and control structure",
+    "binding_powers": "Powers that bind it", "nominees": "Nominee directors or shareholders, or that there are none",
+    "settlors_protectors": "Settlor(s) and protector(s), or that the deed names no protector",
+    "beneficiaries_recorded": "Each beneficiary's name and date of birth, or each class described",
 }
 FUNDING = ("contribution", "rollover", "conversion", "transfer")
 RMD_STATES = ("taken", "not_taken", "not_required")
@@ -124,7 +129,34 @@ _EIN = re.compile(r"^\d{2}-\d{7}$")
 # New Zealand: a trust or company gives its IRD number, checked by Inland Revenue's algorithm (aurea_core/ird_number.py,
 # B-709). EIN or SSN is a US question and is not asked.
 _NZ_NOT_ASKED = ("tax_id_type",)
-_NZ_LABELS = {"tax_id": "IRD number"}
+_NZ_LABELS = {"tax_id": "IRD number",
+              "legal_form": "Legal form and proof of existence (AML/CFT regs 11, 11A)",
+              "control_structure": "Ownership and control structure (AML/CFT regs 11, 11A)",
+              "binding_powers": "Powers that bind it (AML/CFT regs 11, 11A)",
+              "nominees": "Nominee directors or shareholders, or that there are none (AML/CFT reg 11)",
+              "settlors_protectors": "Settlor(s) and protector(s), or that the deed names no protector (AML/CFT reg 11A)",
+              "beneficiaries_recorded": "Each beneficiary's name and date of birth, or each class described (AML/CFT Act s 23(2))"}
+# New Zealand's overlay (B-751), only as far as the research read a requirement on a page. Each line is a fact a person
+# records from the customer's own documents, in their words; nothing is worked out and nothing is verified here.
+#   company   legal form and proof of existence, ownership and control structure, the powers that bind it, any nominee
+#             director or shareholder (AML/CFT (Requirements and Compliance) Regulations 2011 reg 11)
+#   trust     the same three, its settlor(s) and protector(s) (reg 11A), and each beneficiary's name and date of birth or
+#             each class described (AML/CFT Act 2009 s 23(2))
+#   attorney  a person acting on the customer's behalf is identified like the customer: date of birth and address on
+#             file (Act ss 11(1), 15)
+# What is left out, because no page was read for it, is in NZ_LEFT_OUT and is shown with the matrix.
+NZ_FIELDS = ("legal_form", "control_structure", "binding_powers", "nominees", "settlors_protectors", "beneficiaries_recorded")
+_NZ_COMMON = ("legal_form", "control_structure", "binding_powers")
+_NZ_OVERLAY = {"entity_corp": (*_NZ_COMMON, "nominees"), "trust": (*_NZ_COMMON, "settlors_protectors", "beneficiaries_recorded")}
+_NZ_ACTING = (PartyRole.POA_HOLDER,)
+_NZ_ACTING_SAYS = "AML/CFT Act 2009 ss 11(1), 15"
+NZ_LEFT_OUT = (
+    "A minor's account: who signs for a child was seen only as excerpts whose sources disagree for a child under 16, so nothing is asked.",
+    "A power of attorney as a document: no page was read saying which document proves an attorney's authority, so only the attorney's identity is asked.",
+    "A partnership, a limited partnership, an estate, a charity and the kinds of Māori land trust: not read.",
+    "Which document proves a company or trust exists: the regulations name the fact, not the paper.",
+    "Who a trust's beneficial owners are, and when the s 24(4) relief applies: questions for counsel.",
+)
 
 
 def _nz(firm) -> bool:
@@ -161,7 +193,7 @@ def requirements(registration_type: str | None, *, firm: Firm | None = None, cus
         if registration_type in _IN_PAN_TYPES:
             documents.append(_IN_PAN)
     if _nz(firm):
-        fields = [f for f in fields if f not in _NZ_NOT_ASKED]
+        fields = [f for f in fields if f not in _NZ_NOT_ASKED] + list(_NZ_OVERLAY.get(registration_type or "", ()))
     return {"documents": documents + custodian_overlay(firm, custodian), "fields": fields}
 
 
@@ -272,6 +304,16 @@ def check(case, parties: list, documents: list, *, firm: Firm | None, today: dat
                                  "The client means to send the money abroad again, and this is an NRO account: NRO money leaves only up "
                                  "to the NRO limit a financial year. Open an NRE account, or record the client's changed intent."))
 
+    # New Zealand (B-751): a person acting on the customer's behalf is identified as the customer is.
+    if _nz(firm):
+        for p in parties:
+            if p.role not in _NZ_ACTING:
+                continue
+            lacking = [what for what, have in (("date of birth", p.dob), ("address", p.address)) if not have]
+            if lacking:
+                issues.append(_issue(NIGORootCause.MISSING_ID, "high", "acting_on_behalf",
+                                     f"{p.legal_name} acts on the customer's behalf: {' and '.join(lacking)} not recorded ({_NZ_ACTING_SAYS})."))
+
     signers = sorted({p.legal_name for p in parties if p.role in SIGNERS})
     signed_by = {s.strip().lower() for s in (detail.get("signed_by") or [])}
     signed_on = _day(detail.get("signed_on"))
@@ -297,7 +339,7 @@ def check(case, parties: list, documents: list, *, firm: Firm | None, today: dat
             "requirements": {"documents": [{"key": k, "label": held.get(k, label), "any_of": list(kinds),
                                             "on_file": k in held or bool(_on_file(documents, detail) & set(kinds))}
                                            for k, label, kinds in requirements(reg, firm=firm, custodian=case.custodian_name)["documents"]],
-                             "fields": [{"field": f, "label": FIELD_LABELS[f], "value": detail.get(f)} for f in requirements(reg, firm=firm)["fields"]]}}
+                             "fields": [{"field": f, "label": field_label(f, firm), "value": detail.get(f)} for f in requirements(reg, firm=firm)["fields"]]}}
 
 
 async def check_case(session: AsyncSession, case: OnboardingCase, firm: Firm) -> dict:
@@ -327,7 +369,19 @@ def matrix(firm: Firm) -> dict:
     rows = [{"registration_type": reg,
              "documents": [{"label": label, "any_of": [DOCUMENTS.get(k, k) for k in kinds]} for _, label, kinds in requirements(reg, firm=firm)["documents"]],
              "fields": [field_label(f, firm) for f in requirements(reg, firm=firm)["fields"]]} for reg in MATRIX if reg in offered]
-    return {"registrations": rows, "custodians": {c: [DOCUMENTS.get(k, k) for k in forms] for c, forms in (settings.get("custodian_documents") or {}).items()},
+    overlay = {}
+    if _nz(firm):
+        from app.aurea_core import law_figures
+
+        today = firm_time.today(firm)
+        keys = ("nz_aml_company_information", "nz_aml_trust_information", "nz_aml_trust_beneficiaries", "nz_aml_cdd_parties",
+                "nz_aml_cdd_information")
+        overlay = {"nz_overlay": {"registrations": {reg: [field_label(f, firm) for f in fields] for reg, fields in _NZ_OVERLAY.items()},
+                                  "acting_on_behalf": "Date of birth and address of a person acting on the customer's behalf",
+                                  "sources": [{"key": k, "label": law_figures.get(k, today).label, "source": law_figures.get(k, today).source}
+                                              for k in keys],
+                                  "left_out": list(NZ_LEFT_OUT)}}
+    return {**overlay, "registrations": rows, "custodians": {c: [DOCUMENTS.get(k, k) for k in forms] for c, forms in (settings.get("custodian_documents") or {}).items()},
             # Which states allow a tenancy is US law, and an Indian firm has neither tenancy.
             "states": None if india else {"tenancy_by_the_entirety": sorted(settings.get("tbe_states") or TBE_STATES),
                                           "community_property": sorted(settings.get("community_property_states") or COMMUNITY_PROPERTY_STATES)},
@@ -347,6 +401,17 @@ def clean_for(firm, field: str, value, reg: str):
         return ird_number.normalised(value)
     if _nz(firm) and field in _NZ_NOT_ASKED:
         raise MatrixError("EIN or SSN is not asked of a New Zealand firm: record the IRD number as the tax id.")
+    if field in NZ_FIELDS:
+        if not _nz(firm):
+            raise MatrixError(f"{FIELD_LABELS[field]} is recorded for a firm in New Zealand.")
+        if field not in _NZ_OVERLAY.get(reg, ()):
+            raise MatrixError(f"{FIELD_LABELS[field]} is not asked of this kind of account.")
+        said = " ".join(str(value).split())
+        if len(said) < 3:
+            raise MatrixError(f"{FIELD_LABELS[field]}: say what the document shows, in a few words.")
+        if len(said) > 400:
+            raise MatrixError(f"{FIELD_LABELS[field]}: 400 characters or fewer.")
+        return said
     return _clean(field, value, reg)
 
 

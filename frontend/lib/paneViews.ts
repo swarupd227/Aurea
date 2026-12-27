@@ -593,6 +593,12 @@ export function paneRouteForArtifact(toolKey: string, result: Record<string, any
       return typeof r.household_id === "string" ? `/studio/consents?tab=requests&household=${r.household_id}` : "/studio/consents?tab=requests";
     case "read_onboarding_queues":
       return "/studio/onboarding-queues";
+    // New Zealand (B-751): one account opens its case, the firm's list opens the board.
+    case "read_custodian_account":
+    case "record_custodian_account": {
+      const accounts = Array.isArray(r.accounts) ? r.accounts : [];
+      return accounts.length === 1 && typeof accounts[0]?.case_id === "string" ? `/studio/onboarding/${accounts[0].case_id}` : "/studio/onboarding-queues";
+    }
     case "read_aml_reviews":
     case "record_screening_decision":
     case "sign_off_edd":

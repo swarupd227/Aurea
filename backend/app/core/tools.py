@@ -4369,6 +4369,13 @@ TOOLS: dict[str, Tool] = {
             ToolInput("termination_age", "string", "For a UTMA or UGMA: the age the state's act sets", required=False),
             ToolInput("repatriation_intent", "string", "India, an NRE or NRO account: what the client said at intake, repatriable, non_repatriable or undecided", required=False),
             ToolInput("successor", "string", "For a 529, HSA or DAF: the successor named", required=False),
+            # New Zealand (B-751): what a company's or a trust's own documents show, in the person's words.
+            ToolInput("legal_form", "string", "New Zealand, a company or trust: its legal form and what proves it exists, as its documents show", required=False),
+            ToolInput("control_structure", "string", "New Zealand, a company or trust: who owns and controls it, as its documents show", required=False),
+            ToolInput("binding_powers", "string", "New Zealand, a company or trust: the powers that bind it and who may sign, as its documents show", required=False),
+            ToolInput("nominees", "string", "New Zealand, a company: any nominee director or shareholder, or that there are none", required=False),
+            ToolInput("settlors_protectors", "string", "New Zealand, a trust: its settlor(s) and protector(s), or that the deed names no protector", required=False),
+            ToolInput("beneficiaries_recorded", "string", "New Zealand, a trust: each beneficiary's name and date of birth, or each class described", required=False),
             ToolInput("signed_by", "string", "Who signed the application, comma separated, as the application shows", required=False),
             ToolInput("signed_on", "string", "The day the application was signed, YYYY-MM-DD", required=False),
             ToolInput("documents", "string", "Documents received, comma separated", required=False),
@@ -9288,6 +9295,40 @@ TOOLS: dict[str, Tool] = {
         ],
         output=ToolOutput("object", "The custodian recorded and the mandate's DIMS file"),
         roles_required={UserRole.ADVISER, UserRole.PORTFOLIO_TEAM, UserRole.OPERATIONS},
+    ),
+
+    # B-751: the account a custodian opened for a New Zealand onboarding case, recorded by a person.
+    "read_custodian_account": Tool(
+        key="read_custodian_account",
+        name="Read Custodian Account",
+        speaking_agent="astra",
+        description="New Zealand: for each activated onboarding account, the custodian's account as a person recorded it: the custodian, the platform, the reference the custodian gave, the day it was opened, the document it came from and who recorded it; or that none is on file; with the mandate's track, the DIMS custodian on file where the mandate is on the DIMS track, and the state the account has reached. No custodian is connected for a New Zealand firm, so the account opener opens nothing and this record is what moves an account past 'submitted'. Not on file means nothing is recorded here, not that no account exists. Give case_id for one account, from read_onboarding_cases.",
+        change_state=ToolChangeState.NO,
+        confirmation=None,
+        inputs=[ToolInput("case_id", "uuid", "One onboarding case", required=False)],
+        output=ToolOutput("object", "Each account's custodian record and state"),
+        roles_required={UserRole.ADVISER, UserRole.PARAPLANNER, UserRole.PORTFOLIO_TEAM, UserRole.COMPLIANCE,
+                       UserRole.OPERATIONS, UserRole.BRANCH_LEADER, UserRole.ADMIN},
+    ),
+
+    "record_custodian_account": Tool(
+        key="record_custodian_account",
+        name="Record Custodian Account",
+        speaking_agent="astra",
+        description="New Zealand: record the account a custodian opened for an activated onboarding case, from the custodian's own confirmation: the custodian's name, the platform the account is run on if the document names one, the account reference the custodian gave, the day it was opened and the document. Take every value from the person; never assume a custodian, never make up a reference and never name one from a connector. For a mandate on the DIMS track leave custodian out: it is taken from the mandate's DIMS custodian record (record_dims_custodian), which must be on file first as a body corporate other than the licensee. Added to the history; nothing is edited, and a correction needs a reason. Once recorded the account reads as opened and a transfer in may be started. Get case_id from read_onboarding_cases or read_custodian_account.",
+        change_state=ToolChangeState.PAUSE_FOR_CONFIRMATION,
+        confirmation="This will record the custodian's account for this case as shown. Continue?",
+        inputs=[
+            ToolInput("case_id", "uuid", "The onboarding case", required=True),
+            ToolInput("custodian", "string", "The custodian, as its confirmation names it. Leave out for a DIMS mandate", required=False),
+            ToolInput("platform", "string", "The platform the account is run on, if the document names one", required=False),
+            ToolInput("account_reference", "string", "The account reference the custodian gave", required=True),
+            ToolInput("opened_on", "string", "YYYY-MM-DD the custodian opened the account", required=True),
+            ToolInput("document", "string", "The document this comes from and where it is filed", required=True),
+            ToolInput("reason", "string", "Why it is recorded again; needed when an account is already on record", required=False),
+        ],
+        output=ToolOutput("object", "The custodian's account as recorded and the state the account has reached"),
+        roles_required={UserRole.OPERATIONS, UserRole.ADVISER},
     ),
 
     "record_investment_authority": Tool(

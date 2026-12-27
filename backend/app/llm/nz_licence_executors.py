@@ -9,6 +9,8 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
+from app.llm.nz_custody_executors import NZ_CUSTODY_GATED, NzCustodyExecutors
+
 NZ_GATED = ("record_nz_licences", "record_dims_custodian", "record_investment_authority", "record_limit_report",
             "record_adviser_registration")
 
@@ -27,7 +29,7 @@ def _limits_said(limits: dict) -> str | None:
     return "; ".join(out) or None
 
 
-class NzLicenceExecutors:
+class NzLicenceExecutors(NzCustodyExecutors):
     """Needs the host's session, role, user_id, _firm() and _shelf_user()."""
 
     def _nz_licence_map(self) -> dict:
@@ -36,7 +38,8 @@ class NzLicenceExecutors:
                 "record_investment_authority": self.record_investment_authority,
                 "read_limit_breaks": self.read_limit_breaks, "record_limit_report": self.record_limit_report,
                 "read_adviser_register": self.read_adviser_register,
-                "record_adviser_registration": self.record_adviser_registration}
+                "record_adviser_registration": self.record_adviser_registration,
+                **self._nz_custody_map()}      # B-751: app/llm/nz_custody_executors.py
 
     async def _nz_actor(self):
         from app.models.identity import User
@@ -332,6 +335,8 @@ class NzLicenceExecutors:
         return {**done, "message": "Recorded on the adviser register."}
 
     async def _nz_preview(self, tool_key: str, inputs: dict) -> list[tuple[str, Any]]:
+        if tool_key in NZ_CUSTODY_GATED:
+            return await self._custodian_account_preview(inputs)
         return await {"record_nz_licences": self._nz_licences_preview, "record_dims_custodian": self._dims_custodian_preview,
                       "record_investment_authority": self._authority_preview, "record_limit_report": self._limit_report_preview,
                       "record_adviser_registration": self._register_preview}[tool_key](inputs)

@@ -69,6 +69,7 @@ import { PlanRecordCard } from "./PlanRecordCard";
 import { LicenceCard } from "./LicenceCard";
 import { CapacityRegisterCard } from "./CapacityRegisterCard";
 import { AdviserRegisterCard, DimsFileCard, LimitBreaksCard, NzLicenceCard } from "./NzLicenceCard";
+import { CustodianAccountCard } from "./NzCustodyCard";
 import { ComplianceCalendarCard, PreAdviceCard } from "./SebiCard";
 import { PmsCard, PmsReportCard, ResidencyCard } from "./IndiaCard";
 import { PmsTaxDragCard } from "./PmsTaxDragCard";
@@ -879,6 +880,11 @@ export function artifactCard(artifact: Artifact) {
       case "record_adviser_registration":
         if (!Array.isArray(artifact.result?.people)) return null;
         return <AdviserRegisterCard result={artifact.result as any} />;
+      // New Zealand (B-751): the account a custodian opened, as a person recorded it.
+      case "read_custodian_account":
+      case "record_custodian_account":
+        if (!Array.isArray(artifact.result?.accounts)) return null;
+        return <CustodianAccountCard result={artifact.result as any} />;
       // B-557: the client-to-capacity register.
       case "read_capacity_register":
       case "record_capacity":

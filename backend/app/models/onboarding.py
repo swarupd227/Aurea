@@ -63,7 +63,8 @@ class OnboardingCase(Base):
     cip_flags: Mapped[list] = mapped_column(JSON, default=list)
     cip_reference_id: Mapped[str | None] = mapped_column(String(64)) # provider audit ref
     # Phase 3: Custodian single-keying (via pluggable CustodianAdapter)
-    custodian_name: Mapped[str | None] = mapped_column(String(32))
+    # 120 since B-751: a custodian a person recorded is named as its document names it (widened in db_bootstrap).
+    custodian_name: Mapped[str | None] = mapped_column(String(120))
     custodian_account_id: Mapped[str | None] = mapped_column(String(64))
     custodian_push_status: Mapped[str | None] = mapped_column(String(16))
     custodian_push_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))

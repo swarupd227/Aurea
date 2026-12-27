@@ -10,6 +10,7 @@ import { ViewLink, useViewNav } from "./ViewNav";
 import { ViewHeader, chip } from "./ViewHeader";
 import { CaseIdentityChecks } from "./IdentityChecksSection";
 import { RegistryChip, RegistryParty, TimelineChips } from "@/app/workspace/components/artifacts/IndiaKycRegistryCard";
+import { CustodianAccountRow } from "@/app/workspace/components/artifacts/NzCustodyCard";
 
 const REGISTRATION_LABELS: Record<string, string> = {
   individual: "Individual", joint_jtwros: "Joint JTWROS", joint_tic: "Joint TIC",
@@ -1651,6 +1652,20 @@ function CustodianCard({ c, onPush, busy }: { c: any; onPush: () => void; busy: 
   const hasCustodian = !!c.custodian_account_id;
   const canPush = c.status === "approved" && !hasCustodian;
   if (!hasCustodian && c.status !== "approved") return null;
+  // New Zealand (B-751): no custodian is connected, so nothing is pushed. The account is what a person recorded from
+  // the custodian's confirmation, through the conversation, or it is not on file.
+  if (firmMarket() === "NZ") {
+    if (!c.custodian_account) return null;
+    return (
+      <Card className="!p-0 overflow-hidden" data-testid="case-custodian-account">
+        <div className="flex items-center gap-2 border-b border-border-soft px-3 py-2 font-semibold text-ink">
+          <Building2 size={16} /> Custodian account
+          <span className="chip ml-auto text-ink-muted">Recorded by a person</span>
+        </div>
+        <CustodianAccountRow a={c.custodian_account} />
+      </Card>
+    );
+  }
   return (
     <Card className={hasCustodian ? "border-ok-soft" : ""}>
       <div className="font-semibold text-ink mb-2 flex items-center gap-2">

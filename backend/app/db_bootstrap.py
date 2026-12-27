@@ -456,6 +456,9 @@ async def bootstrap() -> None:
         for column in ("notice_id UUID REFERENCES data_notice(id) ON DELETE SET NULL", "purposes JSON", "data_categories JSON"):
             await conn.execute(text(f"ALTER TABLE consent_record ADD COLUMN IF NOT EXISTS {column}"))
 
+        # B-751: a custodian a person recorded is named in full; the column held a connector's short key (32).
+        await conn.execute(text("ALTER TABLE onboarding_case ALTER COLUMN custodian_name TYPE VARCHAR(120)"))
+
     log.info("schema_bootstrapped", tables=len(Base.metadata.tables))
 
 
