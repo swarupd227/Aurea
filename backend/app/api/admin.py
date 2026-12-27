@@ -24,6 +24,7 @@ from app.core.db import get_db, utcnow
 from app.core.security import UserRole, hash_password, require_roles
 from app.llm import usage as llm_usage
 from app.llm.redaction import Masker
+from app.llm import platform_key
 from app.llm.service import firm_llm_creds, llm_service
 from app.models.enums import AgentKey, AutonomyTier, MandateType, RecommendationStatus
 from app.models.governance import AgentRun, AutonomyChange, LedgerEntry, Recommendation
@@ -78,7 +79,8 @@ def _llm_status(firm: Firm) -> dict:
     return {
         "anthropic_configured": bool(cfg.get("anthropic_api_key")),
         "openai_configured": bool(cfg.get("openai_api_key")),
-        "anthropic_from_env": bool(settings.anthropic_api_key) and not cfg.get("anthropic_api_key"),
+        "anthropic_from_env": platform_key.source() == "environment" and not cfg.get("anthropic_api_key"),
+        "anthropic_from_platform": platform_key.source() == "platform" and not cfg.get("anthropic_api_key"),
         "enabled": llm_service.enabled(firm_llm_creds(firm)),
         "models": firm.model_config_json or {},
         "model_defaults": {"advice": settings.model_advice, "narrative": settings.model_narrative,
@@ -94,7 +96,8 @@ class LLMConfigIn(BaseModel):
 
 @router.get("/llm")
 async def get_llm(user: User = Depends(require_roles(UserRole.ADMIN)),
-                  firm: Firm = Depends(current_firm)):
+                  firm: Firm = Depends(current_firm), db: AsyncSession = Depends(get_db)):
+    await platform_key.fresh(db)
     return _llm_status(firm)
 
 

@@ -152,3 +152,15 @@ class NotificationConfig(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     recipients: Mapped[list] = mapped_column(JSON, default=list)   # email addrs or role names
     config: Mapped[dict] = mapped_column(JSON, default=dict)       # throttle_minutes, digest_time, etc.
+
+
+class PlatformSetting(Base):
+    """A setting the platform owner holds for every firm, one row per key (B-641: the default model key). Who set it,
+    when and why are on the row; each change is also on the audit log, never with a secret's value."""
+
+    __tablename__ = "platform_setting"
+
+    key: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    value: Mapped[dict | None] = mapped_column(JSON, default=None)
+    set_by: Mapped[str | None] = mapped_column(String(254), default=None)
+    reason: Mapped[str | None] = mapped_column(Text, default=None)

@@ -13,6 +13,7 @@ import time
 
 from typing import Any, AsyncGenerator, Callable
 
+from app.llm import platform_key
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.llm import fingerprint
@@ -35,10 +36,11 @@ def route_of(task: str) -> str:
 
 
 def firm_llm_creds(firm) -> dict:
-    """Credentials for a firm: its in-app config (Admin) overrides the environment."""
+    """Credentials for a firm: its in-app config (Admin) first, then the platform's default (B-641, `platform_key`), which
+    falls back to the deployment's."""
     cfg = (getattr(firm, "llm_config", None) or {})
     return {
-        "anthropic_api_key": cfg.get("anthropic_api_key") or settings.anthropic_api_key,
+        "anthropic_api_key": cfg.get("anthropic_api_key") or platform_key.current(),
         "openai_api_key": cfg.get("openai_api_key") or settings.openai_api_key,
     }
 
@@ -60,7 +62,7 @@ class LLMService:
     def _keys(self, creds: dict | None) -> dict:
         creds = creds or {}
         return {
-            "anthropic": creds.get("anthropic_api_key") or settings.anthropic_api_key,
+            "anthropic": creds.get("anthropic_api_key") or platform_key.current(),
             "openai": creds.get("openai_api_key") or settings.openai_api_key,
         }
 
