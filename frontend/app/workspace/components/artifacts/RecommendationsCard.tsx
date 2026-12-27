@@ -5,6 +5,7 @@ import { units as fmtUnits } from "@/lib/format";
 import { FrictionTotals, LoadHeld } from "@/components/SaleFrictions";
 import { NewMoney } from "@/components/NewMoney";
 import { TransferHold } from "@/components/TransferHold";
+import { LicenceChips } from "@/components/LicenceChips";
 
 interface RecOrder {
   side: string;
@@ -24,6 +25,7 @@ interface RecRow {
   tier: string;
   can_decide: boolean;
   orders?: RecOrder[];
+  licence?: any;
   frictions?: any;
   load_hold?: any;
   new_money?: any;
@@ -66,6 +68,7 @@ export function RecommendationsCard({ result }: { result: RecsPayload }) {
                   ))}
                 </div>
               )}
+              {r.licence && <div className="mt-1"><LicenceChips licence={r.licence} /></div>}
               {r.frictions && <div className="mt-1"><FrictionTotals found={r.frictions} /></div>}
               {r.load_hold && <div className="mt-1"><LoadHeld hold={r.load_hold} /></div>}
               {r.new_money && <div className="mt-1"><NewMoney found={r.new_money} compact /></div>}
