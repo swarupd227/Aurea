@@ -371,25 +371,25 @@ ALL: tuple[LawFigure, ...] = (
     LawFigure("nz_aml_cdd_parties", "Due diligence is done on the customer, any beneficial owner of the customer and any "
               "person acting on behalf of the customer", None, "rule",
               "Anti-Money Laundering and Countering Financing of Terrorism Act 2009 s 11(1) (version as at 1 Jul 2026; read on "
-              "the page)", date(2026, 12, 27)),
+              "the page)", date(2026, 12, 26)),
     LawFigure("nz_aml_cdd_information", "Standard due diligence obtains the person's full name, date of birth, relationship "
               "to the customer if not the customer, and address or registered office", None, "rule",
               "Anti-Money Laundering and Countering Financing of Terrorism Act 2009 s 15 (version as at 1 Jul 2026; read on the "
-              "page)", date(2026, 12, 27)),
+              "page)", date(2026, 12, 26)),
     LawFigure("nz_aml_company_information", "A company or other legal person: its legal form and proof of existence, its "
               "ownership and control structure, the powers that bind it, and any nominee director, nominee shareholder or "
               "nominee general partner", None, "rule",
               "Anti-Money Laundering and Countering Financing of Terrorism (Requirements and Compliance) Regulations 2011 "
-              "reg 11 (in force 1 June 2024; version as at 19 May 2026; read on the page)", date(2026, 12, 27)),
+              "reg 11 (in force 1 June 2024; version as at 19 May 2026; read on the page)", date(2026, 12, 26)),
     LawFigure("nz_aml_trust_information", "A trust or other legal arrangement: its legal form and proof of existence, its "
               "ownership and control structure, the powers that bind it, and its settlor(s) and protector(s)", None, "rule",
               "Anti-Money Laundering and Countering Financing of Terrorism (Requirements and Compliance) Regulations 2011 "
-              "reg 11A (in force 1 June 2024; version as at 19 May 2026; read on the page)", date(2026, 12, 27)),
+              "reg 11A (in force 1 June 2024; version as at 19 May 2026; read on the page)", date(2026, 12, 26)),
     LawFigure("nz_aml_trust_beneficiaries", "A trust's beneficiaries: the name and date of birth of each, or for a "
               "discretionary trust, a charitable trust or a trust with more than 10 beneficiaries a description of each "
               "class", None, "rule",
               "Anti-Money Laundering and Countering Financing of Terrorism Act 2009 s 23(2) (version as at 1 Jul 2026; read on "
-              "the page)", date(2026, 12, 27)),
+              "the page)", date(2026, 12, 26)),
     # ── India ────────────────────────────────────────────────────────────────────────────────────────
     # An Investment Adviser's fee to an individual or HUF who is not an accredited investor, per family of client
     # across all services, a year. Statutory charges are outside it, and AUA is the value of securities in SEBI's
